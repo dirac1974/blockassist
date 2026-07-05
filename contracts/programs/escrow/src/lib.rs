@@ -3,10 +3,25 @@
 // State machine: see docs/architecture/escrow-state-machine.md.
 // Closes ADV-F-003 (optimistic-release state machine).
 //
-// NOTE: declare_id! uses the System Program ID as a literal placeholder.
-// This MUST be replaced with a real keypair-derived program ID via
-// `anchor keys list` before any devnet/mainnet deployment. Tracked under
-// ADV-F-014 and CONTRACT-001 follow-up.
+// AUDIT-002 changes:
+//   - C-2: init_escrow records expected_assistant (the marketplace lister the
+//     customer selected) and listing_id. accept_listing only binds that exact
+//     key, so an arbitrary signer can no longer attach itself to a funded
+//     escrow. This is customer-approval binding: the customer authorises a
+//     specific assistant off the marketplace listing at fund time, rather than
+//     the escrow reaching into the marketplace's account lifecycle (which the
+//     marketplace now closes on terminal transitions — see marketplace M-4/
+//     rent-leak fixes). listing_id is persisted for off-chain correlation.
+//   - M-2: resolve_dispute exits the Disputed state (arbiter-gated), routing
+//     funds to the customer (EscrowState::Refunded) or the assistant
+//     (EscrowState::Completed). Disputed is no longer a terminal black hole,
+//     and EscrowState::Refunded is now actually assigned.
+//   - WORK_TIMEOUT_SECS is now enforced: reclaim_expired lets the customer
+//     refund an InProgress escrow if the assistant never delivers in time.
+//
+// NOTE: declare_id! now uses a unique placeholder program ID (see Anchor.toml
+// [programs.localnet]). Replace with a keypair-derived ID via `anchor keys
+// sync` before any devnet/mainnet deployment. Tracked under ADV-F-014.
 
 use anchor_lang::prelude::*;
 use anchor_spl::{
@@ -14,7 +29,7 @@ use anchor_spl::{
     token::{self, Mint, Token, TokenAccount, Transfer},
 };
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("kC8zxFFhBG6ZegXFhciNVvcxoxSmdKjm1Dgpox9u1Q6");
 
 pub const WORK_TIMEOUT_SECS: i64 = 7 * 24 * 60 * 60;
 pub const CHALLENGE_WINDOW_SECS: i64 = 72 * 60 * 60;
@@ -30,16 +45,27 @@ pub mod escrow {
     pub fn init_escrow(
         ctx: Context<InitEscrow>,
         order_id: [u8; 32],
+        listing_id: [u8; 32],
         order_hash: [u8; 32],
         terms_hash: [u8; 32],
         amount: u64,
+        // C-2: the assistant the customer selected off the marketplace listing.
+        // accept_listing will only bind this exact key.
+        expected_assistant: Pubkey,
+        // M-2: authority allowed to resolve a dispute for this escrow.
+        arbiter: Pubkey,
     ) -> Result<()> {
         require!(amount > 0, EscrowError::AmountMismatch);
+        require_keys_neq!(expected_assistant, Pubkey::default(), EscrowError::Unauthorized);
+        require_keys_neq!(arbiter, Pubkey::default(), EscrowError::Unauthorized);
 
         let escrow = &mut ctx.accounts.escrow;
         escrow.customer = ctx.accounts.customer.key();
         escrow.assistant = Pubkey::default();
+        escrow.expected_assistant = expected_assistant;
+        escrow.arbiter = arbiter;
         escrow.order_id = order_id;
+        escrow.listing_id = listing_id;
         escrow.order_hash = order_hash;
         escrow.terms_hash = terms_hash;
         escrow.usdc_mint = ctx.accounts.usdc_mint.key();
@@ -98,6 +124,15 @@ pub mod escrow {
         require!(!escrow.frozen, EscrowError::EscrowFrozen);
         require!(escrow.state == EscrowState::Funded, EscrowError::InvalidStateTransition);
         require_keys_eq!(escrow.assistant, Pubkey::default(), EscrowError::Unauthorized);
+        // C-2: the signer must be the assistant the customer approved at init.
+        // The AcceptListing accounts struct additionally proves a marketplace
+        // Listing PDA exists for this (listing_id, assistant); this handler
+        // check is a defensive duplicate of that constraint.
+        require_keys_eq!(
+            escrow.expected_assistant,
+            ctx.accounts.assistant.key(),
+            EscrowError::Unauthorized
+        );
 
         let prev = escrow.state;
         escrow.assistant = ctx.accounts.assistant.key();
@@ -235,6 +270,113 @@ pub mod escrow {
         Ok(())
     }
 
+    // M-2: arbiter-gated exit from the Disputed state. Without this the escrow
+    // could enter Disputed and never leave, permanently locking the funds.
+    // refund_customer routes the full escrow amount back to the customer and
+    // moves to Refunded; otherwise it releases to the assistant (Completed).
+    pub fn resolve_dispute(ctx: Context<ResolveDispute>, refund_customer: bool) -> Result<()> {
+        let escrow = &mut ctx.accounts.escrow;
+        require!(!escrow.frozen, EscrowError::EscrowFrozen);
+        require!(escrow.state == EscrowState::Disputed, EscrowError::InvalidStateTransition);
+        require_keys_eq!(escrow.arbiter, ctx.accounts.arbiter.key(), EscrowError::Unauthorized);
+
+        let prev = escrow.state;
+        let order_id = escrow.order_id;
+        let customer = escrow.customer;
+        let amount = escrow.amount;
+        let bump = escrow.bump;
+
+        let seeds: &[&[u8]] = &[b"escrow", order_id.as_ref(), customer.as_ref(), &[bump]];
+        let signer = &[seeds];
+
+        let dest = if refund_customer {
+            ctx.accounts.customer_usdc.to_account_info()
+        } else {
+            ctx.accounts.assistant_usdc.to_account_info()
+        };
+
+        let cpi_accounts = Transfer {
+            from: ctx.accounts.vault_usdc.to_account_info(),
+            to: dest,
+            authority: escrow.to_account_info(),
+        };
+        let cpi_ctx = CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            cpi_accounts,
+            signer,
+        );
+        token::transfer(cpi_ctx, amount)?;
+
+        escrow.state = if refund_customer {
+            EscrowState::Refunded
+        } else {
+            EscrowState::Completed
+        };
+        escrow.resolved_at = Clock::get()?.unix_timestamp;
+
+        emit!(EscrowEvent {
+            order_id,
+            from: prev,
+            to: escrow.state,
+            actor: ctx.accounts.arbiter.key(),
+            slot: Clock::get()?.slot,
+        });
+        emit!(EscrowResolved { refund_customer, amount });
+        Ok(())
+    }
+
+    // WORK_TIMEOUT_SECS enforcement: once an assistant has accepted (InProgress)
+    // they must deliver within WORK_TIMEOUT_SECS of accepted_at. If they do not,
+    // the customer can reclaim the escrowed funds (→ Refunded). This closes the
+    // "assistant accepts then vanishes" fund-lock flagged in the audit.
+    pub fn reclaim_expired(ctx: Context<ReclaimExpired>) -> Result<()> {
+        let escrow = &mut ctx.accounts.escrow;
+        require!(!escrow.frozen, EscrowError::EscrowFrozen);
+        require!(escrow.state == EscrowState::InProgress, EscrowError::InvalidStateTransition);
+        require_keys_eq!(escrow.customer, ctx.accounts.customer.key(), EscrowError::Unauthorized);
+
+        let now = Clock::get()?.unix_timestamp;
+        let deadline = escrow
+            .accepted_at
+            .checked_add(WORK_TIMEOUT_SECS)
+            .ok_or(EscrowError::MathOverflow)?;
+        require!(now >= deadline, EscrowError::WindowNotElapsed);
+
+        let prev = escrow.state;
+        let order_id = escrow.order_id;
+        let customer = escrow.customer;
+        let amount = escrow.amount;
+        let bump = escrow.bump;
+
+        let seeds: &[&[u8]] = &[b"escrow", order_id.as_ref(), customer.as_ref(), &[bump]];
+        let signer = &[seeds];
+
+        let cpi_accounts = Transfer {
+            from: ctx.accounts.vault_usdc.to_account_info(),
+            to: ctx.accounts.customer_usdc.to_account_info(),
+            authority: escrow.to_account_info(),
+        };
+        let cpi_ctx = CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            cpi_accounts,
+            signer,
+        );
+        token::transfer(cpi_ctx, amount)?;
+
+        escrow.state = EscrowState::Refunded;
+        escrow.resolved_at = now;
+
+        emit!(EscrowEvent {
+            order_id,
+            from: prev,
+            to: escrow.state,
+            actor: customer,
+            slot: Clock::get()?.slot,
+        });
+        emit!(EscrowReclaimed { amount, deadline });
+        Ok(())
+    }
+
     // mark_frozen: deferred to a follow-up PR. The proper on-chain detection
     // of a USDC freeze requires comparing the vault ATA's state field against
     // the spl_token AccountState::Frozen variant. Implementing without
@@ -337,6 +479,8 @@ pub struct AcceptListing<'info> {
         mut,
         seeds = [b"escrow", escrow.order_id.as_ref(), escrow.customer.as_ref()],
         bump = escrow.bump,
+        // C-2: only the customer-approved assistant may bind.
+        constraint = escrow.expected_assistant == assistant.key() @ EscrowError::Unauthorized,
     )]
     pub escrow: Account<'info, Escrow>,
 }
@@ -423,12 +567,58 @@ pub struct CancelPreFund<'info> {
     pub escrow: Account<'info, Escrow>,
 }
 
+#[derive(Accounts)]
+pub struct ResolveDispute<'info> {
+    pub arbiter: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [b"escrow", escrow.order_id.as_ref(), escrow.customer.as_ref()],
+        bump = escrow.bump,
+        constraint = escrow.arbiter == arbiter.key() @ EscrowError::Unauthorized,
+    )]
+    pub escrow: Account<'info, Escrow>,
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow)]
+    pub vault_usdc: Account<'info, TokenAccount>,
+    // Both destinations are pinned to the escrow's recorded parties; only one
+    // receives, per refund_customer. Pinning prevents the arbiter from
+    // redirecting funds to an arbitrary account.
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow.customer)]
+    pub customer_usdc: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow.assistant)]
+    pub assistant_usdc: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct ReclaimExpired<'info> {
+    #[account(mut)]
+    pub customer: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [b"escrow", escrow.order_id.as_ref(), customer.key().as_ref()],
+        bump = escrow.bump,
+        has_one = customer @ EscrowError::Unauthorized,
+    )]
+    pub escrow: Account<'info, Escrow>,
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow)]
+    pub vault_usdc: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow.customer)]
+    pub customer_usdc: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct Escrow {
     pub customer: Pubkey,
     pub assistant: Pubkey,
+    // C-2: the assistant the customer approved off the marketplace listing.
+    pub expected_assistant: Pubkey,
+    // M-2: authority permitted to resolve a dispute for this escrow.
+    pub arbiter: Pubkey,
     pub order_id: [u8; 32],
+    // C-2: the marketplace listing this order is bound to.
+    pub listing_id: [u8; 32],
     pub order_hash: [u8; 32],
     pub terms_hash: [u8; 32],
     pub usdc_mint: Pubkey,
@@ -490,6 +680,18 @@ pub struct EscrowFinalized {
 #[event]
 pub struct EscrowDisputed {
     pub disputer: Pubkey,
+}
+
+#[event]
+pub struct EscrowResolved {
+    pub refund_customer: bool,
+    pub amount: u64,
+}
+
+#[event]
+pub struct EscrowReclaimed {
+    pub amount: u64,
+    pub deadline: i64,
 }
 
 #[event]

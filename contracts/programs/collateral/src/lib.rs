@@ -21,7 +21,7 @@ use anchor_spl::{
     token::{self, Mint, Token, TokenAccount, Transfer},
 };
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("kCTNgAZvUwQ86jPqbo3sxf7xLrTB6ryZSthF2m4jgcH");
 
 #[program]
 pub mod collateral {

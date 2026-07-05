@@ -9,20 +9,37 @@
 // ADV-F-013 ADV-D-007). Refund on Accept/Cancel-by-creator; forfeit on
 // Expire.
 //
+// AUDIT-002 rent-leak fix: on every terminal transition (Accepted, Cancelled,
+// Expired) the fee vault ATA and the listing PDA are now closed, returning
+// their rent lamports to the lister who paid for them at create time. On
+// Expire the forfeited fee is first swept to the fee treasury (anti-spam
+// intent) before the empty vault is closed.
+//
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    token::{self, Mint, Token, TokenAccount, Transfer},
+    token::{self, CloseAccount, Mint, Token, TokenAccount, Transfer},
 };
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("kCGgWSvectmkSHQbVSFT3bMY85b4kW2LREe8J1Tan5v");
 
 pub const LISTING_FEE_USDC_BASE: u64 = 50_000; // $0.05 placeholder. ADV-D-007.
 pub const DEFAULT_LISTING_DURATION_SECS: i64 = 7 * 24 * 60 * 60;
 pub const MAX_LISTING_DURATION_SECS: i64 = 30 * 24 * 60 * 60;
 pub const MAX_TITLE_LEN: usize = 80;
+
+// Destination authority for forfeited listing fees swept on Expire. Placeholder
+// treasury (base58 BhojbMZGehkkaMJ2BLMtNdQkEgfxRdHE28kxJSFAJ4jM); replace with
+// the real ops/insurance authority before deployment. Tracked alongside
+// ADV-D-007. The sweep destination token account must be a USDC token account
+// whose authority is this key. Built with new_from_array (const-safe) so it
+// does not depend on the pubkey! macro being in scope.
+pub const FEE_TREASURY: Pubkey = Pubkey::new_from_array([
+    159, 8, 241, 191, 70, 118, 112, 56, 32, 21, 112, 185, 155, 190, 169, 206, 177, 169, 55, 149,
+    35, 111, 78, 113, 59, 244, 107, 225, 8, 110, 105, 188,
+]);
 
 #[program]
 pub mod marketplace {
@@ -79,31 +96,38 @@ pub mod marketplace {
     }
 
     pub fn accept_listing(ctx: Context<AcceptListing>) -> Result<()> {
-        let listing = &mut ctx.accounts.listing;
-        require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
-        require_keys_eq!(listing.taker, Pubkey::default(), MarketplaceError::AlreadyTaken);
-
         let now = Clock::get()?.unix_timestamp;
-        require!(now < listing.expires_at, MarketplaceError::Expired);
 
-        // Snapshot for the signer seeds before mutation.
-        let listing_id = listing.listing_id;
-        let lister = listing.lister;
-        let bump = listing.bump;
-        let fee = listing.fee_amount;
+        // Snapshot + mutate within a scoped borrow so the account is free for
+        // the CPIs (fee refund + vault close) below.
+        let (listing_id, lister, bump, fee, prev, price) = {
+            let listing = &mut ctx.accounts.listing;
+            require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
+            require_keys_eq!(listing.taker, Pubkey::default(), MarketplaceError::AlreadyTaken);
+            require!(now < listing.expires_at, MarketplaceError::Expired);
 
-        let prev = listing.state;
-        listing.taker = ctx.accounts.taker.key();
-        listing.state = ListingState::Accepted;
-        listing.accepted_at = now;
+            let snapshot = (
+                listing.listing_id,
+                listing.lister,
+                listing.bump,
+                listing.fee_amount,
+                listing.state,
+                listing.price_usdc_base,
+            );
+            listing.taker = ctx.accounts.taker.key();
+            listing.state = ListingState::Accepted;
+            listing.accepted_at = now;
+            snapshot
+        };
 
+        // Refund the listing fee to the lister.
         if fee > 0 {
             let seeds: &[&[u8]] = &[b"listing", listing_id.as_ref(), lister.as_ref(), &[bump]];
             let signer = &[seeds];
             let cpi_accounts = Transfer {
                 from: ctx.accounts.fee_vault_usdc.to_account_info(),
                 to: ctx.accounts.lister_usdc.to_account_info(),
-                authority: listing.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
             };
             let cpi_ctx = CpiContext::new_with_signer(
                 ctx.accounts.token_program.to_account_info(),
@@ -112,6 +136,18 @@ pub mod marketplace {
             );
             token::transfer(cpi_ctx, fee)?;
         }
+
+        // Rent-leak fix: close the emptied fee vault (rent → lister). The
+        // listing PDA itself is closed by the `close = lister` constraint.
+        close_fee_vault(
+            &ctx.accounts.listing,
+            &ctx.accounts.fee_vault_usdc,
+            &ctx.accounts.lister.to_account_info(),
+            &ctx.accounts.token_program,
+            listing_id,
+            lister,
+            bump,
+        )?;
 
         emit!(ListingEvent {
             listing_id,
@@ -120,30 +156,35 @@ pub mod marketplace {
             actor: ctx.accounts.taker.key(),
             slot: Clock::get()?.slot,
         });
-        emit!(ListingAccepted { taker: ctx.accounts.taker.key(), price_usdc_base: listing.price_usdc_base });
+        emit!(ListingAccepted { taker: ctx.accounts.taker.key(), price_usdc_base: price });
         Ok(())
     }
 
     pub fn cancel_listing(ctx: Context<CancelListing>) -> Result<()> {
-        let listing = &mut ctx.accounts.listing;
-        require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
-        require_keys_eq!(listing.lister, ctx.accounts.lister.key(), MarketplaceError::Unauthorized);
+        let (listing_id, lister, bump, fee, prev) = {
+            let listing = &mut ctx.accounts.listing;
+            require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
+            require_keys_eq!(listing.lister, ctx.accounts.lister.key(), MarketplaceError::Unauthorized);
 
-        let listing_id = listing.listing_id;
-        let lister = listing.lister;
-        let bump = listing.bump;
-        let fee = listing.fee_amount;
+            let snapshot = (
+                listing.listing_id,
+                listing.lister,
+                listing.bump,
+                listing.fee_amount,
+                listing.state,
+            );
+            listing.state = ListingState::Cancelled;
+            snapshot
+        };
 
-        let prev = listing.state;
-        listing.state = ListingState::Cancelled;
-
+        // Refund the listing fee to the lister (cancel-by-creator is not spam).
         if fee > 0 {
             let seeds: &[&[u8]] = &[b"listing", listing_id.as_ref(), lister.as_ref(), &[bump]];
             let signer = &[seeds];
             let cpi_accounts = Transfer {
                 from: ctx.accounts.fee_vault_usdc.to_account_info(),
                 to: ctx.accounts.lister_usdc.to_account_info(),
-                authority: listing.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
             };
             let cpi_ctx = CpiContext::new_with_signer(
                 ctx.accounts.token_program.to_account_info(),
@@ -152,6 +193,18 @@ pub mod marketplace {
             );
             token::transfer(cpi_ctx, fee)?;
         }
+
+        // Rent-leak fix: close the emptied fee vault (rent → lister). The
+        // listing PDA itself is closed by the `close = lister` constraint.
+        close_fee_vault(
+            &ctx.accounts.listing,
+            &ctx.accounts.fee_vault_usdc,
+            &ctx.accounts.lister.to_account_info(),
+            &ctx.accounts.token_program,
+            listing_id,
+            lister,
+            bump,
+        )?;
 
         emit!(ListingEvent {
             listing_id,
@@ -164,27 +217,90 @@ pub mod marketplace {
     }
 
     pub fn expire_listing(ctx: Context<ExpireListing>) -> Result<()> {
-        let listing = &mut ctx.accounts.listing;
-        require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
         let now = Clock::get()?.unix_timestamp;
-        require!(now >= listing.expires_at, MarketplaceError::NotYetExpired);
 
-        let prev = listing.state;
-        listing.state = ListingState::Expired;
-        // Fee is forfeited (stays in fee_vault) — anti-spam intent. The fee
-        // vault is owned by the listing PDA, so until a sweep instruction is
-        // added the funds are stranded but accounted for. Sweep deferred to a
-        // follow-up PR (would route to ops/insurance per tokenomics).
+        let (listing_id, lister, bump, fee, prev) = {
+            let listing = &mut ctx.accounts.listing;
+            require!(listing.state == ListingState::Open, MarketplaceError::InvalidStateTransition);
+            require!(now >= listing.expires_at, MarketplaceError::NotYetExpired);
+
+            let snapshot = (
+                listing.listing_id,
+                listing.lister,
+                listing.bump,
+                listing.fee_amount,
+                listing.state,
+            );
+            listing.state = ListingState::Expired;
+            snapshot
+        };
+
+        // Rent-leak + forfeiture fix: the fee is forfeited (anti-spam), so
+        // sweep it to the fee treasury rather than stranding it in the vault,
+        // then close the emptied vault (rent → lister) and the listing PDA
+        // (rent → lister, via the `close = lister` constraint).
+        let seeds: &[&[u8]] = &[b"listing", listing_id.as_ref(), lister.as_ref(), &[bump]];
+        let signer = &[seeds];
+        if fee > 0 {
+            let cpi_accounts = Transfer {
+                from: ctx.accounts.fee_vault_usdc.to_account_info(),
+                to: ctx.accounts.fee_treasury_usdc.to_account_info(),
+                authority: ctx.accounts.listing.to_account_info(),
+            };
+            let cpi_ctx = CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                cpi_accounts,
+                signer,
+            );
+            token::transfer(cpi_ctx, fee)?;
+        }
+
+        close_fee_vault(
+            &ctx.accounts.listing,
+            &ctx.accounts.fee_vault_usdc,
+            &ctx.accounts.lister.to_account_info(),
+            &ctx.accounts.token_program,
+            listing_id,
+            lister,
+            bump,
+        )?;
 
         emit!(ListingEvent {
-            listing_id: listing.listing_id,
+            listing_id,
             from: prev,
-            to: listing.state,
+            to: ListingState::Expired,
             actor: ctx.accounts.cranker.key(),
             slot: Clock::get()?.slot,
         });
+        emit!(FeeForfeited { listing_id, amount: fee });
         Ok(())
     }
+}
+
+// Close an emptied fee-vault ATA, returning its rent lamports to `destination`.
+// The vault authority is the listing PDA, so we sign with its seeds. The caller
+// must have already moved the fee out (balance 0) before calling this.
+fn close_fee_vault<'info>(
+    listing: &Account<'info, Listing>,
+    fee_vault: &Account<'info, TokenAccount>,
+    destination: &AccountInfo<'info>,
+    token_program: &Program<'info, Token>,
+    listing_id: [u8; 32],
+    lister: Pubkey,
+    bump: u8,
+) -> Result<()> {
+    let seeds: &[&[u8]] = &[b"listing", listing_id.as_ref(), lister.as_ref(), &[bump]];
+    let signer = &[seeds];
+    let cpi_accounts = CloseAccount {
+        account: fee_vault.to_account_info(),
+        destination: destination.clone(),
+        authority: listing.to_account_info(),
+    };
+    token::close_account(CpiContext::new_with_signer(
+        token_program.to_account_info(),
+        cpi_accounts,
+        signer,
+    ))
 }
 
 #[derive(Accounts)]
@@ -221,10 +337,17 @@ pub struct AcceptListing<'info> {
     pub taker: Signer<'info>,
     #[account(
         mut,
+        // Rent-leak fix: close the listing PDA on this terminal transition,
+        // returning its rent to the lister who paid for it.
+        close = lister,
         seeds = [b"listing", listing.listing_id.as_ref(), listing.lister.as_ref()],
         bump = listing.bump,
     )]
     pub listing: Account<'info, Listing>,
+    /// CHECK: rent recipient for the closed listing PDA and fee vault; pinned to
+    /// the listing's lister. The lister need not sign to be accepted.
+    #[account(mut, address = listing.lister @ MarketplaceError::Unauthorized)]
+    pub lister: UncheckedAccount<'info>,
     #[account(mut, token::mint = listing.usdc_mint, token::authority = listing)]
     pub fee_vault_usdc: Account<'info, TokenAccount>,
     // SECURITY (AUDIT-001 M-4): pin the fee-refund destination to the lister,
@@ -241,6 +364,8 @@ pub struct CancelListing<'info> {
     pub lister: Signer<'info>,
     #[account(
         mut,
+        // Rent-leak fix: close the listing PDA on cancel, rent → lister.
+        close = lister,
         seeds = [b"listing", listing.listing_id.as_ref(), lister.key().as_ref()],
         bump = listing.bump,
         has_one = lister @ MarketplaceError::Unauthorized,
@@ -258,10 +383,27 @@ pub struct ExpireListing<'info> {
     pub cranker: Signer<'info>,
     #[account(
         mut,
+        // Rent-leak fix: close the listing PDA on expire, rent → lister.
+        close = lister,
         seeds = [b"listing", listing.listing_id.as_ref(), listing.lister.as_ref()],
         bump = listing.bump,
     )]
     pub listing: Account<'info, Listing>,
+    /// CHECK: rent recipient for the closed listing PDA and fee vault; pinned to
+    /// the listing's lister.
+    #[account(mut, address = listing.lister @ MarketplaceError::Unauthorized)]
+    pub lister: UncheckedAccount<'info>,
+    #[account(mut, token::mint = listing.usdc_mint, token::authority = listing)]
+    pub fee_vault_usdc: Account<'info, TokenAccount>,
+    // Forfeited-fee sweep destination. Any USDC token account whose authority is
+    // the FEE_TREASURY key; the forfeited listing fee is routed here on expiry.
+    #[account(
+        mut,
+        token::mint = listing.usdc_mint,
+        token::authority = FEE_TREASURY,
+    )]
+    pub fee_treasury_usdc: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 #[account]
@@ -304,6 +446,12 @@ pub struct ListingEvent {
 pub struct ListingAccepted {
     pub taker: Pubkey,
     pub price_usdc_base: u64,
+}
+
+#[event]
+pub struct FeeForfeited {
+    pub listing_id: [u8; 32],
+    pub amount: u64,
 }
 
 #[error_code]
