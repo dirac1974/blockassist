@@ -1,10 +1,10 @@
 # BlockAssist Project Status (Living Document)
 
-**Last update**: 2026-05-25 (after Sprint 2 — blocker resolution + dispute scaffolding).
+**Last update**: 2026-07-05 (after AUDIT-002 — audit-remediation pass on `feature/AUDIT-002-recommendations`).
 **Current Phase**: Phase 0 complete. Sprint 1 (Las Vegas pilot features) complete. Sprint 2 (blocker resolution) complete. Phase 1 (core contracts + dispute build-out) in flight.
 **Realistic Target**: Mainnet + 2 cities in **14–20 months** (revised per `docs/adversarial/v2.1-review-deep-dive.md` §C; was 12–18).
 **Overall Progress**: **~35%** (was 15% post-Sprint-0; advanced materially by Sprint 1 LV features + Sprint 2 dependency resolution + dispute scaffolding).
-**Honest Assessment**: All identified blockers from Sprints 0 + 1 are cleared. Mobile foundation is buildable (Expo SDK 51 pinned, native deps wired). Dispute program now compiles and aligns with the user's API surface. Major remaining risks: legal viability, slashing spec, jury selection primitive, real-world tests on emulators by a human Mobile Lead.
+**Honest Assessment**: All identified blockers from Sprints 0 + 1 are cleared. Mobile foundation is buildable (Expo SDK 51 pinned, native deps wired, ESLint config added). AUDIT-002 addressed the remaining audit findings: the contract workspace now has a build system (per-program `Cargo.toml`, all 5 IDs registered), escrow `Disputed` has an arbiter-gated exit + `WORK_TIMEOUT_SECS` reclaim, the assistant binding is authenticated (C-2), marketplace rent leaks are closed, and the dispute program is a complete arbiter-resolved bond escrow. **Caveat**: the contract changes were authored without a local Rust/Anchor toolchain and have NOT been `anchor build`/`anchor test` verified — that pass is the top open item. Major remaining risks: legal viability, slashing spec, jury selection primitive, contract build/test verification, real-world tests on emulators by a human Mobile Lead.
 
 ---
 
