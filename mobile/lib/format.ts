@@ -18,7 +18,9 @@ export function timeAgo(ts: number, now: number = Date.now()): string {
   if (wk < 5) return `${wk} week${wk === 1 ? '' : 's'} ago`;
   const mo = Math.floor(day / 30);
   if (mo < 12) return `${mo} month${mo === 1 ? '' : 's'} ago`;
-  const yr = Math.floor(day / 365);
+  // Derive years from months (not days/365) so the month→year handoff meets:
+  // day 360 already reads as mo=12, and day/365 would give yr=0 → "0 years ago".
+  const yr = Math.floor(mo / 12);
   return `${yr} year${yr === 1 ? '' : 's'} ago`;
 }
 

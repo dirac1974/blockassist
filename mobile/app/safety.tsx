@@ -7,7 +7,6 @@ import {
   SafetySession,
   SafetyStatus,
   checkIn,
-  endSession,
   isNightTime,
   safetyTimings,
   startSession,

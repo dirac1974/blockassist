@@ -8,8 +8,11 @@ import { computeEventBoost, Event } from '../events';
 import { zoneDemandMultiplier } from '../hot-zones';
 import { nightlifeBoostFor } from '../night-mode';
 
-function localDate(year: number, month: number, day: number, hour: number, minute = 0): Date {
-  return new Date(year, month - 1, day, hour, minute, 0, 0);
+// Instant at a Las Vegas wall-clock time (May 2026 = PDT, UTC-07:00). Explicit
+// offset keeps night detection assertions independent of the machine TZ.
+function vegasDate(day: number, hour: number, minute = 0): Date {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return new Date(`2026-05-${p(day)}T${p(hour)}:${p(minute)}:00-07:00`);
 }
 
 const ALLEGIANT = { lat: 36.0908, lng: -115.1833 };
@@ -29,7 +32,7 @@ const RAIDERS_NIGHT: Event = {
 
 describe('compound surge', () => {
   it('multiplier is 1 in the desert during the day with no events', () => {
-    const t = localDate(2026, 5, 25, 14);
+    const t = vegasDate(25, 14);
     const zone = zoneDemandMultiplier(DESERT.lat, DESERT.lng);
     const evt = computeEventBoost(DESERT.lat, DESERT.lng, [RAIDERS_NIGHT], t);
     const night = nightlifeBoostFor(t);
@@ -37,13 +40,13 @@ describe('compound surge', () => {
   });
 
   it('at Allegiant during a Raiders night game, all three boosts compound', () => {
-    // Use a local-time "night" so isNightTime fires (the test runs in local TZ).
-    const t = localDate(2026, 5, 25, 22, 30);
+    // A real Las Vegas night instant (22:30 PDT), independent of the CI machine's TZ.
+    const t = vegasDate(25, 22, 30);
     const zone = zoneDemandMultiplier(ALLEGIANT.lat, ALLEGIANT.lng);
     const evt = computeEventBoost(ALLEGIANT.lat, ALLEGIANT.lng, [{
       ...RAIDERS_NIGHT,
-      startTime: localDate(2026, 5, 25, 22).toISOString(),
-      endTime: localDate(2026, 5, 26, 1).toISOString(),
+      startTime: vegasDate(25, 22).toISOString(),
+      endTime: vegasDate(26, 1).toISOString(),
     }], t);
     const night = nightlifeBoostFor(t);
     const combined = zone * (1 + 0.5 * evt.score) * night;
@@ -59,7 +62,7 @@ describe('compound surge', () => {
   });
 
   it('at Bellagio during the day with no event nearby, only zone surges', () => {
-    const t = localDate(2026, 5, 25, 14);
+    const t = vegasDate(25, 14);
     const zone = zoneDemandMultiplier(BELLAGIO.lat, BELLAGIO.lng);
     const evt = computeEventBoost(BELLAGIO.lat, BELLAGIO.lng, [], t);
     const night = nightlifeBoostFor(t);

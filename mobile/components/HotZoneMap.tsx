@@ -1,12 +1,24 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import MapView, { Marker, Polygon } from 'react-native-maps';
+import MapView, { Polygon } from 'react-native-maps';
 
-export default function HotZoneMap() {
-  const [selectedZone, setSelectedZone] = useState(null);
+interface HotZoneShape {
+  id: string;
+  name: string;
+  coordinates: Array<{ latitude: number; longitude: number }>;
+  color: string;
+}
+
+interface HotZoneMapProps {
+  /** Where to center the map; defaults to the Strip. */
+  userLocation?: { lat: number; lng: number };
+}
+
+export default function HotZoneMap({ userLocation }: HotZoneMapProps = {}) {
+  const [selectedZone, setSelectedZone] = useState<HotZoneShape | null>(null);
 
   // Las Vegas Hot Zones (LV-002)
-  const hotZones = [
+  const hotZones: HotZoneShape[] = [
     {
       id: 'strip',
       name: 'Las Vegas Strip',
@@ -48,8 +60,8 @@ export default function HotZoneMap() {
       <MapView
         style={styles.map}
         initialRegion={{
-          latitude: 36.1147,
-          longitude: -115.1728,
+          latitude: userLocation?.lat ?? 36.1147,
+          longitude: userLocation?.lng ?? -115.1728,
           latitudeDelta: 0.15,
           longitudeDelta: 0.15,
         }}

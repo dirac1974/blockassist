@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-07-05 — AUDIT-001
+
+**Branch**: `feature/AUDIT-001-bugfixes`
+**Agent**: Full-project audit (Claude)
+**Task ID**: AUDIT-001
+**Changes Made**: Comprehensive audit + bug fixes across mobile + contracts.
+- **vitest.config.ts**: fixed Windows mock resolution (`URL.pathname` → `fileURLToPath`); this alone unblocked 5 test files / ~51 tests that could not load because the home path contains a space (`David%20S`).
+- **events.ts** `attendanceFactor`: corrected constants (`-0.1 + 0.2·log10`) to match the documented curve; the old form saturated to 1.0 at ~46k attendance, breaking multi-event stacking (and one test). Added `NaN` guard.
+- **format.ts** `timeAgo`: fixed "0 years ago" gap for days 360–364 (derive years from months).
+- **night-mode.ts**: night detection now keyed to `America/Los_Angeles` (was device-local `getHours()` — wrong for the Tourist-Mode traveler population and TZ-spoofable). Added `hourInZone`/`LAS_VEGAS_TZ`.
+- **safety-background.ts**: wrapped the background task body in try/catch, return a `SafetyTaskResult`, and `clear` now `deleteItemAsync` (was writing `''`).
+- **secure-store.ts**: `saveEmergencyContacts` now validates on write (was read-only → silent contact loss in a safety feature).
+- **useUserLocation.ts**: added mounted/request-generation guards (no setState-after-unmount, no watcher leak) and stopped downgrading a granted state to `denied` when only `startWatch` fails.
+- **escrow/lib.rs (CRITICAL C-1)**: pinned `assistant_usdc` payout destination via `token::authority = escrow.assistant` in `AcceptDelivery` + `FinalizeOptimistic`. Previously any cranker could redirect optimistically-released USDC to their own ATA.
+- **marketplace/lib.rs (M-4)**: pinned `lister_usdc` fee-refund destination via `token::authority = listing.lister` in `AcceptListing`.
+- Rewrote tautological tests (e2e cap/geo) into real assertions; added regression tests; fixed repo-wide mobile `tsc` errors (untyped `useState`/props, unused imports, supabase generic).
+
+**Test Results**: mobile `vitest` 177/177 pass; `tsc --noEmit` clean. Contracts NOT compiled locally (no Rust/Anchor toolchain in env) — C-1/M-4 are constraint-only edits that must be CI-verified.
+**Deployment Status Update**: feature branch only; no deploy. Contract changes require human review + `anchor test` before any devnet.
+**Issues / Blockers**: Contract workspace still does not build (no per-program `Cargo.toml`, programs unregistered in `Anchor.toml`, placeholder `declare_id!`); dispute program is a non-compiling stub; `ci-contracts.yml` is unguarded and will fail on every push; no lockfiles committed so mobile/sdk CI + dependency audits silently no-op; `mobile` has no ESLint config so `npm run lint` errors out.
+**Grok Feedback / Questions**:
+1. Dispute state is a terminal black hole in escrow — `Disputed` has no exit instruction, so disputed funds are unrecoverable. Needs a `resolve_dispute` (arbiter/CPI-gated) before mainnet.
+2. `WORK_TIMEOUT_SECS` is declared but unused — an assistant who accepts and never delivers locks customer funds. Confirm intended auto-refund path.
+3. `attendanceFactor` is a demand-tuning constant — corrected to match its documented curve, but Tokenomics should ratify against real volume.
+
+---
+
 ## Sprint 0 — Foundation + Legal (Session 1)
 
 **Outcome**: 14 feature branches opened, **13 merged**, **1 closed as superseded** (PR #1 CLEANUP-001 — the user kept `docs/claude.md` as the canonical location instead of moving it to root).

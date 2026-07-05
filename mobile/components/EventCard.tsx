@@ -6,7 +6,7 @@ interface EventCardProps {
   onPress?: () => void;
 }
 
-export default function EventCard({ event, onPress }: EventCardProps) {
+export default function EventCard({ event }: EventCardProps) {
   const active = isEventActive(event);
 
   return (

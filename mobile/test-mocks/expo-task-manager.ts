@@ -12,9 +12,10 @@ export const unregisterTaskAsync = async (name: string): Promise<void> => {
   definitions.delete(name);
 };
 
-export const __fire = async (name: string, data?: unknown): Promise<void> => {
+export const __fire = async (name: string, data?: unknown): Promise<unknown> => {
   const fn = definitions.get(name);
-  if (fn) await fn(data);
+  if (fn) return await fn(data);
+  return undefined;
 };
 export const __reset = (): void => {
   definitions.clear();

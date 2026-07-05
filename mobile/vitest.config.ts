@@ -1,4 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+
+// Resolve mock paths via fileURLToPath rather than URL.pathname: on Windows the
+// latter yields a leading-slash, percent-encoded path (e.g. "/C:/Users/David%20S/…")
+// that Vitest cannot resolve when the home directory contains a space.
+const here = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   test: {
@@ -14,10 +21,10 @@ export default defineConfig({
   resolve: {
     alias: {
       // Stub react-native + expo modules in tests; pure functions only.
-      'react-native': new URL('./test-mocks/react-native.ts', import.meta.url).pathname,
-      'expo-location': new URL('./test-mocks/expo-location.ts', import.meta.url).pathname,
-      'expo-secure-store': new URL('./test-mocks/expo-secure-store.ts', import.meta.url).pathname,
-      'expo-task-manager': new URL('./test-mocks/expo-task-manager.ts', import.meta.url).pathname,
+      'react-native': resolve(here, 'test-mocks/react-native.ts'),
+      'expo-location': resolve(here, 'test-mocks/expo-location.ts'),
+      'expo-secure-store': resolve(here, 'test-mocks/expo-secure-store.ts'),
+      'expo-task-manager': resolve(here, 'test-mocks/expo-task-manager.ts'),
     },
   },
 });

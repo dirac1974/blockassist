@@ -10,12 +10,37 @@ export const NIGHTLIFE_BOOST_MULTIPLIER = 1.4;
 export const CHECK_IN_INTERVAL_MIN = 20;
 export const SOS_AUTO_TRIGGER_MIN = 10;
 
+/** BlockAssist is a Las Vegas product; night detection is pinned to LV time. */
+export const LAS_VEGAS_TZ = 'America/Los_Angeles';
+
 /**
- * Returns true if `at` falls in the night window [NIGHT_START_HOUR..NIGHT_END_HOUR].
- * The window crosses midnight, which is the only subtlety here.
+ * Wall-clock hour (0–23) of `at` in a given timezone, defaulting to Las Vegas.
+ *
+ * Why not `at.getHours()`: that reads the *device's* local hour. Tourist Mode
+ * explicitly targets out-of-town visitors, whose phones are frequently still
+ * on home time — so device-local night detection would fire at the wrong LV
+ * wall-clock hour (and is trivially spoofable by changing the device TZ).
+ * Intl tracks PST/PDT automatically, so this stays correct across DST.
  */
-export function isNightTime(at: Date = new Date()): boolean {
-  const h = at.getHours();
+export function hourInZone(at: Date, timeZone: string = LAS_VEGAS_TZ): number {
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    hour12: false,
+  }).format(at);
+  const h = parseInt(formatted, 10);
+  // Some runtimes emit "24" for midnight; normalize. Fall back to device hour
+  // only if Intl somehow yields a non-numeric result.
+  return Number.isFinite(h) ? h % 24 : at.getHours();
+}
+
+/**
+ * Returns true if `at` falls in the night window [NIGHT_START_HOUR..NIGHT_END_HOUR)
+ * evaluated in `timeZone` (Las Vegas by default). The window crosses midnight,
+ * which is the only subtlety here.
+ */
+export function isNightTime(at: Date = new Date(), timeZone: string = LAS_VEGAS_TZ): boolean {
+  const h = hourInZone(at, timeZone);
   if (NIGHT_START_HOUR <= NIGHT_END_HOUR) {
     return h >= NIGHT_START_HOUR && h < NIGHT_END_HOUR;
   }
@@ -27,8 +52,8 @@ export function isNightTime(at: Date = new Date()): boolean {
  * Nightlife availability boost: assistants who are online during the
  * night window are surfaced more aggressively (because supply is thinner).
  */
-export function nightlifeBoostFor(at: Date = new Date()): number {
-  return isNightTime(at) ? NIGHTLIFE_BOOST_MULTIPLIER : 1;
+export function nightlifeBoostFor(at: Date = new Date(), timeZone: string = LAS_VEGAS_TZ): number {
+  return isNightTime(at, timeZone) ? NIGHTLIFE_BOOST_MULTIPLIER : 1;
 }
 
 export interface NightTheme {
@@ -61,8 +86,8 @@ export const DARK_THEME: NightTheme = {
   status: 'dark',
 };
 
-export function themeFor(at: Date = new Date()): NightTheme {
-  return isNightTime(at) ? DARK_THEME : LIGHT_THEME;
+export function themeFor(at: Date = new Date(), timeZone: string = LAS_VEGAS_TZ): NightTheme {
+  return isNightTime(at, timeZone) ? DARK_THEME : LIGHT_THEME;
 }
 
 // --------------------------------------------------------------------------

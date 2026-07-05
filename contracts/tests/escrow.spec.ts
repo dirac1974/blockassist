@@ -249,6 +249,59 @@ describe('escrow', () => {
     );
   });
 
+  it('rejects finalize_optimistic when assistant_usdc is not owned by the escrow assistant (AUDIT-001 C-1)', async () => {
+    // Fund theft regression: a permissionless cranker must not be able to
+    // redirect the escrowed USDC to an account they control. The token::authority
+    // constraint on assistant_usdc is validated before the handler runs, so this
+    // is rejected regardless of the challenge window.
+    const orderId = randomBytes(32);
+    const amount = new BN(2_000_000); // below the affirmative-accept threshold
+    const [escrowPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from('escrow'), orderId, customer.publicKey.toBuffer()],
+      program.programId,
+    );
+    const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
+
+    await program.methods
+      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .accounts({
+        customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
+        systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+      })
+      .signers([customer]).rpc();
+    await program.methods.fundEscrow()
+      .accounts({ customer: customer.publicKey, escrow: escrowPda, customerUsdc, vaultUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([customer]).rpc();
+    await program.methods.acceptListing()
+      .accounts({ assistant: assistant.publicKey, escrow: escrowPda })
+      .signers([assistant]).rpc();
+    await program.methods.markDelivered()
+      .accounts({ assistant: assistant.publicKey, escrow: escrowPda })
+      .signers([assistant]).rpc();
+
+    // Attacker cranks the finalize, pointing the destination at their own ATA.
+    const attacker = Keypair.generate();
+    await fundLamports(provider, attacker.publicKey, 1);
+    const attackerUsdc = await createAssociatedTokenAccount(
+      provider.connection, attacker, usdcMint, attacker.publicKey,
+    );
+
+    let threw = false;
+    try {
+      await program.methods.finalizeOptimistic()
+        .accounts({
+          cranker: attacker.publicKey,
+          escrow: escrowPda, vaultUsdc, assistantUsdc: attackerUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([attacker])
+        .rpc();
+    } catch {
+      threw = true;
+    }
+    assert.equal(threw, true, 'finalize_optimistic must reject a mis-owned assistant_usdc destination');
+  });
+
   it('cancel_pre_fund refunds rent and transitions to Cancelled', async () => {
     const orderId = randomBytes(32);
     const amount = new BN(3_000_000);

@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-// @ts-expect-error: mock module path resolves via vitest alias
 import * as TaskManager from 'expo-task-manager';
-// @ts-expect-error: mock module path resolves via vitest alias
 import * as SecureStore from 'expo-secure-store';
 import {
   SAFETY_BACKGROUND_TASK,
+  SafetyTaskResult,
   clearPersistedSafetySession,
   loadPersistedSafetySession,
   persistSafetySession,
@@ -14,8 +13,8 @@ import {
 import { CHECK_IN_INTERVAL_MIN, SOS_AUTO_TRIGGER_MIN, startSession } from '../night-mode';
 
 beforeEach(() => {
-  (TaskManager as { __reset: () => void }).__reset();
-  (SecureStore as { __reset: () => void }).__reset();
+  (TaskManager as unknown as { __reset: () => void }).__reset();
+  (SecureStore as unknown as { __reset: () => void }).__reset();
 });
 
 describe('registerSafetyBackgroundTask', () => {
@@ -34,7 +33,7 @@ describe('registerSafetyBackgroundTask', () => {
 describe('background task body', () => {
   it('no-ops when there is no persisted session', async () => {
     registerSafetyBackgroundTask();
-    await (TaskManager as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
+    await (TaskManager as unknown as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
     expect(await loadPersistedSafetySession()).toBeNull();
   });
 
@@ -42,7 +41,7 @@ describe('background task body', () => {
     registerSafetyBackgroundTask();
     const t0 = Date.now() - CHECK_IN_INTERVAL_MIN * 60_000 - 30_000; // 30s past the window
     await persistSafetySession({ ...startSession(t0), startedAt: t0, lastCheckInAt: t0 });
-    await (TaskManager as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
+    await (TaskManager as unknown as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
     const after = await loadPersistedSafetySession();
     expect(after?.status).toBe('late');
   });
@@ -51,7 +50,7 @@ describe('background task body', () => {
     registerSafetyBackgroundTask();
     const t0 = Date.now() - (CHECK_IN_INTERVAL_MIN + SOS_AUTO_TRIGGER_MIN) * 60_000 - 60_000;
     await persistSafetySession({ ...startSession(t0), startedAt: t0, lastCheckInAt: t0 });
-    await (TaskManager as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
+    await (TaskManager as unknown as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
     const after = await loadPersistedSafetySession();
     expect(after?.status).toBe('sos');
   });
@@ -60,9 +59,32 @@ describe('background task body', () => {
     registerSafetyBackgroundTask();
     const s = startSession(Date.now());
     await persistSafetySession({ ...s, status: 'sos' });
-    await (TaskManager as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
+    await (TaskManager as unknown as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
     const after = await loadPersistedSafetySession();
     expect(after?.status).toBe('sos');
+  });
+
+  it('reports NoData when nothing is persisted', async () => {
+    registerSafetyBackgroundTask();
+    const result = await (TaskManager as unknown as { __fire: (n: string) => Promise<SafetyTaskResult> }).__fire(SAFETY_BACKGROUND_TASK);
+    expect(result).toBe(SafetyTaskResult.NoData);
+  });
+
+  it('reports NewData when it advances the session state', async () => {
+    registerSafetyBackgroundTask();
+    const t0 = Date.now() - CHECK_IN_INTERVAL_MIN * 60_000 - 30_000;
+    await persistSafetySession({ ...startSession(t0), startedAt: t0, lastCheckInAt: t0 });
+    const result = await (TaskManager as unknown as { __fire: (n: string) => Promise<SafetyTaskResult> }).__fire(SAFETY_BACKGROUND_TASK);
+    expect(result).toBe(SafetyTaskResult.NewData);
+  });
+
+  it('tolerates a corrupt persisted blob without throwing (returns NoData)', async () => {
+    registerSafetyBackgroundTask();
+    // Plant an unparseable value directly through the store mock.
+    await (SecureStore as unknown as { setItemAsync: (k: string, v: string) => Promise<void> })
+      .setItemAsync('blockassist:safety-session:v1', '{not valid json');
+    const result = await (TaskManager as unknown as { __fire: (n: string) => Promise<SafetyTaskResult> }).__fire(SAFETY_BACKGROUND_TASK);
+    expect(result).toBe(SafetyTaskResult.NoData);
   });
 });
 

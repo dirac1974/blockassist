@@ -15,8 +15,19 @@
 //     not auto-dial.
 
 import * as TaskManager from 'expo-task-manager';
-import { setItemAsync, getItemAsync } from 'expo-secure-store';
+import { setItemAsync, getItemAsync, deleteItemAsync } from 'expo-secure-store';
 import { SafetySession, tickSafetyStatus } from './night-mode';
+
+/**
+ * Mirrors expo-background-fetch's BackgroundFetchResult so the task can report a
+ * result to the OS without pulling in the dependency before it is wired up.
+ * When expo-background-fetch lands, replace with the real enum.
+ */
+export enum SafetyTaskResult {
+  NoData = 1,
+  NewData = 2,
+  Failed = 3,
+}
 
 export const SAFETY_BACKGROUND_TASK = 'blockassist.safety.background-tick';
 const KEY_SAFETY_SESSION = 'blockassist:safety-session:v1';
@@ -30,14 +41,22 @@ const KEY_SAFETY_SESSION = 'blockassist:safety-session:v1';
  */
 export function registerSafetyBackgroundTask(): void {
   if (TaskManager.isTaskDefined(SAFETY_BACKGROUND_TASK)) return;
-  TaskManager.defineTask(SAFETY_BACKGROUND_TASK, async () => {
-    const raw = await getItemAsync(KEY_SAFETY_SESSION);
-    if (!raw) return;
-    const parsed = safeParseSession(raw);
-    if (!parsed) return;
-    const next = tickSafetyStatus(parsed);
-    if (next === parsed) return; // no transition; nothing to write.
-    await setItemAsync(KEY_SAFETY_SESSION, JSON.stringify(next));
+  TaskManager.defineTask(SAFETY_BACKGROUND_TASK, async (): Promise<SafetyTaskResult> => {
+    // Never let a secure-store failure escape as an unhandled rejection: this
+    // runs headless while the phone is locked, and an escaping rejection can
+    // silently kill the task (and, on iOS, deprioritize future wakeups).
+    try {
+      const raw = await getItemAsync(KEY_SAFETY_SESSION);
+      if (!raw) return SafetyTaskResult.NoData;
+      const parsed = safeParseSession(raw);
+      if (!parsed) return SafetyTaskResult.NoData;
+      const next = tickSafetyStatus(parsed);
+      if (next === parsed) return SafetyTaskResult.NoData; // no transition; nothing to write.
+      await setItemAsync(KEY_SAFETY_SESSION, JSON.stringify(next));
+      return SafetyTaskResult.NewData;
+    } catch {
+      return SafetyTaskResult.Failed;
+    }
   });
 }
 
@@ -53,9 +72,11 @@ export async function loadPersistedSafetySession(): Promise<SafetySession | null
   return safeParseSession(raw);
 }
 
-/** Clear the persisted session. */
+/** Clear the persisted session. Deletes the key rather than storing '' — some
+ * SecureStore backends reject empty values, and a lingering empty key is a
+ * data-model smell. */
 export async function clearPersistedSafetySession(): Promise<void> {
-  await setItemAsync(KEY_SAFETY_SESSION, '');
+  await deleteItemAsync(KEY_SAFETY_SESSION);
 }
 
 export function safeParseSession(raw: string): SafetySession | null {
