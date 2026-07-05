@@ -135,6 +135,7 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
     void request();
     return () => {
       mountedRef.current = false;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: bump the shared seq so in-flight closures self-invalidate
       requestSeqRef.current++; // invalidate any in-flight request + watcher
       watcherRef.current?.remove();
       watcherRef.current = null;
