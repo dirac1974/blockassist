@@ -19,11 +19,15 @@ describe('marketplace', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const program = anchor.workspace.marketplace as MarketplaceProgram;
 
+  // Must match marketplace::FEE_TREASURY in programs/marketplace/src/lib.rs.
+  const FEE_TREASURY = new PublicKey('BhojbMZGehkkaMJ2BLMtNdQkEgfxRdHE28kxJSFAJ4jM');
+
   const lister = Keypair.generate();
   const taker = Keypair.generate();
   const cranker = Keypair.generate();
   let usdcMint: PublicKey;
   let listerUsdc: PublicKey;
+  let feeTreasuryUsdc: PublicKey;
 
   before(async () => {
     for (const kp of [lister, taker, cranker]) {
@@ -33,6 +37,8 @@ describe('marketplace', () => {
     usdcMint = await createMint(provider.connection, lister, lister.publicKey, null, 6);
     listerUsdc = await createAssociatedTokenAccount(provider.connection, lister, usdcMint, lister.publicKey);
     await mintTo(provider.connection, lister, usdcMint, listerUsdc, lister, 1_000_000n);
+    // Treasury ATA for forfeited-fee sweeps; owner need not sign to create it.
+    feeTreasuryUsdc = await createAssociatedTokenAccount(provider.connection, lister, usdcMint, FEE_TREASURY);
   });
 
   it('creates a listing, accepts it, and refunds the listing fee', async () => {
@@ -74,6 +80,7 @@ describe('marketplace', () => {
       .accounts({
         taker: taker.publicKey,
         listing: listingPda,
+        lister: lister.publicKey,
         feeVaultUsdc: feeVault,
         listerUsdc,
         tokenProgram: TOKEN_PROGRAM_ID,
@@ -84,12 +91,18 @@ describe('marketplace', () => {
     const after = await provider.connection.getTokenAccountBalance(listerUsdc);
     expect(Number(after.value.amount)).to.equal(Number(before.value.amount));
 
-    const listing = await program.account.listing.fetch(listingPda);
-    expect((listing.state as { accepted?: object }).accepted).to.not.be.undefined;
-    expect((listing.taker as PublicKey).equals(taker.publicKey)).to.equal(true);
+    // Rent-leak fix: the listing PDA (and its fee vault) are closed on accept,
+    // so the account no longer exists.
+    let closed = false;
+    try {
+      await program.account.listing.fetch(listingPda);
+    } catch {
+      closed = true;
+    }
+    assert.equal(closed, true, 'listing PDA should be closed after accept');
   });
 
-  it('rejects a second accept on the same listing', async () => {
+  it('cannot accept a listing twice (it is closed on first accept)', async () => {
     const listingId = randomBytes(32);
     const [listingPda] = PublicKey.findProgramAddressSync(
       [Buffer.from('listing'), listingId, lister.publicKey.toBuffer()],
@@ -107,15 +120,19 @@ describe('marketplace', () => {
       })
       .signers([lister]).rpc();
     await program.methods.acceptListing()
-      .accounts({ taker: taker.publicKey, listing: listingPda, feeVaultUsdc: feeVault, listerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+      .accounts({ taker: taker.publicKey, listing: listingPda, lister: lister.publicKey, feeVaultUsdc: feeVault, listerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
       .signers([taker]).rpc();
 
-    await expectError(
-      program.methods.acceptListing()
-        .accounts({ taker: cranker.publicKey, listing: listingPda, feeVaultUsdc: feeVault, listerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([cranker]).rpc(),
-      'InvalidStateTransition',
-    );
+    // The listing PDA is now closed; a second accept cannot resolve it.
+    let threw = false;
+    try {
+      await program.methods.acceptListing()
+        .accounts({ taker: cranker.publicKey, listing: listingPda, lister: lister.publicKey, feeVaultUsdc: feeVault, listerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+        .signers([cranker]).rpc();
+    } catch {
+      threw = true;
+    }
+    assert.equal(threw, true, 'second accept on a closed listing must fail');
   });
 
   it('cancel_listing refunds the fee', async () => {
@@ -168,10 +185,48 @@ describe('marketplace', () => {
 
     await expectError(
       program.methods.expireListing()
-        .accounts({ cranker: cranker.publicKey, listing: listingPda })
+        .accounts({
+          cranker: cranker.publicKey,
+          listing: listingPda,
+          lister: lister.publicKey,
+          feeVaultUsdc: feeVault,
+          feeTreasuryUsdc,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
         .signers([cranker]).rpc(),
       'NotYetExpired',
     );
+  });
+
+  it('cancel_listing closes the listing PDA (rent-leak fix)', async () => {
+    const listingId = randomBytes(32);
+    const [listingPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from('listing'), listingId, lister.publicKey.toBuffer()],
+      program.programId,
+    );
+    const feeVault = getAssociatedTokenAddressSync(usdcMint, listingPda, true);
+
+    await program.methods
+      .createListing([...listingId], 'Closes-on-cancel', [...randomBytes(32)], new BN(1_000_000), new BN(3600))
+      .accounts({
+        lister: lister.publicKey, listing: listingPda, usdcMint, listerUsdc,
+        feeVaultUsdc: feeVault, systemProgram: SystemProgram.programId,
+        tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        rent: SYSVAR_RENT_PUBKEY,
+      })
+      .signers([lister]).rpc();
+
+    await program.methods.cancelListing()
+      .accounts({ lister: lister.publicKey, listing: listingPda, feeVaultUsdc: feeVault, listerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([lister]).rpc();
+
+    let closed = false;
+    try {
+      await program.account.listing.fetch(listingPda);
+    } catch {
+      closed = true;
+    }
+    assert.equal(closed, true, 'listing PDA should be closed after cancel');
   });
 });
 

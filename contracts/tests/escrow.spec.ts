@@ -30,6 +30,7 @@ describe('escrow', () => {
 
   const customer = Keypair.generate();
   const assistant = Keypair.generate();
+  const arbiter = Keypair.generate();
   let usdcMint: PublicKey;
   let customerUsdc: PublicKey;
   let assistantUsdc: PublicKey;
@@ -37,6 +38,7 @@ describe('escrow', () => {
   before(async () => {
     await fundLamports(provider, customer.publicKey, 5);
     await fundLamports(provider, assistant.publicKey, 1);
+    await fundLamports(provider, arbiter.publicKey, 1);
 
     usdcMint = await createMint(
       provider.connection,
@@ -70,7 +72,15 @@ describe('escrow', () => {
     const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
 
     await program.methods
-      .initEscrow([...orderId], [...orderHash], [...termsHash], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...orderHash],
+        [...termsHash],
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey,
         escrow: escrowPda,
@@ -135,7 +145,15 @@ describe('escrow', () => {
     const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
 
     await program.methods
-      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...randomBytes(32)], // order_hash
+        [...randomBytes(32)], // terms_hash
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
         systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
@@ -174,7 +192,15 @@ describe('escrow', () => {
     const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
 
     await program.methods
-      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...randomBytes(32)], // order_hash
+        [...randomBytes(32)], // terms_hash
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
         systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
@@ -218,7 +244,15 @@ describe('escrow', () => {
     // For now, assert the threshold check fires by trying an above-threshold
     // call.
     await program.methods
-      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...randomBytes(32)], // order_hash
+        [...randomBytes(32)], // terms_hash
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
         systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
@@ -263,7 +297,15 @@ describe('escrow', () => {
     const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
 
     await program.methods
-      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...randomBytes(32)], // order_hash
+        [...randomBytes(32)], // terms_hash
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
         systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
@@ -312,7 +354,15 @@ describe('escrow', () => {
     const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
 
     await program.methods
-      .initEscrow([...orderId], [...randomBytes(32)], [...randomBytes(32)], amount)
+      .initEscrow(
+        [...orderId],
+        [...randomBytes(32)], // listing_id
+        [...randomBytes(32)], // order_hash
+        [...randomBytes(32)], // terms_hash
+        amount,
+        assistant.publicKey, // expected_assistant (C-2)
+        arbiter.publicKey, // arbiter (M-2)
+      )
       .accounts({
         customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
         systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
@@ -334,6 +384,140 @@ describe('escrow', () => {
       threw = true;
     }
     assert.equal(threw, true, 'escrow PDA should be closed after cancel_pre_fund');
+  });
+
+  // ---------------------------------------------------------------------------
+  // C-2: assistant binding is authenticated. Only the customer-approved
+  // expected_assistant may bind to a funded escrow; an arbitrary signer cannot.
+  // ---------------------------------------------------------------------------
+  it('rejects accept_listing from a signer who is not the customer-approved assistant (C-2)', async () => {
+    const orderId = randomBytes(32);
+    const amount = new BN(4_000_000);
+    const [escrowPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from('escrow'), orderId, customer.publicKey.toBuffer()],
+      program.programId,
+    );
+    const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
+
+    await program.methods
+      .initEscrow(
+        [...orderId], [...randomBytes(32)], [...randomBytes(32)], [...randomBytes(32)],
+        amount, assistant.publicKey, arbiter.publicKey,
+      )
+      .accounts({
+        customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
+        systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+      })
+      .signers([customer]).rpc();
+    await program.methods.fundEscrow()
+      .accounts({ customer: customer.publicKey, escrow: escrowPda, customerUsdc, vaultUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([customer]).rpc();
+
+    // A signer who is not escrow.expected_assistant attempts to bind.
+    const attacker = Keypair.generate();
+    await fundLamports(provider, attacker.publicKey, 1);
+    await expectError(
+      program.methods.acceptListing()
+        .accounts({ assistant: attacker.publicKey, escrow: escrowPda })
+        .signers([attacker]).rpc(),
+      'Unauthorized',
+    );
+
+    // The approved assistant still succeeds.
+    await program.methods.acceptListing()
+      .accounts({ assistant: assistant.publicKey, escrow: escrowPda })
+      .signers([assistant]).rpc();
+    const esc = await program.account.escrow.fetch(escrowPda);
+    expect(esc.state.inProgress !== undefined).to.equal(true);
+  });
+
+  // ---------------------------------------------------------------------------
+  // M-2: Disputed is no longer terminal. resolve_dispute (arbiter-gated) exits
+  // it, either refunding the customer (Refunded) or releasing to the assistant
+  // (Completed).
+  // ---------------------------------------------------------------------------
+  async function driveToDisputed(amount: anchor.BN): Promise<{ escrowPda: PublicKey; vaultUsdc: PublicKey }> {
+    const orderId = randomBytes(32);
+    const [escrowPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from('escrow'), orderId, customer.publicKey.toBuffer()],
+      program.programId,
+    );
+    const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, escrowPda, true);
+
+    await program.methods
+      .initEscrow(
+        [...orderId], [...randomBytes(32)], [...randomBytes(32)], [...randomBytes(32)],
+        amount, assistant.publicKey, arbiter.publicKey,
+      )
+      .accounts({
+        customer: customer.publicKey, escrow: escrowPda, usdcMint, vaultUsdc,
+        systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+      })
+      .signers([customer]).rpc();
+    await program.methods.fundEscrow()
+      .accounts({ customer: customer.publicKey, escrow: escrowPda, customerUsdc, vaultUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([customer]).rpc();
+    await program.methods.acceptListing()
+      .accounts({ assistant: assistant.publicKey, escrow: escrowPda })
+      .signers([assistant]).rpc();
+    await program.methods.disputeDelivery()
+      .accounts({ disputer: customer.publicKey, escrow: escrowPda })
+      .signers([customer]).rpc();
+    return { escrowPda, vaultUsdc };
+  }
+
+  it('resolve_dispute refunds the customer and moves to Refunded (M-2)', async () => {
+    const amount = new BN(6_000_000);
+    const { escrowPda, vaultUsdc } = await driveToDisputed(amount);
+
+    const before = await getTokenAccount(provider.connection, customerUsdc);
+    await program.methods.resolveDispute(true)
+      .accounts({
+        arbiter: arbiter.publicKey, escrow: escrowPda, vaultUsdc,
+        customerUsdc, assistantUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .signers([arbiter]).rpc();
+    const after = await getTokenAccount(provider.connection, customerUsdc);
+
+    expect(Number(after.amount) - Number(before.amount)).to.equal(6_000_000);
+    const esc = await program.account.escrow.fetch(escrowPda);
+    expect(esc.state.refunded !== undefined).to.equal(true);
+  });
+
+  it('resolve_dispute can release to the assistant and moves to Completed (M-2)', async () => {
+    const amount = new BN(7_000_000);
+    const { escrowPda, vaultUsdc } = await driveToDisputed(amount);
+
+    const before = await getTokenAccount(provider.connection, assistantUsdc);
+    await program.methods.resolveDispute(false)
+      .accounts({
+        arbiter: arbiter.publicKey, escrow: escrowPda, vaultUsdc,
+        customerUsdc, assistantUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .signers([arbiter]).rpc();
+    const after = await getTokenAccount(provider.connection, assistantUsdc);
+
+    expect(Number(after.amount) - Number(before.amount)).to.equal(7_000_000);
+    const esc = await program.account.escrow.fetch(escrowPda);
+    expect(esc.state.completed !== undefined).to.equal(true);
+  });
+
+  it('rejects resolve_dispute from a non-arbiter (M-2)', async () => {
+    const amount = new BN(5_000_000);
+    const { escrowPda, vaultUsdc } = await driveToDisputed(amount);
+
+    // customer is not the recorded arbiter; the constraint must reject.
+    await expectError(
+      program.methods.resolveDispute(true)
+        .accounts({
+          arbiter: customer.publicKey, escrow: escrowPda, vaultUsdc,
+          customerUsdc, assistantUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([customer]).rpc(),
+      'Unauthorized',
+    );
   });
 });
 
