@@ -24,6 +24,8 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 | `docs/tokenomics/model.md` | Token-track economics (gated on securities opinion). | Tokenomics Engineer |
 | `docs/architecture/v2-architecture.md` | High-level architecture (to be expanded). | Lead Smart Contract Engineer |
 | `docs/testing/verification-criteria.md` | Audit, coverage, formal-verification bars. | QA Lead + Security Lead |
+| `docs/spec/` | Full product/economic spec, investor one-pager, token schedule (moved from the old `documents/`). | PM + Tokenomics |
+| `docs/sprint-0/` | Sprint-0 task records (ADV-001, LEGAL-001). | PM |
 | `docs/templates/` | Templates for the above. | Project Manager |
 
 ## Templates

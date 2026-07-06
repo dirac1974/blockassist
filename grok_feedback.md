@@ -4,6 +4,31 @@
 
 ---
 
+## 2026-07-05 — AUDIT-002
+
+**Branch**: `feature/AUDIT-002-recommendations` (off `feature/AUDIT-001-bugfixes`)
+**Agent**: Audit remediation (Claude)
+**Task ID**: AUDIT-002
+**Commits**: `8c3253e` contracts · `1f5474b` contract tests · `7e29e2a` mobile · `9adf99d` docs/dead-code
+**Changes Made**: Implemented the remaining "not fixed" items from Fable's audit.
+- **C-3 (build)**: `contracts/Cargo.toml` → `[workspace]`; per-program `Cargo.toml` (`crate-type=["cdylib","lib"]`, `idl-build` features); all 5 programs registered in `Anchor.toml` with unique placeholder IDs; unique per-program `declare_id!` (was the shared System-Program key); added `contracts/package.json` + `tsconfig.json`.
+- **C-2 (assistant binding)**: `init_escrow` now records `expected_assistant` (the marketplace lister the customer chose) + `listing_id`; `accept_listing` binds only that key. Chose customer-approval binding over a live marketplace-listing CPI to avoid coupling the escrow to the marketplace's account lifecycle (marketplace now *closes* listings on terminal transitions — see rent-leak fix). Both are audit-sanctioned links; this one is self-contained and does not risk the C-3 build.
+- **M-2 (dispute exit)**: arbiter-gated `resolve_dispute(refund_customer)` exits `Disputed` → `Refunded` (customer) or `Completed` (assistant). `EscrowState::Refunded` is now actually assigned. Added `arbiter` to the escrow, set at init.
+- **WORK_TIMEOUT_SECS**: `reclaim_expired` refunds the customer if the assistant never delivers within the timeout of `accepted_at`.
+- **Marketplace rent leaks**: close fee-vault + listing PDA on Accepted/Cancelled/Expired (rent → lister); forfeited fees swept to a `FEE_TREASURY` placeholder on Expire.
+- **C-4 (dispute program)**: rewrote the non-compiling sketch into a complete arbiter-resolved bond escrow; deferred the jury design to `programs/dispute/PLANNED.md`.
+- **Registry**: fleshed the empty no-op (no `declare_id!`) into a minimal assistant-profile registry so the workspace builds.
+- **Mobile ESLint**: `mobile/.eslintrc.js` (extends expo + ts); `npm run lint`/`typecheck`/177-test vitest all pass.
+- **Docs/dead-code**: consolidated on `docs/` (moved `documents/` → `docs/spec/`, folded root `sprint-0/` into `docs/sprint-0/`, removed root duplicate PROJECT_STATUS/Decisions + stale stubs); removed `web/` (+ `ci-web.yml`) and root `tests/`.
+
+**Test Results**: mobile `vitest` 177/177 + `tsc`/`eslint` clean. Contracts NOT compiled locally (no Rust/Anchor toolchain in env) — the workspace/build wiring and all Rust changes need an `anchor build` + `anchor test` pass on a toolchain host to confirm.
+**Deployment Status Update**: feature branch only; do NOT merge — Fable reviews. Placeholder program IDs + `FEE_TREASURY` must be replaced (`anchor keys sync`) before any devnet.
+**Issues / Blockers**: (1) Contract build unverified in this env — needs toolchain CI. (2) No `contracts/` lockfile committed (offline; generate on a networked host). (3) Slashing still halted (ADV-F-005); dispute jury path intentionally unshipped.
+**Grok Feedback / Questions**:
+1. C-2 binding is customer-approval based (`expected_assistant`) rather than a marketplace CPI — confirm this satisfies the fund-safety intent, or request the cross-program `Listing` check as a hardening follow-up.
+2. `arbiter` is a per-escrow pubkey set by the customer at init — confirm whether a protocol-level arbiter registry is preferred before mainnet.
+3. `FEE_TREASURY` and all 5 program IDs are deterministic placeholders — Ops must supply the real keys.
+
 ## 2026-07-05 — AUDIT-001
 
 **Branch**: `feature/AUDIT-001-bugfixes`

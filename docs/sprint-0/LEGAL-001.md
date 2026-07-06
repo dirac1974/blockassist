@@ -32,11 +32,9 @@ LEGAL-001 work resumes when **any** of:
 
 - Cross-reference: `docs/decisions/DECISIONS.md` (entry "2026-05-25 — LEGAL-001 deferred").
 - Cross-reference: `grok_feedback.md` (entry under task `DEFER-LEGAL-001`).
-- Cross-reference: `CLAUDE_START_PROMPT.md` (scope note added).
 
 ## Reviser path
 
 If a contributor disagrees with the deferral, they may open a PR that:
 1. Updates this file to status `ACTIVE` with the new rationale.
 2. Adds a new dated entry in `DECISIONS.md` referencing PM ratification.
-3. Updates `CLAUDE_START_PROMPT.md` to remove the scope note.
