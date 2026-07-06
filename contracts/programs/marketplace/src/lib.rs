@@ -227,7 +227,10 @@ pub struct AcceptListing<'info> {
     pub listing: Account<'info, Listing>,
     #[account(mut, token::mint = listing.usdc_mint, token::authority = listing)]
     pub fee_vault_usdc: Account<'info, TokenAccount>,
-    #[account(mut, token::mint = listing.usdc_mint)]
+    // SECURITY (AUDIT-001 M-4): pin the fee-refund destination to the lister,
+    // matching CancelListing below. Without it, the taker could pass their own
+    // ATA and pocket the lister's refunded listing fee.
+    #[account(mut, token::mint = listing.usdc_mint, token::authority = listing.lister)]
     pub lister_usdc: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }

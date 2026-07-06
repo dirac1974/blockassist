@@ -3,13 +3,11 @@ import { View, Text, FlatList, Switch, StyleSheet, Platform } from 'react-native
 import { SafeAreaView } from 'react-native';
 import {
   Event,
-  computeEventBoost,
   fetchUpcomingEvents,
 } from '../services/events';
 import EventCard from '../components/EventCard';
 import {
   getZoneAt,
-  zoneDemandMultiplier,
 } from '../services/hot-zones';
 import { isNightTime, themeFor } from '../services/night-mode';
 import ZoneIndicator from '../components/ZoneIndicator';

@@ -32,6 +32,20 @@ describe('timeAgo', () => {
   it('handles weeks', () => {
     expect(timeAgo(now - 14 * 24 * 3_600_000, now)).toBe('2 weeks ago');
   });
+  it('handles months', () => {
+    expect(timeAgo(now - 60 * 24 * 3_600_000, now)).toBe('2 months ago');
+  });
+  it('does not report "0 years ago" in the 360–364 day gap (regression)', () => {
+    const day = 24 * 3_600_000;
+    // Previously days 360–364 fell through the month branch (mo=12) into
+    // Math.floor(day/365)=0 → "0 years ago". Must read "1 year ago".
+    for (const d of [360, 362, 364, 365, 400]) {
+      expect(timeAgo(now - d * day, now)).toBe('1 year ago');
+    }
+  });
+  it('pluralizes years past the first', () => {
+    expect(timeAgo(now - 800 * 24 * 3_600_000, now)).toBe('2 years ago');
+  });
 });
 
 describe('formatRemaining', () => {

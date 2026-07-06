@@ -50,6 +50,12 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
   const [status, setStatus] = useState<PermissionStatus>('unknown');
   const [location, setLocation] = useState<UserLocation | null>(null);
   const watcherRef = useRef<{ remove: () => void } | null>(null);
+  const mountedRef = useRef(true);
+  // Bumped on every request() and on unmount so stale in-flight async work
+  // (a slow getCurrentPositionAsync, a late watch callback) can detect it has
+  // been superseded and skip its setState — preventing update-after-unmount
+  // warnings and one request clobbering a newer one's result.
+  const requestSeqRef = useRef(0);
 
   const applyPermission = (perm: Location.PermissionResponse): PermissionStatus => {
     if (perm.status === 'granted') return 'granted';
@@ -57,11 +63,13 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
     return 'denied';
   };
 
-  const startWatch = async (): Promise<void> => {
+  const startWatch = async (seq: number): Promise<void> => {
     watcherRef.current?.remove();
-    watcherRef.current = await Location.watchPositionAsync(
+    watcherRef.current = null;
+    const sub = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 5_000 },
       (pos) => {
+        if (!mountedRef.current || seq !== requestSeqRef.current) return;
         setLocation({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -71,23 +79,35 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
         });
       },
     );
+    // If unmounted or superseded while awaiting subscription setup, drop it.
+    if (!mountedRef.current || seq !== requestSeqRef.current) {
+      sub.remove();
+      return;
+    }
+    watcherRef.current = sub;
   };
 
   const request = async (): Promise<void> => {
+    const seq = ++requestSeqRef.current;
+    const live = (): boolean => mountedRef.current && seq === requestSeqRef.current;
+
     if (opts.forceDemo) {
-      setStatus('granted');
-      setLocation({ ...DEMO_LOCATION, ts: now() });
+      if (live()) {
+        setStatus('granted');
+        setLocation({ ...DEMO_LOCATION, ts: now() });
+      }
       return;
     }
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       const next = applyPermission(perm);
-      setStatus(next);
+      if (live()) setStatus(next);
       if (next !== 'granted') {
-        setLocation({ ...DEMO_LOCATION, ts: now() });
+        if (live()) setLocation({ ...DEMO_LOCATION, ts: now() });
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      if (!live()) return;
       setLocation({
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
@@ -95,16 +115,27 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
         accuracyM: pos.coords.accuracy ?? null,
         demo: false,
       });
-      await startWatch();
+      // A watch failure must NOT undo an already-granted state with a real fix
+      // in hand — keep the fix; we simply lose continuous updates.
+      try {
+        await startWatch(seq);
+      } catch {
+        /* one-shot fix stands; no live tracking */
+      }
     } catch {
-      setStatus('denied');
-      setLocation({ ...DEMO_LOCATION, ts: now() });
+      if (live()) {
+        setStatus('denied');
+        setLocation({ ...DEMO_LOCATION, ts: now() });
+      }
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void request();
     return () => {
+      mountedRef.current = false;
+      requestSeqRef.current++; // invalidate any in-flight request + watcher
       watcherRef.current?.remove();
       watcherRef.current = null;
     };

@@ -76,9 +76,31 @@ export async function loadEmergencyContacts(): Promise<EmergencyContact[]> {
   return parseEmergencyContacts(raw) ?? [];
 }
 
+/**
+ * Keep only well-formed contacts (valid id/name/phone), then cap at MAX.
+ * Applied on write so persisted data survives a reload unchanged — previously
+ * validation lived only on the read path, so a save could "succeed" and then
+ * silently drop contacts on next load (data loss in a safety-critical feature).
+ */
+export function sanitizeEmergencyContacts(contacts: EmergencyContact[]): EmergencyContact[] {
+  const out: EmergencyContact[] = [];
+  for (const c of contacts) {
+    if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.phone !== 'string') continue;
+    if (!isValidPhone(c.phone)) continue;
+    out.push({
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      relation: typeof c.relation === 'string' ? c.relation : undefined,
+    });
+    if (out.length >= MAX_EMERGENCY_CONTACTS) break;
+  }
+  return out;
+}
+
 export async function saveEmergencyContacts(contacts: EmergencyContact[]): Promise<void> {
-  const trimmed = contacts.slice(0, MAX_EMERGENCY_CONTACTS);
-  await SecureStore.setItemAsync(KEY_EMERGENCY_CONTACTS, JSON.stringify(trimmed));
+  const clean = sanitizeEmergencyContacts(contacts);
+  await SecureStore.setItemAsync(KEY_EMERGENCY_CONTACTS, JSON.stringify(clean));
 }
 
 export async function clearEmergencyContacts(): Promise<void> {

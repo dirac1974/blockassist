@@ -366,7 +366,12 @@ pub struct AcceptDelivery<'info> {
     pub escrow: Account<'info, Escrow>,
     #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow)]
     pub vault_usdc: Account<'info, TokenAccount>,
-    #[account(mut, token::mint = escrow.usdc_mint)]
+    // SECURITY (AUDIT-001 C-1): pin the payout destination to the assistant
+    // recorded on the escrow. Without token::authority, the release path only
+    // checked the mint, so any caller (notably the permissionless cranker in
+    // finalize_optimistic) could redirect the escrowed USDC to a token account
+    // they control. This constraint makes redirection impossible.
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow.assistant)]
     pub assistant_usdc: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -383,7 +388,12 @@ pub struct FinalizeOptimistic<'info> {
     pub escrow: Account<'info, Escrow>,
     #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow)]
     pub vault_usdc: Account<'info, TokenAccount>,
-    #[account(mut, token::mint = escrow.usdc_mint)]
+    // SECURITY (AUDIT-001 C-1): pin the payout destination to the assistant
+    // recorded on the escrow. Without token::authority, the release path only
+    // checked the mint, so any caller (notably the permissionless cranker in
+    // finalize_optimistic) could redirect the escrowed USDC to a token account
+    // they control. This constraint makes redirection impossible.
+    #[account(mut, token::mint = escrow.usdc_mint, token::authority = escrow.assistant)]
     pub assistant_usdc: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }

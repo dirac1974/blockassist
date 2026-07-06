@@ -1,4 +1,4 @@
-import { ScrollView, View, Text, TextInput, StyleSheet, Alert } from 'react-native';
+import { ScrollView, Text, TextInput, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Button } from '../components/Button';

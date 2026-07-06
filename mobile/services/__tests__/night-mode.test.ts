@@ -18,42 +18,53 @@ import {
   triggerSOS,
 } from '../night-mode';
 
-function localDate(year: number, month: number, day: number, hour: number): Date {
-  // Use local time so isNightTime's getHours() reads the intended hour.
-  return new Date(year, month - 1, day, hour, 0, 0, 0);
+// Build an instant at the given Las Vegas wall-clock time. May 2026 is PDT
+// (UTC-07:00), so the explicit offset makes these assertions machine-independent:
+// isNightTime interprets them in America/Los_Angeles regardless of the CI TZ.
+// (The previous local-time helper silently passed on any machine and thereby
+// masked the device-timezone bug this suite is meant to guard.)
+function vegasDate(day: number, hour: number, minute = 0): Date {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return new Date(`2026-05-${p(day)}T${p(hour)}:${p(minute)}:00-07:00`);
 }
 
 describe('isNightTime', () => {
-  it('is true at 23:00', () => {
-    expect(isNightTime(localDate(2026, 5, 25, 23))).toBe(true);
+  it('is true at 23:00 LV', () => {
+    expect(isNightTime(vegasDate(25, 23))).toBe(true);
   });
-  it('is true at 02:00 (after midnight)', () => {
-    expect(isNightTime(localDate(2026, 5, 26, 2))).toBe(true);
+  it('is true at 02:00 LV (after midnight)', () => {
+    expect(isNightTime(vegasDate(26, 2))).toBe(true);
   });
-  it('is false at 09:00', () => {
-    expect(isNightTime(localDate(2026, 5, 25, 9))).toBe(false);
+  it('is false at 09:00 LV', () => {
+    expect(isNightTime(vegasDate(25, 9))).toBe(false);
   });
   it('is false at NIGHT_END_HOUR', () => {
-    expect(isNightTime(localDate(2026, 5, 26, NIGHT_END_HOUR))).toBe(false);
+    expect(isNightTime(vegasDate(26, NIGHT_END_HOUR))).toBe(false);
   });
   it('is true at NIGHT_START_HOUR', () => {
-    expect(isNightTime(localDate(2026, 5, 25, NIGHT_START_HOUR))).toBe(true);
+    expect(isNightTime(vegasDate(25, NIGHT_START_HOUR))).toBe(true);
+  });
+  it('keys off Las Vegas time, not the device — a UTC instant that is night in LV but not UTC still reads night', () => {
+    // 2026-05-26T05:30:00Z is 22:30 PDT (night in LV) but 05:30 UTC (day).
+    expect(isNightTime(new Date('2026-05-26T05:30:00Z'))).toBe(true);
+    // Same instant evaluated in UTC is NOT night, proving the tz is applied.
+    expect(isNightTime(new Date('2026-05-26T05:30:00Z'), 'UTC')).toBe(false);
   });
 });
 
 describe('nightlifeBoostFor', () => {
   it('returns 1 during the day', () => {
-    expect(nightlifeBoostFor(localDate(2026, 5, 25, 12))).toBe(1);
+    expect(nightlifeBoostFor(vegasDate(25, 12))).toBe(1);
   });
   it('returns NIGHTLIFE_BOOST_MULTIPLIER at night', () => {
-    expect(nightlifeBoostFor(localDate(2026, 5, 25, 23))).toBe(NIGHTLIFE_BOOST_MULTIPLIER);
+    expect(nightlifeBoostFor(vegasDate(25, 23))).toBe(NIGHTLIFE_BOOST_MULTIPLIER);
   });
 });
 
 describe('theme', () => {
   it('returns LIGHT during the day, DARK at night', () => {
-    expect(themeFor(localDate(2026, 5, 25, 12))).toBe(LIGHT_THEME);
-    expect(themeFor(localDate(2026, 5, 25, 23))).toBe(DARK_THEME);
+    expect(themeFor(vegasDate(25, 12))).toBe(LIGHT_THEME);
+    expect(themeFor(vegasDate(25, 23))).toBe(DARK_THEME);
   });
   it('themes have status labels', () => {
     expect(LIGHT_THEME.status).toBe('light');

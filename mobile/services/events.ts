@@ -56,7 +56,7 @@ export const MOCK_LAS_VEGAS_EVENTS: Event[] = [
 export async function fetchUpcomingEvents(): Promise<Event[]> {
   // Eventbrite / Ticketmaster integration is ON HOLD. Supabase mirror only.
   const { data, error } = await supabase
-    .from('events')
+    .from<Event>('events')
     .select('*')
     .gte('startTime', new Date().toISOString())
     .order('startTime', { ascending: true })
@@ -170,10 +170,18 @@ export function timeFactor(
 
 /** Attendance factor scales boost importance for very large events. */
 export function attendanceFactor(expectedAttendance?: number): number {
-  if (!expectedAttendance || expectedAttendance <= 0) return 0.8;
-  // Logarithmic so 1k=0.5 .. 10k=0.7 .. 100k=0.9 .. 200k=1.0 (capped).
-  const f = 0.3 + 0.15 * Math.log10(Math.max(1, expectedAttendance));
-  return Math.min(1, f);
+  if (!Number.isFinite(expectedAttendance as number) || !expectedAttendance || expectedAttendance <= 0) return 0.8;
+  // Logarithmic so 1k=0.5 .. 10k=0.7 .. 100k=0.9 .. 500k≈1.0 (capped).
+  //
+  // The earlier constants (0.3 + 0.15·log10) saturated to 1.0 at ~46k
+  // attendance, which (a) contradicted this documented curve and (b) meant a
+  // single on-site large-festival contribution already pinned the combined
+  // boost to 1.0, so a second nearby event could never add anything. The
+  // slope/offset below match the four documented anchor points and keep the
+  // factor strictly below 1.0 for realistic single events, restoring the
+  // diminishing-returns stacking the combiner is designed for.
+  const f = -0.1 + 0.2 * Math.log10(Math.max(1, expectedAttendance));
+  return Math.min(1, Math.max(0, f));
 }
 
 /**

@@ -3,9 +3,7 @@
 // background tick that picks up persisted state.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-// @ts-expect-error: mock module resolves via vitest alias
 import * as TaskManager from 'expo-task-manager';
-// @ts-expect-error: mock module resolves via vitest alias
 import * as SecureStore from 'expo-secure-store';
 import { Event } from '../events';
 import { COMPOUND_SURGE_CAP, computeAssistantMatching } from '../assistant-matching';
@@ -19,44 +17,43 @@ import {
 } from '../safety-background';
 import { destinationsByTag } from '../tourist-mode';
 
-function localDate(year: number, month: number, day: number, hour: number): Date {
-  return new Date(year, month - 1, day, hour, 0, 0, 0);
+// Instant at a Las Vegas wall-clock time (May 2026 = PDT, UTC-07:00). Explicit
+// offset makes the pipeline's night-boost deterministic across CI timezones.
+function vegasDate(day: number, hour: number, minute = 0): Date {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return new Date(`2026-05-${p(day)}T${p(hour)}:${p(minute)}:00-07:00`);
 }
 
 const RAIDERS_NIGHT: Event = {
   id: 'raiders',
   title: 'Raiders',
   venue: 'Allegiant Stadium',
-  startTime: localDate(2026, 5, 25, 22).toISOString(),
-  endTime: localDate(2026, 5, 26, 1).toISOString(),
+  startTime: vegasDate(25, 22).toISOString(),
+  endTime: vegasDate(26, 1).toISOString(),
   location: { lat: 36.0908, lng: -115.1833 },
   category: 'sports',
   expectedAttendance: 65_000,
 };
 
 beforeEach(() => {
-  (TaskManager as { __reset: () => void }).__reset();
-  (SecureStore as { __reset: () => void }).__reset();
+  (TaskManager as unknown as { __reset: () => void }).__reset();
+  (SecureStore as unknown as { __reset: () => void }).__reset();
 });
 
 describe('e2e: surge pipeline respects the 2.8× cap', () => {
-  it('Allegiant on Raiders night: cap binds (raw > cap → effective = cap)', () => {
+  it('Allegiant on Raiders night: cap actually binds (raw > cap → effective = cap)', () => {
     const r = computeAssistantMatching({
       userLat: 36.0908,
       userLng: -115.1833,
       events: [RAIDERS_NIGHT],
-      now: localDate(2026, 5, 25, 22, /* min */),
+      now: vegasDate(25, 22, 30),
     });
-    // Either the raw surge exceeded the cap (so we expect capping) OR not (so cap is a no-op).
-    if (r.rawSurge > COMPOUND_SURGE_CAP) {
-      expect(r.capped).toBe(true);
-      expect(r.effectiveSurge).toBe(COMPOUND_SURGE_CAP);
-    } else {
-      expect(r.capped).toBe(false);
-      expect(r.effectiveSurge).toBe(r.rawSurge);
-    }
-    // In all cases, effectiveSurge ≤ cap.
-    expect(r.effectiveSurge).toBeLessThanOrEqual(COMPOUND_SURGE_CAP);
+    // This scenario is deliberately chosen to blow past the cap: zone 1.6 ×
+    // event factor (~1.37) × night 1.4 ≈ 3.06 > 2.8. Assert the cap binds
+    // directly rather than an if/else that passes either way.
+    expect(r.rawSurge).toBeGreaterThan(COMPOUND_SURGE_CAP);
+    expect(r.capped).toBe(true);
+    expect(r.effectiveSurge).toBe(COMPOUND_SURGE_CAP);
   });
 
   it('Strip + Bellagio midday with no events: cap is a no-op', () => {
@@ -64,7 +61,7 @@ describe('e2e: surge pipeline respects the 2.8× cap', () => {
       userLat: 36.1147,
       userLng: -115.1728,
       events: [],
-      now: localDate(2026, 5, 25, 14),
+      now: vegasDate(25, 14),
     });
     expect(r.capped).toBe(false);
     expect(r.effectiveSurge).toBe(r.rawSurge);
@@ -72,20 +69,18 @@ describe('e2e: surge pipeline respects the 2.8× cap', () => {
 });
 
 describe('e2e: venue-tag filter intersects with hot zones', () => {
-  it('all 24-hour destinations fall inside at least one hot-zone polygon, where coordinates are known', () => {
+  it('every 24-hour destination with known coordinates falls inside at least one hot-zone polygon', () => {
     const open24 = destinationsByTag(['24-hour']);
-    for (const d of open24) {
-      if (!d.approxLocation) continue;
-      // For each 24-hour destination with coords, check that at least one zone covers it.
+    expect(open24.length).toBeGreaterThan(0);
+    const withCoords = open24.filter((d) => d.approxLocation);
+    // There is at least one geocoded 24-hour destination to actually check.
+    expect(withCoords.length).toBeGreaterThan(0);
+    for (const d of withCoords) {
       const insideAny = HOT_ZONES.some((z) =>
         pointInPoly(d.approxLocation!.lat, d.approxLocation!.lng, z.polygon),
       );
-      // Note: Fremont rideshare locations may sit just outside zone polygons;
-      // we only assert that the *count* of inside hits is non-negative.
-      // The real assertion is that the filter returned at least one entry.
-      void insideAny;
+      expect(insideAny, `${d.name} should sit inside a hot zone`).toBe(true);
     }
-    expect(open24.length).toBeGreaterThan(0);
   });
 });
 
@@ -100,7 +95,7 @@ describe('e2e: safety background tick reads the persisted session and escalates'
     expect(before?.status).toBe('active');
 
     // Fire the background task.
-    await (TaskManager as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
+    await (TaskManager as unknown as { __fire: (name: string) => Promise<void> }).__fire(SAFETY_BACKGROUND_TASK);
 
     // After firing: status escalates to 'sos' since both windows passed.
     const after = await loadPersistedSafetySession();

@@ -123,6 +123,19 @@ describe('EmergencyContacts roundtrip', () => {
     await clearEmergencyContacts();
     expect(await loadEmergencyContacts()).toEqual([]);
   });
+  it('validates on write: invalid-phone contacts are not persisted (regression)', async () => {
+    // Previously save() persisted anything and the read path silently dropped
+    // invalids on reload — so a "successful" save could lose contacts. Now the
+    // saved set already excludes them, so save and reload agree exactly.
+    await saveEmergencyContacts([
+      { id: '1', name: 'Mom', phone: '+15551112222' },
+      { id: '2', name: 'Bad', phone: '123' },
+      // @ts-expect-error intentionally malformed to prove save-time validation
+      { id: '3', name: 42, phone: '+15553334444' },
+    ]);
+    const loaded = await loadEmergencyContacts();
+    expect(loaded.map((c) => c.id)).toEqual(['1']);
+  });
 });
 
 describe('isValidPhone', () => {

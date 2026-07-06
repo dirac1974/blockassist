@@ -1,4 +1,4 @@
-import { SectionList, View, Text, StyleSheet } from 'react-native';
+import { SectionList, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Card } from '../../components/Card';
 import { StatusPill } from '../../components/StatusPill';

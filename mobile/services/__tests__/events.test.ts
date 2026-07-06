@@ -87,15 +87,29 @@ describe('timeFactor', () => {
 
 describe('attendanceFactor', () => {
   it('is bounded to [0,1]', () => {
-    expect(attendanceFactor(1)).toBeGreaterThan(0);
+    expect(attendanceFactor(1)).toBeGreaterThanOrEqual(0);
     expect(attendanceFactor(1)).toBeLessThanOrEqual(1);
     expect(attendanceFactor(10_000_000)).toBeLessThanOrEqual(1);
+  });
+  it('matches the documented log curve at its anchor points', () => {
+    // Pins the corrected constants (-0.1 + 0.2·log10) so the curve can't
+    // silently regress to a premature-saturation form again.
+    expect(attendanceFactor(1_000)).toBeCloseTo(0.5, 5);
+    expect(attendanceFactor(10_000)).toBeCloseTo(0.7, 5);
+    expect(attendanceFactor(100_000)).toBeCloseTo(0.9, 5);
+  });
+  it('does NOT saturate at mid-size events (so stacking still adds value)', () => {
+    // 50k must stay strictly below 1 — the old curve pinned it (and everything
+    // above ~46k) to exactly 1.0, which broke multi-event stacking.
+    expect(attendanceFactor(50_000)).toBeLessThan(1);
+    expect(attendanceFactor(150_000)).toBeLessThan(1);
   });
   it('grows with attendance', () => {
     expect(attendanceFactor(1_000)).toBeLessThan(attendanceFactor(100_000));
   });
-  it('returns a default when missing', () => {
+  it('returns a default when missing or non-finite', () => {
     expect(attendanceFactor(undefined)).toBe(0.8);
+    expect(attendanceFactor(NaN)).toBe(0.8);
   });
 });
 
