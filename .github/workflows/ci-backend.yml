@@ -54,7 +54,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned: "latest" resolves through the GitHub API and hits its rate limit.
+          version: 3.6.0
       - name: Start local stack (migrations + seed)
         run: supabase start --workdir backend -x studio,imgproxy,logflare,vector
       - name: Reset database (re-applies migrations + seed from scratch)
