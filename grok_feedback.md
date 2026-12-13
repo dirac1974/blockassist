@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-13 — REVIEW-2026-12-13
+
+**Commit SHA**: ad54ad6f4fd38489c847f925f4ed8999940966ff
+**Date**: 2026-12-13
+**Agent**: Claude (Project Manager / doc owner)
+**Task ID**: REVIEW-2026-12-13 (docs: DOCS-005)
+**Changes Made**: Full project review of `main` @ `5249bb4` and plan revision. Added `docs/review/2026-12-13-review.md` (ranked findings, file:line, PR mapping) and `docs/ROADMAP.md` (canonical phases 0–9 with exit criteria and open owner decisions; audits + multisig moved before any real-funds pilot; jury is the dispute target, mediator the interim). Logged five owner rulings in `docs/decisions/DECISIONS.md`. Rewrote `docs/status/PROJECT_STATUS.md` (milestone checklist replaces "~35%"). No-token banners on spec/tokenomics docs; yield/profit claims removed from Quick Start and Investor One-Pager; fee-conflict table in `docs/alternatives/no-token-spec.md`. Stale-doc fixes (README, ISSUES.md, docs index, `docs/claude.md`, v2-architecture, dispute summary, LV backlog).
+**Test Results**: N/A (doc-only commit). Review findings: CI red on `main` since 2026-07-05; contract tests never executed; mobile 177 vitest pass locally.
+**Deployment Status Update**: None. Branches: `feature/DOCS-005-plan-revision` (this), `feature/CI-002-green`, `feature/CONTRACT-004-security-fixes`, `feature/MOBILE-007-safety-ci-fixes`.
+**Issues / Blockers**: CI red blocks every merge until CI-002 lands. LEGAL-001 deferred ~6.5 months; blocks phase 8 and the timeline restart. Finding-to-PR mapping in the review must be checked against each PR's diff.
+**Grok Feedback / Questions**:
+1. Fee level and recipient for the no-token pilot.
+2. Pay/restaurant model: escrow covers delivery fee + tip only, or goods too with grocery reimbursement.
+3. Pilot jurisdiction and legal budget (lifts LEGAL-001).
+4. Who is mediator; multisig signers for admin, upgrade, treasury.
+5. Off-chain stack (Supabase vs alternatives) and evidence storage.
+6. Jury parameters: size, juror eligibility, randomness source, vote curve.
+
 ## 2026-07-05 — AUDIT-002
 
 **Branch**: `feature/AUDIT-002-recommendations` (off `feature/AUDIT-001-bugfixes`)
