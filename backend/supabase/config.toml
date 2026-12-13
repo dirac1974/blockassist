@@ -41,3 +41,8 @@ import_map = "./functions/import_map.json"
 [functions.link-wallet]
 verify_jwt = true
 import_map = "./functions/import_map.json"
+
+# MOBILE-008: callers hold a Privy token, not a Supabase JWT; the function verifies it itself.
+[functions.auth-exchange]
+verify_jwt = false
+import_map = "./functions/import_map.json"
