@@ -59,7 +59,18 @@ solana balance (solana-keygen pubkey "$keys\deployer.json")
 
 The CLI airdrop is rate-limited (a few SOL per request, a few requests per IP per day; it often fails with "rate limit" or "airdrop request failed"). If it does, use the web faucet at https://faucet.solana.com (paste the deployer public key, choose devnet; signing in with GitHub raises the limit) and repeat until the balance is reached.
 
-**How much**: see §6. The `Plan` step of the workflow prints the exact figure from the built sizes and stops before sending anything if the balance is short.
+**How much: fund 15 SOL** (about 11.5 SOL is needed today; the rest is headroom for program growth, retries and the config transactions). Basis: a CI build of SDK-001 (`761f62b`) with fresh IDs and the live devnet rent (`getMinimumBalanceForRentExemption`, 2026-12-13):
+
+| Program | .so bytes | Allocated (`--max-len` 2x) | Kept as rent (SOL) |
+|---|---|---|---|
+| escrow | 508,456 | 1,016,912 | 2.62 |
+| marketplace | 398,304 | 796,608 | 2.05 |
+| collateral | 375,544 | 751,088 | 1.94 |
+| dispute | 472,864 | 945,728 | 2.44 |
+| registry | 209,592 | 419,184 | 1.08 |
+| **Total** | 1,964,760 | 3,929,520 | **10.13** + 1.31 for the largest temporary write buffer (refunded after each deploy) = **11.44** |
+
+Programdata rent is about 2× the .so size because `--max-len` reserves room for upgrades; the buffer holds one more copy while writing. CONTRACT-005 makes the programs somewhat larger, so the figure grows. The workflow's `Plan` step recomputes it from the actual build and the live rent, and stops before sending anything if the deployer is short. (At the older rent rate a local 1.18 validator still uses, the same deploy needs about 31 SOL.)
 
 ## 5. GitHub environment and secrets
 
