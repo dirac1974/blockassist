@@ -14,6 +14,7 @@
 import { Event, computeEventBoost } from './events';
 import { zoneDemandMultiplier } from './hot-zones';
 import { nightlifeBoostFor } from './night-mode';
+import { COMPOUND_SURGE_CAP } from './surge-cap';
 
 /**
  * Hard upper bound on the combined surge multiplier. Tokenomics owns this number.
@@ -34,7 +35,7 @@ import { nightlifeBoostFor } from './night-mode';
  * day) the cap is a no-op. Tests under `__tests__/assistant-matching.test.ts`
  * pin the cap and assert it is applied only when raw surge exceeds it.
  */
-export const COMPOUND_SURGE_CAP = 2.8;
+export { COMPOUND_SURGE_CAP } from './surge-cap';
 
 /**
  * Default weight applied to the event-boost score when composing the multiplier.

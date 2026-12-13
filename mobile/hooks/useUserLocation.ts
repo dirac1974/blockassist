@@ -45,11 +45,39 @@ export interface UseUserLocationOpts {
   forceDemo?: boolean;
 }
 
+export interface Removable {
+  remove: () => void;
+}
+
+/**
+ * Holds at most one live location subscription. set() removes the previous
+ * one first; clear() removes the current one. Extracted so the leak rules are
+ * testable without rendering the hook.
+ */
+export class WatcherSlot {
+  private current: Removable | null = null;
+
+  set(sub: Removable): void {
+    this.clear();
+    this.current = sub;
+  }
+
+  clear(): void {
+    const sub = this.current;
+    this.current = null;
+    sub?.remove();
+  }
+
+  get active(): boolean {
+    return this.current !== null;
+  }
+}
+
 export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocationResult {
   const now = opts.now ?? (() => Date.now());
   const [status, setStatus] = useState<PermissionStatus>('unknown');
   const [location, setLocation] = useState<UserLocation | null>(null);
-  const watcherRef = useRef<{ remove: () => void } | null>(null);
+  const watcherRef = useRef(new WatcherSlot());
   const mountedRef = useRef(true);
   // Bumped on every request() and on unmount so stale in-flight async work
   // (a slow getCurrentPositionAsync, a late watch callback) can detect it has
@@ -64,8 +92,7 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
   };
 
   const startWatch = async (seq: number): Promise<void> => {
-    watcherRef.current?.remove();
-    watcherRef.current = null;
+    watcherRef.current.clear();
     const sub = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 5_000 },
       (pos) => {
@@ -84,12 +111,15 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
       sub.remove();
       return;
     }
-    watcherRef.current = sub;
+    watcherRef.current.set(sub);
   };
 
   const request = async (): Promise<void> => {
     const seq = ++requestSeqRef.current;
     const live = (): boolean => mountedRef.current && seq === requestSeqRef.current;
+    // Drop the previous watcher up front: a re-request that ends in denial or an
+    // error must not leave the old subscription running.
+    watcherRef.current.clear();
 
     if (opts.forceDemo) {
       if (live()) {
@@ -137,8 +167,8 @@ export function useUserLocation(opts: UseUserLocationOpts = {}): UseUserLocation
       mountedRef.current = false;
       // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: bump the shared seq so in-flight closures self-invalidate
       requestSeqRef.current++; // invalidate any in-flight request + watcher
-      watcherRef.current?.remove();
-      watcherRef.current = null;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the slot object is stable for the hook's lifetime
+      watcherRef.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

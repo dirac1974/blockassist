@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { capSurge } from './surge-cap';
 
 // LV-001 / LV-003: Event-based matching.
 //
@@ -240,7 +241,8 @@ export function computeEventBoost(
 /**
  * Convenience for the matching engine: returns the multiplier to apply to
  * an assistant's base matching score. multiplierMax tunes how aggressive
- * the boost can get (1.5x by default).
+ * the boost can get (1.5x by default); the result is always clamped to
+ * COMPOUND_SURGE_CAP so a large multiplierMax cannot bypass the 2.8x cap.
  */
 export function computeMatchScore(
   baseScore: number,
@@ -251,7 +253,7 @@ export function computeMatchScore(
   multiplierMax: number = 1.5,
 ): { score: number; boost: EventBoostResult } {
   const boost = computeEventBoost(userLat, userLng, events, now);
-  const multiplier = 1 + (multiplierMax - 1) * boost.score;
+  const multiplier = capSurge(1 + (multiplierMax - 1) * boost.score);
   return { score: baseScore * multiplier, boost };
 }
 

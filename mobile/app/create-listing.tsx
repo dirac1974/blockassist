@@ -1,5 +1,4 @@
-import { ScrollView, Text, TextInput, StyleSheet, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ScrollView, Text, TextInput, StyleSheet } from 'react-native';
 import { useState } from 'react';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -8,33 +7,18 @@ const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 1000;
 
 export default function CreateListingScreen(): JSX.Element {
-  const router = useRouter();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priceUsdc, setPriceUsdc] = useState('');
   const [city, setCity] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
   const priceCents = parsePriceCents(priceUsdc);
   const validTitle = title.trim().length > 2 && title.length <= MAX_TITLE;
   const validDescription = description.trim().length > 5 && description.length <= MAX_DESCRIPTION;
   const validPrice = priceCents !== null && priceCents > 0 && priceCents <= 100_000_00; // hard cap $100k for sanity
   const validCity = city.trim().length > 1;
-  const canSubmit = !submitting && validTitle && validDescription && validPrice && validCity;
+  const formComplete = validTitle && validDescription && validPrice && validCity;
 
-  const onSubmit = async (): Promise<void> => {
-    if (!canSubmit) return;
-    setSubmitting(true);
-    try {
-      // TODO: SDK call to marketplace program. Placeholder for now.
-      await new Promise((r) => setTimeout(r, 600));
-      router.back();
-    } catch (e) {
-      Alert.alert('Could not create listing', (e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -83,7 +67,9 @@ export default function CreateListingScreen(): JSX.Element {
           autoCapitalize="words"
         />
 
-        <Button label={submitting ? 'Posting…' : 'Post listing'} onPress={onSubmit} disabled={!canSubmit} />
+        {/* Posting needs the marketplace SDK (later phase); the form validates but cannot submit yet. */}
+        <Button label="Post listing (coming soon)" disabled />
+        {formComplete && <Text style={styles.footnote}>Form looks good. Posting is not available yet.</Text>}
 
         <Text style={styles.footnote}>
           A small listing fee (refunded on completion) is deducted to prevent spam.

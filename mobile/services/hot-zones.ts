@@ -126,12 +126,17 @@ export function pointInPolygon(
   return inside;
 }
 
-/** Returns the zone the user is in (first match) or null. */
+/**
+ * Returns the containing zone with the highest demand multiplier (so the zone
+ * shown matches zoneDemandMultiplier), or null. Ties keep list order.
+ */
 export function getZoneAt(lat: number, lng: number, zones: HotZone[] = HOT_ZONES): HotZone | null {
+  let best: HotZone | null = null;
   for (const z of zones) {
-    if (pointInPolygon(lat, lng, z.polygon)) return z;
+    if (!pointInPolygon(lat, lng, z.polygon)) continue;
+    if (!best || z.demandMultiplier > best.demandMultiplier) best = z;
   }
-  return null;
+  return best;
 }
 
 /** Returns all zones containing the point. Some zones overlap (e.g. fremont ⊂ downtown). */

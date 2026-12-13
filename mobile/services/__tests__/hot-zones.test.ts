@@ -72,6 +72,21 @@ describe('zone detection', () => {
     ], demandMultiplier: 1.7, description: '' };
     expect(zoneDemandMultiplier(5, 5, [a as any, b as any])).toBe(1.7);
   });
+  it('getZoneAt returns the highest-multiplier containing zone, not the first listed', () => {
+    const a = { id: 'z-a' as const, name: 'A', polygon: [
+      { lat: 0, lng: 0 }, { lat: 0, lng: 10 }, { lat: 10, lng: 10 }, { lat: 10, lng: 0 },
+    ], demandMultiplier: 1.2, description: '' };
+    const b = { id: 'z-b' as const, name: 'B', polygon: [
+      { lat: 2, lng: 2 }, { lat: 2, lng: 8 }, { lat: 8, lng: 8 }, { lat: 8, lng: 2 },
+    ], demandMultiplier: 1.7, description: '' };
+    expect(getZoneAt(5, 5, [a as any, b as any])?.name).toBe('B');
+    expect(getZoneAt(1, 1, [a as any, b as any])?.name).toBe('A');
+  });
+  it('getZoneAt at Fremont picks Fremont (1.4x) over Downtown (1.3x), matching zoneDemandMultiplier', () => {
+    const z = getZoneAt(fremontPoint.lat, fremontPoint.lng);
+    expect(z?.id).toBe('fremont');
+    expect(z?.demandMultiplier).toBe(zoneDemandMultiplier(fremontPoint.lat, fremontPoint.lng));
+  });
   it('getAllZonesAt returns at least Fremont at the Fremont point', () => {
     expect(getAllZonesAt(fremontPoint.lat, fremontPoint.lng).map((z) => z.id))
       .toEqual(expect.arrayContaining(['fremont']));

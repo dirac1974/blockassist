@@ -223,8 +223,29 @@ export function suggestTips(
   return out;
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+/** Rounds to cents; EPSILON nudges binary-float halves (1.005, 2.675) up as written. */
+export function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+/** Parses a money/decimal field; accepts "12.50" and "12,50". Null when not a non-negative number. */
+export function parseDecimalInput(raw: string): number | null {
+  const t = raw.trim().replace(',', '.');
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+export type QuantityParse = { ok: true; value: number } | { ok: false; error: string };
+
+/** Quantity for flat tips: a whole number >= 1. */
+export function parseQuantityInput(raw: string): QuantityParse {
+  const t = raw.trim();
+  if (t.length === 0) return { ok: false, error: 'Enter a quantity of 1 or more.' };
+  if (!/^-?\d+$/.test(t)) return { ok: false, error: 'Quantity must be a whole number.' };
+  const n = Number.parseInt(t, 10);
+  if (n <= 0) return { ok: false, error: 'Quantity must be 1 or more.' };
+  return { ok: true, value: n };
 }
 
 // --------------------------------------------------------------------------

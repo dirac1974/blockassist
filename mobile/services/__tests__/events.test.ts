@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { COMPOUND_SURGE_CAP } from '../surge-cap';
 import {
   Event,
   CATEGORY_WEIGHT,
@@ -183,6 +184,15 @@ describe('computeMatchScore', () => {
     const { score: inside } = computeMatchScore(base, 36.2719, -115.0101, [evt()], NOW, 1.5);
     expect(inside).toBeGreaterThan(base);
     expect(inside).toBeLessThanOrEqual(base * 1.5);
+  });
+});
+
+describe('computeMatchScore surge cap', () => {
+  it('clamps the multiplier to COMPOUND_SURGE_CAP even with a huge multiplierMax', () => {
+    const base = 100;
+    const { score } = computeMatchScore(base, 36.2719, -115.0101, [evt()], NOW, 50);
+    expect(score).toBeLessThanOrEqual(base * COMPOUND_SURGE_CAP);
+    expect(score).toBeCloseTo(base * COMPOUND_SURGE_CAP, 10);
   });
 });
 
