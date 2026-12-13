@@ -12,14 +12,18 @@ import {
   EscrowStatus,
   fetchCase,
   fetchCollateral,
+  fetchCollateralConfig,
+  fetchDisputeConfig,
   fetchEscrow,
   fetchEscrowConfig,
   fetchListing,
+  fetchMarketplaceConfig,
   type CaseAccount,
   type EscrowAccount,
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
 import { DEFAULT_LISTING_DURATION_SECS, MIN_BOND_USDC_BASE } from './constants.js';
+import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
 import { casePda, collateralPda, escrowPda, escrowVault, listingPda, usdcAta, type Bytes32 } from './pda.js';
 
@@ -322,6 +326,51 @@ export class BlockAssistClient {
         ix.withdrawCollateralIx(this.ids, { assistant: p.assistant, usdcMint, amount: p.amount }),
       ],
     };
+  }
+
+  // ------------------------------------------------------------ admin (escrow, marketplace, collateral, dispute)
+
+  // Paused flag per program (null when that config is not initialised). A paused program refuses
+  // only entry actions; every exit, refund and settlement keeps working.
+  async pauseStatus(): Promise<Record<ix.AdminProgram, boolean | null>> {
+    const [escrow, marketplace, collateral, dispute] = await Promise.all([
+      fetchEscrowConfig(this.connection, this.ids, this.commitment),
+      fetchMarketplaceConfig(this.connection, this.ids, this.commitment),
+      fetchCollateralConfig(this.connection, this.ids, this.commitment),
+      fetchDisputeConfig(this.connection, this.ids, this.commitment),
+    ]);
+    return {
+      escrow: escrow?.paused ?? null,
+      marketplace: marketplace?.paused ?? null,
+      collateral: collateral?.paused ?? null,
+      dispute: dispute?.paused ?? null,
+    };
+  }
+
+  async setPaused(p: { program: ix.AdminProgram; admin: PublicKey; paused: boolean }): Promise<FlowResult> {
+    return { instructions: [ix.setPausedIx(p.program, this.ids, { admin: p.admin, paused: p.paused })] };
+  }
+
+  // Two-step transfer: the admin proposes, the proposed key accepts (PublicKey.default cancels).
+  async proposeAdmin(p: { program: ix.AdminProgram; admin: PublicKey; newAdmin: PublicKey }): Promise<FlowResult> {
+    return { instructions: [ix.proposeAdminIx(p.program, this.ids, { admin: p.admin, newAdmin: p.newAdmin })] };
+  }
+
+  async acceptAdmin(p: { program: ix.AdminProgram; newAdmin: PublicKey }): Promise<FlowResult> {
+    return { instructions: [ix.acceptAdminIx(p.program, this.ids, { newAdmin: p.newAdmin })] };
+  }
+
+  // ------------------------------------------------------------ events
+
+  // BlockAssist events of a confirmed transaction (emit_cpi! inner instructions, log fallback for
+  // older deployments); empty for a failed transaction. Throws if the transaction is not found.
+  async getEvents(signature: string): Promise<BlockAssistEvent[]> {
+    const tx = await this.connection.getTransaction(signature, {
+      commitment: this.commitment === 'processed' ? 'confirmed' : (this.commitment as 'confirmed' | 'finalized'),
+      maxSupportedTransactionVersion: 0,
+    });
+    if (!tx) throw new Error(`transaction ${signature} not found`);
+    return parseTransactionEvents(this.ids, tx);
   }
 
   // ------------------------------------------------------------ sending (servers, scripts, tests)

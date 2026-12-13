@@ -12,6 +12,9 @@ export const SEEDS = {
   assistant: 'assistant',
 } as const;
 
+// Anchor's emit_cpi! event authority seed (anchor-lang, not a program constant); one PDA per program.
+export const EVENT_AUTHORITY_SEED = '__event_authority';
+
 // escrow
 export const WORK_TIMEOUT_SECS = 7 * 24 * 60 * 60;
 export const CHALLENGE_WINDOW_SECS = 72 * 60 * 60;

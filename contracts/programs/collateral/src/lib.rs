@@ -19,6 +19,17 @@
 //     (collateral, case); withdraw is refused while any lock is open. Locking
 //     does not move funds and does not slash.
 //
+// CONTRACT-005:
+//   - CollateralConfig gains an admin (SEC-F-006, two-step transfer SEC-F-002)
+//     and a pause flag (SEC-F-001) that blocks deposit only. withdraw (down to
+//     the locked amount), lock and unlock are never paused.
+//   - SEC-F-004: a lock records the escrow amount capped at the vault balance
+//     at lock time. withdraw is allowed while locks are open, down to the sum
+//     of open locks (locked_amount); unlock subtracts the recorded amount.
+//   - SEC-F-008: slash checks the caller is the dispute resolver PDA, then
+//     still returns SlashHalted.
+//   - Events go through emit_cpi!.
+//
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
@@ -48,10 +59,39 @@ pub const DISPUTE_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
 pub mod collateral {
     use super::*;
 
-    pub fn initialize_config(ctx: Context<InitializeConfig>) -> Result<()> {
+    pub fn initialize_config(ctx: Context<InitializeConfig>, admin: Pubkey) -> Result<()> {
+        require_keys_neq!(admin, Pubkey::default(), CollateralError::InvalidKey);
         let config = &mut ctx.accounts.config;
+        config.admin = admin;
+        config.pending_admin = Pubkey::default();
         config.usdc_mint = ctx.accounts.usdc_mint.key();
+        config.paused = false;
         config.bump = ctx.bumps.config;
+        Ok(())
+    }
+
+    // Step 1 of the admin transfer. Pubkey::default() cancels a pending proposal.
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
+        ctx.accounts.config.pending_admin = new_admin;
+        emit_cpi!(AdminProposed { admin: ctx.accounts.admin.key(), proposed: new_admin });
+        Ok(())
+    }
+
+    // Step 2: the proposed key signs to take over.
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let config = &mut ctx.accounts.config;
+        let previous = config.admin;
+        config.admin = config.pending_admin;
+        config.pending_admin = Pubkey::default();
+        let admin = config.admin;
+        emit_cpi!(AdminChanged { previous, admin });
+        Ok(())
+    }
+
+    // SEC-F-001. Pause blocks deposit only.
+    pub fn set_paused(ctx: Context<AdminOnly>, paused: bool) -> Result<()> {
+        ctx.accounts.config.paused = paused;
+        emit_cpi!(PauseChanged { paused, admin: ctx.accounts.admin.key() });
         Ok(())
     }
 
@@ -96,7 +136,7 @@ pub mod collateral {
             .checked_add(amount)
             .ok_or(CollateralError::MathOverflow)?;
 
-        emit!(CollateralDeposited {
+        let deposited = CollateralDeposited {
             assistant: collateral.assistant,
             amount,
             new_balance: ctx
@@ -105,7 +145,8 @@ pub mod collateral {
                 .amount
                 .checked_add(amount)
                 .ok_or(CollateralError::MathOverflow)?,
-        });
+        };
+        emit_cpi!(deposited);
         Ok(())
     }
 
@@ -113,13 +154,14 @@ pub mod collateral {
         require!(amount > 0, CollateralError::AmountMismatch);
         let collateral = &mut ctx.accounts.collateral;
         require!(collateral.pending_slash_amount == 0, CollateralError::SlashPending);
-        // Collateral backing an open dispute cannot leave the vault.
-        require!(collateral.lock_count == 0, CollateralError::Locked);
         let balance = ctx.accounts.vault_usdc.amount;
         require!(balance >= amount, CollateralError::InsufficientBalance);
+        // SEC-F-004: collateral backing open disputes stays; the rest may leave.
+        let remaining = balance - amount;
+        require!(remaining >= collateral.locked_amount, CollateralError::Locked);
 
         // Per-active-order minimum balance is not implemented; an assistant
-        // with no open dispute can always exit (pre-slash posture).
+        // can always withdraw what open disputes do not lock (pre-slash posture).
 
         let assistant = collateral.assistant;
         let bump = collateral.bump;
@@ -142,13 +184,17 @@ pub mod collateral {
             .checked_add(amount)
             .ok_or(CollateralError::MathOverflow)?;
 
-        emit!(CollateralWithdrawn { assistant, amount, new_balance: balance - amount });
+        let withdrawn = CollateralWithdrawn { assistant, amount, new_balance: remaining };
+        emit_cpi!(withdrawn);
         Ok(())
     }
 
     // Called by the dispute program (resolver PDA) when a case is opened
     // against this assistant. `case` is the dispute case PDA; one lock per case.
+    // `amount` is the escrow amount; the lock records it capped at the vault
+    // balance, so one lock never claims more than the account holds.
     pub fn lock_for_dispute(ctx: Context<LockForDispute>, amount: u64, case: Pubkey) -> Result<()> {
+        let amount = amount.min(ctx.accounts.vault_usdc.amount);
         let collateral = &mut ctx.accounts.collateral;
         collateral.locked_amount = collateral
             .locked_amount
@@ -167,12 +213,14 @@ pub mod collateral {
         lock.locked_at = Clock::get()?.unix_timestamp;
         lock.bump = ctx.bumps.lock;
 
-        emit!(CollateralLocked {
+        let locked = CollateralLocked {
             assistant: collateral.assistant,
             case,
             amount,
+            locked_amount: collateral.locked_amount,
             lock_count: collateral.lock_count,
-        });
+        };
+        emit_cpi!(locked);
         Ok(())
     }
 
@@ -191,19 +239,22 @@ pub mod collateral {
             .checked_sub(1)
             .ok_or(CollateralError::MathOverflow)?;
 
-        emit!(CollateralUnlocked {
+        let unlocked = CollateralUnlocked {
             assistant: collateral.assistant,
             case,
             amount,
+            locked_amount: collateral.locked_amount,
             lock_count: collateral.lock_count,
-        });
+        };
+        emit_cpi!(unlocked);
         Ok(())
     }
 
     // ------------------------------------------------------------------
-    // SLASH — halted under ADV-F-005. Returns SlashHalted unconditionally
-    // until the slashing spec is finalized and Legal-reviewed. The signature
-    // is kept so dispute program developers can see the intended interface.
+    // SLASH — halted under ADV-F-005. Only the dispute resolver PDA passes
+    // the account checks (SEC-F-008); even then it returns SlashHalted until
+    // the slashing spec is finalized and Legal-reviewed. The signature is kept
+    // so dispute program developers can see the intended interface.
     // ------------------------------------------------------------------
     pub fn slash(_ctx: Context<Slash>, _amount: u64, _dispute_id: [u8; 32]) -> Result<()> {
         Err(CollateralError::SlashHalted.into())
@@ -236,6 +287,32 @@ pub struct InitializeConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AdminOnly<'info> {
+    pub admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        has_one = admin @ CollateralError::Unauthorized,
+    )]
+    pub config: Account<'info, CollateralConfig>,
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    pub new_admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        constraint = config.pending_admin == new_admin.key() @ CollateralError::Unauthorized,
+    )]
+    pub config: Account<'info, CollateralConfig>,
+}
+
 #[derive(Accounts)]
 pub struct InitCollateral<'info> {
     #[account(mut)]
@@ -265,9 +342,12 @@ pub struct InitCollateral<'info> {
     pub associated_token_program: Program<'info, AssociatedToken>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct Deposit<'info> {
     pub assistant: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, constraint = !config.paused @ CollateralError::Paused)]
+    pub config: Account<'info, CollateralConfig>,
     #[account(
         mut,
         seeds = [COLLATERAL_SEED, assistant.key().as_ref()],
@@ -286,6 +366,7 @@ pub struct Deposit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
     pub assistant: Signer<'info>,
@@ -309,6 +390,7 @@ pub struct Withdraw<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 #[instruction(amount: u64, case: Pubkey)]
 pub struct LockForDispute<'info> {
@@ -323,6 +405,12 @@ pub struct LockForDispute<'info> {
         bump = collateral.bump,
     )]
     pub collateral: Account<'info, Collateral>,
+    // Read only: the lock is capped at this balance.
+    #[account(
+        associated_token::mint = collateral.usdc_mint,
+        associated_token::authority = collateral
+    )]
+    pub vault_usdc: Account<'info, TokenAccount>,
     #[account(
         init,
         payer = payer,
@@ -334,6 +422,7 @@ pub struct LockForDispute<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct UnlockForDispute<'info> {
     #[account(seeds = [RESOLVER_SEED], bump, seeds::program = DISPUTE_PROGRAM_ID)]
@@ -360,9 +449,9 @@ pub struct UnlockForDispute<'info> {
 
 #[derive(Accounts)]
 pub struct Slash<'info> {
-    /// Must be the dispute program in production. Identity check is
-    /// implemented when the halt lifts; until then, every call fails.
-    pub caller: Signer<'info>,
+    // SEC-F-008: only the dispute program's resolver PDA, as for locks.
+    #[account(seeds = [RESOLVER_SEED], bump, seeds::program = DISPUTE_PROGRAM_ID)]
+    pub resolver: Signer<'info>,
     #[account(
         mut,
         seeds = [COLLATERAL_SEED, collateral.assistant.as_ref()],
@@ -374,7 +463,12 @@ pub struct Slash<'info> {
 #[account]
 #[derive(InitSpace)]
 pub struct CollateralConfig {
+    pub admin: Pubkey,
+    // Proposed by propose_admin; default when no transfer is pending.
+    pub pending_admin: Pubkey,
     pub usdc_mint: Pubkey,
+    // Blocks deposit only.
+    pub paused: bool,
     pub bump: u8,
 }
 
@@ -386,8 +480,7 @@ pub struct Collateral {
     pub total_deposited: u64,
     pub total_withdrawn: u64,
     pub total_slashed: u64,
-    // Sum of open dispute locks (informational; withdraw is refused while
-    // lock_count > 0).
+    // Sum of open dispute locks; withdraw keeps at least this much in the vault.
     pub locked_amount: u64,
     pub lock_count: u32,
     pub pending_slash_amount: u64,
@@ -401,6 +494,7 @@ pub struct Collateral {
 pub struct CollateralLock {
     pub collateral: Pubkey,
     pub case: Pubkey,
+    // Escrow amount capped at the vault balance when the lock was taken.
     pub amount: u64,
     pub payer: Pubkey,
     pub locked_at: i64,
@@ -426,6 +520,8 @@ pub struct CollateralLocked {
     pub assistant: Pubkey,
     pub case: Pubkey,
     pub amount: u64,
+    // Sum of open locks after this one.
+    pub locked_amount: u64,
     pub lock_count: u32,
 }
 
@@ -434,7 +530,28 @@ pub struct CollateralUnlocked {
     pub assistant: Pubkey,
     pub case: Pubkey,
     pub amount: u64,
+    // Sum of open locks after this one is released.
+    pub locked_amount: u64,
     pub lock_count: u32,
+}
+
+#[event]
+pub struct AdminProposed {
+    pub admin: Pubkey,
+    // Pubkey::default() when a pending proposal is cancelled.
+    pub proposed: Pubkey,
+}
+
+#[event]
+pub struct AdminChanged {
+    pub previous: Pubkey,
+    pub admin: Pubkey,
+}
+
+#[event]
+pub struct PauseChanged {
+    pub paused: bool,
+    pub admin: Pubkey,
 }
 
 #[error_code]
@@ -454,8 +571,12 @@ pub enum CollateralError {
     SlashHalted,
     #[msg("Math overflow")]
     MathOverflow,
-    #[msg("Collateral is locked by an open dispute")]
+    #[msg("Withdrawal would leave less than the amount locked by open disputes")]
     Locked,
     #[msg("Mint is not the configured USDC mint")]
     WrongMint,
+    #[msg("Collateral deposits are paused; withdrawals and dispute locks stay open")]
+    Paused,
+    #[msg("Key must not be the default (all-zero) pubkey")]
+    InvalidKey,
 }

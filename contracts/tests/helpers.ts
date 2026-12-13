@@ -18,7 +18,7 @@ import {
   getOrCreateAssociatedTokenAccount,
   mintTo,
 } from '@solana/spl-token';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { Keypair, PublicKey, SystemProgram, VersionedTransactionResponse } from '@solana/web3.js';
 import { createHash, randomBytes } from 'crypto';
 
 // IDL types are generated at `anchor build`; until the specs import them, the
@@ -32,6 +32,9 @@ export interface Programs {
   dispute: AnyProgram;
   collateral: AnyProgram;
 }
+
+export type ConfigProgram = keyof Programs;
+export const CONFIG_PROGRAMS: ConfigProgram[] = ['escrow', 'marketplace', 'collateral', 'dispute'];
 
 export const BPF_LOADER_UPGRADEABLE = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
 export const LISTING_FEE = 50_000;
@@ -64,6 +67,8 @@ export const pda = {
     PublicKey.findProgramAddressSync([seed('lock'), collateral.toBuffer(), caseKey.toBuffer()], programId)[0],
   programData: (programId: PublicKey): PublicKey =>
     PublicKey.findProgramAddressSync([programId.toBuffer()], BPF_LOADER_UPGRADEABLE)[0],
+  eventAuthority: (programId: PublicKey): PublicKey =>
+    PublicKey.findProgramAddressSync([seed('__event_authority')], programId)[0],
 };
 
 export function workspacePrograms(): Programs {
@@ -114,7 +119,7 @@ async function doSetupProtocol(provider: anchor.AnchorProvider): Promise<PublicK
   });
 
   if (!existing) {
-    await p.escrow.methods.initializeConfig().accountsPartial(common(p.escrow)).rpc();
+    await p.escrow.methods.initializeConfig(wallet.publicKey).accountsPartial(common(p.escrow)).rpc();
   }
   if (!(await p.marketplace.account.marketplaceConfig.fetchNullable(pda.config(p.marketplace.programId)))) {
     await p.marketplace.methods
@@ -123,7 +128,7 @@ async function doSetupProtocol(provider: anchor.AnchorProvider): Promise<PublicK
       .rpc();
   }
   if (!(await p.collateral.account.collateralConfig.fetchNullable(pda.config(p.collateral.programId)))) {
-    await p.collateral.methods.initializeConfig().accountsPartial(common(p.collateral)).rpc();
+    await p.collateral.methods.initializeConfig(wallet.publicKey).accountsPartial(common(p.collateral)).rpc();
   }
   if (!(await p.dispute.account.disputeConfig.fetchNullable(pda.config(p.dispute.programId)))) {
     await p.dispute.methods
@@ -141,6 +146,67 @@ export async function setMediator(p: Programs, provider: anchor.AnchorProvider, 
     .setMediator(key)
     .accountsPartial({ admin: provider.wallet.publicKey, config: pda.config(p.dispute.programId) })
     .rpc();
+}
+
+// Admin-signed set_paused on one program's config (the provider wallet is every config's admin).
+export async function setPaused(p: Programs, provider: anchor.AnchorProvider, program: ConfigProgram, paused: boolean): Promise<string> {
+  return p[program].methods
+    .setPaused(paused)
+    .accountsPartial({ admin: provider.wallet.publicKey, config: pda.config(p[program].programId) })
+    .rpc();
+}
+
+// Runs `body` with the listed programs paused and always unpauses them afterwards.
+export async function whilePaused(
+  p: Programs,
+  provider: anchor.AnchorProvider,
+  programs: ConfigProgram[],
+  body: () => Promise<void>,
+): Promise<void> {
+  for (const program of programs) await setPaused(p, provider, program, true);
+  try {
+    await body();
+  } finally {
+    for (const program of programs) await setPaused(p, provider, program, false);
+  }
+}
+
+// sha256("anchor:event")[..8] little-endian: the tag of an emit_cpi! self-invocation.
+const EVENT_IX_TAG = Buffer.from('e445a52e51cb9a1d', 'hex');
+
+export interface DecodedEvent {
+  name: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: any;
+}
+
+// Events a program emitted with emit_cpi! in a confirmed transaction: inner instructions to the
+// program whose data starts with the event tag and whose only account is its event authority.
+export async function cpiEvents(
+  provider: anchor.AnchorProvider,
+  program: AnyProgram,
+  signature: string,
+): Promise<DecodedEvent[]> {
+  await provider.connection.confirmTransaction(signature, 'confirmed');
+  const tx = (await provider.connection.getTransaction(signature, {
+    commitment: 'confirmed',
+    maxSupportedTransactionVersion: 0,
+  })) as VersionedTransactionResponse | null;
+  if (!tx?.meta) throw new Error(`transaction ${signature} not found`);
+  const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta.loadedAddresses });
+  const authority = pda.eventAuthority(program.programId);
+  const out: DecodedEvent[] = [];
+  for (const group of tx.meta.innerInstructions ?? []) {
+    for (const ix of group.instructions) {
+      if (!keys.get(ix.programIdIndex)?.equals(program.programId)) continue;
+      const data = Buffer.from(anchor.utils.bytes.bs58.decode(ix.data));
+      if (!data.subarray(0, 8).equals(EVENT_IX_TAG)) continue;
+      if (ix.accounts.length !== 1 || !keys.get(ix.accounts[0])?.equals(authority)) continue;
+      const ev = program.coder.events.decode(data.subarray(8).toString('base64'));
+      if (ev) out.push({ name: ev.name, data: ev.data });
+    }
+  }
+  return out;
 }
 
 // Create (if needed) owner's ATA for the pinned mint and mint `amount` into it.
@@ -277,6 +343,7 @@ export function acceptEscrowIx(p: Programs, assistant: Keypair, assistantUsdc: P
       assistant: assistant.publicKey,
       escrow: o.escrow,
       listing: l.listing,
+      marketplaceConfig: pda.config(p.marketplace.programId),
       listingFeeVault: l.feeVault,
       assistantUsdc,
       marketplaceProgram: p.marketplace.programId,

@@ -8,6 +8,9 @@
 // the empty stub. Reputation, staking linkage, and KYC attestations are future
 // work.
 //
+// CONTRACT-005: events go through emit_cpi! like the other programs. The
+// registry holds no funds and has no admin, so it has no pause flag.
+//
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
@@ -26,7 +29,8 @@ pub mod registry {
         profile.registered_at = Clock::get()?.unix_timestamp;
         profile.bump = ctx.bumps.profile;
 
-        emit!(AssistantRegistered { assistant: profile.assistant });
+        let registered = AssistantRegistered { assistant: profile.assistant };
+        emit_cpi!(registered);
         Ok(())
     }
 
@@ -35,11 +39,13 @@ pub mod registry {
         profile.metadata_hash = metadata_hash;
         profile.active = active;
 
-        emit!(AssistantUpdated { assistant: profile.assistant, active });
+        let updated = AssistantUpdated { assistant: profile.assistant, active };
+        emit_cpi!(updated);
         Ok(())
     }
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct RegisterAssistant<'info> {
     #[account(mut)]
@@ -55,6 +61,7 @@ pub struct RegisterAssistant<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct UpdateProfile<'info> {
     pub assistant: Signer<'info>,
