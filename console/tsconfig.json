@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": ["vite/client", "node", "@testing-library/jest-dom"],
+    "baseUrl": ".",
+    "paths": {
+      "@solana/web3.js": ["./node_modules/@solana/web3.js"]
+    }
+  },
+  "include": ["src", "test", "vite.config.ts", "eslint.config.js"]
+}
