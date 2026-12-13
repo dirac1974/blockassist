@@ -401,7 +401,7 @@ pub struct OpenCase<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, DisputeConfig>,
     // Account<Escrow> enforces owner == escrow program + Escrow discriminator.
-    pub escrow: Account<'info, Escrow>,
+    pub escrow: Box<Account<'info, Escrow>>,
     #[account(
         init,
         payer = opener,
@@ -409,7 +409,7 @@ pub struct OpenCase<'info> {
         seeds = [CASE_SEED, escrow.key().as_ref()],
         bump
     )]
-    pub case: Account<'info, Case>,
+    pub case: Box<Account<'info, Case>>,
     #[account(address = config.usdc_mint @ DisputeError::WrongMint)]
     pub usdc_mint: Account<'info, Mint>,
     #[account(mut, token::mint = usdc_mint, token::authority = opener)]
@@ -455,7 +455,7 @@ pub struct SubmitEvidence<'info> {
         seeds = [CASE_SEED, case.escrow.as_ref()],
         bump = case.bump,
     )]
-    pub case: Account<'info, Case>,
+    pub case: Box<Account<'info, Case>>,
 }
 
 #[derive(Accounts)]
@@ -474,13 +474,13 @@ pub struct Rule<'info> {
         seeds = [CASE_SEED, case.escrow.as_ref()],
         bump = case.bump,
     )]
-    pub case: Account<'info, Case>,
+    pub case: Box<Account<'info, Case>>,
     /// CHECK: rent recipient for the case, bond vault and collateral lock;
     /// pinned to case.opener.
     #[account(mut, address = case.opener @ DisputeError::Unauthorized)]
     pub opener: UncheckedAccount<'info>,
     #[account(mut, address = case.escrow @ DisputeError::Unauthorized)]
-    pub escrow: Account<'info, Escrow>,
+    pub escrow: Box<Account<'info, Escrow>>,
     /// CHECK: the escrow vault; validated by the escrow program.
     #[account(mut)]
     pub escrow_vault_usdc: UncheckedAccount<'info>,
@@ -520,7 +520,7 @@ pub struct CloseExpiredCase<'info> {
         seeds = [CASE_SEED, case.escrow.as_ref()],
         bump = case.bump,
     )]
-    pub case: Account<'info, Case>,
+    pub case: Box<Account<'info, Case>>,
     /// CHECK: rent and bond recipient; pinned to case.opener.
     #[account(mut, address = case.opener @ DisputeError::Unauthorized)]
     pub opener: UncheckedAccount<'info>,

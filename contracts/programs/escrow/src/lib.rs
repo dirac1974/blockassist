@@ -704,7 +704,7 @@ pub struct AcceptListing<'info> {
         bump = escrow.bump,
         constraint = escrow.expected_assistant == assistant.key() @ EscrowError::Unauthorized,
     )]
-    pub escrow: Account<'info, Escrow>,
+    pub escrow: Box<Account<'info, Escrow>>,
     // Account<Listing> enforces owner == marketplace program + discriminator.
     // The PDA seeds (listing_id, lister) plus these checks pin the exact
     // listing the customer selected: same id, same lister, same price, same
@@ -717,7 +717,7 @@ pub struct AcceptListing<'info> {
         constraint = listing.usdc_mint == escrow.usdc_mint @ EscrowError::WrongMint,
         constraint = listing.state == ListingState::Open @ EscrowError::ListingMismatch,
     )]
-    pub listing: Account<'info, Listing>,
+    pub listing: Box<Account<'info, Listing>>,
     /// CHECK: the listing's fee vault; validated by the marketplace program
     /// (token::mint = listing.usdc_mint, token::authority = listing).
     #[account(mut)]
