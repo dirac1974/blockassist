@@ -7,8 +7,10 @@ import {
 } from '../assistant-matching';
 import { Event } from '../events';
 
+// Las Vegas wall-clock time (PDT, -07:00), independent of the runner's timezone.
 function localDate(year: number, month: number, day: number, hour: number, minute = 0): Date {
-  return new Date(year, month - 1, day, hour, minute, 0, 0);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return new Date(`${year}-${p(month)}-${p(day)}T${p(hour)}:${p(minute)}:00-07:00`);
 }
 
 const RAIDERS: Event = {
