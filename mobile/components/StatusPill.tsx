@@ -4,13 +4,16 @@ import type { OrderStatus, ListingStatus } from '../types';
 type Status = OrderStatus | ListingStatus;
 
 const COLORS: Record<Status, { bg: string; fg: string; label: string }> = {
-  open:                 { bg: '#e3f2fd', fg: '#0d47a1', label: 'Open' },
+  initialized:          { bg: '#e3f2fd', fg: '#0d47a1', label: 'Created' },
   funded:               { bg: '#e8f5e9', fg: '#1b5e20', label: 'Funded' },
   in_progress:          { bg: '#fff8e1', fg: '#f57f17', label: 'In progress' },
   awaiting_acceptance:  { bg: '#fffde7', fg: '#f57f17', label: 'Awaiting acceptance' },
   completed:            { bg: '#e0f2f1', fg: '#004d40', label: 'Completed' },
   disputed:             { bg: '#fbe9e7', fg: '#bf360c', label: 'Disputed' },
+  refunded:             { bg: '#ede7f6', fg: '#4527a0', label: 'Refunded' },
   cancelled:            { bg: '#eceff1', fg: '#455a64', label: 'Cancelled' },
+  open:                 { bg: '#e3f2fd', fg: '#0d47a1', label: 'Open' },
+  accepted:             { bg: '#e8f5e9', fg: '#1b5e20', label: 'Taken' },
   expired:              { bg: '#eceff1', fg: '#455a64', label: 'Expired' },
 };
 
