@@ -14,6 +14,11 @@ import { DEFAULT_TOURIST_PREFS, Language, TouristPrefs } from '../services/touri
 const KEY_TOURIST_PREFS = 'blockassist:tourist-prefs:v1';
 const KEY_EMERGENCY_CONTACTS = 'blockassist:emergency-contacts:v1';
 
+// Contacts are read by the background safety task while the phone is locked.
+const CONTACTS_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+};
+
 export interface EmergencyContact {
   id: string;
   name: string;
@@ -71,7 +76,7 @@ function isLanguage(v: unknown): v is Language {
 // --------------------------------------------------------------------------
 
 export async function loadEmergencyContacts(): Promise<EmergencyContact[]> {
-  const raw = await SecureStore.getItemAsync(KEY_EMERGENCY_CONTACTS);
+  const raw = await SecureStore.getItemAsync(KEY_EMERGENCY_CONTACTS, CONTACTS_STORE_OPTIONS);
   if (!raw) return [];
   return parseEmergencyContacts(raw) ?? [];
 }
@@ -86,11 +91,12 @@ export function sanitizeEmergencyContacts(contacts: EmergencyContact[]): Emergen
   const out: EmergencyContact[] = [];
   for (const c of contacts) {
     if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.phone !== 'string') continue;
-    if (!isValidPhone(c.phone)) continue;
+    const phone = normalizePhone(c.phone);
+    if (!phone) continue;
     out.push({
       id: c.id,
       name: c.name,
-      phone: c.phone,
+      phone,
       relation: typeof c.relation === 'string' ? c.relation : undefined,
     });
     if (out.length >= MAX_EMERGENCY_CONTACTS) break;
@@ -100,11 +106,11 @@ export function sanitizeEmergencyContacts(contacts: EmergencyContact[]): Emergen
 
 export async function saveEmergencyContacts(contacts: EmergencyContact[]): Promise<void> {
   const clean = sanitizeEmergencyContacts(contacts);
-  await SecureStore.setItemAsync(KEY_EMERGENCY_CONTACTS, JSON.stringify(clean));
+  await SecureStore.setItemAsync(KEY_EMERGENCY_CONTACTS, JSON.stringify(clean), CONTACTS_STORE_OPTIONS);
 }
 
 export async function clearEmergencyContacts(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY_EMERGENCY_CONTACTS);
+  await SecureStore.deleteItemAsync(KEY_EMERGENCY_CONTACTS, CONTACTS_STORE_OPTIONS);
 }
 
 export function parseEmergencyContacts(raw: string): EmergencyContact[] | null {
@@ -120,11 +126,12 @@ export function parseEmergencyContacts(raw: string): EmergencyContact[] | null {
     if (!item || typeof item !== 'object') continue;
     const c = item as Record<string, unknown>;
     if (typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.phone !== 'string') continue;
-    if (!isValidPhone(c.phone)) continue;
+    const phone = normalizePhone(c.phone);
+    if (!phone) continue;
     out.push({
       id: c.id,
       name: c.name,
-      phone: c.phone,
+      phone,
       relation: typeof c.relation === 'string' ? c.relation : undefined,
     });
     if (out.length >= MAX_EMERGENCY_CONTACTS) break;
@@ -133,13 +140,23 @@ export function parseEmergencyContacts(raw: string): EmergencyContact[] | null {
 }
 
 /**
- * Light phone-format check: E.164-ish (+ then 7–15 digits) OR a domestic
- * 10-digit US number. Permissive on purpose — heavy validation belongs in
- * a vendor library, not here.
+ * Normalise to E.164 or return null. Accepted:
+ *   - US/NANP: 10 digits, or 11 digits starting with 1 (optional leading +);
+ *   - other international numbers written with a leading + (8-15 digits).
+ * Spaces, dashes, dots and parentheses are ignored; any other character
+ * (letters included) rejects the number.
  */
-export function isValidPhone(phone: string): boolean {
+export function normalizePhone(phone: string): string | null {
   const trimmed = phone.trim();
-  if (/^\+\d{7,15}$/.test(trimmed)) return true;
-  if (/^\d{10}$/.test(trimmed.replace(/[^0-9]/g, ''))) return true;
-  return false;
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
+  const plus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length === 10 && !plus) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  if (plus && !digits.startsWith('1') && digits.length >= 8 && digits.length <= 15) return `+${digits}`;
+  return null;
+}
+
+export function isValidPhone(phone: string): boolean {
+  return normalizePhone(phone) !== null;
 }

@@ -106,6 +106,8 @@ export interface SafetySession {
   emergencyContacts: string[];
   /** Plain-text trip description shared with contacts on activation. */
   tripNote?: string;
+  /** Set once the SOS notification for the current episode has fired. */
+  sosNotifiedAt?: number;
 }
 
 export function startSession(now: number = Date.now(), emergencyContacts: string[] = [], tripNote?: string): SafetySession {
@@ -119,7 +121,8 @@ export function startSession(now: number = Date.now(), emergencyContacts: string
 }
 
 export function checkIn(session: SafetySession, now: number = Date.now()): SafetySession {
-  return { ...session, lastCheckInAt: now, status: 'active' };
+  const { sosNotifiedAt: _cleared, ...rest } = session;
+  return { ...rest, lastCheckInAt: now, status: 'active' };
 }
 
 /**

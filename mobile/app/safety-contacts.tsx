@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
-import { themeFor } from '../services/night-mode';
+import { useNightTheme } from '../hooks/useNightTheme';
 import {
   EmergencyContact,
   MAX_EMERGENCY_CONTACTS,
-  isValidPhone,
+  normalizePhone,
   loadEmergencyContacts,
   saveEmergencyContacts,
 } from '../lib/secure-store';
@@ -16,7 +16,7 @@ import {
 // expo-secure-store via mobile/lib/secure-store.ts.
 
 export default function SafetyContactsScreen(): JSX.Element {
-  const theme = themeFor();
+  const { theme } = useNightTheme();
   const router = useRouter();
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [draft, setDraft] = useState<{ name: string; phone: string; relation: string }>({ name: '', phone: '', relation: '' });
@@ -32,12 +32,13 @@ export default function SafetyContactsScreen(): JSX.Element {
   const canAddMore = contacts.length < MAX_EMERGENCY_CONTACTS;
   const trimmedName = draft.name.trim();
   const trimmedPhone = draft.phone.trim();
-  const draftValid = trimmedName.length > 0 && isValidPhone(trimmedPhone);
+  const normalizedPhone = normalizePhone(trimmedPhone);
+  const draftValid = trimmedName.length > 0 && normalizedPhone !== null;
 
   const onAdd = async (): Promise<void> => {
     setError(null);
-    if (!draftValid) {
-      setError('Enter a name and a valid phone (E.164 e.g. +15551234567 or US 10-digit).');
+    if (!draftValid || normalizedPhone === null) {
+      setError('Enter a name and a valid phone: US 10-digit, 1 + 10 digits, or +country code. Digits only, no letters.');
       return;
     }
     if (!canAddMore) {
@@ -49,7 +50,7 @@ export default function SafetyContactsScreen(): JSX.Element {
       {
         id: `c-${Date.now()}`,
         name: trimmedName,
-        phone: trimmedPhone,
+        phone: normalizedPhone,
         relation: draft.relation.trim() || undefined,
       },
     ];
@@ -73,7 +74,7 @@ export default function SafetyContactsScreen(): JSX.Element {
     <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.background }]}>
       <Text style={[styles.heading, { color: theme.text }]}>Emergency contacts</Text>
       <Text style={[styles.muted, { color: theme.textMuted }]}>
-        Stored only on this device. Used to page during a safety SOS — never auto-dialed; you act inside the app.
+        Stored only on this device. During an SOS this phone shows a notification naming them so you can call or text them. They are not messaged automatically yet.
       </Text>
 
       <Card title={`Saved (${contacts.length}/${MAX_EMERGENCY_CONTACTS})`}>

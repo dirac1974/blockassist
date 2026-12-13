@@ -17,3 +17,18 @@ export class StyleSheet {
 
 export const NativeModules: Record<string, unknown> = {};
 export const Alert = { alert: (..._args: unknown[]) => undefined };
+
+type AppStateStatus = 'active' | 'background' | 'inactive';
+const appStateListeners = new Set<(s: AppStateStatus) => void>();
+export const AppState = {
+  currentState: 'active' as AppStateStatus,
+  addEventListener: (_type: 'change', fn: (s: AppStateStatus) => void): { remove: () => void } => {
+    appStateListeners.add(fn);
+    return { remove: () => { appStateListeners.delete(fn); } };
+  },
+  __emit: (s: AppStateStatus): void => {
+    AppState.currentState = s;
+    for (const fn of appStateListeners) fn(s);
+  },
+  __listenerCount: (): number => appStateListeners.size,
+};

@@ -1,4 +1,7 @@
 import { Stack } from 'expo-router';
+// Side-effect import: defines the safety background task at bundle start so a
+// headless background-fetch launch finds it.
+import '../services/safety-background';
 
 export default function RootLayout(): JSX.Element {
   return (
@@ -12,6 +15,7 @@ export default function RootLayout(): JSX.Element {
       <Stack.Screen name="safety" options={{ title: 'Safety' }} />
       <Stack.Screen name="tipping-calculator" options={{ title: 'Tipping calculator' }} />
       <Stack.Screen name="safety-contacts" options={{ title: 'Emergency contacts' }} />
+      <Stack.Screen name="events" options={{ title: 'Las Vegas events' }} />
     </Stack>
   );
 }
