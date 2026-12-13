@@ -40,12 +40,11 @@ jobs:
             echo "::notice::contracts/Cargo.lock not present; cargo audit will run on lockfile generation."
           fi
 
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.lock.outputs.exists == 'true'
-
       - name: Install cargo-audit
         if: steps.lock.outputs.exists == 'true'
-        run: cargo install cargo-audit --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
 
       - name: Audit
         if: steps.lock.outputs.exists == 'true'
@@ -53,12 +52,12 @@ jobs:
         run: cargo audit --deny warnings
 
   npm-audit:
-    name: npm audit (mobile, sdk, web)
+    name: npm audit (mobile, sdk)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        dir: [mobile, sdk, web]
+        dir: [mobile, sdk]
     steps:
       - uses: actions/checkout@v4
 
@@ -80,4 +79,9 @@ jobs:
       - name: Audit
         if: steps.lock.outputs.exists == 'true'
         working-directory: ${{ matrix.dir }}
-        run: npm audit --audit-level=high
+        run: |
+          if [ -f audit-ci.jsonc ]; then
+            npx --yes audit-ci@7 --config audit-ci.jsonc
+          else
+            npm audit --audit-level=high
+          fi

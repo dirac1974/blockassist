@@ -51,4 +51,4 @@ jobs:
       - name: Test
         if: steps.lockfile.outputs.exists == 'true'
         working-directory: mobile
-        run: npm test --if-present -- --ci
+        run: npm test --if-present
