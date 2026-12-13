@@ -1,67 +1,115 @@
-// CONTRACT-003 collateral program tests.
+// CONTRACT-003 / CONTRACT-004 collateral program tests.
 //
-// The critical behavior under test: slash is halted and ALWAYS returns
-// SlashHalted regardless of caller. This guards against accidentally
-// enabling the halted instruction in a future refactor — the test will
-// red-line if slashing logic lights up before the spec is finalized.
+// slash is halted and must ALWAYS return SlashHalted regardless of caller; the
+// test red-lines if slashing lights up before the spec is finalized.
+// lock_for_dispute / unlock_for_dispute are only callable by the dispute
+// program's resolver PDA; the locked path is exercised end-to-end in
+// dispute.spec.ts.
 
 import * as anchor from '@coral-xyz/anchor';
-import { Program, BN } from '@coral-xyz/anchor';
+import { BN } from '@coral-xyz/anchor';
 import {
-  createMint, createAssociatedTokenAccount, mintTo,
-  ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createMint,
+  createAssociatedTokenAccount,
+  getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
-import { PublicKey, Keypair, SystemProgram, SYSVAR_RENT_PUBKEY } from '@solana/web3.js';
+import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
 import { randomBytes } from 'crypto';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type CollateralProgram = Program<any>;
+import {
+  Programs,
+  pda,
+  airdrop,
+  setupProtocol,
+  fundUsdc,
+  tokenBalance,
+  expectError,
+  workspacePrograms,
+} from './helpers';
 
 describe('collateral', () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const program = anchor.workspace.collateral as CollateralProgram;
+  const p: Programs = workspacePrograms();
 
   const assistant = Keypair.generate();
   const stranger = Keypair.generate();
   let usdcMint: PublicKey;
   let assistantUsdc: PublicKey;
+  let strangerUsdc: PublicKey;
+  let collateralPda: PublicKey;
+  let vaultUsdc: PublicKey;
 
   before(async () => {
-    for (const kp of [assistant, stranger]) {
-      const tx = await provider.connection.requestAirdrop(kp.publicKey, 2 * anchor.web3.LAMPORTS_PER_SOL);
-      await provider.connection.confirmTransaction(tx, 'confirmed');
-    }
-    usdcMint = await createMint(provider.connection, assistant, assistant.publicKey, null, 6);
-    assistantUsdc = await createAssociatedTokenAccount(provider.connection, assistant, usdcMint, assistant.publicKey);
-    await mintTo(provider.connection, assistant, usdcMint, assistantUsdc, assistant, 50_000_000n);
+    usdcMint = await setupProtocol(provider);
+    for (const kp of [assistant, stranger]) await airdrop(provider, kp.publicKey);
+    assistantUsdc = await fundUsdc(provider, usdcMint, assistant.publicKey, 50_000_000);
+    strangerUsdc = await fundUsdc(provider, usdcMint, stranger.publicKey, 0);
+    collateralPda = pda.collateral(assistant.publicKey, p.collateral.programId);
+    vaultUsdc = getAssociatedTokenAddressSync(usdcMint, collateralPda, true);
   });
 
-  it('init, deposit, partial withdraw', async () => {
-    const [collateralPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from('collateral'), assistant.publicKey.toBuffer()],
-      program.programId,
-    );
-    const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, collateralPda, true);
+  function withdraw(signer: Keypair, dest: PublicKey, amount: number) {
+    return p.collateral.methods
+      .withdraw(new BN(amount))
+      .accountsPartial({
+        assistant: signer.publicKey,
+        collateral: collateralPda,
+        vaultUsdc,
+        assistantUsdc: dest,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .signers([signer])
+      .rpc();
+  }
 
-    await program.methods.initCollateral()
-      .accounts({
+  it('rejects init_collateral with a mint other than the configured USDC mint', async () => {
+    const fakeMint = await createMint(provider.connection, stranger, stranger.publicKey, null, 6);
+    const strangerPda = pda.collateral(stranger.publicKey, p.collateral.programId);
+    await expectError(
+      p.collateral.methods
+        .initCollateral()
+        .accountsPartial({
+          assistant: stranger.publicKey,
+          config: pda.config(p.collateral.programId),
+          collateral: strangerPda,
+          usdcMint: fakeMint,
+          vaultUsdc: getAssociatedTokenAddressSync(fakeMint, strangerPda, true),
+          systemProgram: SystemProgram.programId,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([stranger])
+        .rpc(),
+      'WrongMint',
+      6007,
+    );
+  });
+
+  it('init (vault pre-created by a third party), deposit, partial withdraw; totals track withdrawals', async () => {
+    // init_if_needed: a front-run vault ATA does not block init.
+    await createAssociatedTokenAccount(provider.connection, stranger, usdcMint, collateralPda, undefined, undefined, undefined, true);
+
+    await p.collateral.methods
+      .initCollateral()
+      .accountsPartial({
         assistant: assistant.publicKey,
+        config: pda.config(p.collateral.programId),
         collateral: collateralPda,
         usdcMint,
         vaultUsdc,
         systemProgram: SystemProgram.programId,
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-        rent: SYSVAR_RENT_PUBKEY,
       })
       .signers([assistant])
       .rpc();
 
-    await program.methods.deposit(new BN(20_000_000))
-      .accounts({
+    await p.collateral.methods
+      .deposit(new BN(20_000_000))
+      .accountsPartial({
         assistant: assistant.publicKey,
         collateral: collateralPda,
         assistantUsdc,
@@ -70,81 +118,51 @@ describe('collateral', () => {
       })
       .signers([assistant])
       .rpc();
+    expect(await tokenBalance(provider, vaultUsdc)).to.equal(20_000_000);
 
-    let v = await provider.connection.getTokenAccountBalance(vaultUsdc);
-    expect(Number(v.value.amount)).to.equal(20_000_000);
+    await withdraw(assistant, assistantUsdc, 5_000_000);
+    expect(await tokenBalance(provider, vaultUsdc)).to.equal(15_000_000);
 
-    await program.methods.withdraw(new BN(5_000_000))
-      .accounts({
-        assistant: assistant.publicKey,
-        collateral: collateralPda,
-        vaultUsdc,
-        assistantUsdc,
-        tokenProgram: TOKEN_PROGRAM_ID,
-      })
-      .signers([assistant])
-      .rpc();
-
-    v = await provider.connection.getTokenAccountBalance(vaultUsdc);
-    expect(Number(v.value.amount)).to.equal(15_000_000);
+    const c = await p.collateral.account.collateral.fetch(collateralPda);
+    expect((c.totalDeposited as BN).toNumber()).to.equal(20_000_000);
+    expect((c.totalWithdrawn as BN).toNumber()).to.equal(5_000_000);
+    expect(c.lockCount).to.equal(0);
   });
 
-  it('rejects withdraw by non-owner', async () => {
-    const [collateralPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from('collateral'), assistant.publicKey.toBuffer()],
-      program.programId,
-    );
-    const vaultUsdc = getAssociatedTokenAddressSync(usdcMint, collateralPda, true);
+  it('rejects withdraw by a non-owner (seeds derive from the signer: ConstraintSeeds)', async () => {
+    await expectError(withdraw(stranger, strangerUsdc, 1_000_000), 'ConstraintSeeds', 2006);
+  });
 
-    const strangerUsdc = await createAssociatedTokenAccount(provider.connection, stranger, usdcMint, stranger.publicKey);
-
+  it('lock_for_dispute rejects any signer other than the dispute resolver PDA', async () => {
+    const caseKey = Keypair.generate().publicKey;
     await expectError(
-      program.methods.withdraw(new BN(1_000_000))
-        .accounts({
-          assistant: stranger.publicKey,
+      p.collateral.methods
+        .lockForDispute(new BN(1_000_000), caseKey)
+        .accountsPartial({
+          resolver: stranger.publicKey,
+          payer: stranger.publicKey,
           collateral: collateralPda,
-          vaultUsdc,
-          assistantUsdc: strangerUsdc,
-          tokenProgram: TOKEN_PROGRAM_ID,
+          lock: pda.lock(collateralPda, caseKey, p.collateral.programId),
+          systemProgram: SystemProgram.programId,
         })
         .signers([stranger])
         .rpc(),
-      'Unauthorized',
+      'ConstraintSeeds',
+      2006,
     );
   });
 
   it('slash is halted and always returns SlashHalted', async () => {
-    const [collateralPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from('collateral'), assistant.publicKey.toBuffer()],
-      program.programId,
-    );
-
-    await expectError(
-      program.methods.slash(new BN(1_000_000), [...randomBytes(32)])
-        .accounts({ caller: assistant.publicKey, collateral: collateralPda })
-        .signers([assistant])
-        .rpc(),
-      'SlashHalted',
-    );
-
-    // Different caller — same result.
-    await expectError(
-      program.methods.slash(new BN(1_000_000), [...randomBytes(32)])
-        .accounts({ caller: stranger.publicKey, collateral: collateralPda })
-        .signers([stranger])
-        .rpc(),
-      'SlashHalted',
-    );
+    for (const caller of [assistant, stranger]) {
+      await expectError(
+        p.collateral.methods
+          .slash(new BN(1_000_000), [...randomBytes(32)])
+          .accountsPartial({ caller: caller.publicKey, collateral: collateralPda })
+          .signers([caller])
+          .rpc(),
+        'SlashHalted',
+        6004,
+      );
+    }
   });
 });
-
-async function expectError(promise: Promise<unknown>, codeFragment: string): Promise<void> {
-  try {
-    await promise;
-  } catch (e) {
-    const msg = (e as Error).message ?? String(e);
-    if (msg.includes(codeFragment)) return;
-    throw new Error(`Expected error containing "${codeFragment}", got: ${msg}`);
-  }
-  throw new Error(`Expected error containing "${codeFragment}", but call succeeded`);
-}
