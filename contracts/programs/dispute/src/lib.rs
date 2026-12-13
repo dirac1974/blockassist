@@ -484,16 +484,16 @@ pub struct OpenCase<'info> {
     )]
     pub case: Box<Account<'info, Case>>,
     #[account(address = config.usdc_mint @ DisputeError::WrongMint)]
-    pub usdc_mint: Account<'info, Mint>,
+    pub usdc_mint: Box<Account<'info, Mint>>,
     #[account(mut, token::mint = usdc_mint, token::authority = opener)]
-    pub opener_usdc: Account<'info, TokenAccount>,
+    pub opener_usdc: Box<Account<'info, TokenAccount>>,
     #[account(
         init_if_needed,
         payer = opener,
         associated_token::mint = usdc_mint,
         associated_token::authority = case
     )]
-    pub bond_vault_usdc: Account<'info, TokenAccount>,
+    pub bond_vault_usdc: Box<Account<'info, TokenAccount>>,
     /// CHECK: this program's resolver PDA; signs the collateral lock CPI.
     #[account(seeds = [RESOLVER_SEED], bump)]
     pub resolver: UncheckedAccount<'info>,
@@ -548,7 +548,7 @@ pub struct Rule<'info> {
         bump = config.bump,
         constraint = config.mediator == mediator.key() @ DisputeError::Unauthorized,
     )]
-    pub config: Account<'info, DisputeConfig>,
+    pub config: Box<Account<'info, DisputeConfig>>,
     #[account(
         mut,
         close = opener,
@@ -572,13 +572,13 @@ pub struct Rule<'info> {
         constraint = winner_usdc.owner == winner_of(&case, refund_customer)
             @ DisputeError::Unauthorized,
     )]
-    pub winner_usdc: Account<'info, TokenAccount>,
+    pub winner_usdc: Box<Account<'info, TokenAccount>>,
     #[account(
         mut,
         associated_token::mint = case.usdc_mint,
         associated_token::authority = case
     )]
-    pub bond_vault_usdc: Account<'info, TokenAccount>,
+    pub bond_vault_usdc: Box<Account<'info, TokenAccount>>,
     /// CHECK: this program's resolver PDA; signs the escrow + collateral CPIs.
     #[account(seeds = [RESOLVER_SEED], bump)]
     pub resolver: UncheckedAccount<'info>,
