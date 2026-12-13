@@ -1,153 +1,384 @@
-// CONTRACT-005 dispute program tests (arbiter-resolved bond escrow).
+// CONTRACT-004 dispute program tests: mediator-resolved cases linked to escrow.
+//
+// Timeout paths (close_expired_case, escrow expire_dispute) run under bankrun
+// in escrow-time.spec.ts.
 
 import * as anchor from '@coral-xyz/anchor';
-import { Program, BN } from '@coral-xyz/anchor';
+import { BN } from '@coral-xyz/anchor';
 import {
-  createMint, createAssociatedTokenAccount, mintTo, getAccount as getTokenAccount,
-  ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createMint,
+  createAssociatedTokenAccount,
+  getAssociatedTokenAddressSync,
+  mintTo,
 } from '@solana/spl-token';
-import { PublicKey, Keypair, SystemProgram, SYSVAR_RENT_PUBKEY } from '@solana/web3.js';
-import { assert, expect } from 'chai';
+import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { expect } from 'chai';
 import { randomBytes } from 'crypto';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type DisputeProgram = Program<any>;
+import {
+  Programs,
+  OrderRef,
+  pda,
+  airdrop,
+  setupProtocol,
+  setMediator,
+  fundUsdc,
+  tokenBalance,
+  accountExists,
+  openOrder,
+  markDelivered,
+  disputeEscrow,
+  expectError,
+  workspacePrograms,
+  mediator,
+  MIN_BOND,
+} from './helpers';
 
 describe('dispute', () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const program = anchor.workspace.dispute as DisputeProgram;
+  const p: Programs = workspacePrograms();
 
   const customer = Keypair.generate();
   const assistant = Keypair.generate();
-  const arbiter = Keypair.generate();
+  const bonded = Keypair.generate(); // an assistant with a collateral account
+  const stranger = Keypair.generate();
   let usdcMint: PublicKey;
   let customerUsdc: PublicKey;
   let assistantUsdc: PublicKey;
+  let bondedUsdc: PublicKey;
+  let strangerUsdc: PublicKey;
+
+  const configKey = () => pda.config(p.dispute.programId);
+  const resolver = () => pda.resolver(p.dispute.programId);
 
   before(async () => {
-    for (const kp of [customer, assistant, arbiter]) {
-      const tx = await provider.connection.requestAirdrop(kp.publicKey, 2 * anchor.web3.LAMPORTS_PER_SOL);
-      await provider.connection.confirmTransaction(tx, 'confirmed');
-    }
-    usdcMint = await createMint(provider.connection, customer, customer.publicKey, null, 6);
-    customerUsdc = await createAssociatedTokenAccount(provider.connection, customer, usdcMint, customer.publicKey);
-    assistantUsdc = await createAssociatedTokenAccount(provider.connection, assistant, usdcMint, assistant.publicKey);
-    await mintTo(provider.connection, customer, usdcMint, customerUsdc, customer, 100_000_000n);
-  });
+    usdcMint = await setupProtocol(provider);
+    for (const kp of [customer, assistant, bonded, stranger]) await airdrop(provider, kp.publicKey, 5);
+    customerUsdc = await fundUsdc(provider, usdcMint, customer.publicKey, 500_000_000);
+    assistantUsdc = await fundUsdc(provider, usdcMint, assistant.publicKey, 100_000_000);
+    bondedUsdc = await fundUsdc(provider, usdcMint, bonded.publicKey, 100_000_000);
+    strangerUsdc = await fundUsdc(provider, usdcMint, stranger.publicKey, 100_000_000);
 
-  async function raise(orderId: Buffer, bond: anchor.BN): Promise<{ disputePda: PublicKey; bondVault: PublicKey }> {
-    const [disputePda] = PublicKey.findProgramAddressSync(
-      [Buffer.from('dispute'), orderId],
-      program.programId,
-    );
-    const bondVault = getAssociatedTokenAddressSync(usdcMint, disputePda, true);
-    await program.methods
-      .raiseDispute([...orderId], bond)
-      .accounts({
-        customer: customer.publicKey,
-        assistant: assistant.publicKey,
-        arbiter: arbiter.publicKey,
-        dispute: disputePda,
+    // `bonded` posts collateral so open_case must lock it.
+    const collateral = pda.collateral(bonded.publicKey, p.collateral.programId);
+    const vault = getAssociatedTokenAddressSync(usdcMint, collateral, true);
+    await p.collateral.methods
+      .initCollateral()
+      .accountsPartial({
+        assistant: bonded.publicKey,
+        config: pda.config(p.collateral.programId),
+        collateral,
         usdcMint,
-        customerUsdc,
-        bondVaultUsdc: bondVault,
+        vaultUsdc: vault,
         systemProgram: SystemProgram.programId,
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-        rent: SYSVAR_RENT_PUBKEY,
       })
-      .signers([customer])
+      .signers([bonded])
       .rpc();
-    return { disputePda, bondVault };
+    await p.collateral.methods
+      .deposit(new BN(20_000_000))
+      .accountsPartial({ assistant: bonded.publicKey, collateral, assistantUsdc: bondedUsdc, vaultUsdc: vault, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([bonded])
+      .rpc();
+  });
+
+  interface Case {
+    order: OrderRef;
+    asst: Keypair;
+    caseKey: PublicKey;
+    bondVault: PublicKey;
+    collateral: PublicKey;
+    lock: PublicKey;
   }
 
-  it('raises a dispute, custodies the bond, and resolves for the customer', async () => {
-    const orderId = randomBytes(32);
-    const bond = new BN(10_000_000); // $10 minimum
+  async function disputedOrder(asst: Keypair = assistant, amount = 20_000_000): Promise<OrderRef> {
+    const asstUsdc = asst === bonded ? bondedUsdc : assistantUsdc;
+    const { order } = await openOrder(p, usdcMint, customer, customerUsdc, asst, asstUsdc, new BN(amount));
+    await markDelivered(p, asst, order);
+    await disputeEscrow(p, customer, order);
+    return order;
+  }
 
-    const before = await getTokenAccount(provider.connection, customerUsdc);
-    const { disputePda, bondVault } = await raise(orderId, bond);
+  function caseRefs(order: OrderRef, asst: Keypair): Case {
+    const caseKey = pda.case(order.escrow, p.dispute.programId);
+    const collateral = pda.collateral(asst.publicKey, p.collateral.programId);
+    return {
+      order,
+      asst,
+      caseKey,
+      bondVault: getAssociatedTokenAddressSync(usdcMint, caseKey, true),
+      collateral,
+      lock: pda.lock(collateral, caseKey, p.collateral.programId),
+    };
+  }
 
-    const vault = await getTokenAccount(provider.connection, bondVault);
-    expect(Number(vault.amount)).to.equal(10_000_000);
+  function openCaseIx(opener: Keypair, openerUsdc: PublicKey, c: Case, bond = MIN_BOND, mint = usdcMint) {
+    return p.dispute.methods
+      .openCase(new BN(bond))
+      .accountsPartial({
+        opener: opener.publicKey,
+        config: configKey(),
+        escrow: c.order.escrow,
+        case: c.caseKey,
+        usdcMint: mint,
+        openerUsdc,
+        bondVaultUsdc: getAssociatedTokenAddressSync(mint, c.caseKey, true),
+        resolver: resolver(),
+        assistantCollateral: c.collateral,
+        collateralLock: c.lock,
+        collateralProgram: p.collateral.programId,
+        systemProgram: SystemProgram.programId,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([opener])
+      .rpc();
+  }
 
-    await program.methods.resolveDispute(true)
-      .accounts({
-        arbiter: arbiter.publicKey,
-        dispute: disputePda,
-        bondVaultUsdc: bondVault,
-        customerUsdc,
-        assistantUsdc,
+  function evidence(submitter: Keypair, c: Case, hash: Buffer = randomBytes(32)) {
+    return p.dispute.methods
+      .submitEvidence([...hash])
+      .accountsPartial({ submitter: submitter.publicKey, case: c.caseKey })
+      .signers([submitter])
+      .rpc();
+  }
+
+  function ruleIx(signer: Keypair, c: Case, opener: PublicKey, refund: boolean, winnerUsdc: PublicKey, withCollateral = false) {
+    return p.dispute.methods
+      .rule(refund)
+      .accountsPartial({
+        mediator: signer.publicKey,
+        config: configKey(),
+        case: c.caseKey,
+        opener,
+        escrow: c.order.escrow,
+        escrowVaultUsdc: c.order.vault,
+        winnerUsdc,
+        bondVaultUsdc: c.bondVault,
+        resolver: resolver(),
+        assistantCollateral: withCollateral ? c.collateral : null,
+        collateralLock: withCollateral ? c.lock : null,
+        escrowProgram: p.escrow.programId,
+        collateralProgram: p.collateral.programId,
         tokenProgram: TOKEN_PROGRAM_ID,
       })
-      .signers([arbiter])
+      .signers([signer])
       .rpc();
+  }
 
-    const after = await getTokenAccount(provider.connection, customerUsdc);
-    // Bond returned to the customer (net zero movement across raise+resolve).
-    expect(Number(after.amount)).to.equal(Number(before.amount));
+  describe('config', () => {
+    it('only the admin can set the mediator', async () => {
+      await expectError(
+        p.dispute.methods
+          .setMediator(stranger.publicKey)
+          .accountsPartial({ admin: stranger.publicKey, config: configKey() })
+          .signers([stranger])
+          .rpc(),
+        'Unauthorized',
+        6002,
+      );
+    });
 
-    const dispute = await program.account.dispute.fetch(disputePda);
-    expect((dispute.status as { resolved?: object }).resolved).to.not.be.undefined;
-    expect((dispute.winner as PublicKey).equals(customer.publicKey)).to.equal(true);
+    it('rejects the default pubkey as mediator', async () => {
+      await expectError(setMediator(p, provider, PublicKey.default), 'InvalidKey', 6010);
+    });
+
+    it('initialize_config cannot be called again', async () => {
+      await expectError(
+        p.dispute.methods
+          .initializeConfig(stranger.publicKey, stranger.publicKey)
+          .accountsPartial({
+            authority: stranger.publicKey,
+            config: configKey(),
+            usdcMint,
+            program: p.dispute.programId,
+            programData: pda.programData(p.dispute.programId),
+            systemProgram: SystemProgram.programId,
+          })
+          .signers([stranger])
+          .rpc(),
+        'already in use',
+      );
+    });
   });
 
-  it('rejects a bond below the minimum', async () => {
-    const orderId = randomBytes(32);
-    await expectError(raise(orderId, new BN(1_000_000)), 'BondTooLow');
+  describe('open_case', () => {
+    it('requires the escrow to be Disputed', async () => {
+      const { order } = await openOrder(p, usdcMint, customer, customerUsdc, assistant, assistantUsdc, new BN(5_000_000));
+      await expectError(openCaseIx(customer, customerUsdc, caseRefs(order, assistant)), 'EscrowNotDisputed', 6004);
+    });
+
+    it('a stranger cannot open (squat) the case PDA of someone else’s escrow', async () => {
+      const order = await disputedOrder();
+      await expectError(openCaseIx(stranger, strangerUsdc, caseRefs(order, assistant)), 'Unauthorized', 6002);
+    });
+
+    it('rejects a bond below the minimum', async () => {
+      const order = await disputedOrder();
+      await expectError(openCaseIx(customer, customerUsdc, caseRefs(order, assistant), MIN_BOND - 1), 'BondTooLow', 6001);
+    });
+
+    it('rejects a bond in a mint other than the configured USDC mint', async () => {
+      const order = await disputedOrder();
+      const fakeMint = await createMint(provider.connection, customer, customer.publicKey, null, 6);
+      const fakeUsdc = await createAssociatedTokenAccount(provider.connection, customer, fakeMint, customer.publicKey);
+      await mintTo(provider.connection, customer, fakeMint, fakeUsdc, customer, 100_000_000n);
+      await expectError(openCaseIx(customer, fakeUsdc, caseRefs(order, assistant), MIN_BOND, fakeMint), 'WrongMint', 6009);
+    });
+
+    it('rejects a mediator who is a party to the escrow', async () => {
+      const order = await disputedOrder();
+      await setMediator(p, provider, customer.publicKey);
+      try {
+        await expectError(openCaseIx(assistant, assistantUsdc, caseRefs(order, assistant)), 'MediatorIsParty', 6005);
+      } finally {
+        await setMediator(p, provider, mediator.publicKey);
+      }
+    });
+
+    it('only one case per escrow', async () => {
+      const order = await disputedOrder();
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await expectError(openCaseIx(assistant, assistantUsdc, c), 'already in use');
+    });
   });
 
-  it('rejects resolve_dispute from a non-arbiter', async () => {
-    const orderId = randomBytes(32);
-    const { disputePda, bondVault } = await raise(orderId, new BN(10_000_000));
+  describe('evidence and ruling', () => {
+    it('evidence: only parties, non-zero hash', async () => {
+      const order = await disputedOrder();
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await expectError(evidence(stranger, c), 'Unauthorized', 6002);
+      await expectError(evidence(customer, c, Buffer.alloc(32)), 'EmptyEvidence', 6011);
+      await evidence(customer, c);
+      const cs = await p.dispute.account.case.fetch(c.caseKey);
+      expect(Buffer.from(cs.customerEvidence as number[]).equals(Buffer.alloc(32))).to.equal(false);
+    });
 
-    await expectError(
-      program.methods.resolveDispute(false)
-        .accounts({
-          arbiter: customer.publicKey,
-          dispute: disputePda,
-          bondVaultUsdc: bondVault,
-          customerUsdc,
-          assistantUsdc,
+    it('a party cannot rule; the mediator cannot rule before the evidence deadline unless both submitted', async () => {
+      const order = await disputedOrder();
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+
+      await expectError(ruleIx(customer, c, customer.publicKey, true, customerUsdc), 'Unauthorized', 6002);
+      await expectError(ruleIx(mediator, c, customer.publicKey, true, customerUsdc), 'EvidenceWindowOpen', 6006);
+      await evidence(customer, c);
+      await expectError(ruleIx(mediator, c, customer.publicKey, true, customerUsdc), 'EvidenceWindowOpen', 6006);
+    });
+
+    it('a mediator later set to a party cannot rule on the case', async () => {
+      const order = await disputedOrder();
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await evidence(customer, c);
+      await evidence(assistant, c);
+      await setMediator(p, provider, assistant.publicKey);
+      try {
+        await expectError(ruleIx(assistant, c, customer.publicKey, false, assistantUsdc), 'MediatorIsParty', 6005);
+      } finally {
+        await setMediator(p, provider, mediator.publicKey);
+      }
+    });
+
+    it('the payout destination must belong to the ruling winner', async () => {
+      const order = await disputedOrder();
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await evidence(customer, c);
+      await evidence(assistant, c);
+      await expectError(ruleIx(mediator, c, customer.publicKey, true, strangerUsdc), 'Unauthorized', 6002);
+    });
+
+    it('customer opens and wins: escrow refunded + bond back, case and bond vault closed', async () => {
+      const amount = 20_000_000;
+      const order = await disputedOrder(assistant, amount);
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await evidence(customer, c);
+      await evidence(assistant, c);
+
+      const before = await tokenBalance(provider, customerUsdc);
+      await ruleIx(mediator, c, customer.publicKey, true, customerUsdc);
+      expect((await tokenBalance(provider, customerUsdc)) - before).to.equal(amount + MIN_BOND);
+
+      const esc = await p.escrow.account.escrow.fetch(order.escrow);
+      expect(esc.state.refunded).to.not.equal(undefined);
+      expect(await accountExists(provider, c.caseKey)).to.equal(false);
+      expect(await accountExists(provider, c.bondVault)).to.equal(false);
+
+      // Escrow rent reclaim after the ruling.
+      await p.escrow.methods
+        .closeSettled()
+        .accountsPartial({
+          cranker: stranger.publicKey,
+          escrow: order.escrow,
+          customer: customer.publicKey,
+          vaultUsdc: order.vault,
+          recipientUsdc: customerUsdc,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .signers([customer]).rpc(),
-      'Unauthorized',
-    );
-  });
+        .signers([stranger])
+        .rpc();
+      expect(await accountExists(provider, order.escrow)).to.equal(false);
+    });
 
-  it('awards the bond to the assistant when the dispute is dismissed', async () => {
-    const orderId = randomBytes(32);
-    const { disputePda, bondVault } = await raise(orderId, new BN(10_000_000));
+    it('customer opens and loses: escrow released and the bond goes to the assistant', async () => {
+      const amount = 20_000_000;
+      const order = await disputedOrder(assistant, amount);
+      const c = caseRefs(order, assistant);
+      await openCaseIx(customer, customerUsdc, c);
+      await evidence(customer, c);
+      await evidence(assistant, c);
 
-    const before = await getTokenAccount(provider.connection, assistantUsdc);
-    await program.methods.resolveDispute(false)
-      .accounts({
-        arbiter: arbiter.publicKey,
-        dispute: disputePda,
-        bondVaultUsdc: bondVault,
-        customerUsdc,
-        assistantUsdc,
-        tokenProgram: TOKEN_PROGRAM_ID,
-      })
-      .signers([arbiter]).rpc();
-    const after = await getTokenAccount(provider.connection, assistantUsdc);
+      const before = await tokenBalance(provider, assistantUsdc);
+      await ruleIx(mediator, c, customer.publicKey, false, assistantUsdc);
+      expect((await tokenBalance(provider, assistantUsdc)) - before).to.equal(amount + MIN_BOND);
+      const esc = await p.escrow.account.escrow.fetch(order.escrow);
+      expect(esc.state.completed).to.not.equal(undefined);
+    });
 
-    expect(Number(after.amount) - Number(before.amount)).to.equal(10_000_000);
-    const dispute = await program.account.dispute.fetch(disputePda);
-    expect((dispute.winner as PublicKey).equals(assistant.publicKey)).to.equal(true);
+    it('assistant with collateral opens: collateral locked (withdraw refused) until the ruling releases it', async () => {
+      const amount = 20_000_000;
+      const order = await disputedOrder(bonded, amount);
+      const c = caseRefs(order, bonded);
+      const collateralVault = getAssociatedTokenAddressSync(usdcMint, c.collateral, true);
+      const withdraw = () =>
+        p.collateral.methods
+          .withdraw(new BN(1_000_000))
+          .accountsPartial({
+            assistant: bonded.publicKey,
+            collateral: c.collateral,
+            vaultUsdc: collateralVault,
+            assistantUsdc: bondedUsdc,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([bonded])
+          .rpc();
+
+      await openCaseIx(bonded, bondedUsdc, c);
+      let col = await p.collateral.account.collateral.fetch(c.collateral);
+      expect(col.lockCount).to.equal(1);
+      expect((col.lockedAmount as BN).toNumber()).to.equal(amount);
+      await expectError(withdraw(), 'Locked', 6006);
+
+      await evidence(customer, c);
+      await evidence(bonded, c);
+
+      // Collateral accounts are required to settle a case that locked them.
+      await expectError(ruleIx(mediator, c, bonded.publicKey, false, bondedUsdc, false), 'CollateralAccountsMissing', 6012);
+
+      const before = await tokenBalance(provider, bondedUsdc);
+      await ruleIx(mediator, c, bonded.publicKey, false, bondedUsdc, true);
+      expect((await tokenBalance(provider, bondedUsdc)) - before).to.equal(amount + MIN_BOND);
+
+      col = await p.collateral.account.collateral.fetch(c.collateral);
+      expect(col.lockCount).to.equal(0);
+      expect(await accountExists(provider, c.lock)).to.equal(false);
+      await withdraw();
+    });
   });
 });
-
-async function expectError(promise: Promise<unknown>, codeFragment: string): Promise<void> {
-  try {
-    await promise;
-  } catch (e) {
-    const msg = (e as Error).message ?? String(e);
-    if (msg.includes(codeFragment)) return;
-    throw new Error(`Expected error containing "${codeFragment}", got: ${msg}`);
-  }
-  throw new Error(`Expected error containing "${codeFragment}", but call succeeded`);
-}
