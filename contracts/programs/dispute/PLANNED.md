@@ -8,7 +8,12 @@ PDA and nothing else. Cases are keyed by the escrow account
 while the escrow is Disputed.
 
 Today the ruling source is a **protocol mediator**: a key in `DisputeConfig`
-set by the config admin, never a party to the case. The mediator rules after
+set by the config admin, never a party to the case and never the admin itself
+(`admin != mediator` is enforced at init and on every change, SEC-F-003). The
+admin role moves only in two steps (`propose_admin` + `accept_admin`,
+SEC-F-002), and the admin can pause `open_case` only: evidence, rulings and
+`close_expired_case` are never paused (SEC-F-001; see
+`docs/architecture/escrow-state-machine.md` §11). The mediator rules after
 the evidence deadline (or once both parties submitted) and before the escrow's
 dispute response window ends. With no ruling, escrow `expire_dispute` refunds
 the customer and `close_expired_case` returns the bond.
@@ -46,7 +51,10 @@ replaces the mediator **inside this program**; escrow does not change.
    rounds, all inside the response window.
 
 5. **Slashing linkage** — open cases already **lock** the assistant's
-   collateral (withdraw refused until the case settles or expires). Awarding or
+   collateral: each lock records the escrow amount (capped at the collateral
+   balance when the case opened) and withdrawals stop at the sum of open locks
+   until the case settles or expires (SEC-F-004). `slash` now requires the
+   resolver PDA as signer (SEC-F-008) and still returns `SlashHalted`. Awarding or
    slashing it depends on the collateral program's `slash`, which is **halted
    under ADV-F-005** until the slashing spec is finalized and Legal-reviewed
    (see `docs/architecture/slashing-spec.md`). Until that halt lifts, the
@@ -54,7 +62,12 @@ replaces the mediator **inside this program**; escrow does not change.
 
 6. **Collateral lock coverage** — the lock is taken at `open_case`. Between
    escrow `dispute_delivery` and `open_case` the assistant can still withdraw;
-   closing that gap needs escrow to CPI the lock at dispute time.
+   closing that gap needs escrow to CPI the lock at dispute time. A lock is
+   also capped at the balance at opening: collateral deposited later is not
+   added to an existing lock.
+
+7. **Jury and pause** — a jury verdict path must, like `rule`, stay open while
+   the dispute program is paused.
 
 ## Dependencies before enabling the jury path
 
