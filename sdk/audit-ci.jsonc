@@ -1,0 +1,24 @@
+// audit-ci v7 config for sdk/. CI runs: npx audit-ci@7 --config audit-ci.jsonc
+// Gate: fail on high/critical in production deps (dev deps skipped), same policy as mobile/.
+//
+// Allowlist rationale: the SDK is pinned to @coral-xyz/anchor 0.30.1 (the programs' Anchor
+// version) and @solana/web3.js 1.x; none of these has a patched release in those lines.
+// Remove entries when the SDK moves off anchor 0.30 / web3.js 1.x; audit-ci warns about
+// allowlisted ids that no longer match.
+{
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  "high": true,
+  "skip-dev": true,
+  "report-type": "summary",
+  "allowlist": [
+    // bigint-buffer via @solana/spl-token -> @solana/buffer-layout-utils; no patched release upstream (also allowlisted in mobile/).
+    "GHSA-3gc7-fjrx-p6mg",
+    // toml 3.0.0 via @coral-xyz/anchor 0.30.1: only anchor's Node `workspace` loader parses Anchor.toml; the SDK never parses TOML.
+    "GHSA-82x6-q7mm-w9cf",
+    "GHSA-v5mp-jgw5-2x6j",
+    "GHSA-4qx8-w7c3-pj3p",
+    "GHSA-9j65-hcg3-gc64",
+    "GHSA-9qmh-m7c6-f92p",
+    "GHSA-h895-cgqg-jf52"
+  ]
+}
