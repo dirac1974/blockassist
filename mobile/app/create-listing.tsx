@@ -1,38 +1,52 @@
-import { ScrollView, Text, TextInput, StyleSheet } from 'react-native';
+import { LISTING_FEE_USDC_BASE, MAX_TITLE_LEN } from '@blockassist/sdk';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { TxStatus } from '../components/TxStatus';
+import { useTxAction } from '../hooks/useTxAction';
+import { formatUsdcBase, parseUsdInput } from '../lib/money';
+import { useSession } from '../lib/session';
+import { saveListingDetails } from '../services/marketplace-data';
 
-const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 1000;
 
 export default function CreateListingScreen(): JSX.Element {
+  const router = useRouter();
+  const session = useSession();
+  const tx = useTxAction();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priceUsdc, setPriceUsdc] = useState('');
   const [city, setCity] = useState('');
 
-  const priceCents = parsePriceCents(priceUsdc);
-  const validTitle = title.trim().length > 2 && title.length <= MAX_TITLE;
+  const priceBase = parseUsdInput(priceUsdc);
+  const titleBytes = new TextEncoder().encode(title.trim()).length;
+  const validTitle = title.trim().length > 2 && titleBytes <= MAX_TITLE_LEN;
   const validDescription = description.trim().length > 5 && description.length <= MAX_DESCRIPTION;
-  const validPrice = priceCents !== null && priceCents > 0 && priceCents <= 100_000_00; // hard cap $100k for sanity
   const validCity = city.trim().length > 1;
-  const formComplete = validTitle && validDescription && validPrice && validCity;
+  const formComplete = validTitle && validDescription && priceBase !== null && validCity;
 
+  const post = async (): Promise<void> => {
+    if (!session.actions || priceBase === null) return;
+    const r = await tx.run(
+      'Posting listing',
+      () =>
+        session.actions!.createListing({ title, description, city, priceUsdcBase: priceBase }, (row) =>
+          saveListingDetails(session.data, row),
+        ),
+      (res) => res.signature,
+    );
+    if (r) router.replace(`/listing/${r.listing}`);
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Card title="New listing">
-        <Text style={styles.label}>Title</Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          style={styles.input}
-          maxLength={MAX_TITLE}
-          placeholder="What do you need done?"
-          autoCorrect
-        />
-        <Text style={styles.counter}>{title.length}/{MAX_TITLE}</Text>
+        <Text style={styles.label}>Title (public, on-chain: keep it generic)</Text>
+        <TextInput value={title} onChangeText={setTitle} style={styles.input} maxLength={MAX_TITLE_LEN} placeholder="What will you do?" />
+        <Text style={styles.counter}>{titleBytes}/{MAX_TITLE_LEN}</Text>
 
         <Text style={styles.label}>Description</Text>
         <TextInput
@@ -47,46 +61,26 @@ export default function CreateListingScreen(): JSX.Element {
         <Text style={styles.counter}>{description.length}/{MAX_DESCRIPTION}</Text>
 
         <Text style={styles.label}>Price (USDC)</Text>
-        <TextInput
-          value={priceUsdc}
-          onChangeText={setPriceUsdc}
-          style={styles.input}
-          keyboardType="decimal-pad"
-          placeholder="0.00"
-        />
-        {!validPrice && priceUsdc.length > 0 && (
-          <Text style={styles.error}>Enter a positive USD amount (up to $100,000).</Text>
-        )}
+        <TextInput value={priceUsdc} onChangeText={setPriceUsdc} style={styles.input} keyboardType="decimal-pad" placeholder="0.00" />
+        {priceBase === null && priceUsdc.length > 0 && <Text style={styles.error}>Enter a positive USD amount (up to $100,000).</Text>}
 
         <Text style={styles.label}>City</Text>
-        <TextInput
-          value={city}
-          onChangeText={setCity}
-          style={styles.input}
-          placeholder="e.g. Lisbon"
-          autoCapitalize="words"
-        />
+        <TextInput value={city} onChangeText={setCity} style={styles.input} placeholder="e.g. Las Vegas" autoCapitalize="words" />
 
-        {/* Posting needs the marketplace SDK (later phase); the form validates but cannot submit yet. */}
-        <Button label="Post listing (coming soon)" disabled />
-        {formComplete && <Text style={styles.footnote}>Form looks good. Posting is not available yet.</Text>}
+        {session.actions ? (
+          <Button label={tx.busy ? 'Posting…' : 'Post listing'} onPress={() => void post()} disabled={!formComplete || !!tx.busy} />
+        ) : (
+          <Button label="Sign in to post" onPress={() => router.push('/sign-in')} />
+        )}
+        <TxStatus {...tx} />
 
         <Text style={styles.footnote}>
-          A small listing fee (refunded on completion) is deducted to prevent spam.
+          A listing fee of {formatUsdcBase(LISTING_FEE_USDC_BASE)} is held by the listing and refunded when a customer&apos;s order is
+          accepted. Only the title and price go on-chain; the description is stored privately for signed-in users and its hash goes on-chain.
         </Text>
       </Card>
     </ScrollView>
   );
-}
-
-function parsePriceCents(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return null;
-  // Accept only digits + optional one decimal point with up to 2 decimals.
-  if (!/^\d+(\.\d{0,2})?$/.test(trimmed)) return null;
-  const dollars = Number.parseFloat(trimmed);
-  if (!Number.isFinite(dollars)) return null;
-  return Math.round(dollars * 100);
 }
 
 const styles = StyleSheet.create({

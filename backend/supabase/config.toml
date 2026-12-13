@@ -1,0 +1,48 @@
+# Local Supabase stack for BlockAssist (supabase CLI). No hosted project is referenced here.
+project_id = "blockassist"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 500
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:8081"
+# Sign-in is Privy; Supabase auth only verifies JWTs (see docs/architecture/backend.md section 4).
+enable_signup = false
+
+[storage]
+enabled = true
+file_size_limit = "20MiB"
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+[functions.indexer]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.notify]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.link-wallet]
+verify_jwt = true
+import_map = "./functions/import_map.json"
+
+# MOBILE-008: callers hold a Privy token, not a Supabase JWT; the function verifies it itself.
+[functions.auth-exchange]
+verify_jwt = false
+import_map = "./functions/import_map.json"

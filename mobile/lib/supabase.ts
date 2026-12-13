@@ -1,51 +1,42 @@
-// LV-003 stub.
-//
-// Real Supabase wiring is deferred until backend credentials + schema land.
-// This stub exposes the surface the call sites already use (a chainable
-// query builder) and always returns "no data" so callers safely fall back
-// to mock data (e.g. fetchUpcomingEvents() → MOCK_LAS_VEGAS_EVENTS).
-//
-// When the real client lands, swap to:
-//
-//   import { createClient } from '@supabase/supabase-js';
-//   export const supabase = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!, ...);
-//
-// Until then, this file ensures the mobile app compiles and runs offline.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { env, isSupabaseConfigured } from './env';
 
-type Result<T = unknown> = Promise<{ data: T | null; error: { message: string } | null }>;
+// The app never holds a Supabase session of its own: the JWT comes from the auth-exchange edge
+// function (Privy access token in, short-lived Supabase JWT out) and is handed to every request
+// and the realtime socket through `accessToken`. Until a user signs in the anon key is used.
+let accessToken: string | null = null;
 
-interface QueryBuilder<T = unknown> {
-  select: (cols?: string) => QueryBuilder<T>;
-  gte: (col: string, value: unknown) => QueryBuilder<T>;
-  lte: (col: string, value: unknown) => QueryBuilder<T>;
-  eq: (col: string, value: unknown) => QueryBuilder<T>;
-  order: (col: string, opts?: { ascending: boolean }) => QueryBuilder<T>;
-  limit: (n: number) => QueryBuilder<T>;
-  insert: (row: unknown) => Result<T>;
-  upsert: (row: unknown) => Result<T>;
-  delete: () => Result<T>;
-  then: <U>(onFulfilled: (r: { data: T[] | null; error: { message: string } | null }) => U) => Promise<U>;
+export function setSupabaseAccessToken(token: string | null): void {
+  accessToken = token;
+}
+export const getSupabaseAccessToken = (): string | null => accessToken;
+
+type Resolved = { data: null; error: null; count: null };
+const RESOLVED: Resolved = { data: null, error: null, count: null };
+
+// Offline stand-in when EXPO_PUBLIC_SUPABASE_URL / ANON_KEY are unset (tests, dev without a
+// backend): every builder method chains, every await resolves to "no data", channels never fire.
+// Callers treat "no data" as "use the on-chain / mock fallback".
+export function createOfflineClient(): SupabaseClient {
+  const chain: unknown = new Proxy(function noop() {}, {
+    get(_t, prop) {
+      if (prop === 'then') return (resolve: (v: Resolved) => unknown) => Promise.resolve(RESOLVED).then(resolve);
+      if (prop === 'subscribe') return () => chain;
+      if (prop === 'unsubscribe') return async () => 'ok';
+      return chain;
+    },
+    apply() {
+      return chain;
+    },
+  });
+  return chain as SupabaseClient;
 }
 
-function makeBuilder<T>(): QueryBuilder<T> {
-  const noData: { data: T[] | null; error: { message: string } | null } = { data: null, error: null };
-  const builder: QueryBuilder<T> = {
-    select: () => builder,
-    gte: () => builder,
-    lte: () => builder,
-    eq: () => builder,
-    order: () => builder,
-    limit: () => builder,
-    insert: async () => ({ data: null, error: null }),
-    upsert: async () => ({ data: null, error: null }),
-    delete: async () => ({ data: null, error: null }),
-    then: (onFulfilled) => Promise.resolve(noData).then(onFulfilled),
-  };
-  return builder;
-}
+export const supabaseConfigured = isSupabaseConfigured();
 
-export const supabase = {
-  from<T = unknown>(_table: string): QueryBuilder<T> {
-    return makeBuilder<T>();
-  },
-};
+export const supabase: SupabaseClient = supabaseConfigured
+  ? createClient(env.supabaseUrl, env.supabaseAnonKey, {
+      accessToken: async () => accessToken ?? env.supabaseAnonKey,
+      realtime: { params: { eventsPerSecond: 5 } },
+    })
+  : createOfflineClient();

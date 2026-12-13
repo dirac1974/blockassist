@@ -9,11 +9,22 @@ import TonightCard from '../../components/TonightCard';
 import { getZoneAt, zoneDemandMultiplier } from '../../services/hot-zones';
 import { useNightTheme } from '../../hooks/useNightTheme';
 import { useUserLocation, resolveLocation } from '../../hooks/useUserLocation';
+import { useResource } from '../../hooks/useResource';
+import { formatUsdcBase } from '../../lib/money';
+import { useSession } from '../../lib/session';
+import { getClient } from '../../lib/solana';
+import { fetchUsdcBalance } from '../../services/balances';
 
 export default function HomeScreen(): JSX.Element {
   const { theme, night } = useNightTheme();
-  // Placeholder demo data. Real data wires in via SDK once auth lands.
-  const balanceUsdc = 0;
+  const session = useSession();
+  const wallet = session.walletAddress;
+  const balance = useResource(async () => {
+    if (!wallet) return null;
+    const client = getClient();
+    return fetchUsdcBalance(client.connection, await client.getUsdcMint(), wallet);
+  }, `home-balance:${wallet}`);
+  // Reputation is not computed yet.
   const tier: 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | null = null;
   const { location } = useUserLocation();
   const loc = resolveLocation(location);
@@ -36,8 +47,13 @@ export default function HomeScreen(): JSX.Element {
       </View>
 
       <Card title="Wallet">
-        <Text style={styles.balance}>${balanceUsdc.toFixed(2)} USDC</Text>
-        <Button label="Sign in (coming soon)" disabled />
+        {wallet ? (
+          <Text style={styles.balance}>{balance.data != null ? formatUsdcBase(balance.data) : '…'}</Text>
+        ) : (
+          <Link href="/sign-in" asChild>
+            <Button label="Sign in" disabled={!session.privyConfigured} />
+          </Link>
+        )}
       </Card>
 
       <Card title="Reputation">
@@ -53,7 +69,9 @@ export default function HomeScreen(): JSX.Element {
         <Link href="/events" asChild>
           <Button label="Las Vegas events" variant="secondary" />
         </Link>
-        <Button label="Post a listing (coming soon)" variant="secondary" disabled />
+        <Link href="/create-listing" asChild>
+          <Button label="Post a listing" variant="secondary" disabled={!wallet} />
+        </Link>
         <Link href="/orders" asChild>
           <Button label="My orders" variant="secondary" />
         </Link>
