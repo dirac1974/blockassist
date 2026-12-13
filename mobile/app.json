@@ -9,15 +9,16 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#1a73e8"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.blockassist.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "BlockAssist uses your location to match you with nearby assistants and surface relevant Las Vegas events and zones.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "BlockAssist uses your location during active trips so your safety contacts can see you reach your destination.",
-        "UIBackgroundModes": ["fetch", "location"]
+        "UIBackgroundModes": [
+          "fetch"
+        ]
       },
       "config": {
         "googleMapsApiKey": "REPLACE_WITH_IOS_GOOGLE_MAPS_KEY"
@@ -26,32 +27,42 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#1a73e8"
       },
       "package": "com.blockassist.app",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
-        "FOREGROUND_SERVICE"
+        "RECEIVE_BOOT_COMPLETED",
+        "WAKE_LOCK"
       ],
       "config": {
         "googleMaps": {
           "apiKey": "REPLACE_WITH_ANDROID_GOOGLE_MAPS_KEY"
         }
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ]
     },
     "plugins": [
       "expo-router",
-      "@privy-io/expo",
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location during active trips so your safety contacts can see you reach your destination."
+          "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to match you with nearby assistants and show Las Vegas zones and events.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false
         }
       ],
       "expo-secure-store",
-      "expo-task-manager"
+      "expo-task-manager",
+      [
+        "expo-notifications",
+        {
+          "color": "#1a73e8"
+        }
+      ]
     ]
   }
 }

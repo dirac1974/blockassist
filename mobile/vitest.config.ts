@@ -25,6 +25,8 @@ export default defineConfig({
       'expo-location': resolve(here, 'test-mocks/expo-location.ts'),
       'expo-secure-store': resolve(here, 'test-mocks/expo-secure-store.ts'),
       'expo-task-manager': resolve(here, 'test-mocks/expo-task-manager.ts'),
+      'expo-background-fetch': resolve(here, 'test-mocks/expo-background-fetch.ts'),
+      'expo-notifications': resolve(here, 'test-mocks/expo-notifications.ts'),
     },
   },
 });

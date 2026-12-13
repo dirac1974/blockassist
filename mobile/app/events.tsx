@@ -9,20 +9,23 @@ import EventCard from '../components/EventCard';
 import {
   getZoneAt,
 } from '../services/hot-zones';
-import { isNightTime, themeFor } from '../services/night-mode';
+import { useNightTheme } from '../hooks/useNightTheme';
 import ZoneIndicator from '../components/ZoneIndicator';
 import { useUserLocation, resolveLocation } from '../hooks/useUserLocation';
 import { computeAssistantMatching } from '../services/assistant-matching';
 
-export default function MarketplaceScreen(): JSX.Element {
-  const theme = themeFor();
+export default function EventsScreen(): JSX.Element {
+  const { theme, night } = useNightTheme();
   const [events, setEvents] = useState<Event[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [eventBoostEnabled, setEventBoostEnabled] = useState(true);
   const { location } = useUserLocation();
   const loc = resolveLocation(location);
 
   useEffect(() => {
-    fetchUpcomingEvents().then(setEvents);
+    fetchUpcomingEvents()
+      .then(setEvents)
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load events.'));
   }, []);
 
   const matching = useMemo(() => {
@@ -59,7 +62,7 @@ export default function MarketplaceScreen(): JSX.Element {
         </View>
 
         <Text style={[styles.note, { color: theme.textMuted }]}>
-          Zone {zoneSurge.toFixed(2)}× · event boost {matching.components.eventFactor.toFixed(2)}× · night {nightSurge.toFixed(2)}×{isNightTime() ? ' (active)' : ''}{matching.capped ? ' · capped' : ''}
+          Zone {zoneSurge.toFixed(2)}× · event boost {matching.components.eventFactor.toFixed(2)}× · night {nightSurge.toFixed(2)}×{night ? ' (active)' : ''}{matching.capped ? ' · capped' : ''}
         </Text>
 
         {eventBoost.contributors.length > 0 && (
@@ -72,7 +75,7 @@ export default function MarketplaceScreen(): JSX.Element {
           data={events}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <EventCard event={item} />}
-          ListEmptyComponent={<Text style={{ color: theme.textMuted }}>No events found.</Text>}
+          ListEmptyComponent={<Text style={{ color: theme.textMuted }}>{loadError ? `Could not load events: ${loadError}` : 'No events found.'}</Text>}
           contentContainerStyle={{ paddingBottom: 24 }}
         />
       </View>

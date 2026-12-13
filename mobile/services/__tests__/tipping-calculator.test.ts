@@ -4,6 +4,9 @@ import {
   POPULAR_DESTINATIONS,
   TIPPING_GUIDE,
   destinationsByTag,
+  parseDecimalInput,
+  parseQuantityInput,
+  round2,
   suggestTips,
 } from '../tourist-mode';
 
@@ -84,5 +87,47 @@ describe('destinationsByTag', () => {
       { id: 'd-test', name: 'X', category: 'attraction', blurb: '...' },
     ];
     expect(destinationsByTag(['outdoor'], custom)).toHaveLength(0);
+  });
+});
+
+describe('round2', () => {
+  it('rounds float halves the way they are written', () => {
+    expect(round2(1.005)).toBe(1.01);
+    expect(round2(2.675)).toBe(2.68);
+    expect(round2(0.1 + 0.2)).toBe(0.3);
+    expect(round2(10)).toBe(10);
+  });
+});
+
+describe('parseDecimalInput', () => {
+  it('accepts dot and comma decimals', () => {
+    expect(parseDecimalInput('12.50')).toBe(12.5);
+    expect(parseDecimalInput('12,50')).toBe(12.5);
+    expect(parseDecimalInput(' 100 ')).toBe(100);
+    expect(parseDecimalInput('.5')).toBe(0.5);
+  });
+  it('rejects garbage, negatives and thousands separators', () => {
+    expect(parseDecimalInput('')).toBeNull();
+    expect(parseDecimalInput('abc')).toBeNull();
+    expect(parseDecimalInput('-5')).toBeNull();
+    expect(parseDecimalInput('1,000.50')).toBeNull();
+    expect(parseDecimalInput('12.5.1')).toBeNull();
+  });
+});
+
+describe('parseQuantityInput', () => {
+  it('accepts whole numbers >= 1', () => {
+    expect(parseQuantityInput('3')).toEqual({ ok: true, value: 3 });
+  });
+  it('rejects 0 and negatives with a message', () => {
+    const zero = parseQuantityInput('0');
+    expect(zero.ok).toBe(false);
+    if (!zero.ok) expect(zero.error).toMatch(/1 or more/);
+    expect(parseQuantityInput('-2').ok).toBe(false);
+  });
+  it('rejects empty, decimals and letters', () => {
+    expect(parseQuantityInput('').ok).toBe(false);
+    expect(parseQuantityInput('1.5').ok).toBe(false);
+    expect(parseQuantityInput('two').ok).toBe(false);
   });
 });

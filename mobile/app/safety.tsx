@@ -1,53 +1,87 @@
-import { ScrollView, View, Text, StyleSheet, Switch, Pressable } from 'react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { ScrollView, View, Text, StyleSheet, Switch, Pressable, AppState } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'expo-router';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
+import { SafetySession, SafetyStatus, safetyTimings } from '../services/night-mode';
+import { useNightTheme } from '../hooks/useNightTheme';
 import {
-  SafetySession,
-  SafetyStatus,
-  checkIn,
-  isNightTime,
-  safetyTimings,
-  startSession,
-  themeFor,
-  tickSafetyStatus,
-  triggerSOS,
-} from '../services/night-mode';
-import {
-  clearPersistedSafetySession,
+  UpdateResult,
+  checkInSafetySession,
+  endSafetySession,
   loadPersistedSafetySession,
-  persistSafetySession,
-  registerSafetyBackgroundTask,
+  startSafetySession,
+  tickSafetySession,
+  triggerSafetySos,
 } from '../services/safety-background';
 
-// LV-005 safety screen. Pure-functional logic lives in services/night-mode.ts.
-// SAFETY-001 wires expo-task-manager + expo-secure-store for background
-// auto-escalation while the phone is locked.
+// LV-005 safety screen. The persisted session is the source of truth: every
+// action goes through the race-protected helpers in services/safety-background
+// and the screen adopts whatever they return, so a foreground tick can never
+// resurrect a session that was ended or overwrite a newer check-in.
+
+const FOREGROUND_TICK_MS = 30_000;
 
 export default function SafetyScreen(): JSX.Element {
-  const theme = themeFor();
-  const night = isNightTime();
-  const [routeShare, setRouteShare] = useState(false);
+  const { theme, night } = useNightTheme();
   const [session, setSession] = useState<SafetySession | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const endingRef = useRef(false);
 
-  // Register the background task exactly once and rehydrate any persisted
-  // session so a screen-lock + relaunch doesn't lose state.
-  useEffect(() => {
-    registerSafetyBackgroundTask();
-    void loadPersistedSafetySession().then((s) => {
-      if (s) setSession(s);
-    });
+  const adopt = useCallback((r: UpdateResult): void => {
+    if (endingRef.current) return;
+    setSession(r.session);
   }, []);
 
-  // Foreground tick + persist on every state change so the background
-  // task can pick up where we left off.
+  const fail = useCallback((what: string) => (e: unknown): void => {
+    setError(`${what} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }, []);
+
+  const refresh = useCallback((): void => {
+    if (endingRef.current) return;
+    tickSafetySession().then(adopt).catch(fail('Safety update'));
+  }, [adopt, fail]);
+
   useEffect(() => {
-    if (!session) return;
-    void persistSafetySession(session);
-    const id = setInterval(() => setSession((s) => (s ? tickSafetyStatus(s) : s)), 30_000);
+    loadPersistedSafetySession()
+      .then((s) => {
+        if (!endingRef.current) setSession(s);
+      })
+      .then(refresh)
+      .catch(fail('Loading the safety session'));
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => sub.remove();
+  }, [refresh, fail]);
+
+  const active = session !== null;
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(refresh, FOREGROUND_TICK_MS);
     return () => clearInterval(id);
-  }, [session]);
+  }, [active, refresh]);
+
+  const onStart = (): void => {
+    setError(null);
+    endingRef.current = false;
+    startSafetySession().then(setSession).catch(fail('Starting the session'));
+  };
+  const onCheckIn = (): void => {
+    checkInSafetySession().then(adopt).catch(fail('Check-in'));
+  };
+  const onSOS = (): void => {
+    triggerSafetySos().then(adopt).catch(fail('SOS'));
+  };
+  const onEnd = (): void => {
+    endingRef.current = true;
+    endSafetySession()
+      .then(() => setSession(null))
+      .catch(fail('Ending the session'))
+      .finally(() => {
+        endingRef.current = false;
+      });
+  };
 
   const timings = useMemo(() => (session ? safetyTimings(session) : null), [session]);
   const status: SafetyStatus = session?.status ?? 'inactive';
@@ -59,25 +93,29 @@ export default function SafetyScreen(): JSX.Element {
         {night ? 'Night window active — extra availability boost is on.' : 'Daytime.'}
       </Text>
 
+      {error && <Text style={styles.error}>{error}</Text>}
+
       <Card title="Route sharing">
         <View style={styles.row}>
           <Text style={[styles.label, { color: theme.text }]}>Share live route with selected contacts</Text>
-          <Switch value={routeShare} onValueChange={setRouteShare} />
+          <Switch value={false} disabled />
         </View>
         <Text style={[styles.note, { color: theme.textMuted }]}>
-          When on, your live coordinates are pushed to contacts only while a trip is active. Off-trip = no sharing.
+          Coming soon. Route sharing is not built yet; nothing is shared.
         </Text>
       </Card>
 
       <Card title="Buddy check-in">
         {session ? (
-          <ActiveSession theme={theme} status={status} timings={timings} onCheckIn={() => setSession((s) => (s ? checkIn(s) : s))} onEnd={() => { void clearPersistedSafetySession(); setSession(null); }} onSOS={() => setSession((s) => (s ? triggerSOS(s) : s))} />
+          <ActiveSession theme={theme} status={status} timings={timings} onCheckIn={onCheckIn} onEnd={onEnd} onSOS={onSOS} />
         ) : (
           <View>
             <Text style={[styles.note, { color: theme.textMuted }]}>
-              Starts a 20-minute check-in cycle. Miss a check-in by 10 minutes and the app prompts your buddy to contact you.
+              Starts a 20-minute check-in cycle. Miss a check-in by 10 minutes and the session goes to SOS: this phone
+              shows a notification naming your emergency contacts. Contacts are not messaged automatically yet; you
+              need to call or text them.
             </Text>
-            <Button label="Start buddy session" onPress={() => setSession(startSession())} />
+            <Button label="Start buddy session" onPress={onStart} />
           </View>
         )}
       </Card>
@@ -108,7 +146,7 @@ function ActiveSession({
   onEnd,
   onSOS,
 }: {
-  theme: ReturnType<typeof themeFor>;
+  theme: ReturnType<typeof useNightTheme>['theme'];
   status: SafetyStatus;
   timings: ReturnType<typeof safetyTimings> | null;
   onCheckIn: () => void;
@@ -135,6 +173,11 @@ function ActiveSession({
       <Pressable onPress={onSOS} style={styles.sosButton} accessibilityRole="button">
         <Text style={styles.sosText}>Trigger SOS</Text>
       </Pressable>
+      {status === 'sos' && (
+        <Text style={[styles.sosNote, { color: theme.text }]}>
+          SOS is on. Your contacts have NOT been messaged: call or text them yourself, or call 911.
+        </Text>
+      )}
     </View>
   );
 }
@@ -160,4 +203,6 @@ const styles = StyleSheet.create({
   statusText: { color: '#fff', fontWeight: '700', fontSize: 11 },
   sosButton: { backgroundColor: '#dc2626', paddingVertical: 14, borderRadius: 8, marginTop: 8, alignItems: 'center' },
   sosText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  sosNote: { fontSize: 13, fontWeight: '600', marginTop: 8 },
+  error: { color: '#b00020', fontSize: 12 },
 });

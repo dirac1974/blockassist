@@ -48,15 +48,15 @@ export default function OrderDetail(): JSX.Element {
             The assistant has marked this delivered. Confirm or dispute before the window closes in{' '}
             <Text style={styles.bold}>{formatRemaining(order.challengeWindowEndsAt)}</Text>.
           </Text>
-          <Button label="Accept and release" />
-          <Button label="Dispute" variant="danger" />
+          <Button label="Accept and release (coming soon)" disabled />
+          <Button label="Dispute (coming soon)" variant="danger" disabled />
         </Card>
       )}
 
       {actionsForStatus(order.status).length > 0 && (
         <Card title="Actions">
           {actionsForStatus(order.status).map((a) => (
-            <Button key={a.label} label={a.label} variant={a.variant} />
+            <Button key={a.label} label={`${a.label} (coming soon)`} variant={a.variant} disabled />
           ))}
         </Card>
       )}

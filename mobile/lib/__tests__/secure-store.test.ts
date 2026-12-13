@@ -6,6 +6,7 @@ import {
   clearEmergencyContacts,
   clearTouristPrefs,
   isValidPhone,
+  normalizePhone,
   loadEmergencyContacts,
   loadTouristPrefs,
   parseEmergencyContacts,
@@ -154,5 +155,32 @@ describe('isValidPhone', () => {
   });
   it('rejects E.164 with non-digit body', () => {
     expect(isValidPhone('+1abc1234567')).toBe(false);
+  });
+});
+
+describe('normalizePhone (E.164)', () => {
+  it('normalises US 10-digit and 1+10-digit numbers', () => {
+    expect(normalizePhone('(702) 555-0101')).toBe('+17025550101');
+    expect(normalizePhone('702.555.0101')).toBe('+17025550101');
+    expect(normalizePhone('1 702 555 0101')).toBe('+17025550101');
+    expect(normalizePhone('+1 (702) 555-0101')).toBe('+17025550101');
+  });
+  it('keeps international + numbers', () => {
+    expect(normalizePhone('+44 20 7123 4567')).toBe('+442071234567');
+  });
+  it('rejects letters anywhere', () => {
+    expect(normalizePhone('702-555-CALL')).toBeNull();
+    expect(normalizePhone('702x5550101')).toBeNull();
+    expect(normalizePhone('+1abc1234567')).toBeNull();
+  });
+  it('rejects wrong lengths and 11 digits not starting with 1', () => {
+    expect(normalizePhone('555123456')).toBeNull();
+    expect(normalizePhone('27025550101')).toBeNull();
+    expect(normalizePhone('+1702555010')).toBeNull();
+    expect(normalizePhone('')).toBeNull();
+  });
+  it('saved contacts are stored in normalised form', async () => {
+    await saveEmergencyContacts([{ id: 'a', name: 'Ana', phone: '(702) 555-0101' }]);
+    expect((await loadEmergencyContacts())[0]?.phone).toBe('+17025550101');
   });
 });

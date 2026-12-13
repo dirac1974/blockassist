@@ -7,11 +7,11 @@ import { TierBadge } from '../../components/TierBadge';
 import ZoneIndicator from '../../components/ZoneIndicator';
 import TonightCard from '../../components/TonightCard';
 import { getZoneAt, zoneDemandMultiplier } from '../../services/hot-zones';
-import { isNightTime, themeFor } from '../../services/night-mode';
+import { useNightTheme } from '../../hooks/useNightTheme';
 import { useUserLocation, resolveLocation } from '../../hooks/useUserLocation';
 
 export default function HomeScreen(): JSX.Element {
-  const theme = themeFor();
+  const { theme, night } = useNightTheme();
   // Placeholder demo data. Real data wires in via SDK once auth lands.
   const balanceUsdc = 0;
   const tier: 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | null = null;
@@ -19,7 +19,6 @@ export default function HomeScreen(): JSX.Element {
   const loc = resolveLocation(location);
   const zone = getZoneAt(loc.lat, loc.lng);
   const surge = zoneDemandMultiplier(loc.lat, loc.lng);
-  const night = isNightTime();
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
@@ -38,9 +37,7 @@ export default function HomeScreen(): JSX.Element {
 
       <Card title="Wallet">
         <Text style={styles.balance}>${balanceUsdc.toFixed(2)} USDC</Text>
-        <Link href="/sign-in" asChild>
-          <Button label="Sign in" />
-        </Link>
+        <Button label="Sign in (coming soon)" disabled />
       </Card>
 
       <Card title="Reputation">
@@ -53,9 +50,10 @@ export default function HomeScreen(): JSX.Element {
         <Link href="/marketplace" asChild>
           <Button label="Browse marketplace" variant="secondary" />
         </Link>
-        <Link href="/create-listing" asChild>
-          <Button label="Post a listing" variant="secondary" />
+        <Link href="/events" asChild>
+          <Button label="Las Vegas events" variant="secondary" />
         </Link>
+        <Button label="Post a listing (coming soon)" variant="secondary" disabled />
         <Link href="/orders" asChild>
           <Button label="My orders" variant="secondary" />
         </Link>

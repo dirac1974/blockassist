@@ -1,16 +1,19 @@
 import { ScrollView, View, Text, TextInput, StyleSheet } from 'react-native';
 import { useMemo, useState } from 'react';
 import { Card } from '../components/Card';
-import { TIPPING_GUIDE, suggestTips } from '../services/tourist-mode';
-import { themeFor } from '../services/night-mode';
+import { TIPPING_GUIDE, parseDecimalInput, parseQuantityInput, suggestTips } from '../services/tourist-mode';
+import { useNightTheme } from '../hooks/useNightTheme';
 
 export default function TippingCalculatorScreen(): JSX.Element {
-  const theme = themeFor();
+  const { theme } = useNightTheme();
   const [orderUsd, setOrderUsd] = useState('100');
   const [qty, setQty] = useState('1');
 
-  const order = Number.parseFloat(orderUsd) || 0;
-  const quantity = Number.parseInt(qty, 10) || 1;
+  const parsedOrder = parseDecimalInput(orderUsd);
+  const order = parsedOrder ?? 0;
+  const orderError = orderUsd.trim().length > 0 && parsedOrder === null ? 'Enter an amount like 100 or 100.50 (comma also works).' : null;
+  const qtyParse = parseQuantityInput(qty);
+  const quantity = qtyParse.ok ? qtyParse.value : 1;
 
   const suggestions = useMemo(() => suggestTips(TIPPING_GUIDE, order, quantity), [order, quantity]);
 
@@ -28,6 +31,7 @@ export default function TippingCalculatorScreen(): JSX.Element {
           placeholder="100.00"
           placeholderTextColor={theme.textMuted}
         />
+        {orderError && <Text style={styles.error}>{orderError}</Text>}
 
         <Text style={[styles.label, { color: theme.text, marginTop: 8 }]}>Quantity (drinks / bags / nights — used by flat tips)</Text>
         <TextInput
@@ -38,6 +42,7 @@ export default function TippingCalculatorScreen(): JSX.Element {
           placeholder="1"
           placeholderTextColor={theme.textMuted}
         />
+        {!qtyParse.ok && <Text style={styles.error}>{qtyParse.error} Showing amounts for 1.</Text>}
       </Card>
 
       <Card title="Suggestions">
@@ -70,4 +75,5 @@ const styles = StyleSheet.create({
   range: { fontSize: 14 },
   mid: { fontSize: 11 },
   footnote: { fontSize: 11, marginTop: 8 },
+  error: { color: '#b00020', fontSize: 12, marginTop: 4 },
 });

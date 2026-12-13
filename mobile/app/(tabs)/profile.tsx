@@ -20,8 +20,8 @@ export default function ProfileScreen(): JSX.Element {
       <Card title="Wallet">
         <Row label="USDC balance" value={formatUsdc(usdcCents)} />
         <Row label="Collateral (USDC)" value={formatUsdc(collateralCents)} />
-        <Button label="Deposit" variant="secondary" />
-        <Button label="Withdraw" variant="secondary" />
+        <Button label="Deposit (coming soon)" variant="secondary" disabled />
+        <Button label="Withdraw (coming soon)" variant="secondary" disabled />
       </Card>
 
       <Card title="Reputation">
@@ -44,9 +44,9 @@ export default function ProfileScreen(): JSX.Element {
       </Card>
 
       <Card title="Settings">
-        <Button label="Manage passkey" variant="secondary" />
-        <Button label="Recovery email" variant="secondary" />
-        <Button label="Sign out" variant="danger" />
+        <Button label="Manage passkey (coming soon)" variant="secondary" disabled />
+        <Button label="Recovery email (coming soon)" variant="secondary" disabled />
+        <Button label="Sign out (coming soon)" variant="danger" disabled />
       </Card>
 
       <Text style={styles.footer}>
