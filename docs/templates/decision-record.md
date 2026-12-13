@@ -31,4 +31,4 @@ Use this for a new entry in `docs/decisions/DECISIONS.md`. Append; do not edit h
 Notes:
 - One decision per entry. Big decisions decompose into multiple entries.
 - Avoid passive voice ("it was decided"); name the deciders.
-- The "Reviser path" is required because decisions are revisable (`CLAUDE.md`).
+- The "Reviser path" is required because decisions are revisable (`docs/claude.md`).

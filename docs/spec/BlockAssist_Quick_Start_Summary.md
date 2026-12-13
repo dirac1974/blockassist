@@ -1,7 +1,9 @@
 # BlockAssist v2.1 - Quick Start Summary (Updated)
 
-**Assistant Pay**: Delivery fee + tip only (~94% take-home) + staking yield.
+> **Pilot runs no-token (DECISIONS 2026-12-13); token, staking and yield content is halted by ADV-F-006 and is not an offer or projection.** See `docs/ROADMAP.md`.
 
-**Restaurant Payment**: User pays restaurant directly.
+**Assistant pay**: delivery fee + tip, held in USDC escrow and released on delivery. The platform fee level is an open owner decision; the escrow currently charges 0%.
 
-See full spec for complete model.
+**Restaurant payment**: user pays the restaurant directly (current model; whether escrow should also cover goods is an open owner decision, see `docs/ROADMAP.md`).
+
+See the full spec for the complete model.

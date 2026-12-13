@@ -7,7 +7,7 @@
 - **Legal & Compliance Lead** (New): Regulatory mapping, Compliance Gate
 - **Adversarial Reviewer** (New): Halt authority, independent critique
 - **Security Lead**: Audits, formal verification
-- **Tokenomics Engineer**: USDC yield model, simulations
+- **Tokenomics Engineer**: fee model for the no-token pilot, simulations (token track halted, ADV-F-006)
 - **QA Lead**: CI-enforced testing
 
-All agents must read `docs/claude.md` first.
+All agents must read `docs/claude.md` first, then `docs/ROADMAP.md`.

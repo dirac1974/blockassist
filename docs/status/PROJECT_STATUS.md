@@ -1,147 +1,77 @@
-# BlockAssist Project Status (Living Document)
+# BlockAssist project status
 
-**Last update**: 2026-07-05 (after AUDIT-002 — audit-remediation pass on `feature/AUDIT-002-recommendations`).
-**Current Phase**: Phase 0 complete. Sprint 1 (Las Vegas pilot features) complete. Sprint 2 (blocker resolution) complete. Phase 1 (core contracts + dispute build-out) in flight.
-**Realistic Target**: Mainnet + 2 cities in **14–20 months** (revised per `docs/adversarial/v2.1-review-deep-dive.md` §C; was 12–18).
-**Overall Progress**: **~35%** (was 15% post-Sprint-0; advanced materially by Sprint 1 LV features + Sprint 2 dependency resolution + dispute scaffolding).
-**Honest Assessment**: All identified blockers from Sprints 0 + 1 are cleared. Mobile foundation is buildable (Expo SDK 51 pinned, native deps wired, ESLint config added). AUDIT-002 addressed the remaining audit findings: the contract workspace now has a build system (per-program `Cargo.toml`, all 5 IDs registered), escrow `Disputed` has an arbiter-gated exit + `WORK_TIMEOUT_SECS` reclaim, the assistant binding is authenticated (C-2), marketplace rent leaks are closed, and the dispute program is a complete arbiter-resolved bond escrow. **Caveat**: the contract changes were authored without a local Rust/Anchor toolchain and have NOT been `anchor build`/`anchor test` verified — that pass is the top open item. Major remaining risks: legal viability, slashing spec, jury selection primitive, contract build/test verification, real-world tests on emulators by a human Mobile Lead.
+**Last update**: 2026-12-13 (DOCS-005, after the 2026-12-13 review).
+**Current phase**: Phase 0 (CI) / Phase 2 (contract fixes) in flight. Phases are defined in `docs/ROADMAP.md`.
+**Review**: `docs/review/2026-12-13-review.md`. **Decisions**: `docs/decisions/DECISIONS.md` (2026-12-13 entries).
 
----
+## Milestones
 
-## Active Halts (from `docs/adversarial/v2.1-review.md`)
+From `docs/ROADMAP.md`. Checked only when the exit criteria are met on `main`.
 
-| ID | Workstream | Halt until | Status today |
+- [ ] Phase 0 — CI green (CI-002 in flight)
+- [ ] Phase 1 — Anchor build and test verified, IDLs committed
+- [ ] Phase 2 — Contract fixes (CONTRACT-004 in flight)
+- [ ] Phase 3 — SDK generated from IDL
+- [ ] Phase 4 — Mobile end-to-end on devnet (MOBILE-007 safety fixes in flight)
+- [ ] Phase 5 — Off-chain backend and indexer
+- [ ] Phase 6 — Dispute v1 (mediator), then jury
+- [ ] Phase 7 — Audits and upgrade-authority multisig
+- [ ] Phase 8 — Compliance gate
+- [ ] Phase 9 — Capped invite-only Las Vegas pilot
+
+The earlier "~35%" figure is withdrawn; it counted scaffolding and unverified code as progress.
+
+## What is true today
+
+- **CI**: `ci-contracts`, `ci-mobile` and `security-scan` have been red on `main` since 2026-07-05; `ci-sdk` skips because `sdk` has no lockfile. Causes: no `Cargo.lock`, so crates needing a newer rustc than the Solana 1.18 tools provide get resolved; archived `actions-rs` and no Solana CLI in the contracts job; an npm-11 lockfile that npm 10 rejects; `--ci` passed to vitest, which does not accept it; `npm audit` failing on Expo 51; the deleted `web` package still in the scan matrix. Details: review B1–B4.
+- **Contracts**: the five programs have passed `cargo check` only. `anchor build` has never run in CI and no contract test (`contracts/tests/*.spec.ts`) has ever executed. The review found one critical and six high-severity issues (review K1–K7).
+- **Mobile**: 177 vitest tests pass locally, with clean `tsc` and `eslint`. Not run in CI (lockfile problem). Not verified on a device or emulator. `expo prebuild` fails (review P5).
+- **SDK**: two TypeScript interfaces; no build output, no lockfile, no tests.
+
+## Stubs that look done
+
+- Sign-in screen (no Privy integration).
+- Create-listing screen (no transaction).
+- Order actions (buttons without `onPress`).
+- Profile buttons.
+- Marketplace and orders tabs (placeholders).
+- Route-sharing toggle.
+- `mobile/lib/supabase.ts` (no-op client).
+- `sdk/src` (two interfaces).
+- Background safety escalation (task defined but never registered; review P1) and SOS (notifies no one; review P2).
+
+## Active halts
+
+| ID | Workstream | Halt until | State |
 |---|---|---|---|
-| ADV-F-005 | Collateral *slashing* | Slashing spec finalized + Legal-reviewed | `collateral.slash()` returns `SlashHalted`; `dispute.resolve_dispute()` emits `HaltReason::SlashHaltedAdvF005` (DISPUTE-001). Deposit/withdraw work. |
-| ADV-F-006 | Token launch / staker yield | LEGAL-002 securities opinion delivered | No `$ASSIST` code path added in any session. |
-| ADV-F-007 | Insurance pool implementation | Legal vehicle + funding model specified | No implementation. |
+| ADV-F-005 | Collateral slashing | Slashing spec finalized + Legal-reviewed | `slash()` returns `SlashHalted`. |
+| ADV-F-006 | Token launch / staker yield | LEGAL-002 securities opinion | No token code. Pilot is no-token (DECISIONS 2026-12-13). |
+| ADV-F-007 | Insurance pool | Legal vehicle + funding model | Not implemented. |
 
-## Active Deferrals
+## Active deferrals
 
-| Item | Effective | Re-entry |
+| Item | Since | Note |
 |---|---|---|
-| LEGAL-001 — engage crypto-specialist counsel | 2026-05-25 09:45 IST (PM directive) | PM lift, mainnet target commit, or token-decision trigger. See `docs/sprint-0/LEGAL-001.md`. |
-| LEGAL-002 — securities opinion | Implied by LEGAL-001 deferral | When LEGAL-001 resumes. |
+| LEGAL-001 — engage counsel | 2026-05-25 | Logged as a 6-hour session deferral; now about 6.5 months. Blocks phase 8. |
+| LEGAL-002 — securities opinion | 2026-05-25 | Waits on LEGAL-001. |
 
----
+## In-flight work
 
-## Sprint 0 Status — COMPLETE
+| Branch | Task | Covers |
+|---|---|---|
+| `feature/CI-002-green` | CI-002 | Phase 0 |
+| `feature/CONTRACT-004-security-fixes` | CONTRACT-004 | Phase 2 (rulings 1–3) |
+| `feature/MOBILE-007-safety-ci-fixes` | MOBILE-007 | Safety fixes (part of phase 4) |
+| `feature/DOCS-005-plan-revision` | DOCS-005 | This status, roadmap, review, rulings |
 
-13 of 14 PRs merged. PR #1 (CLEANUP-001) closed as superseded. Full table in `docs/sprint-0/README.md`.
+## Timeline
 
-Headline artifacts:
-- Adversarial review + STRIDE threat model + No-Token Alternative spec + Compliance Gate.
-- 5 Anchor programs scaffolded; escrow + marketplace + collateral *deposit/withdraw* implemented.
-- Mobile shell with Expo Router tabs, sign-in modal, order detail, create-listing.
-- CI workflows for mobile/web/sdk + gitleaks + repo hygiene.
+The May 2026 estimate was mainnet + 2 cities in 14–20 months. It assumed counsel engaged in Sprint 0. LEGAL-001 is still deferred, and engineering stalled for about 5 months (no commits to `main` between 2026-07-06 and 2026-12-13). The 14–20 month estimate restarts from the date LEGAL-001 lifts; no date is committed until then.
 
-## Sprint 1 Status — COMPLETE
+## Open owner decisions
 
-11 PRs merged (PRs #15–25). 86 new vitest cases.
+Listed with what they block in `docs/ROADMAP.md` ("Open owner decisions"): fee level and recipient; pay/restaurant model; pilot jurisdiction and legal budget; mediator and multisig signers; off-chain stack and evidence storage; jury parameters.
 
-Headline outcomes:
-- **LV-001**: event-based matching scoring (distance/time/attendance/category factors, stacking, `computeMatchScore`).
-- **LV-002**: 6 LV hot zones (Strip / Downtown / Fremont / Airport / Allegiant / Convention Center) with point-in-polygon + surge.
-- **LV-004**: Tourist Mode onboarding modal (EN/ES/ZH), `isLikelyTourist` heuristic, 7 destinations, 9-row tipping guide.
-- **LV-005**: night-mode theme + safety state machine (active → late → SOS sticky); foreground-only at the end of Sprint 1.
-- **MOBILE-002..006**: surge pill on home, `useUserLocation` hook, `AssistantMatching` unified service + `MatchingEngine` interface, tipping calculator + `VenueTag`, "Tonight in Vegas" night-only home card.
-- **DOCS-002 + DOCS-003**: refreshed LV technical specs + sprint-1 summary.
+## History
 
-Full per-PR table in `grok_feedback.md`.
-
-## Sprint 2 Status — COMPLETE
-
-9 PRs merged (PRs #26–34). 47 new vitest cases. **All 4 PM-approved deps wired.** Total tests across three sprints ≈ **169**.
-
-Headline outcomes:
-- **PKG-001**: pin Expo SDK 51 matrix + Privy 0.40.0 + web3.js 1.95.3 + the 4 approved deps. Add `tsconfig.json`, `vitest.config.ts`, 4 in-tree native-module mocks. `app.json` gains location usage strings, background-fetch modes, Android `ACCESS_*_LOCATION` + `FOREGROUND_SERVICE` permissions, Google Maps API key placeholders.
-- **CAP-001**: `COMPOUND_SURGE_CAP` lowered to **2.8×** (PM-ratified); rationale + category-weight rationale documented.
-- **MAP-001**: real `react-native-maps` with `Polygon` per zone + `Marker` per centroid + user-location pin + inside-zone highlight. Textual web fallback preserved.
-- **LOC-001**: real `expo-location` permission flow + `watchPositionAsync`; denied/restricted fall back to `DEMO_LOCATION`.
-- **STORE-001**: `expo-secure-store` wrapper for TouristPrefs + EmergencyContacts (MAX 3); pure parsers + `isValidPhone`.
-- **SAFETY-001**: `expo-task-manager` background tick reading persisted session; SOS sticky. Soft escalation only.
-- **TEST-001b**: 4 e2e integration tests (surge cap, venue tags, safety bg loop).
-- **MANAGE-001**: `/safety-contacts` CRUD UI replacing the placeholder Alert in safety screen.
-- **DISPUTE-001**: fixed the dispute program scaffolding so `anchor build` compiles. Aligned with main's `2e3661d` API (7 instructions). `resolve_dispute` HALTED inline with `HaltReason::SlashHaltedAdvF005`. Follow-ups DISPUTE-002 (VRF jury), DISPUTE-003 (quadratic voting), DISPUTE-004 (real resolve) deferred.
-
-## Resolved Blockers (since Sprint 1 close)
-
-- ✅ Mobile `package.json` placeholders (`^0.XX.X` → real pins).
-- ✅ `react-native-maps` integration replaces the textual placeholder.
-- ✅ `expo-location` wired into `useUserLocation`.
-- ✅ `expo-secure-store` wired (TouristPrefs + EmergencyContacts).
-- ✅ `expo-task-manager` background safety tick.
-- ✅ Compound-surge cap settled at 2.8× with regression tests.
-- ✅ Emergency contacts CRUD UI live.
-- ✅ Dispute program compiles in Anchor.
-
----
-
-## Key Decisions Log (extract; full log in `docs/decisions/DECISIONS.md`)
-
-| Date | Decision | Approved By |
-|------|----------|-------------|
-| 2026-05-25 | Remove "locked / no rework" policy | Grok + Adversarial Reviewer |
-| 2026-05-25 | Legal & Compliance Lead + hard Compliance Gate | Grok |
-| 2026-05-25 | USDC-denominated collateral | Grok + Legal |
-| 2026-05-25 | Drop Pinocchio as Phase 0 mandate; Anchor primary | Lead SC Engineer |
-| 2026-05-25 | Solana-native dispute (cross-chain Kleros experimental only) | Grok + Security |
-| 2026-05-25 | Adversarial Reviewer role with halt authority | Grok |
-| 2026-05-25 | ADV-001 halt items: collateral slashing, token launch, insurance pool | PM |
-| 2026-05-25 | LEGAL-001 deferred for the autonomous-session window | PM |
-| 2026-05-25 | Las Vegas as primary pilot city | PM |
-| 2026-05-25 | Timeline 14–20 months | PM |
-| 2026-05-25 | COMPOUND_SURGE_CAP = 2.8× | PM |
-| 2026-05-25 | Dependencies approved: expo-location, expo-secure-store, expo-task-manager, react-native-maps | PM |
-| 2026-05-25 | Tipping range 0–15% | PM |
-| 2026-05-25 | Category weights (festival 1.0 → conference 0.5) | PM |
-
----
-
-## Open High-Risk Items
-
-1. Final securities opinion on fee-funded `$ASSIST` yield — paused with LEGAL-001.
-2. Insurance pool backstop model — halt in force; legal vehicle unselected.
-3. Sybil resistance for reputation-weighted yield — ADV-F-009 / ADV-D-001 / CC-7. No primitive chosen.
-4. On-chain Solana jury primitive — Switchboard VRF is the current plan (DISPUTE-002); not yet wired.
-5. Named human Adversarial Reviewer — ADV-F-013 still unfilled.
-6. Real Google Maps API keys — placeholder strings in `app.json` (PKG-001 / MAP-001).
-7. Human Mobile Lead `npm install` + emulator smoke test — DISPUTE/LV work is logically complete but unverified on a real device.
-
-## Open Questions (top picks for PM to clear)
-
-1. Approve DISPUTE-002 (Switchboard VRF jury) as the next contracts work item.
-2. Confirm DISPUTE-003 quadratic-voting parameters (vote weight curve, max weight per juror).
-3. DISPUTE-004 will land **after** ADV-F-005 lifts — confirm that ordering.
-4. Inject real Google Maps API keys into `app.json` so tiles render on emulators.
-5. Approve `@testing-library/react-native` so render-side tests can land.
-6. Schedule a Mobile-Lead `npm install` + emulator smoke session.
-
----
-
-## Next Milestone
-
-**Phase 1 — Core contracts + dispute build-out**. Targets:
-- DISPUTE-002 (VRF jury) + DISPUTE-003 (quadratic voting) implementations.
-- Anchor TS tests for the dispute happy path (DISPUTE-005).
-- Real device validation pass on iOS + Android.
-
-Phase 0 closure was rolled to 2026-07 originally (LEGAL-001 deferral). With Sprints 1 + 2 complete, the foundation milestones are met; only legal-gated items remain on the Phase 0 list (DISPUTE-004 final body waits on ADV-F-005, mainnet waits on the Compliance Gate).
-
----
-
-## Cross-references
-
-- `CLAUDE.md` — guardrails.
-- `docs/adversarial/v2.1-review.md` + `v2.1-review-deep-dive.md` — findings + halts + attack scenarios.
-- `docs/security/threat-model.md` — STRIDE + mitigation backlog.
-- `docs/legal/COMPLIANCE_GATE.md` — milestone-gated legal checklist.
-- `docs/alternatives/no-token-spec.md` — parallel-track spec.
-- `docs/architecture/v2-architecture.md` — high-level architecture + dispute phased plan.
-- `docs/architecture/escrow-state-machine.md` — CONTRACT-002 design.
-- `docs/architecture/slashing-spec.md` — DRAFT; halt remains in force.
-- `docs/architecture/mobile-platform-risks.md` — iOS/Android runbooks.
-- `docs/dispute-resolution-system.md` + `docs/dispute-simulations.md` + `docs/dispute-gamification-risks.md` + `docs/dispute-ui-spec.md` — dispute spec.
-- `docs/las-vegas-backlog.md` + `docs/las-vegas-technical-specs.md` — LV pilot.
-- `docs/sprint-0/README.md` + `docs/sprint-1-2026-05-25.md` — sprint indexes.
-- `grok_feedback.md` — canonical per-commit log.
+Sprint 0–2 and AUDIT-001/002 detail: `grok_feedback.md`, `docs/sprint-0/README.md`, `docs/sprint-1-2026-05-25.md`, `docs/FABLE_AUDIT_002_REVIEW.md`.

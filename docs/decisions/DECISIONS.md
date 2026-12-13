@@ -26,7 +26,6 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Rationale**: With contract scaffolding still empty (5 program directories, no business logic), the cheapest moment to surface design holes is now. The three halts protect against the highest-cost failure modes: unjust slashing claims, securities enforcement, and an insolvent insurance pool.
 
 **Reviser path**: Any finding can be challenged by opening a PR that modifies `docs/adversarial/v2.1-review.md` with steel-manned counter-argument, and updating this DECISIONS.md entry.
-**Rationale**: External review identified existential legal risk and several technical over-specifications. Changes make the project significantly more viable and honest.
 
 ## 2026-05-25 — LEGAL-001 deferred
 
@@ -47,9 +46,124 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 - Mainnet target slips by the deferral interval.
 - Sprint 0 exit criteria revised: legal items skipped, non-legal items proceed.
 
-**Cross-references**: `docs/sprint-0/LEGAL-001.md`, `CLAUDE_START_PROMPT.md`, `grok_feedback.md` entry `DEFER-LEGAL-001`.
+**Cross-references**: `docs/sprint-0/LEGAL-001.md`, `grok_feedback.md` entry `DEFER-LEGAL-001`. (An earlier reference to `CLAUDE_START_PROMPT.md` was removed 2026-12-13; that file was never committed.)
 
 **Reviser path**: Documented in `docs/sprint-0/LEGAL-001.md` §"Re-entry criteria".
 
 **Approved by**: PM (Grok) 2026-05-25 09:45 IST. Adversarial Reviewer ack: 2026-05-25 (this commit).
 
+## 2026-12-13 — Escrow settled only by the dispute program; protocol mediator now, jury later
+
+**Decision**: Escrow funds in `Disputed` can be moved only by the dispute program, which rules through an admin-set protocol mediator key until the jury replaces it.
+
+**Context**: The 2026-12-13 review (`docs/review/2026-12-13-review.md` K1) found the customer chooses the arbiter per escrow (escrow `lib.rs` :56/:60/:66, dispute `lib.rs` :64/:180), so a customer can name themselves and refund after delivery. AUDIT-002 had flagged this as an open question.
+
+**Options considered**:
+1. Keep a per-escrow arbiter, restrict who may be named — still trusts the customer's choice; hard to verify.
+2. Protocol mediator key stored in escrow — fixes theft but couples escrow to whoever resolves disputes; the jury would need an escrow change.
+3. Escrow trusts only a signer PDA `[b"resolver"]` derived from the dispute program ID; the dispute program decides who rules (mediator now, jury later) — chosen.
+
+**Choice**: Option 3. The mediator is never the customer or the assistant. The jury (DISPUTE-002 VRF draw, DISPUTE-003 quadratic voting) is the next contracts milestone after the mediator path works and replaces the mediator inside the dispute program without changing escrow.
+
+**Consequences**:
+- Removes the self-arbitration theft path.
+- The mediator is a trusted party during the interim; key custody moves to a multisig in roadmap phase 7.
+- Marketing must not call disputes "decentralized" while the mediator rules.
+
+**Cross-references**: `docs/ROADMAP.md` phase 2 and phase 6; CONTRACT-004 (`feature/CONTRACT-004-security-fixes`); `contracts/programs/dispute/PLANNED.md`.
+
+**Reviser path**: Re-open if the jury cannot be built inside the dispute program's resolver seat, or if counsel advises against a protocol-held mediator.
+
+**Approved by**: Owner, 2026-12-13.
+
+## 2026-12-13 — Dispute program linked to escrow
+
+**Decision**: The dispute program is kept and linked to escrow: cases are keyed by the escrow account, only the escrow's customer or assistant may open one, and only while the escrow is `Disputed`.
+
+**Context**: The dispute program had no link to escrow state, never moved order funds, and used seeds `[b"dispute", order_id]` (dispute `lib.rs`:185) that allow squatting and collisions (review K5, K6). Retiring it was an option.
+
+**Options considered**:
+1. Retire the dispute program, resolve inside escrow — simpler now, but the jury would later need escrow changes.
+2. Keep it unlinked — leaves squatting and no fund movement.
+3. Link it to escrow — chosen.
+
+**Choice**: Option 3, so ruling 1's resolver PDA has a real case record behind it.
+
+**Consequences**:
+- Removes PDA squatting and cross-customer collisions.
+- One extra program in the audit scope (phase 7).
+- Dispute and bond timeouts still needed (review K9, phase 6).
+
+**Cross-references**: review K5, K6, K9; CONTRACT-004.
+
+**Reviser path**: Re-open if the jury design needs cases keyed differently (for example batched cases).
+
+**Approved by**: Owner, 2026-12-13.
+
+## 2026-12-13 — Escrow linked to marketplace listing on-chain
+
+**Decision**: An assistant accepts an escrow only against the real `Listing`: lister must equal the assistant, `listing_id` must match, and `escrow.amount` must equal the listing price. Strangers can no longer accept or close listings.
+
+**Context**: `listing_id` was unchecked, the amount was not tied to the price, and marketplace `accept_listing` (marketplace `lib.rs`:337) was callable by anyone and closed the listing, a DoS on every listing (review K4). AUDIT-002 chose customer-approval binding (`expected_assistant`) and asked whether a cross-program `Listing` check was wanted.
+
+**Options considered**:
+1. Keep customer-approval binding only — leaves amount/price mismatch and the listing DoS.
+2. Read the `Listing` account from escrow and check lister, id and price — chosen.
+
+**Choice**: Option 2.
+
+**Consequences**:
+- Closes the listing DoS and price mismatch.
+- Escrow now depends on the marketplace account layout; layout changes need coordinated releases.
+
+**Cross-references**: review K4; AUDIT-002 entry in `grok_feedback.md`; CONTRACT-004.
+
+**Reviser path**: Re-open if listings need to support partial or negotiated amounts.
+
+**Approved by**: Owner, 2026-12-13.
+
+## 2026-12-13 — Pilot runs no-token
+
+**Decision**: The pilot runs fee-only with no token, no staking and no yield language. The fee level and recipient remain an open owner decision; no fee is added in code yet (escrow charges 0%).
+
+**Context**: Pitch docs still advertised staking yield and price support despite the ADV-F-006 halt and the `COMPLIANCE_GATE.md` ban on profit language (review D4). Fee figures contradict each other across docs (review D7). LEGAL-002 (securities opinion) is paused with LEGAL-001.
+
+**Options considered**:
+1. Keep token track as the plan, no-token as fallback — keeps securities exposure in every pitch doc.
+2. No-token pilot, token track halted — chosen.
+
+**Choice**: Option 2. Token, staking and yield documents carry a banner stating they are halted and are not an offer or projection.
+
+**Consequences**:
+- Removes yield and profit claims from current materials.
+- Fee level, split and recipient must still be decided before phase 9; see `docs/ROADMAP.md` open decisions.
+- Token track can only return through LEGAL-002 and a new DECISIONS entry.
+
+**Cross-references**: `docs/alternatives/no-token-spec.md`; ADV-F-006; `docs/legal/COMPLIANCE_GATE.md`.
+
+**Reviser path**: Re-open after a securities opinion is delivered (LEGAL-002).
+
+**Approved by**: Owner, 2026-12-13.
+
+## 2026-12-13 — Expo SDK 51 advisories allowlisted in CI audit
+
+**Decision**: Expo SDK 51 advisories that have no in-place fix go on a documented allowlist in the CI audit gate; upgrading the Expo SDK is a separate planned step.
+
+**Context**: `security-scan` fails `npm audit` at high on Expo 51; after `npm audit fix`, about 4 critical and 29 high remain that need major upgrades (review B3). The SDK upgrade also has to resolve the Privy peer dependency pull of SDK 57 modules (review P5).
+
+**Options considered**:
+1. Lower the audit threshold — hides new advisories too.
+2. Upgrade Expo now — large change mixed into a CI fix.
+3. Named allowlist with reasons, everything else still fails — chosen.
+
+**Choice**: Option 3.
+
+**Consequences**:
+- CI can go green while new advisories still fail the build.
+- Known advisories stay in the app until the Expo upgrade (roadmap phase 4).
+
+**Cross-references**: review B3, P5; CI-002 (`feature/CI-002-green`).
+
+**Reviser path**: Remove the allowlist when the Expo SDK upgrade lands; re-open if an allowlisted advisory becomes exploitable in our usage.
+
+**Approved by**: Owner, 2026-12-13.

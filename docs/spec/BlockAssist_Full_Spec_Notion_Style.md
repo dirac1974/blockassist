@@ -1,5 +1,7 @@
 # BlockAssist v2.1 - Full Specification (Notion-Optimized)
 
+> **Pilot runs no-token (DECISIONS 2026-12-13); token, staking and yield content is halted by ADV-F-006 and is not an offer or projection.** See `docs/ROADMAP.md`.
+
 > **Copy this entire document into Notion for best formatting**
 
 ## Overview

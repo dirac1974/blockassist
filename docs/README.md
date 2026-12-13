@@ -1,28 +1,32 @@
 # BlockAssist Documentation Index
 
-This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. The repo root holds only top-level project files (`README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `BRANCH_PROTECTION.md`, `ISSUES.md`, `grok_feedback.md`).
+This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. The repo root holds only top-level project files (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `BRANCH_PROTECTION.md`, `ISSUES.md`, `grok_feedback.md`).
 
 ## Reading order for new contributors
 
-1. `CLAUDE.md` (repo root) — core rules & philosophy.
-2. `docs/status/PROJECT_STATUS.md` — current honest status.
-3. `AGENTS.md` (repo root) — team roles.
-4. `docs/decisions/DECISIONS.md` — what has been decided and why.
-5. `docs/adversarial/v2.1-review.md` — open risks and halt items.
-6. The topic doc that matches your task.
+1. `docs/claude.md` — core rules for all agents (there is no root `CLAUDE.md`).
+2. `docs/ROADMAP.md` — canonical phases, exit criteria, open owner decisions.
+3. `docs/status/PROJECT_STATUS.md` — current status.
+4. `docs/review/2026-12-13-review.md` — latest review findings.
+5. `AGENTS.md` (repo root) — team roles.
+6. `docs/decisions/DECISIONS.md` — what has been decided and why.
+7. `docs/adversarial/v2.1-review.md` — open risks and halt items.
+8. The topic doc that matches your task.
 
 ## Topic index
 
 | Path | Purpose | Owner |
 |---|---|---|
-| `docs/status/PROJECT_STATUS.md` | Living status, milestone, KPI snapshot. | PM |
+| `docs/ROADMAP.md` | Canonical roadmap: phases 0–9, exit criteria, open owner decisions. | PM |
+| `docs/status/PROJECT_STATUS.md` | Living status and milestone checklist. | PM |
+| `docs/review/` | Dated project reviews with ranked findings. | PM |
 | `docs/decisions/DECISIONS.md` | Append-only decision log. | PM (writer), all agents (proposers) |
 | `docs/adversarial/v2.1-review.md` | Adversarial review with halt items. | Adversarial Reviewer |
 | `docs/security/threat-model.md` | STRIDE threat model. | Security Lead |
 | `docs/legal/COMPLIANCE_GATE.md` | Milestone-gated legal checklist. | Legal & Compliance Lead |
-| `docs/alternatives/no-token-spec.md` | No-Token Alternative parallel track. | Tokenomics + Legal |
-| `docs/tokenomics/model.md` | Token-track economics (gated on securities opinion). | Tokenomics Engineer |
-| `docs/architecture/v2-architecture.md` | High-level architecture (to be expanded). | Lead Smart Contract Engineer |
+| `docs/alternatives/no-token-spec.md` | No-token model (chosen for the pilot, 2026-12-13). | Tokenomics + Legal |
+| `docs/tokenomics/model.md` | Token-track economics (halted, ADV-F-006). | Tokenomics Engineer |
+| `docs/architecture/v2-architecture.md` | High-level architecture. | Lead Smart Contract Engineer |
 | `docs/testing/verification-criteria.md` | Audit, coverage, formal-verification bars. | QA Lead + Security Lead |
 | `docs/spec/` | Full product/economic spec, investor one-pager, token schedule (moved from the old `documents/`). | PM + Tokenomics |
 | `docs/sprint-0/` | Sprint-0 task records (ADV-001, LEGAL-001). | PM |
@@ -48,4 +52,4 @@ When you write a new entry, start from the matching template:
 
 ## Maintenance
 
-Out-of-date doc = silent risk. If you touch a topic whose doc is stale, file a follow-up in `ISSUES.md` or update inline.
+Out-of-date doc = silent risk. If you touch a topic whose doc is stale, update it inline or add it to `ISSUES.md`.
