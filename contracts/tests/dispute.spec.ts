@@ -43,11 +43,13 @@ describe('dispute', () => {
   const customer = Keypair.generate();
   const assistant = Keypair.generate();
   const bonded = Keypair.generate(); // an assistant with a collateral account
+  const bonded2 = Keypair.generate(); // a second one, for concurrent locks
   const stranger = Keypair.generate();
   let usdcMint: PublicKey;
   let customerUsdc: PublicKey;
   let assistantUsdc: PublicKey;
   let bondedUsdc: PublicKey;
+  let bonded2Usdc: PublicKey;
   let strangerUsdc: PublicKey;
 
   const configKey = () => pda.config(p.dispute.programId);
@@ -55,19 +57,25 @@ describe('dispute', () => {
 
   before(async () => {
     usdcMint = await setupProtocol(provider);
-    for (const kp of [customer, assistant, bonded, stranger]) await airdrop(provider, kp.publicKey, 5);
-    customerUsdc = await fundUsdc(provider, usdcMint, customer.publicKey, 500_000_000);
+    for (const kp of [customer, assistant, bonded, bonded2, stranger]) await airdrop(provider, kp.publicKey, 5);
+    customerUsdc = await fundUsdc(provider, usdcMint, customer.publicKey, 1_000_000_000);
     assistantUsdc = await fundUsdc(provider, usdcMint, assistant.publicKey, 100_000_000);
     bondedUsdc = await fundUsdc(provider, usdcMint, bonded.publicKey, 100_000_000);
     strangerUsdc = await fundUsdc(provider, usdcMint, stranger.publicKey, 100_000_000);
+    bonded2Usdc = await fundUsdc(provider, usdcMint, bonded2.publicKey, 100_000_000);
 
-    // `bonded` posts collateral so open_case must lock it.
-    const collateral = pda.collateral(bonded.publicKey, p.collateral.programId);
+    // `bonded` and `bonded2` post collateral so open_case must lock it.
+    await postCollateral(bonded, bondedUsdc, 20_000_000);
+    await postCollateral(bonded2, bonded2Usdc, 30_000_000);
+  });
+
+  async function postCollateral(asst: Keypair, asstUsdc: PublicKey, amount: number): Promise<void> {
+    const collateral = pda.collateral(asst.publicKey, p.collateral.programId);
     const vault = getAssociatedTokenAddressSync(usdcMint, collateral, true);
     await p.collateral.methods
       .initCollateral()
       .accountsPartial({
-        assistant: bonded.publicKey,
+        assistant: asst.publicKey,
         config: pda.config(p.collateral.programId),
         collateral,
         usdcMint,
@@ -76,14 +84,20 @@ describe('dispute', () => {
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .signers([bonded])
+      .signers([asst])
       .rpc();
     await p.collateral.methods
-      .deposit(new BN(20_000_000))
-      .accountsPartial({ assistant: bonded.publicKey, collateral, assistantUsdc: bondedUsdc, vaultUsdc: vault, tokenProgram: TOKEN_PROGRAM_ID })
-      .signers([bonded])
+      .deposit(new BN(amount))
+      .accountsPartial({ assistant: asst.publicKey, collateral, assistantUsdc: asstUsdc, vaultUsdc: vault, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([asst])
       .rpc();
-  });
+  }
+
+  function usdcOf(asst: Keypair): PublicKey {
+    if (asst === bonded) return bondedUsdc;
+    if (asst === bonded2) return bonded2Usdc;
+    return assistantUsdc;
+  }
 
   interface Case {
     order: OrderRef;
@@ -95,8 +109,7 @@ describe('dispute', () => {
   }
 
   async function disputedOrder(asst: Keypair = assistant, amount = 20_000_000): Promise<OrderRef> {
-    const asstUsdc = asst === bonded ? bondedUsdc : assistantUsdc;
-    const { order } = await openOrder(p, usdcMint, customer, customerUsdc, asst, asstUsdc, new BN(amount));
+    const { order } = await openOrder(p, usdcMint, customer, customerUsdc, asst, usdcOf(asst), new BN(amount));
     await markDelivered(p, asst, order);
     await disputeEscrow(p, customer, order);
     return order;
@@ -128,6 +141,7 @@ describe('dispute', () => {
         bondVaultUsdc: getAssociatedTokenAddressSync(mint, c.caseKey, true),
         resolver: resolver(),
         assistantCollateral: c.collateral,
+        collateralVault: getAssociatedTokenAddressSync(mint, c.collateral, true),
         collateralLock: c.lock,
         collateralProgram: p.collateral.programId,
         systemProgram: SystemProgram.programId,
@@ -379,6 +393,70 @@ describe('dispute', () => {
       expect(col.lockCount).to.equal(0);
       expect(await accountExists(provider, c.lock)).to.equal(false);
       await withdraw();
+    });
+  });
+
+  describe('collateral locks by amount (SEC-F-004)', () => {
+    const collateral = () => pda.collateral(bonded2.publicKey, p.collateral.programId);
+    const vault = () => getAssociatedTokenAddressSync(usdcMint, collateral(), true);
+    const withdraw = (amount: number) =>
+      p.collateral.methods
+        .withdraw(new BN(amount))
+        .accountsPartial({
+          assistant: bonded2.publicKey,
+          collateral: collateral(),
+          vaultUsdc: vault(),
+          assistantUsdc: bonded2Usdc,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([bonded2])
+        .rpc();
+    const state = async () => {
+      const col = await p.collateral.account.collateral.fetch(collateral());
+      return { lockCount: col.lockCount as number, locked: (col.lockedAmount as BN).toNumber(), balance: await tokenBalance(provider, vault()) };
+    };
+
+    async function openBonded2(amount: number): Promise<Case> {
+      const order = await disputedOrder(bonded2, amount);
+      const c = caseRefs(order, bonded2);
+      await openCaseIx(customer, customerUsdc, c);
+      await evidence(customer, c);
+      await evidence(bonded2, c);
+      return c;
+    }
+
+    it('concurrent locks: withdraw down to the locked sum, locks capped at the balance, unlock subtracts', async () => {
+      expect(await state()).to.deep.equal({ lockCount: 0, locked: 0, balance: 30_000_000 });
+
+      const a = await openBonded2(10_000_000);
+      const b = await openBonded2(15_000_000);
+      expect(await state()).to.deep.equal({ lockCount: 2, locked: 25_000_000, balance: 30_000_000 });
+      const lockB = await p.collateral.account.collateralLock.fetch(b.lock);
+      expect((lockB.amount as BN).toNumber()).to.equal(15_000_000);
+
+      // 30 - 6 = 24 < 25 locked: refused. 30 - 5 = 25: allowed.
+      await expectError(withdraw(6_000_000), 'Locked', 6006);
+      await withdraw(5_000_000);
+      expect(await state()).to.deep.equal({ lockCount: 2, locked: 25_000_000, balance: 25_000_000 });
+
+      // A 40 USDC order locks at most the 25 USDC balance.
+      const big = await openBonded2(40_000_000);
+      const lockBig = await p.collateral.account.collateralLock.fetch(big.lock);
+      expect((lockBig.amount as BN).toNumber()).to.equal(25_000_000);
+      expect(await state()).to.deep.equal({ lockCount: 3, locked: 50_000_000, balance: 25_000_000 });
+      await expectError(withdraw(1), 'Locked', 6006);
+
+      // Unlocks subtract the recorded amounts; withdrawal reopens as they settle.
+      await ruleIx(mediator, a, customer.publicKey, true, customerUsdc, true);
+      expect(await state()).to.deep.equal({ lockCount: 2, locked: 40_000_000, balance: 25_000_000 });
+      await ruleIx(mediator, big, customer.publicKey, false, bonded2Usdc, true);
+      expect(await state()).to.deep.equal({ lockCount: 1, locked: 15_000_000, balance: 25_000_000 });
+      await expectError(withdraw(10_000_001), 'Locked', 6006);
+      await withdraw(10_000_000);
+      await ruleIx(mediator, b, customer.publicKey, true, customerUsdc, true);
+      expect(await state()).to.deep.equal({ lockCount: 0, locked: 0, balance: 15_000_000 });
+      await withdraw(15_000_000);
+      await expectError(withdraw(1), 'InsufficientBalance', 6003);
     });
   });
 });

@@ -1,7 +1,7 @@
 // CONTRACT-003 / CONTRACT-004 collateral program tests.
 //
-// slash is halted and must ALWAYS return SlashHalted regardless of caller; the
-// test red-lines if slashing lights up before the spec is finalized.
+// slash is halted: it returns SlashHalted even for the dispute resolver PDA,
+// and since SEC-F-008 any other signer fails the resolver seeds check first.
 // lock_for_dispute / unlock_for_dispute are only callable by the dispute
 // program's resolver PDA; the locked path is exercised end-to-end in
 // dispute.spec.ts.
@@ -142,6 +142,7 @@ describe('collateral', () => {
           resolver: stranger.publicKey,
           payer: stranger.publicKey,
           collateral: collateralPda,
+          vaultUsdc,
           lock: pda.lock(collateralPda, caseKey, p.collateral.programId),
           systemProgram: SystemProgram.programId,
         })
@@ -152,16 +153,18 @@ describe('collateral', () => {
     );
   });
 
-  it('slash is halted and always returns SlashHalted', async () => {
+  it('slash rejects any signer other than the dispute resolver PDA (SEC-F-008)', async () => {
+    // The resolver PDA can only sign from inside the dispute program, which has
+    // no slash path; for it the handler returns SlashHalted (code-only check).
     for (const caller of [assistant, stranger]) {
       await expectError(
         p.collateral.methods
           .slash(new BN(1_000_000), [...randomBytes(32)])
-          .accountsPartial({ caller: caller.publicKey, collateral: collateralPda })
+          .accountsPartial({ resolver: caller.publicKey, collateral: collateralPda })
           .signers([caller])
           .rpc(),
-        'SlashHalted',
-        6004,
+        'ConstraintSeeds',
+        2006,
       );
     }
   });
