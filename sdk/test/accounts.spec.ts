@@ -5,8 +5,10 @@ import {
   decodeCase,
   decodeCollateral,
   decodeEscrow,
+  decodeDisputeConfig,
   decodeEscrowConfig,
   decodeListing,
+  decodeMarketplaceConfig,
   ESCROW_STATUS_ORDER,
   EscrowStatus,
   ListingStatus,
@@ -54,7 +56,6 @@ describe('account decoders (hand-built Borsh buffers)', () => {
         i64(400n),
         i64(-1n),
         i64(0n),
-        Buffer.from([1]),
         Buffer.from([254]),
       ]);
       const e = decodeEscrow(data);
@@ -67,7 +68,7 @@ describe('account decoders (hand-built Borsh buffers)', () => {
       expect(Buffer.from(e.deliverableHash)).toEqual(fill(5));
       expect(e.amount).toBe(25_000_000n);
       expect([e.createdAt, e.fundedAt, e.acceptedAt, e.deliveredAt, e.disputedAt, e.resolvedAt]).toEqual([100n, 200n, 300n, 400n, -1n, 0n]);
-      expect(e.frozen).toBe(true);
+      expect('frozen' in e).toBe(false);
       expect(e.bump).toBe(254);
     });
     expect(ESCROW_STATUS_ORDER).toEqual([
@@ -160,8 +161,36 @@ describe('account decoders (hand-built Borsh buffers)', () => {
     expect(c.lockCount).toBe(2);
   });
 
-  it('EscrowConfig', () => {
-    const mint = key();
-    expect(decodeEscrowConfig(Buffer.concat([disc('EscrowConfig'), mint.toBuffer(), Buffer.from([9])])).usdcMint.equals(mint)).toBe(true);
+  it('EscrowConfig: admin, pending admin (default key -> null), paused', () => {
+    const [admin, pending, mint] = [key(), key(), key()];
+    const build = (p: PublicKey, paused: number) =>
+      Buffer.concat([disc('EscrowConfig'), admin.toBuffer(), p.toBuffer(), mint.toBuffer(), Buffer.from([paused]), Buffer.from([9])]);
+    const none = decodeEscrowConfig(build(PublicKey.default, 0));
+    expect(none.admin.equals(admin)).toBe(true);
+    expect(none.pendingAdmin).toBeNull();
+    expect(none.usdcMint.equals(mint)).toBe(true);
+    expect([none.paused, none.bump]).toEqual([false, 9]);
+    const proposed = decodeEscrowConfig(build(pending, 1));
+    expect(proposed.pendingAdmin?.equals(pending)).toBe(true);
+    expect(proposed.paused).toBe(true);
+  });
+
+  it('DisputeConfig and MarketplaceConfig field order', () => {
+    const [admin, mediator, mint, treasury] = [key(), key(), key(), key()];
+    const d = decodeDisputeConfig(
+      Buffer.concat([disc('DisputeConfig'), admin.toBuffer(), PublicKey.default.toBuffer(), mediator.toBuffer(), mint.toBuffer(), Buffer.from([1, 7])]),
+    );
+    expect([d.admin.equals(admin), d.pendingAdmin, d.mediator.equals(mediator), d.usdcMint.equals(mint), d.paused, d.bump]).toEqual([
+      true,
+      null,
+      true,
+      true,
+      true,
+      7,
+    ]);
+    const m = decodeMarketplaceConfig(
+      Buffer.concat([disc('MarketplaceConfig'), admin.toBuffer(), PublicKey.default.toBuffer(), mint.toBuffer(), treasury.toBuffer(), Buffer.from([0, 3])]),
+    );
+    expect([m.feeTreasury.equals(treasury), m.usdcMint.equals(mint), m.paused]).toEqual([true, true, false]);
   });
 });

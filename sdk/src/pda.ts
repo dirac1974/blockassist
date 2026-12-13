@@ -1,6 +1,6 @@
 import { PublicKey } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
-import { SEEDS } from './constants.js';
+import { EVENT_AUTHORITY_SEED, SEEDS } from './constants.js';
 import type { ProgramIds } from './config.js';
 
 export const BPF_LOADER_UPGRADEABLE_ID = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
@@ -88,6 +88,11 @@ export function collateralLockPda(ids: ProgramIds, collateral: PublicKey, caseKe
 // `[b"assistant", assistant]` (registry program).
 export function registryProfilePda(ids: ProgramIds, assistant: PublicKey): PublicKey {
   return find([s(SEEDS.assistant), assistant.toBytes()], ids.registry);
+}
+
+// `[b"__event_authority"]` (any program): signs the emit_cpi! self-invocation that carries an event.
+export function eventAuthorityPda(programId: PublicKey): PublicKey {
+  return find([s(EVENT_AUTHORITY_SEED)], programId);
 }
 
 // BPF upgradeable loader ProgramData account, required by every initialize_config.

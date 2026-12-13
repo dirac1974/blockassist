@@ -66,7 +66,8 @@ describe('PDA helpers', () => {
       .join('\n');
     const rustSeeds = new Set([...src.matchAll(/_SEED: &\[u8\] = b"(\w+)"/g)].map((m) => m[1]));
     for (const m of src.matchAll(/seeds = \[b"(\w+)"/g)) rustSeeds.add(m[1]);
-    expect(new Set(Object.values(sdk.SEEDS))).toEqual(rustSeeds);
+    // Program seeds, plus anchor's emit_cpi! event authority seed used for CPI'd programs' authorities.
+    expect(new Set([...Object.values(sdk.SEEDS), sdk.EVENT_AUTHORITY_SEED])).toEqual(rustSeeds);
   });
 
   it('protocol constants match the Rust sources', () => {

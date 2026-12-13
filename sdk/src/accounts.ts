@@ -63,7 +63,6 @@ export interface EscrowAccount {
   deliveredAt: bigint;
   disputedAt: bigint;
   resolvedAt: bigint;
-  frozen: boolean;
   bump: number;
 }
 
@@ -135,22 +134,26 @@ export interface AssistantProfileAccount {
   bump: number;
 }
 
-export interface EscrowConfigAccount {
+// Every config: admin, pendingAdmin (null when no transfer is proposed), paused (entry actions only).
+export interface AdminConfig {
+  admin: PublicKey;
+  pendingAdmin: PublicKey | null;
+  paused: boolean;
+}
+export interface EscrowConfigAccount extends AdminConfig {
   usdcMint: PublicKey;
   bump: number;
 }
-export interface MarketplaceConfigAccount {
-  admin: PublicKey;
+export interface MarketplaceConfigAccount extends AdminConfig {
   usdcMint: PublicKey;
   feeTreasury: PublicKey;
   bump: number;
 }
-export interface CollateralConfigAccount {
+export interface CollateralConfigAccount extends AdminConfig {
   usdcMint: PublicKey;
   bump: number;
 }
-export interface DisputeConfigAccount {
-  admin: PublicKey;
+export interface DisputeConfigAccount extends AdminConfig {
   mediator: PublicKey;
   usdcMint: PublicKey;
   bump: number;
@@ -163,6 +166,11 @@ type Raw = Record<string, any>;
 
 const big = (v: BN): bigint => BigInt(v.toString());
 const bytes = (v: number[]): Uint8Array => Uint8Array.from(v);
+// The on-chain default (all-zero) key means "none".
+function optionalKey(k: PublicKey): PublicKey | null {
+  return k.toBytes().every((b) => b === 0) ? null : k;
+}
+
 function enumVariant<T>(v: Raw, order: readonly T[], what: string): T {
   const key = Object.keys(v)[0];
   const found = order.find((o) => String(o).toLowerCase() === key?.toLowerCase());
@@ -196,7 +204,6 @@ export function decodeEscrow(data: Uint8Array): EscrowAccount {
     deliveredAt: big(r.deliveredAt),
     disputedAt: big(r.disputedAt),
     resolvedAt: big(r.resolvedAt),
-    frozen: r.frozen,
     bump: r.bump,
   };
 }
@@ -235,7 +242,7 @@ export function decodeCase(data: Uint8Array): CaseAccount {
     openedAt: big(r.openedAt),
     evidenceDeadline: big(r.evidenceDeadline),
     rulingDeadline: big(r.rulingDeadline),
-    collateral: collateral.toBytes().every((b) => b === 0) ? null : collateral,
+    collateral: optionalKey(collateral),
     bump: r.bump,
   };
 }
@@ -274,21 +281,25 @@ export function decodeAssistantProfile(data: Uint8Array): AssistantProfileAccoun
   return { assistant: r.assistant, metadataHash: bytes(r.metadataHash), active: r.active, registeredAt: big(r.registeredAt), bump: r.bump };
 }
 
+function adminFields(r: Raw): AdminConfig {
+  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), paused: r.paused };
+}
+
 export function decodeEscrowConfig(data: Uint8Array): EscrowConfigAccount {
   const r = decodeRaw('escrow', 'escrowConfig', data);
-  return { usdcMint: r.usdcMint, bump: r.bump };
+  return { ...adminFields(r), usdcMint: r.usdcMint, bump: r.bump };
 }
 export function decodeMarketplaceConfig(data: Uint8Array): MarketplaceConfigAccount {
   const r = decodeRaw('marketplace', 'marketplaceConfig', data);
-  return { admin: r.admin, usdcMint: r.usdcMint, feeTreasury: r.feeTreasury, bump: r.bump };
+  return { ...adminFields(r), usdcMint: r.usdcMint, feeTreasury: r.feeTreasury, bump: r.bump };
 }
 export function decodeCollateralConfig(data: Uint8Array): CollateralConfigAccount {
   const r = decodeRaw('collateral', 'collateralConfig', data);
-  return { usdcMint: r.usdcMint, bump: r.bump };
+  return { ...adminFields(r), usdcMint: r.usdcMint, bump: r.bump };
 }
 export function decodeDisputeConfig(data: Uint8Array): DisputeConfigAccount {
   const r = decodeRaw('dispute', 'disputeConfig', data);
-  return { admin: r.admin, mediator: r.mediator, usdcMint: r.usdcMint, bump: r.bump };
+  return { ...adminFields(r), mediator: r.mediator, usdcMint: r.usdcMint, bump: r.bump };
 }
 
 // ---------------------------------------------------------------- fetchers (null when the account does not exist)

@@ -43,7 +43,7 @@ interface Case {
 
 const cases: Case[] = [
   // escrow
-  { program: 'escrow', name: 'initializeConfig', build: () => sdk.escrowInitializeConfigIx(ids, { authority: admin, usdcMint }), args: {} },
+  { program: 'escrow', name: 'initializeConfig', build: () => sdk.escrowInitializeConfigIx(ids, { authority: admin, usdcMint, admin }), args: { admin } },
   {
     program: 'escrow',
     name: 'initEscrow',
@@ -70,7 +70,6 @@ const cases: Case[] = [
     args: { admin, feeTreasury: cranker },
   },
   { program: 'marketplace', name: 'setFeeTreasury', build: () => sdk.marketplaceSetFeeTreasuryIx(ids, { admin, feeTreasury: cranker }), args: { feeTreasury: cranker } },
-  { program: 'marketplace', name: 'setAdmin', build: () => sdk.marketplaceSetAdminIx(ids, { admin, newAdmin: cranker }), args: { admin: cranker } },
   {
     program: 'marketplace',
     name: 'createListing',
@@ -86,7 +85,7 @@ const cases: Case[] = [
     args: {},
   },
   // collateral
-  { program: 'collateral', name: 'initializeConfig', build: () => sdk.collateralInitializeConfigIx(ids, { authority: admin, usdcMint }), args: {} },
+  { program: 'collateral', name: 'initializeConfig', build: () => sdk.collateralInitializeConfigIx(ids, { authority: admin, usdcMint, admin }), args: { admin } },
   { program: 'collateral', name: 'initCollateral', build: () => sdk.initCollateralIx(ids, { assistant, usdcMint }), args: {} },
   { program: 'collateral', name: 'deposit', build: () => sdk.depositCollateralIx(ids, { assistant, usdcMint, amount: 5n }), args: { amount: 5n } },
   { program: 'collateral', name: 'withdraw', build: () => sdk.withdrawCollateralIx(ids, { assistant, usdcMint, amount: 6n }), args: { amount: 6n } },
@@ -98,7 +97,6 @@ const cases: Case[] = [
     args: { admin, mediator },
   },
   { program: 'dispute', name: 'setMediator', build: () => sdk.setMediatorIx(ids, { admin, mediator }), args: { mediator } },
-  { program: 'dispute', name: 'setAdmin', build: () => sdk.disputeSetAdminIx(ids, { admin, newAdmin: mediator }), args: { admin: mediator } },
   {
     program: 'dispute',
     name: 'openCase',
@@ -118,6 +116,12 @@ const cases: Case[] = [
     build: () => sdk.closeExpiredCaseIx(ids, { cranker, escrow, usdcMint, opener: customer, collateral }),
     args: {},
   },
+  // admin (escrow, marketplace, collateral, dispute)
+  ...(['escrow', 'marketplace', 'collateral', 'dispute'] as const).flatMap((program): Case[] => [
+    { program, name: 'proposeAdmin', build: () => sdk.proposeAdminIx(program, ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
+    { program, name: 'acceptAdmin', build: () => sdk.acceptAdminIx(program, ids, { newAdmin: cranker }), args: {} },
+    { program, name: 'setPaused', build: () => sdk.setPausedIx(program, ids, { admin, paused: true }), args: { paused: true } },
+  ]),
   // registry
   { program: 'registry', name: 'registerAssistant', build: () => sdk.registerAssistantIx(ids, { assistant, metadataHash: hash }), args: { metadataHash: hash } },
   {
@@ -216,6 +220,29 @@ describe('instruction builders', () => {
     }
   });
 
+  it('emit_cpi! accounts: own event authority and program are filled in, CPI targets get theirs', () => {
+    const names = (program: ProgramName, ixName: string) =>
+      (compiledIdl(program).idl.instructions.find((i) => i.name === ixName)!.accounts as IdlAccount[]).map((a) => a.name);
+    const at = (ix: TransactionInstruction, program: ProgramName, ixName: string, account: string) => {
+      const i = names(program, ixName).indexOf(account);
+      expect(i, `${program}.${ixName}.${account}`).toBeGreaterThanOrEqual(0);
+      return ix.keys[i].pubkey.toBase58();
+    };
+    const fund = sdk.fundEscrowIx(ids, { customer, escrow, usdcMint });
+    expect(at(fund, 'escrow', 'fundEscrow', 'eventAuthority')).toBe(sdk.eventAuthorityPda(ids.escrow).toBase58());
+    expect(at(fund, 'escrow', 'fundEscrow', 'program')).toBe(ids.escrow.toBase58());
+    expect(at(fund, 'escrow', 'fundEscrow', 'config')).toBe(sdk.escrowConfigPda(ids).toBase58());
+    const accept = sdk.acceptListingIx(ids, { assistant, escrow, usdcMint, listingId });
+    expect(at(accept, 'escrow', 'acceptListing', 'marketplaceEventAuthority')).toBe(sdk.eventAuthorityPda(ids.marketplace).toBase58());
+    expect(at(accept, 'escrow', 'acceptListing', 'marketplaceConfig')).toBe(sdk.marketplaceConfigPda(ids).toBase58());
+    const rule = sdk.ruleIx(ids, { mediator, escrow, usdcMint, opener: customer, refundCustomer: true, winner: customer, collateral });
+    expect(at(rule, 'dispute', 'rule', 'escrowEventAuthority')).toBe(sdk.eventAuthorityPda(ids.escrow).toBase58());
+    expect(at(rule, 'dispute', 'rule', 'collateralEventAuthority')).toBe(sdk.eventAuthorityPda(ids.collateral).toBase58());
+    expect(at(rule, 'dispute', 'rule', 'eventAuthority')).toBe(sdk.eventAuthorityPda(ids.dispute).toBase58());
+    const open = sdk.openCaseIx(ids, { opener: customer, escrow, usdcMint, assistant, bondAmount: 10_000_000n });
+    expect(at(open, 'dispute', 'openCase', 'collateralVault')).toBe(sdk.collateralVault(usdcMint, collateral).toBase58());
+  });
+
   it('openCase derives the case, bond vault, collateral and lock accounts', () => {
     const ix = sdk.openCaseIx(ids, { opener: customer, escrow, usdcMint, assistant, bondAmount: 10_000_000n });
     const keys = ix.keys.map((m) => m.pubkey.toBase58());
@@ -235,7 +262,7 @@ describe('instruction builders', () => {
 
   it('account names are type-checked against the IDL', () => {
     // @ts-expect-error -- `vault` is not an account of escrow.fundEscrow (it is `vaultUsdc`)
-    expect(() => sdk.buildInstruction('escrow', ids, 'fundEscrow', {}, { customer, escrow, customerUsdc: customer, vault: customer })).toThrow(
+    expect(() => sdk.buildInstruction('escrow', ids, 'fundEscrow', {}, { customer, config: customer, escrow, customerUsdc: customer, vault: customer })).toThrow(
       /missing account vaultUsdc/,
     );
   });

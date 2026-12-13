@@ -1,6 +1,9 @@
 // Instruction builders: each returns one TransactionInstruction (nothing is sent). Accounts are
 // derived from the seeds in the Rust programs; token accounts default to the owner's USDC ATA.
 //
+// The emit_cpi! accounts (`eventAuthority`, `program`) of the called program are filled in by
+// buildInstruction; event authorities of CPI'd programs are passed here explicitly.
+//
 // Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
 // rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI) and collateral slash (halted, ADV-F-005).
@@ -17,6 +20,7 @@ import {
   collateralVault,
   configPda,
   escrowPda,
+  eventAuthorityPda,
   escrowVault,
   listingFeeVault,
   listingPda,
@@ -26,7 +30,41 @@ import {
   usdcAta,
   type Bytes32,
 } from './pda.js';
-import { buildInstruction } from './programs.js';
+import { buildInstruction, type ProgramName } from './programs.js';
+
+// ---------------------------------------------------------------- admin (escrow, marketplace, collateral, dispute)
+
+// Programs with an admin-controlled config (registry has none).
+export type AdminProgram = Exclude<ProgramName, 'registry'>;
+
+// Step 1 of an admin transfer: the current admin names the next admin (PublicKey.default cancels a
+// pending proposal). Nothing changes until the proposed key calls accept_admin.
+export function proposeAdminIx(
+  program: AdminProgram,
+  ids: ProgramIds,
+  p: { admin: PublicKey; newAdmin: PublicKey },
+): TransactionInstruction {
+  return buildInstruction(program, ids, 'proposeAdmin', { newAdmin: p.newAdmin }, {
+    admin: p.admin,
+    config: configPda(ids[program]),
+  });
+}
+
+// Step 2: the proposed admin signs and becomes the admin.
+export function acceptAdminIx(program: AdminProgram, ids: ProgramIds, p: { newAdmin: PublicKey }): TransactionInstruction {
+  return buildInstruction(program, ids, 'acceptAdmin', {}, { newAdmin: p.newAdmin, config: configPda(ids[program]) });
+}
+
+// Pause blocks only entry actions of that program (see docs/architecture/escrow-state-machine.md
+// section 11): escrow init/fund/accept, marketplace create/accept, collateral deposit, dispute
+// open_case. Exits, refunds, delivery, disputes and settlement are never paused.
+export function setPausedIx(
+  program: AdminProgram,
+  ids: ProgramIds,
+  p: { admin: PublicKey; paused: boolean },
+): TransactionInstruction {
+  return buildInstruction(program, ids, 'setPaused', { paused: p.paused }, { admin: p.admin, config: configPda(ids[program]) });
+}
 
 // ---------------------------------------------------------------- escrow
 
@@ -35,8 +73,11 @@ export interface EscrowRef {
   usdcMint: PublicKey;
 }
 
-export function escrowInitializeConfigIx(ids: ProgramIds, p: { authority: PublicKey; usdcMint: PublicKey }): TransactionInstruction {
-  return buildInstruction('escrow', ids, 'initializeConfig', {}, {
+export function escrowInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; usdcMint: PublicKey; admin: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'initializeConfig', { admin: p.admin }, {
     authority: p.authority,
     config: configPda(ids.escrow),
     usdcMint: p.usdcMint,
@@ -86,6 +127,7 @@ export function fundEscrowIx(
 ): TransactionInstruction {
   return buildInstruction('escrow', ids, 'fundEscrow', {}, {
     customer: p.customer,
+    config: configPda(ids.escrow),
     escrow: p.escrow,
     customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
     vaultUsdc: escrowVault(p.usdcMint, p.escrow),
@@ -101,10 +143,13 @@ export function acceptListingIx(
   const listing = listingPda(ids, p.listingId, p.assistant);
   return buildInstruction('escrow', ids, 'acceptListing', {}, {
     assistant: p.assistant,
+    config: configPda(ids.escrow),
     escrow: p.escrow,
     listing,
     listingFeeVault: listingFeeVault(p.usdcMint, listing),
     assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+    marketplaceConfig: configPda(ids.marketplace),
+    marketplaceEventAuthority: eventAuthorityPda(ids.marketplace),
     marketplaceProgram: ids.marketplace,
   });
 }
@@ -227,13 +272,6 @@ export function marketplaceSetFeeTreasuryIx(
   });
 }
 
-export function marketplaceSetAdminIx(ids: ProgramIds, p: { admin: PublicKey; newAdmin: PublicKey }): TransactionInstruction {
-  return buildInstruction('marketplace', ids, 'setAdmin', { admin: p.newAdmin }, {
-    admin: p.admin,
-    config: configPda(ids.marketplace),
-  });
-}
-
 export interface CreateListingParams {
   lister: PublicKey;
   usdcMint: PublicKey;
@@ -301,9 +339,9 @@ export function expireListingIx(
 
 export function collateralInitializeConfigIx(
   ids: ProgramIds,
-  p: { authority: PublicKey; usdcMint: PublicKey },
+  p: { authority: PublicKey; usdcMint: PublicKey; admin: PublicKey },
 ): TransactionInstruction {
-  return buildInstruction('collateral', ids, 'initializeConfig', {}, {
+  return buildInstruction('collateral', ids, 'initializeConfig', { admin: p.admin }, {
     authority: p.authority,
     config: configPda(ids.collateral),
     usdcMint: p.usdcMint,
@@ -329,6 +367,7 @@ export function depositCollateralIx(ids: ProgramIds, p: CollateralMove): Transac
   const collateral = collateralPda(ids, p.assistant);
   return buildInstruction('collateral', ids, 'deposit', { amount: assertU64(p.amount) }, {
     assistant: p.assistant,
+    config: configPda(ids.collateral),
     collateral,
     assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
     vaultUsdc: collateralVault(p.usdcMint, collateral),
@@ -367,13 +406,6 @@ export function setMediatorIx(ids: ProgramIds, p: { admin: PublicKey; mediator: 
   });
 }
 
-export function disputeSetAdminIx(ids: ProgramIds, p: { admin: PublicKey; newAdmin: PublicKey }): TransactionInstruction {
-  return buildInstruction('dispute', ids, 'setAdmin', { admin: p.newAdmin }, {
-    admin: p.admin,
-    config: configPda(ids.dispute),
-  });
-}
-
 // assistant: the escrow's assistant (its collateral PDA is passed; locked only if it exists).
 export function openCaseIx(
   ids: ProgramIds,
@@ -391,7 +423,9 @@ export function openCaseIx(
     bondVaultUsdc: bondVault(p.usdcMint, caseKey),
     resolver: resolverPda(ids),
     assistantCollateral: collateral,
+    collateralVault: collateralVault(p.usdcMint, collateral),
     collateralLock: collateralLockPda(ids, collateral, caseKey),
+    collateralEventAuthority: eventAuthorityPda(ids.collateral),
     collateralProgram: ids.collateral,
   });
 }
@@ -433,6 +467,8 @@ export function ruleIx(ids: ProgramIds, p: RuleParams): TransactionInstruction {
     resolver: resolverPda(ids),
     assistantCollateral: p.collateral,
     collateralLock: p.collateral ? collateralLockPda(ids, p.collateral, caseKey) : null,
+    escrowEventAuthority: eventAuthorityPda(ids.escrow),
+    collateralEventAuthority: eventAuthorityPda(ids.collateral),
     escrowProgram: ids.escrow,
     collateralProgram: ids.collateral,
   });
@@ -452,6 +488,7 @@ export function closeExpiredCaseIx(
     resolver: resolverPda(ids),
     assistantCollateral: p.collateral,
     collateralLock: p.collateral ? collateralLockPda(ids, p.collateral, caseKey) : null,
+    collateralEventAuthority: eventAuthorityPda(ids.collateral),
     collateralProgram: ids.collateral,
   });
 }

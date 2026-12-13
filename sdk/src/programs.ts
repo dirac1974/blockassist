@@ -9,6 +9,7 @@ import {
   type AccountMeta,
 } from '@solana/web3.js';
 import type { ProgramIds } from './config.js';
+import { eventAuthorityPda } from './pda.js';
 import type { Collateral } from './idl/collateral.js';
 import type { Dispute } from './idl/dispute.js';
 import type { Escrow } from './idl/escrow.js';
@@ -83,10 +84,12 @@ const DEFAULT_ACCOUNTS = {
   associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
   rent: SYSVAR_RENT_PUBKEY,
 } as const;
-type DefaultName = keyof typeof DEFAULT_ACCOUNTS;
+// emit_cpi! adds `eventAuthority` and `program` (the instruction's own program) to an instruction.
+type DefaultName = keyof typeof DEFAULT_ACCOUNTS | 'eventAuthority' | 'program';
 
 // Every account of the instruction by its IDL (camelCase) name. Optional accounts take null;
-// system/token/ATA programs default to their canonical IDs.
+// system/token/ATA programs default to their canonical IDs; `eventAuthority` and `program`
+// (emit_cpi!) default to the instruction's own program.
 export type IxAccounts<P extends ProgramName, N extends InstructionName<P>> = {
   [K in Exclude<AccountItem<P, N>['name'], DefaultName | OptionalNames<P, N>>]: PublicKey;
 } & { [K in Extract<AccountItem<P, N>['name'], OptionalNames<P, N>>]: PublicKey | null } & {
@@ -121,7 +124,9 @@ export function accountMetas(
   if (!ix) throw new Error(`${program}: unknown instruction ${ixName}`);
   return flatten(ix.accounts).map((acc) => {
     let pubkey = accounts[acc.name];
-    if (pubkey === undefined && acc.name in DEFAULT_ACCOUNTS) pubkey = DEFAULT_ACCOUNTS[acc.name as DefaultName];
+    if (pubkey === undefined && acc.name in DEFAULT_ACCOUNTS) pubkey = DEFAULT_ACCOUNTS[acc.name as keyof typeof DEFAULT_ACCOUNTS];
+    if (pubkey === undefined && acc.name === 'eventAuthority') pubkey = eventAuthorityPda(programId);
+    if (pubkey === undefined && acc.name === 'program') pubkey = programId;
     if (pubkey === null || pubkey === undefined) {
       if (acc.optional) return { pubkey: programId, isSigner: false, isWritable: false };
       throw new Error(`${program}.${ixName}: missing account ${acc.name}`);
