@@ -1,0 +1,309 @@
+name: Deploy - Devnet
+
+# DEVNET-001. Manual only. Keys exist only as GitHub secrets of the `devnet` environment (required
+# reviewer); they are written to $RUNNER_TEMP with umask 077 and deleted in an always() step.
+# Owner setup: docs/ops/devnet-deploy.md.
+on:
+  workflow_dispatch:
+    inputs:
+      programs:
+        description: 'Programs to deploy: all, or a comma list of escrow,marketplace,collateral,dispute,registry'
+        required: true
+        default: 'all'
+        type: string
+      initialize_configs:
+        description: 'Initialise the escrow/marketplace/collateral/dispute configs (needs admin, mediator, fee_treasury)'
+        required: true
+        default: false
+        type: boolean
+      admin:
+        description: 'Dispute + marketplace admin public key'
+        required: false
+        default: ''
+        type: string
+      mediator:
+        description: 'Dispute mediator public key (must differ from admin)'
+        required: false
+        default: ''
+        type: string
+      fee_treasury:
+        description: 'Marketplace fee treasury public key'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-devnet
+  cancel-in-progress: false
+
+env:
+  SOLANA_VERSION: '1.18.26'
+  ANCHOR_VERSION: '0.30.1'
+  # Same toolchain as ci-contracts.yml (see the notes there).
+  RUST_TOOLCHAIN: '1.79.0'
+  IDL_TOOLCHAIN: 'nightly-2025-04-01'
+  ALL_PROGRAMS: 'escrow marketplace collateral dispute registry'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    environment: devnet
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate inputs
+        id: inputs
+        env:
+          PROGRAMS_INPUT: ${{ inputs.programs }}
+          INIT: ${{ inputs.initialize_configs }}
+          ADMIN: ${{ inputs.admin }}
+          MEDIATOR: ${{ inputs.mediator }}
+          FEE_TREASURY: ${{ inputs.fee_treasury }}
+        run: |
+          is_pk() { [[ "$1" =~ ^[1-9A-HJ-NP-Za-km-z]{32,44}$ ]]; }
+          list=$(echo "$PROGRAMS_INPUT" | tr ',' ' ' | xargs)
+          if [ "$list" = all ]; then list=$ALL_PROGRAMS; fi
+          [ -n "$list" ] || { echo "::error::programs is empty"; exit 1; }
+          for p in $list; do
+            case " $ALL_PROGRAMS " in *" $p "*) ;; *) echo "::error::unknown program '$p'"; exit 1 ;; esac
+          done
+          for v in ADMIN MEDIATOR FEE_TREASURY; do
+            if [ -n "${!v}" ] && ! is_pk "${!v}"; then echo "::error::$v is not a base58 public key"; exit 1; fi
+          done
+          if [ "$INIT" = true ]; then
+            if [ -z "$ADMIN" ] || [ -z "$MEDIATOR" ] || [ -z "$FEE_TREASURY" ]; then
+              echo "::error::initialize_configs needs admin, mediator and fee_treasury"
+              exit 1
+            fi
+          fi
+          if [ -n "$ADMIN" ] && [ "$ADMIN" = "$MEDIATOR" ]; then
+            echo "::error::mediator must differ from admin (docs/ops/key-management.md)"
+            exit 1
+          fi
+          echo "programs=$list" >> "$GITHUB_OUTPUT"
+          echo "Programs: $list; initialise configs: $INIT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install script and SDK dependencies
+        run: |
+          npm ci --prefix scripts/devnet
+          npm ci --prefix sdk
+
+      - name: Unit-test the ID tool
+        working-directory: scripts/devnet
+        run: npm test
+
+      # Every declare_id!, cross-program constant, Anchor.toml entry and IDL/SDK address must equal
+      # scripts/devnet/program-ids.devnet.json (written by set-program-ids.ts, merged via a PR).
+      - name: Program IDs agree across the repo
+        working-directory: scripts/devnet
+        run: |
+          if [ ! -f program-ids.devnet.json ]; then
+            echo "::error::scripts/devnet/program-ids.devnet.json missing: run set-program-ids.ts with the five public keys and merge that PR first (docs/ops/devnet-deploy.md, step 6)"
+            exit 1
+          fi
+          npx tsx set-program-ids.ts --check --ids program-ids.devnet.json
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install IDL toolchain
+        run: rustup toolchain install "$IDL_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts -> target
+          cache-all-crates: true
+
+      - name: Cache Solana CLI and platform tools
+        id: solana-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/solana/install
+            ~/.cache/solana
+          key: solana-${{ runner.os }}-${{ env.SOLANA_VERSION }}
+
+      - name: Install Solana CLI
+        if: steps.solana-cache.outputs.cache-hit != 'true'
+        run: sh -c "$(curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install)"
+
+      - name: Add Solana to PATH
+        run: echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Anchor CLI
+        id: anchor-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.anchor-cli
+          key: anchor-cli-${{ runner.os }}-${{ env.ANCHOR_VERSION }}-rust-${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install Anchor CLI
+        if: steps.anchor-cache.outputs.cache-hit != 'true'
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor --tag "v${ANCHOR_VERSION}" \
+            anchor-cli --locked --root "$HOME/.anchor-cli"
+
+      - name: Add Anchor to PATH
+        run: echo "$HOME/.anchor-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          rustc --version
+          solana --version
+          anchor --version
+
+      # anchor reads the provider wallet from Anchor.toml; this throwaway key signs nothing on devnet.
+      - name: Throwaway provider wallet for anchor build
+        run: |
+          mkdir -p ~/.config/solana
+          solana-keygen new --no-bip39-passphrase --silent --force --outfile ~/.config/solana/id.json
+
+      - name: Anchor build
+        working-directory: contracts
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
+        run: anchor build
+
+      - name: Write keypairs from secrets
+        id: keys
+        env:
+          DEPLOYER: ${{ secrets.DEVNET_DEPLOYER_KEYPAIR }}
+          ESCROW: ${{ secrets.DEVNET_ESCROW_PROGRAM_KEYPAIR }}
+          MARKETPLACE: ${{ secrets.DEVNET_MARKETPLACE_PROGRAM_KEYPAIR }}
+          DISPUTE: ${{ secrets.DEVNET_DISPUTE_PROGRAM_KEYPAIR }}
+          COLLATERAL: ${{ secrets.DEVNET_COLLATERAL_PROGRAM_KEYPAIR }}
+          REGISTRY: ${{ secrets.DEVNET_REGISTRY_PROGRAM_KEYPAIR }}
+        run: |
+          umask 077
+          keys="$RUNNER_TEMP/devnet-keys"
+          mkdir -p "$keys"
+          for name in deployer $ALL_PROGRAMS; do
+            var=${name^^}
+            secret="DEVNET_${var}$([ "$name" = deployer ] && echo _KEYPAIR || echo _PROGRAM_KEYPAIR)"
+            if [ -z "${!var}" ]; then echo "::error::secret $secret is not set in the devnet environment"; exit 1; fi
+            printf '%s' "${!var}" > "$keys/$name.json"
+            if ! jq -e 'type == "array" and length == 64 and all(.[]; type == "number" and . >= 0 and . <= 255)' \
+                "$keys/$name.json" > /dev/null 2>&1; then
+              echo "::error::secret $secret is not a solana-keygen keypair file (JSON array of 64 numbers)"
+              exit 1
+            fi
+          done
+          echo "deployer=$(solana-keygen pubkey "$keys/deployer.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Built program IDs equal the keypair public keys
+        working-directory: contracts
+        env:
+          DEPLOYER: ${{ steps.keys.outputs.deployer }}
+        run: |
+          keys="$RUNNER_TEMP/devnet-keys"
+          status=0
+          for p in $ALL_PROGRAMS; do
+            key=$(solana-keygen pubkey "$keys/$p.json")
+            built=$(jq -r .address "target/idl/$p.json")
+            listed=$(jq -r ".$p" ../scripts/devnet/program-ids.devnet.json)
+            if [ "$key" = "$built" ] && [ "$key" = "$listed" ]; then
+              echo "ok   $p $key"
+            else
+              echo "::error::$p: keypair secret $key, built declare_id $built, program-ids.devnet.json $listed"
+              status=1
+            fi
+          done
+          for p in $ALL_PROGRAMS; do
+            if [ "$(solana-keygen pubkey "$keys/$p.json")" = "$DEPLOYER" ]; then
+              echo "::error::the deployer key must not be a program keypair"
+              status=1
+            fi
+          done
+          exit $status
+
+      - name: Plan (sizes, SOL needed, deployer balance)
+        env:
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+          PROGRAMS: ${{ steps.inputs.outputs.programs }}
+        run: |
+          echo "### Devnet deploy plan" >> "$GITHUB_STEP_SUMMARY"
+          # shellcheck disable=SC2086 # PROGRAMS is a validated space-separated list
+          bash scripts/devnet/deploy-programs.sh plan contracts/target/deploy "$RUNNER_TEMP/devnet-keys" \
+            "${DEVNET_RPC_URL:-https://api.devnet.solana.com}" $PROGRAMS
+
+      - name: Deploy
+        id: deploy
+        env:
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+          PROGRAMS: ${{ steps.inputs.outputs.programs }}
+        run: |
+          echo "### Deployed" >> "$GITHUB_STEP_SUMMARY"
+          # shellcheck disable=SC2086 # PROGRAMS is a validated space-separated list
+          bash scripts/devnet/deploy-programs.sh deploy contracts/target/deploy "$RUNNER_TEMP/devnet-keys" \
+            "${DEVNET_RPC_URL:-https://api.devnet.solana.com}" $PROGRAMS
+
+      - name: Initialise configs
+        if: inputs.initialize_configs
+        working-directory: scripts/devnet
+        env:
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+          ADMIN: ${{ inputs.admin }}
+          MEDIATOR: ${{ inputs.mediator }}
+          FEE_TREASURY: ${{ inputs.fee_treasury }}
+        run: |
+          npx tsx init-configs.ts --keypair "$RUNNER_TEMP/devnet-keys/deployer.json" \
+            --admin "$ADMIN" --mediator "$MEDIATOR" --fee-treasury "$FEE_TREASURY" \
+            --ids program-ids.devnet.json --rpc "${DEVNET_RPC_URL:-https://api.devnet.solana.com}"
+
+      - name: Delete keypairs
+        if: always()
+        run: |
+          keys="$RUNNER_TEMP/devnet-keys"
+          if [ -d "$keys" ]; then
+            find "$keys" -type f -exec shred -u {} +
+            rm -rf "$keys"
+          fi
+          rm -f ~/.config/solana/id.json
+          echo "keypair files removed"
+
+      - name: Verify (read-only)
+        if: always() && steps.keys.outcome == 'success'
+        working-directory: scripts/devnet
+        env:
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+          INIT: ${{ inputs.initialize_configs }}
+          ADMIN: ${{ inputs.admin }}
+          MEDIATOR: ${{ inputs.mediator }}
+          FEE_TREASURY: ${{ inputs.fee_treasury }}
+          DEPLOYER: ${{ steps.keys.outputs.deployer }}
+          PROGRAMS: ${{ steps.inputs.outputs.programs }}
+        run: |
+          require=()
+          if [ "$INIT" = true ]; then require=(--require-configs); fi
+          npx tsx verify-deploy.ts --rpc "${DEVNET_RPC_URL:-https://api.devnet.solana.com}" \
+            --programs "$(echo "$PROGRAMS" | tr ' ' ',')" --expect-upgrade "$DEPLOYER" \
+            --expect-admin "$ADMIN" --expect-mediator "$MEDIATOR" --expect-treasury "$FEE_TREASURY" "${require[@]}"
+
+      # SEC-002's verifier, once merged. Informational on devnet: authorities are still single-key
+      # wallets here (the hand-over to Squads vaults is a separate runbook step).
+      - name: SEC-002 authority verifier (if present)
+        if: always() && steps.keys.outcome == 'success' && hashFiles('scripts/ops/verify-authorities.ts') != ''
+        continue-on-error: true
+        env:
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+          DEPLOYER: ${{ steps.keys.outputs.deployer }}
+        run: |
+          cd scripts/ops && npm ci && npm run build
+          node dist/verify-authorities.js --cluster "${DEVNET_RPC_URL:-devnet}" \
+            --escrow "$(jq -r .escrow ../devnet/program-ids.devnet.json)" \
+            --marketplace "$(jq -r .marketplace ../devnet/program-ids.devnet.json)" \
+            --collateral "$(jq -r .collateral ../devnet/program-ids.devnet.json)" \
+            --dispute "$(jq -r .dispute ../devnet/program-ids.devnet.json)" \
+            --registry "$(jq -r .registry ../devnet/program-ids.devnet.json)" \
+            --expect-upgrade "$DEPLOYER" --expect-mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU \
+            --allow-wallet upgrade --allow-wallet dispute-admin --allow-wallet marketplace-admin \
+            --allow-wallet mediator --allow-wallet treasury
