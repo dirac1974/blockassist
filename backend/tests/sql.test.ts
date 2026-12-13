@@ -12,6 +12,7 @@ describe("supabase/tests on PGlite", () => {
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".test.sql")).sort()) {
     it(file, async () => {
       const db = await freshDb();
+      await seed(db); // CI runs the tests after `supabase db reset`, which applies the seed
       await db.exec(shim);
       const sql = readFileSync(join(dir, file), "utf8")
         .replace(/^create extension if not exists pgtap.*$/m, "")

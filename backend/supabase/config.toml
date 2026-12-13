@@ -22,9 +22,6 @@ site_url = "http://127.0.0.1:8081"
 # Sign-in is Privy; Supabase auth only verifies JWTs (see docs/architecture/backend.md section 4).
 enable_signup = false
 
-[auth.email]
-enable_signup = false
-
 [storage]
 enabled = true
 file_size_limit = "20MiB"

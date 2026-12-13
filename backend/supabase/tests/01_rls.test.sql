@@ -26,16 +26,16 @@ $$;
 
 -- Order 1: A buys from B. Order 2: C buys from D. Both funded.
 select pg_temp.ev('sigA1', 0, 100, 'escrow', 'EscrowEvent',
-  '{"order_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"initialized","to":"initialized","actor":"WaA1ice111111111111111111111111111111111111","slot":"100"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111'],
+  '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"initialized","actor":"WaA1ice111111111111111111111111111111111111","slot":"100"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111'],
   '{"escrow_pda":"EscrowPda1111111111111111111111111111111111","account":{"expected_assistant":"WaBob11111111111111111111111111111111111111","listing_id":"1111111111111111111111111111111111111111111111111111111111111111","amount":"20000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
 select pg_temp.ev('sigA2', 0, 101, 'escrow', 'EscrowEvent',
-  '{"order_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"initialized","to":"funded","actor":"WaA1ice111111111111111111111111111111111111","slot":"101"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
-select pg_temp.ev('sigA2', 1, 101, 'escrow', 'EscrowFunded', '{"order_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","amount":"20000000"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
+  '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"funded","actor":"WaA1ice111111111111111111111111111111111111","slot":"101"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
+select pg_temp.ev('sigA2', 1, 101, 'escrow', 'EscrowFunded', '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","amount":"20000000"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
 select pg_temp.ev('sigC1', 0, 102, 'escrow', 'EscrowEvent',
-  '{"order_id":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","from":"initialized","to":"initialized","actor":"WaCaro1111111111111111111111111111111111111","slot":"102"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111'],
+  '{"order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"initialized","actor":"WaCaro1111111111111111111111111111111111111","slot":"102"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111'],
   '{"escrow_pda":"EscrowPda2111111111111111111111111111111111","account":{"expected_assistant":"WaDave1111111111111111111111111111111111111","listing_id":"2222222222222222222222222222222222222222222222222222222222222222","amount":"30000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
 select pg_temp.ev('sigC2', 0, 103, 'escrow', 'EscrowEvent',
-  '{"order_id":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","from":"initialized","to":"funded","actor":"WaCaro1111111111111111111111111111111111111","slot":"103"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111']);
+  '{"order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"funded","actor":"WaCaro1111111111111111111111111111111111111","slot":"103"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111']);
 
 select set_config('test.o1', (select id::text from public.orders where escrow_pda = 'EscrowPda1111111111111111111111111111111111'), true);
 select set_config('test.o2', (select id::text from public.orders where escrow_pda = 'EscrowPda2111111111111111111111111111111111'), true);
@@ -44,7 +44,7 @@ select set_config('test.o2', (select id::text from public.orders where escrow_pd
 insert into public.order_messages (order_uuid, sender_profile_id, body)
 values (current_setting('test.o1')::uuid, '00000000-0000-4000-8000-00000000000a', 'gate code is fake-1234');
 insert into public.order_details (order_id, customer_profile_id, order_hash, details)
-values ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '00000000-0000-4000-8000-00000000000a', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '{"note":"fake drop-off note"}');
+values ('7777777777777777777777777777777777777777777777777777777777777777', '00000000-0000-4000-8000-00000000000a', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '{"note":"fake drop-off note"}');
 insert into public.evidence_objects (order_uuid, uploader_profile_id, kind, storage_path, sha256, size_bytes, mime_type)
 values (current_setting('test.o1')::uuid, '00000000-0000-4000-8000-00000000000b', 'deliverable',
         current_setting('test.o1') || '/00000000-0000-4000-8000-00000000000b/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 1000, 'image/jpeg');
@@ -65,10 +65,10 @@ select is((select count(*) from public.evidence_objects), 1::bigint, 'A sees evi
 select is((select count(*) from storage.objects where bucket_id = 'evidence'), 1::bigint, 'A can read evidence file of own order');
 select is((select count(*) from public.wallets), 1::bigint, 'A sees only own wallet link');
 select is((select count(*) from public.push_tokens), 0::bigint, 'A cannot see B push tokens');
-select is((select count(*) from public.assistant_availability), 0::bigint, 'expired availability is hidden');
+select is((select count(*) from public.assistant_availability where profile_id = '00000000-0000-4000-8000-00000000000d'), 0::bigint, 'expired availability is hidden');
 select throws_like($$insert into public.order_messages (order_uuid, sender_profile_id, body) values (current_setting('test.o1')::uuid, '00000000-0000-4000-8000-00000000000b', 'spoof')$$,
   '%row-level security%', 'A cannot send a message as B');
-select throws_like($$insert into public.orders (escrow_pda, order_id, customer_wallet, state, last_slot, last_signature) values ('EscrowPda3111111111111111111111111111111111', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'WaA1ice111111111111111111111111111111111111', 'completed', 1, 'x')$$,
+select throws_like($$insert into public.orders (escrow_pda, order_id, customer_wallet, state, last_slot, last_signature) values ('EscrowPda3111111111111111111111111111111111', '9999999999999999999999999999999999999999999999999999999999999999', 'WaA1ice111111111111111111111111111111111111', 'completed', 1, 'x')$$,
   '%permission denied%', 'clients cannot write the orders mirror');
 select throws_like($$update public.orders set state = 'completed'$$, '%permission denied%', 'clients cannot change escrow state');
 select throws_like($$select * from public.chain_events$$, '%permission denied%', 'chain_events is service-only');
