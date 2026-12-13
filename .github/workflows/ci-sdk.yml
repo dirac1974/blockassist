@@ -4,10 +4,16 @@ on:
   push:
     paths:
       - 'sdk/**'
+      - 'contracts/idl/**'
+      - 'contracts/Anchor.toml'
+      - 'contracts/programs/*/src/**'
       - '.github/workflows/ci-sdk.yml'
   pull_request:
     paths:
       - 'sdk/**'
+      - 'contracts/idl/**'
+      - 'contracts/Anchor.toml'
+      - 'contracts/programs/*/src/**'
       - '.github/workflows/ci-sdk.yml'
 
 jobs:

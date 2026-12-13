@@ -1,0 +1,248 @@
+{
+  "address": "kC9z6fbEeRvdHpJQMGngBkBfrdYFbR3wqpkmKyx8RbR",
+  "metadata": {
+    "name": "registry",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "BlockAssist assistant registry program"
+  },
+  "instructions": [
+    {
+      "name": "register_assistant",
+      "discriminator": [
+        177,
+        18,
+        179,
+        100,
+        44,
+        167,
+        205,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "assistant",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "profile",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  105,
+                  115,
+                  116,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "assistant"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "metadata_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_profile",
+      "discriminator": [
+        98,
+        67,
+        99,
+        206,
+        86,
+        115,
+        175,
+        1
+      ],
+      "accounts": [
+        {
+          "name": "assistant",
+          "signer": true,
+          "relations": [
+            "profile"
+          ]
+        },
+        {
+          "name": "profile",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  115,
+                  105,
+                  115,
+                  116,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "assistant"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "metadata_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AssistantProfile",
+      "discriminator": [
+        60,
+        78,
+        35,
+        105,
+        72,
+        93,
+        145,
+        14
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AssistantRegistered",
+      "discriminator": [
+        39,
+        14,
+        146,
+        35,
+        38,
+        19,
+        140,
+        68
+      ]
+    },
+    {
+      "name": "AssistantUpdated",
+      "discriminator": [
+        96,
+        156,
+        48,
+        218,
+        21,
+        51,
+        82,
+        204
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Signer not authorized for this action"
+    }
+  ],
+  "types": [
+    {
+      "name": "AssistantProfile",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assistant",
+            "type": "pubkey"
+          },
+          {
+            "name": "metadata_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          },
+          {
+            "name": "registered_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssistantRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assistant",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AssistantUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "assistant",
+            "type": "pubkey"
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          }
+        ]
+      }
+    }
+  ]
+}

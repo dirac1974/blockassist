@@ -1,0 +1,485 @@
+// Instruction builders: each returns one TransactionInstruction (nothing is sent). Accounts are
+// derived from the seeds in the Rust programs; token accounts default to the owner's USDC ATA.
+//
+// Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
+// rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
+// lock_for_dispute / unlock_for_dispute (resolver PDA CPI) and collateral slash (halted, ADV-F-005).
+
+import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
+import type { ProgramIds } from './config.js';
+import { assertU64 } from './money.js';
+import {
+  assertBytes32,
+  bondVault,
+  casePda,
+  collateralLockPda,
+  collateralPda,
+  collateralVault,
+  configPda,
+  escrowPda,
+  escrowVault,
+  listingFeeVault,
+  listingPda,
+  programDataPda,
+  registryProfilePda,
+  resolverPda,
+  usdcAta,
+  type Bytes32,
+} from './pda.js';
+import { buildInstruction } from './programs.js';
+
+// ---------------------------------------------------------------- escrow
+
+export interface EscrowRef {
+  escrow: PublicKey;
+  usdcMint: PublicKey;
+}
+
+export function escrowInitializeConfigIx(ids: ProgramIds, p: { authority: PublicKey; usdcMint: PublicKey }): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'initializeConfig', {}, {
+    authority: p.authority,
+    config: configPda(ids.escrow),
+    usdcMint: p.usdcMint,
+    program: ids.escrow,
+    programData: programDataPda(ids.escrow),
+  });
+}
+
+export interface InitEscrowParams {
+  customer: PublicKey;
+  usdcMint: PublicKey;
+  orderId: Bytes32;
+  listingId: Bytes32;
+  orderHash: Bytes32;
+  termsHash: Bytes32;
+  amount: bigint;
+  expectedAssistant: PublicKey;
+}
+
+export function initEscrowIx(ids: ProgramIds, p: InitEscrowParams): TransactionInstruction {
+  const escrow = escrowPda(ids, p.orderId, p.customer);
+  return buildInstruction(
+    'escrow',
+    ids,
+    'initEscrow',
+    {
+      orderId: assertBytes32(p.orderId, 'orderId'),
+      listingId: assertBytes32(p.listingId, 'listingId'),
+      orderHash: assertBytes32(p.orderHash, 'orderHash'),
+      termsHash: assertBytes32(p.termsHash, 'termsHash'),
+      amount: assertU64(p.amount),
+      expectedAssistant: p.expectedAssistant,
+    },
+    {
+      customer: p.customer,
+      config: configPda(ids.escrow),
+      escrow,
+      usdcMint: p.usdcMint,
+      vaultUsdc: escrowVault(p.usdcMint, escrow),
+    },
+  );
+}
+
+export function fundEscrowIx(
+  ids: ProgramIds,
+  p: EscrowRef & { customer: PublicKey; customerUsdc?: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'fundEscrow', {}, {
+    customer: p.customer,
+    escrow: p.escrow,
+    customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+  });
+}
+
+// Assistant accepts the funded escrow against their own listing (CPIs marketplace accept_listing;
+// the listing fee is refunded to assistantUsdc).
+export function acceptListingIx(
+  ids: ProgramIds,
+  p: EscrowRef & { assistant: PublicKey; listingId: Bytes32; assistantUsdc?: PublicKey },
+): TransactionInstruction {
+  const listing = listingPda(ids, p.listingId, p.assistant);
+  return buildInstruction('escrow', ids, 'acceptListing', {}, {
+    assistant: p.assistant,
+    escrow: p.escrow,
+    listing,
+    listingFeeVault: listingFeeVault(p.usdcMint, listing),
+    assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+    marketplaceProgram: ids.marketplace,
+  });
+}
+
+export function markDeliveredIx(
+  ids: ProgramIds,
+  p: { assistant: PublicKey; escrow: PublicKey; deliverableHash: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction(
+    'escrow',
+    ids,
+    'markDelivered',
+    { deliverableHash: assertBytes32(p.deliverableHash, 'deliverableHash') },
+    { assistant: p.assistant, escrow: p.escrow },
+  );
+}
+
+export function acceptDeliveryIx(
+  ids: ProgramIds,
+  p: EscrowRef & { customer: PublicKey; assistant: PublicKey; assistantUsdc?: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'acceptDelivery', {}, {
+    customer: p.customer,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+  });
+}
+
+export function finalizeOptimisticIx(
+  ids: ProgramIds,
+  p: EscrowRef & { cranker: PublicKey; assistant: PublicKey; assistantUsdc?: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'finalizeOptimistic', {}, {
+    cranker: p.cranker,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+  });
+}
+
+export function disputeDeliveryIx(ids: ProgramIds, p: { disputer: PublicKey; escrow: PublicKey }): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'disputeDelivery', {}, { disputer: p.disputer, escrow: p.escrow });
+}
+
+type CustomerPayout = EscrowRef & { customer: PublicKey; customerUsdc?: PublicKey };
+
+export function cancelPreFundIx(ids: ProgramIds, p: CustomerPayout): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'cancelPreFund', {}, {
+    customer: p.customer,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
+  });
+}
+
+export function cancelPreProgressIx(ids: ProgramIds, p: CustomerPayout): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'cancelPreProgress', {}, {
+    customer: p.customer,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
+  });
+}
+
+export function reclaimExpiredIx(ids: ProgramIds, p: CustomerPayout): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'reclaimExpired', {}, {
+    customer: p.customer,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
+  });
+}
+
+export function expireDisputeIx(ids: ProgramIds, p: CustomerPayout & { cranker: PublicKey }): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'expireDispute', {}, {
+    cranker: p.cranker,
+    escrow: p.escrow,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    customerUsdc: p.customerUsdc ?? usdcAta(p.usdcMint, p.customer),
+  });
+}
+
+// recipient: the party that was paid (assistant if Completed, customer if Refunded).
+export function closeSettledIx(
+  ids: ProgramIds,
+  p: EscrowRef & { cranker: PublicKey; customer: PublicKey; recipient: PublicKey; recipientUsdc?: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('escrow', ids, 'closeSettled', {}, {
+    cranker: p.cranker,
+    escrow: p.escrow,
+    customer: p.customer,
+    vaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    recipientUsdc: p.recipientUsdc ?? usdcAta(p.usdcMint, p.recipient),
+  });
+}
+
+// ---------------------------------------------------------------- marketplace
+
+export function marketplaceInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; usdcMint: PublicKey; admin: PublicKey; feeTreasury: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('marketplace', ids, 'initializeConfig', { admin: p.admin, feeTreasury: p.feeTreasury }, {
+    authority: p.authority,
+    config: configPda(ids.marketplace),
+    usdcMint: p.usdcMint,
+    program: ids.marketplace,
+    programData: programDataPda(ids.marketplace),
+  });
+}
+
+export function marketplaceSetFeeTreasuryIx(
+  ids: ProgramIds,
+  p: { admin: PublicKey; feeTreasury: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('marketplace', ids, 'setFeeTreasury', { feeTreasury: p.feeTreasury }, {
+    admin: p.admin,
+    config: configPda(ids.marketplace),
+  });
+}
+
+export function marketplaceSetAdminIx(ids: ProgramIds, p: { admin: PublicKey; newAdmin: PublicKey }): TransactionInstruction {
+  return buildInstruction('marketplace', ids, 'setAdmin', { admin: p.newAdmin }, {
+    admin: p.admin,
+    config: configPda(ids.marketplace),
+  });
+}
+
+export interface CreateListingParams {
+  lister: PublicKey;
+  usdcMint: PublicKey;
+  listingId: Bytes32;
+  title: string;
+  termsHash: Bytes32;
+  priceUsdcBase: bigint;
+  durationSecs: bigint;
+  listerUsdc?: PublicKey;
+}
+
+export function createListingIx(ids: ProgramIds, p: CreateListingParams): TransactionInstruction {
+  const listing = listingPda(ids, p.listingId, p.lister);
+  return buildInstruction(
+    'marketplace',
+    ids,
+    'createListing',
+    {
+      listingId: assertBytes32(p.listingId, 'listingId'),
+      title: p.title,
+      termsHash: assertBytes32(p.termsHash, 'termsHash'),
+      priceUsdcBase: assertU64(p.priceUsdcBase, 'priceUsdcBase'),
+      durationSecs: p.durationSecs,
+    },
+    {
+      lister: p.lister,
+      config: configPda(ids.marketplace),
+      listing,
+      usdcMint: p.usdcMint,
+      listerUsdc: p.listerUsdc ?? usdcAta(p.usdcMint, p.lister),
+      feeVaultUsdc: listingFeeVault(p.usdcMint, listing),
+    },
+  );
+}
+
+export function cancelListingIx(
+  ids: ProgramIds,
+  p: { lister: PublicKey; usdcMint: PublicKey; listingId: Bytes32; listerUsdc?: PublicKey },
+): TransactionInstruction {
+  const listing = listingPda(ids, p.listingId, p.lister);
+  return buildInstruction('marketplace', ids, 'cancelListing', {}, {
+    lister: p.lister,
+    listing,
+    feeVaultUsdc: listingFeeVault(p.usdcMint, listing),
+    listerUsdc: p.listerUsdc ?? usdcAta(p.usdcMint, p.lister),
+  });
+}
+
+export function expireListingIx(
+  ids: ProgramIds,
+  p: { cranker: PublicKey; usdcMint: PublicKey; listingId: Bytes32; lister: PublicKey; feeTreasury: PublicKey; feeTreasuryUsdc?: PublicKey },
+): TransactionInstruction {
+  const listing = listingPda(ids, p.listingId, p.lister);
+  return buildInstruction('marketplace', ids, 'expireListing', {}, {
+    cranker: p.cranker,
+    config: configPda(ids.marketplace),
+    listing,
+    lister: p.lister,
+    feeVaultUsdc: listingFeeVault(p.usdcMint, listing),
+    feeTreasuryUsdc: p.feeTreasuryUsdc ?? usdcAta(p.usdcMint, p.feeTreasury),
+  });
+}
+
+// ---------------------------------------------------------------- collateral
+
+export function collateralInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; usdcMint: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('collateral', ids, 'initializeConfig', {}, {
+    authority: p.authority,
+    config: configPda(ids.collateral),
+    usdcMint: p.usdcMint,
+    program: ids.collateral,
+    programData: programDataPda(ids.collateral),
+  });
+}
+
+export function initCollateralIx(ids: ProgramIds, p: { assistant: PublicKey; usdcMint: PublicKey }): TransactionInstruction {
+  const collateral = collateralPda(ids, p.assistant);
+  return buildInstruction('collateral', ids, 'initCollateral', {}, {
+    assistant: p.assistant,
+    config: configPda(ids.collateral),
+    collateral,
+    usdcMint: p.usdcMint,
+    vaultUsdc: collateralVault(p.usdcMint, collateral),
+  });
+}
+
+type CollateralMove = { assistant: PublicKey; usdcMint: PublicKey; amount: bigint; assistantUsdc?: PublicKey };
+
+export function depositCollateralIx(ids: ProgramIds, p: CollateralMove): TransactionInstruction {
+  const collateral = collateralPda(ids, p.assistant);
+  return buildInstruction('collateral', ids, 'deposit', { amount: assertU64(p.amount) }, {
+    assistant: p.assistant,
+    collateral,
+    assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+    vaultUsdc: collateralVault(p.usdcMint, collateral),
+  });
+}
+
+export function withdrawCollateralIx(ids: ProgramIds, p: CollateralMove): TransactionInstruction {
+  const collateral = collateralPda(ids, p.assistant);
+  return buildInstruction('collateral', ids, 'withdraw', { amount: assertU64(p.amount) }, {
+    assistant: p.assistant,
+    collateral,
+    vaultUsdc: collateralVault(p.usdcMint, collateral),
+    assistantUsdc: p.assistantUsdc ?? usdcAta(p.usdcMint, p.assistant),
+  });
+}
+
+// ---------------------------------------------------------------- dispute
+
+export function disputeInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; usdcMint: PublicKey; admin: PublicKey; mediator: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('dispute', ids, 'initializeConfig', { admin: p.admin, mediator: p.mediator }, {
+    authority: p.authority,
+    config: configPda(ids.dispute),
+    usdcMint: p.usdcMint,
+    program: ids.dispute,
+    programData: programDataPda(ids.dispute),
+  });
+}
+
+export function setMediatorIx(ids: ProgramIds, p: { admin: PublicKey; mediator: PublicKey }): TransactionInstruction {
+  return buildInstruction('dispute', ids, 'setMediator', { mediator: p.mediator }, {
+    admin: p.admin,
+    config: configPda(ids.dispute),
+  });
+}
+
+export function disputeSetAdminIx(ids: ProgramIds, p: { admin: PublicKey; newAdmin: PublicKey }): TransactionInstruction {
+  return buildInstruction('dispute', ids, 'setAdmin', { admin: p.newAdmin }, {
+    admin: p.admin,
+    config: configPda(ids.dispute),
+  });
+}
+
+// assistant: the escrow's assistant (its collateral PDA is passed; locked only if it exists).
+export function openCaseIx(
+  ids: ProgramIds,
+  p: EscrowRef & { opener: PublicKey; assistant: PublicKey; bondAmount: bigint; openerUsdc?: PublicKey },
+): TransactionInstruction {
+  const caseKey = casePda(ids, p.escrow);
+  const collateral = collateralPda(ids, p.assistant);
+  return buildInstruction('dispute', ids, 'openCase', { bondAmount: assertU64(p.bondAmount, 'bondAmount') }, {
+    opener: p.opener,
+    config: configPda(ids.dispute),
+    escrow: p.escrow,
+    case: caseKey,
+    usdcMint: p.usdcMint,
+    openerUsdc: p.openerUsdc ?? usdcAta(p.usdcMint, p.opener),
+    bondVaultUsdc: bondVault(p.usdcMint, caseKey),
+    resolver: resolverPda(ids),
+    assistantCollateral: collateral,
+    collateralLock: collateralLockPda(ids, collateral, caseKey),
+    collateralProgram: ids.collateral,
+  });
+}
+
+export function submitEvidenceIx(
+  ids: ProgramIds,
+  p: { submitter: PublicKey; escrow: PublicKey; evidenceHash: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction(
+    'dispute',
+    ids,
+    'submitEvidence',
+    { evidenceHash: assertBytes32(p.evidenceHash, 'evidenceHash') },
+    { submitter: p.submitter, case: casePda(ids, p.escrow) },
+  );
+}
+
+// collateral: the case's locked collateral account (Case.collateral), or null when none was locked.
+export interface RuleParams extends EscrowRef {
+  mediator: PublicKey;
+  opener: PublicKey;
+  refundCustomer: boolean;
+  winner: PublicKey;
+  collateral: PublicKey | null;
+  winnerUsdc?: PublicKey;
+}
+
+export function ruleIx(ids: ProgramIds, p: RuleParams): TransactionInstruction {
+  const caseKey = casePda(ids, p.escrow);
+  return buildInstruction('dispute', ids, 'rule', { refundCustomer: p.refundCustomer }, {
+    mediator: p.mediator,
+    config: configPda(ids.dispute),
+    case: caseKey,
+    opener: p.opener,
+    escrow: p.escrow,
+    escrowVaultUsdc: escrowVault(p.usdcMint, p.escrow),
+    winnerUsdc: p.winnerUsdc ?? usdcAta(p.usdcMint, p.winner),
+    bondVaultUsdc: bondVault(p.usdcMint, caseKey),
+    resolver: resolverPda(ids),
+    assistantCollateral: p.collateral,
+    collateralLock: p.collateral ? collateralLockPda(ids, p.collateral, caseKey) : null,
+    escrowProgram: ids.escrow,
+    collateralProgram: ids.collateral,
+  });
+}
+
+export function closeExpiredCaseIx(
+  ids: ProgramIds,
+  p: EscrowRef & { cranker: PublicKey; opener: PublicKey; collateral: PublicKey | null; openerUsdc?: PublicKey },
+): TransactionInstruction {
+  const caseKey = casePda(ids, p.escrow);
+  return buildInstruction('dispute', ids, 'closeExpiredCase', {}, {
+    cranker: p.cranker,
+    case: caseKey,
+    opener: p.opener,
+    openerUsdc: p.openerUsdc ?? usdcAta(p.usdcMint, p.opener),
+    bondVaultUsdc: bondVault(p.usdcMint, caseKey),
+    resolver: resolverPda(ids),
+    assistantCollateral: p.collateral,
+    collateralLock: p.collateral ? collateralLockPda(ids, p.collateral, caseKey) : null,
+    collateralProgram: ids.collateral,
+  });
+}
+
+// ---------------------------------------------------------------- registry
+
+export function registerAssistantIx(
+  ids: ProgramIds,
+  p: { assistant: PublicKey; metadataHash: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction(
+    'registry',
+    ids,
+    'registerAssistant',
+    { metadataHash: assertBytes32(p.metadataHash, 'metadataHash') },
+    { assistant: p.assistant, profile: registryProfilePda(ids, p.assistant) },
+  );
+}
+
+export function updateProfileIx(
+  ids: ProgramIds,
+  p: { assistant: PublicKey; metadataHash: Bytes32; active: boolean },
+): TransactionInstruction {
+  return buildInstruction(
+    'registry',
+    ids,
+    'updateProfile',
+    { metadataHash: assertBytes32(p.metadataHash, 'metadataHash'), active: p.active },
+    { assistant: p.assistant, profile: registryProfilePda(ids, p.assistant) },
+  );
+}
