@@ -19,6 +19,14 @@
 //     authority). The forfeited-fee treasury lives in the config (admin-set)
 //     instead of a placeholder constant.
 //
+// CONTRACT-005:
+//   - Two-step admin transfer (propose_admin / accept_admin, SEC-F-002) and
+//     events on every admin, treasury and pause change.
+//   - Pause (SEC-F-001) blocks create_listing and accept_listing only.
+//     cancel_listing and expire_listing (fee refund / forfeit, rent back to the
+//     lister) are never paused.
+//   - Events go through emit_cpi! and carry the listing account.
+//
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
@@ -67,21 +75,44 @@ pub mod marketplace {
         require_keys_neq!(fee_treasury, Pubkey::default(), MarketplaceError::InvalidKey);
         let config = &mut ctx.accounts.config;
         config.admin = admin;
+        config.pending_admin = Pubkey::default();
         config.usdc_mint = ctx.accounts.usdc_mint.key();
         config.fee_treasury = fee_treasury;
+        config.paused = false;
         config.bump = ctx.bumps.config;
         Ok(())
     }
 
     pub fn set_fee_treasury(ctx: Context<AdminOnly>, fee_treasury: Pubkey) -> Result<()> {
         require_keys_neq!(fee_treasury, Pubkey::default(), MarketplaceError::InvalidKey);
+        let previous = ctx.accounts.config.fee_treasury;
         ctx.accounts.config.fee_treasury = fee_treasury;
+        emit_cpi!(FeeTreasuryChanged { previous, fee_treasury });
         Ok(())
     }
 
-    pub fn set_admin(ctx: Context<AdminOnly>, admin: Pubkey) -> Result<()> {
-        require_keys_neq!(admin, Pubkey::default(), MarketplaceError::InvalidKey);
-        ctx.accounts.config.admin = admin;
+    // Step 1 of the admin transfer. Pubkey::default() cancels a pending proposal.
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
+        ctx.accounts.config.pending_admin = new_admin;
+        emit_cpi!(AdminProposed { admin: ctx.accounts.admin.key(), proposed: new_admin });
+        Ok(())
+    }
+
+    // Step 2: the proposed key signs to take over.
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let config = &mut ctx.accounts.config;
+        let previous = config.admin;
+        config.admin = config.pending_admin;
+        config.pending_admin = Pubkey::default();
+        let admin = config.admin;
+        emit_cpi!(AdminChanged { previous, admin });
+        Ok(())
+    }
+
+    // SEC-F-001. Pause blocks create_listing and accept_listing only.
+    pub fn set_paused(ctx: Context<AdminOnly>, paused: bool) -> Result<()> {
+        ctx.accounts.config.paused = paused;
+        emit_cpi!(PauseChanged { paused, admin: ctx.accounts.admin.key() });
         Ok(())
     }
 
@@ -124,13 +155,15 @@ pub mod marketplace {
         let cpi_ctx = CpiContext::new(ctx.accounts.token_program.to_account_info(), cpi_accounts);
         token::transfer(cpi_ctx, LISTING_FEE_USDC_BASE)?;
 
-        emit!(ListingEvent {
+        let event = ListingEvent {
+            listing: ctx.accounts.listing.key(),
             listing_id,
             from: ListingState::Open,
             to: ListingState::Open,
             actor: ctx.accounts.lister.key(),
             slot: Clock::get()?.slot,
-        });
+        };
+        emit_cpi!(event);
         Ok(())
     }
 
@@ -184,14 +217,19 @@ pub mod marketplace {
             bump,
         )?;
 
-        emit!(ListingEvent {
+        let listing = ctx.accounts.listing.key();
+        let taker = ctx.accounts.taker.key();
+        let event = ListingEvent {
+            listing,
             listing_id,
             from: prev,
             to: ListingState::Accepted,
-            actor: ctx.accounts.taker.key(),
+            actor: taker,
             slot: Clock::get()?.slot,
-        });
-        emit!(ListingAccepted { taker: ctx.accounts.taker.key(), price_usdc_base: price });
+        };
+        let accepted = ListingAccepted { listing, taker, price_usdc_base: price };
+        emit_cpi!(event);
+        emit_cpi!(accepted);
         Ok(())
     }
 
@@ -217,13 +255,15 @@ pub mod marketplace {
             bump,
         )?;
 
-        emit!(ListingEvent {
+        let event = ListingEvent {
+            listing: ctx.accounts.listing.key(),
             listing_id,
             from: prev,
             to: ListingState::Cancelled,
             actor: ctx.accounts.lister.key(),
             slot: Clock::get()?.slot,
-        });
+        };
+        emit_cpi!(event);
         Ok(())
     }
 
@@ -253,14 +293,18 @@ pub mod marketplace {
             bump,
         )?;
 
-        emit!(ListingEvent {
+        let listing = ctx.accounts.listing.key();
+        let event = ListingEvent {
+            listing,
             listing_id,
             from: prev,
             to: ListingState::Expired,
             actor: ctx.accounts.cranker.key(),
             slot: Clock::get()?.slot,
-        });
-        emit!(FeeForfeited { listing_id, amount: forfeited });
+        };
+        let forfeit = FeeForfeited { listing, listing_id, amount: forfeited };
+        emit_cpi!(event);
+        emit_cpi!(forfeit);
         Ok(())
     }
 }
@@ -334,6 +378,7 @@ pub struct InitializeConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct AdminOnly<'info> {
     pub admin: Signer<'info>,
@@ -346,12 +391,26 @@ pub struct AdminOnly<'info> {
     pub config: Account<'info, MarketplaceConfig>,
 }
 
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    pub new_admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        constraint = config.pending_admin == new_admin.key() @ MarketplaceError::Unauthorized,
+    )]
+    pub config: Account<'info, MarketplaceConfig>,
+}
+
+#[event_cpi]
 #[derive(Accounts)]
 #[instruction(listing_id: [u8; 32])]
 pub struct CreateListing<'info> {
     #[account(mut)]
     pub lister: Signer<'info>,
-    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, constraint = !config.paused @ MarketplaceError::Paused)]
     pub config: Account<'info, MarketplaceConfig>,
     #[account(
         init,
@@ -380,11 +439,14 @@ pub struct CreateListing<'info> {
     pub associated_token_program: Program<'info, AssociatedToken>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct AcceptListing<'info> {
     // Must be an escrow-program account signing via CPI; checked in the
     // handler (owner + Escrow discriminator).
     pub taker: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, constraint = !config.paused @ MarketplaceError::Paused)]
+    pub config: Account<'info, MarketplaceConfig>,
     #[account(
         mut,
         close = lister,
@@ -404,6 +466,7 @@ pub struct AcceptListing<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct CancelListing<'info> {
     #[account(mut)]
@@ -423,6 +486,7 @@ pub struct CancelListing<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct ExpireListing<'info> {
     pub cranker: Signer<'info>,
@@ -455,8 +519,12 @@ pub struct ExpireListing<'info> {
 #[derive(InitSpace)]
 pub struct MarketplaceConfig {
     pub admin: Pubkey,
+    // Proposed by propose_admin; default when no transfer is pending.
+    pub pending_admin: Pubkey,
     pub usdc_mint: Pubkey,
     pub fee_treasury: Pubkey,
+    // Blocks create_listing and accept_listing only.
+    pub paused: bool,
     pub bump: u8,
 }
 
@@ -491,6 +559,7 @@ pub enum ListingState {
 
 #[event]
 pub struct ListingEvent {
+    pub listing: Pubkey,
     pub listing_id: [u8; 32],
     pub from: ListingState,
     pub to: ListingState,
@@ -500,14 +569,42 @@ pub struct ListingEvent {
 
 #[event]
 pub struct ListingAccepted {
+    pub listing: Pubkey,
+    // The escrow account that accepted the listing.
     pub taker: Pubkey,
     pub price_usdc_base: u64,
 }
 
 #[event]
 pub struct FeeForfeited {
+    pub listing: Pubkey,
     pub listing_id: [u8; 32],
     pub amount: u64,
+}
+
+#[event]
+pub struct FeeTreasuryChanged {
+    pub previous: Pubkey,
+    pub fee_treasury: Pubkey,
+}
+
+#[event]
+pub struct AdminProposed {
+    pub admin: Pubkey,
+    // Pubkey::default() when a pending proposal is cancelled.
+    pub proposed: Pubkey,
+}
+
+#[event]
+pub struct AdminChanged {
+    pub previous: Pubkey,
+    pub admin: Pubkey,
+}
+
+#[event]
+pub struct PauseChanged {
+    pub paused: bool,
+    pub admin: Pubkey,
 }
 
 #[error_code]
@@ -534,4 +631,6 @@ pub enum MarketplaceError {
     WrongMint,
     #[msg("Key must not be the default (all-zero) pubkey")]
     InvalidKey,
+    #[msg("The marketplace is paused for new listings and acceptances; cancel and expire stay open")]
+    Paused,
 }

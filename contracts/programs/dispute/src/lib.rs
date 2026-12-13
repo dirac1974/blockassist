@@ -27,6 +27,16 @@
 //                      escrow::expire_dispute): bond back to the opener,
 //                      collateral unlocked, vault and case closed.
 //
+// CONTRACT-005 hardening:
+//   - Two-step admin transfer (propose_admin / accept_admin, SEC-F-002); the
+//     single-step set_admin is gone. Events on every admin, mediator and pause
+//     change.
+//   - admin != mediator at init, on set_mediator and on admin transfer
+//     (SEC-F-003).
+//   - Pause (SEC-F-001) blocks open_case only. submit_evidence, rule and
+//     close_expired_case are never paused, so open cases always settle.
+//   - Events go through emit_cpi! and carry the case and escrow accounts.
+//
 // Jury integration point: the mediator is one ruling source inside this
 // program. A jury module replaces `rule`'s authority check (mediator signer)
 // with a verdict account, and calls the same settle path. Escrow does not
@@ -63,24 +73,54 @@ pub mod dispute {
     ) -> Result<()> {
         require_keys_neq!(admin, Pubkey::default(), DisputeError::InvalidKey);
         require_keys_neq!(mediator, Pubkey::default(), DisputeError::InvalidKey);
+        require_keys_neq!(admin, mediator, DisputeError::AdminIsMediator);
         let config = &mut ctx.accounts.config;
         config.admin = admin;
+        config.pending_admin = Pubkey::default();
         config.mediator = mediator;
         config.usdc_mint = ctx.accounts.usdc_mint.key();
+        config.paused = false;
         config.bump = ctx.bumps.config;
         Ok(())
     }
 
     pub fn set_mediator(ctx: Context<AdminOnly>, mediator: Pubkey) -> Result<()> {
         require_keys_neq!(mediator, Pubkey::default(), DisputeError::InvalidKey);
-        ctx.accounts.config.mediator = mediator;
-        emit!(MediatorChanged { mediator });
+        let config = &mut ctx.accounts.config;
+        require_keys_neq!(mediator, config.admin, DisputeError::AdminIsMediator);
+        // A pending admin transfer to the new mediator could never be accepted.
+        require_keys_neq!(mediator, config.pending_admin, DisputeError::AdminIsMediator);
+        let previous = config.mediator;
+        config.mediator = mediator;
+        emit_cpi!(MediatorChanged { previous, mediator });
         Ok(())
     }
 
-    pub fn set_admin(ctx: Context<AdminOnly>, admin: Pubkey) -> Result<()> {
-        require_keys_neq!(admin, Pubkey::default(), DisputeError::InvalidKey);
-        ctx.accounts.config.admin = admin;
+    // Step 1 of the admin transfer. Pubkey::default() cancels a pending proposal.
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Pubkey) -> Result<()> {
+        require_keys_neq!(new_admin, ctx.accounts.config.mediator, DisputeError::AdminIsMediator);
+        ctx.accounts.config.pending_admin = new_admin;
+        emit_cpi!(AdminProposed { admin: ctx.accounts.admin.key(), proposed: new_admin });
+        Ok(())
+    }
+
+    // Step 2: the proposed key signs to take over. Re-checks admin != mediator
+    // in case the mediator changed after the proposal.
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let config = &mut ctx.accounts.config;
+        require_keys_neq!(config.pending_admin, config.mediator, DisputeError::AdminIsMediator);
+        let previous = config.admin;
+        config.admin = config.pending_admin;
+        config.pending_admin = Pubkey::default();
+        let admin = config.admin;
+        emit_cpi!(AdminChanged { previous, admin });
+        Ok(())
+    }
+
+    // SEC-F-001. Pause blocks open_case only.
+    pub fn set_paused(ctx: Context<AdminOnly>, paused: bool) -> Result<()> {
+        ctx.accounts.config.paused = paused;
+        emit_cpi!(PauseChanged { paused, admin: ctx.accounts.admin.key() });
         Ok(())
     }
 
@@ -136,8 +176,11 @@ pub mod dispute {
                         resolver: ctx.accounts.resolver.to_account_info(),
                         payer: ctx.accounts.opener.to_account_info(),
                         collateral: collateral_info.clone(),
+                        vault_usdc: ctx.accounts.collateral_vault.to_account_info(),
                         lock: ctx.accounts.collateral_lock.to_account_info(),
                         system_program: ctx.accounts.system_program.to_account_info(),
+                        event_authority: ctx.accounts.collateral_event_authority.to_account_info(),
+                        program: ctx.accounts.collateral_program.to_account_info(),
                     },
                     &[seeds],
                 ),
@@ -164,14 +207,16 @@ pub mod dispute {
         case.collateral = if has_collateral { collateral_info.key() } else { Pubkey::default() };
         case.bump = ctx.bumps.case;
 
-        emit!(CaseOpened {
+        let opened = CaseOpened {
+            case: case.key(),
             escrow: escrow_key,
             opener,
             bond_amount,
             evidence_deadline,
             ruling_deadline,
             collateral_locked: has_collateral,
-        });
+        };
+        emit_cpi!(opened);
         Ok(())
     }
 
@@ -192,7 +237,8 @@ pub mod dispute {
         } else {
             return err!(DisputeError::Unauthorized);
         };
-        emit!(EvidenceSubmitted { escrow: case.escrow, party, evidence_hash });
+        let submitted = EvidenceSubmitted { case: case.key(), escrow: case.escrow, party, evidence_hash };
+        emit_cpi!(submitted);
         Ok(())
     }
 
@@ -226,6 +272,8 @@ pub mod dispute {
                     vault_usdc: ctx.accounts.escrow_vault_usdc.to_account_info(),
                     destination_usdc: ctx.accounts.winner_usdc.to_account_info(),
                     token_program: ctx.accounts.token_program.to_account_info(),
+                    event_authority: ctx.accounts.escrow_event_authority.to_account_info(),
+                    program: ctx.accounts.escrow_program.to_account_info(),
                 },
                 &[resolver_seeds],
             ),
@@ -244,15 +292,18 @@ pub mod dispute {
             ctx.accounts.assistant_collateral.as_ref(),
             ctx.accounts.collateral_lock.as_ref(),
             &ctx.accounts.collateral_program,
+            &ctx.accounts.collateral_event_authority,
         )?;
 
-        emit!(CaseRuled {
+        let ruled = CaseRuled {
+            case: case.key(),
             escrow: case.escrow,
             mediator,
             refund_customer,
             winner,
             bond_amount: bond,
-        });
+        };
+        emit_cpi!(ruled);
         Ok(())
     }
 
@@ -278,8 +329,10 @@ pub mod dispute {
             ctx.accounts.assistant_collateral.as_ref(),
             ctx.accounts.collateral_lock.as_ref(),
             &ctx.accounts.collateral_program,
+            &ctx.accounts.collateral_event_authority,
         )?;
-        emit!(CaseExpired { escrow: case.escrow, bond_refunded: bond });
+        let expired = CaseExpired { case: case.key(), escrow: case.escrow, bond_refunded: bond };
+        emit_cpi!(expired);
         Ok(())
     }
 }
@@ -310,6 +363,7 @@ fn settle_case<'info>(
     assistant_collateral: Option<&Account<'info, Collateral>>,
     collateral_lock: Option<&Account<'info, CollateralLock>>,
     collateral_program: &Program<'info, CollateralProgram>,
+    collateral_event_authority: &UncheckedAccount<'info>,
 ) -> Result<u64> {
     let escrow_key = case.escrow;
     let case_bump = [case.bump];
@@ -351,6 +405,8 @@ fn settle_case<'info>(
                 collateral: collateral.to_account_info(),
                 lock: lock.to_account_info(),
                 payer: opener.clone(),
+                event_authority: collateral_event_authority.to_account_info(),
+                program: collateral_program.to_account_info(),
             },
             &[resolver_seeds],
         ))?;
@@ -384,6 +440,7 @@ pub struct InitializeConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct AdminOnly<'info> {
     pub admin: Signer<'info>,
@@ -396,12 +453,26 @@ pub struct AdminOnly<'info> {
     pub config: Account<'info, DisputeConfig>,
 }
 
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    pub new_admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        constraint = config.pending_admin == new_admin.key() @ DisputeError::Unauthorized,
+    )]
+    pub config: Account<'info, DisputeConfig>,
+}
+
+#[event_cpi]
 #[derive(Accounts)]
 pub struct OpenCase<'info> {
     #[account(mut)]
     pub opener: Signer<'info>,
-    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
-    pub config: Account<'info, DisputeConfig>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, constraint = !config.paused @ DisputeError::Paused)]
+    pub config: Box<Account<'info, DisputeConfig>>,
     // Account<Escrow> enforces owner == escrow program + Escrow discriminator.
     pub escrow: Box<Account<'info, Escrow>>,
     #[account(
@@ -435,6 +506,9 @@ pub struct OpenCase<'info> {
         seeds::program = collateral_program.key(),
     )]
     pub assistant_collateral: UncheckedAccount<'info>,
+    /// CHECK: the collateral account's USDC vault; validated by the collateral
+    /// program when a lock is taken, unused otherwise.
+    pub collateral_vault: UncheckedAccount<'info>,
     /// CHECK: lock record PDA, created by the collateral program when locking.
     #[account(
         mut,
@@ -443,12 +517,16 @@ pub struct OpenCase<'info> {
         seeds::program = collateral_program.key(),
     )]
     pub collateral_lock: UncheckedAccount<'info>,
+    /// CHECK: the collateral program's event authority PDA.
+    #[account(seeds = [b"__event_authority"], bump, seeds::program = collateral_program.key())]
+    pub collateral_event_authority: UncheckedAccount<'info>,
     pub collateral_program: Program<'info, CollateralProgram>,
     pub system_program: Program<'info, System>,
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct SubmitEvidence<'info> {
     pub submitter: Signer<'info>,
@@ -460,6 +538,7 @@ pub struct SubmitEvidence<'info> {
     pub case: Box<Account<'info, Case>>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 #[instruction(refund_customer: bool)]
 pub struct Rule<'info> {
@@ -508,11 +587,18 @@ pub struct Rule<'info> {
     pub assistant_collateral: Option<Account<'info, Collateral>>,
     #[account(mut)]
     pub collateral_lock: Option<Account<'info, CollateralLock>>,
+    /// CHECK: the escrow program's event authority PDA.
+    #[account(seeds = [b"__event_authority"], bump, seeds::program = escrow_program.key())]
+    pub escrow_event_authority: UncheckedAccount<'info>,
+    /// CHECK: the collateral program's event authority PDA.
+    #[account(seeds = [b"__event_authority"], bump, seeds::program = collateral_program.key())]
+    pub collateral_event_authority: UncheckedAccount<'info>,
     pub escrow_program: Program<'info, EscrowProgram>,
     pub collateral_program: Program<'info, CollateralProgram>,
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct CloseExpiredCase<'info> {
     pub cranker: Signer<'info>,
@@ -541,6 +627,9 @@ pub struct CloseExpiredCase<'info> {
     pub assistant_collateral: Option<Account<'info, Collateral>>,
     #[account(mut)]
     pub collateral_lock: Option<Account<'info, CollateralLock>>,
+    /// CHECK: the collateral program's event authority PDA.
+    #[account(seeds = [b"__event_authority"], bump, seeds::program = collateral_program.key())]
+    pub collateral_event_authority: UncheckedAccount<'info>,
     pub collateral_program: Program<'info, CollateralProgram>,
     pub token_program: Program<'info, Token>,
 }
@@ -549,8 +638,13 @@ pub struct CloseExpiredCase<'info> {
 #[derive(InitSpace)]
 pub struct DisputeConfig {
     pub admin: Pubkey,
+    // Proposed by propose_admin; default when no transfer is pending.
+    pub pending_admin: Pubkey,
+    // Never equal to admin (SEC-F-003).
     pub mediator: Pubkey,
     pub usdc_mint: Pubkey,
+    // Blocks open_case only.
+    pub paused: bool,
     pub bump: u8,
 }
 
@@ -577,6 +671,7 @@ pub struct Case {
 
 #[event]
 pub struct CaseOpened {
+    pub case: Pubkey,
     pub escrow: Pubkey,
     pub opener: Pubkey,
     pub bond_amount: u64,
@@ -587,6 +682,7 @@ pub struct CaseOpened {
 
 #[event]
 pub struct EvidenceSubmitted {
+    pub case: Pubkey,
     pub escrow: Pubkey,
     pub party: u8,
     pub evidence_hash: [u8; 32],
@@ -594,6 +690,7 @@ pub struct EvidenceSubmitted {
 
 #[event]
 pub struct CaseRuled {
+    pub case: Pubkey,
     pub escrow: Pubkey,
     pub mediator: Pubkey,
     pub refund_customer: bool,
@@ -603,13 +700,34 @@ pub struct CaseRuled {
 
 #[event]
 pub struct CaseExpired {
+    pub case: Pubkey,
     pub escrow: Pubkey,
     pub bond_refunded: u64,
 }
 
 #[event]
 pub struct MediatorChanged {
+    pub previous: Pubkey,
     pub mediator: Pubkey,
+}
+
+#[event]
+pub struct AdminProposed {
+    pub admin: Pubkey,
+    // Pubkey::default() when a pending proposal is cancelled.
+    pub proposed: Pubkey,
+}
+
+#[event]
+pub struct AdminChanged {
+    pub previous: Pubkey,
+    pub admin: Pubkey,
+}
+
+#[event]
+pub struct PauseChanged {
+    pub paused: bool,
+    pub admin: Pubkey,
 }
 
 #[error_code]
@@ -640,6 +758,10 @@ pub enum DisputeError {
     EmptyEvidence,
     #[msg("Collateral accounts missing or not matching the case")]
     CollateralAccountsMissing,
+    #[msg("Dispute intake is paused: no new cases; open cases still settle")]
+    Paused,
+    #[msg("The admin and the mediator must be different keys")]
+    AdminIsMediator,
 }
 
 #[cfg(test)]
