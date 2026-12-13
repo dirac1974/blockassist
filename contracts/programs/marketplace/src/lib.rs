@@ -22,6 +22,8 @@
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
+// Imported by alias: Anchor 0.30.1 IDL build resolves Program<'info, T> by T's last path segment.
+use crate::program::Marketplace as ThisProgram;
 use anchor_lang::solana_program::hash::hash;
 use anchor_spl::{
     associated_token::AssociatedToken,
@@ -323,7 +325,7 @@ pub struct InitializeConfig<'info> {
         constraint = program.programdata_address()? == Some(program_data.key())
             @ MarketplaceError::Unauthorized
     )]
-    pub program: Program<'info, crate::program::Marketplace>,
+    pub program: Program<'info, ThisProgram>,
     #[account(
         constraint = program_data.upgrade_authority_address == Some(authority.key())
             @ MarketplaceError::Unauthorized

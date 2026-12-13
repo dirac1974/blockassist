@@ -35,6 +35,8 @@
 // declare_id placeholder — see ADV-F-014.
 
 use anchor_lang::prelude::*;
+// Imported by alias: Anchor 0.30.1 IDL build resolves Program<'info, T> by T's last path segment.
+use crate::program::Dispute as ThisProgram;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token::{self, CloseAccount, Mint, Token, TokenAccount, Transfer},
@@ -373,7 +375,7 @@ pub struct InitializeConfig<'info> {
         constraint = program.programdata_address()? == Some(program_data.key())
             @ DisputeError::Unauthorized
     )]
-    pub program: Program<'info, crate::program::Dispute>,
+    pub program: Program<'info, ThisProgram>,
     #[account(
         constraint = program_data.upgrade_authority_address == Some(authority.key())
             @ DisputeError::Unauthorized

@@ -28,6 +28,8 @@
 // below must be updated with it.
 
 use anchor_lang::prelude::*;
+// Imported by alias: Anchor 0.30.1 IDL build resolves Program<'info, T> by T's last path segment.
+use crate::program::Escrow as ThisProgram;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token::{self, CloseAccount, Mint, Token, TokenAccount, Transfer},
@@ -630,7 +632,7 @@ pub struct InitializeConfig<'info> {
         constraint = program.programdata_address()? == Some(program_data.key())
             @ EscrowError::Unauthorized
     )]
-    pub program: Program<'info, crate::program::Escrow>,
+    pub program: Program<'info, ThisProgram>,
     #[account(
         constraint = program_data.upgrade_authority_address == Some(authority.key())
             @ EscrowError::Unauthorized
