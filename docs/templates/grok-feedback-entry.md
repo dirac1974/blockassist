@@ -1,6 +1,6 @@
 # grok_feedback.md Entry Template
 
-Required after **every commit**, per `CLAUDE.md`. Append at the top of `grok_feedback.md` (above the Template section). Use the literal headings below.
+Required after **every commit**, per `docs/claude.md`. Append at the top of `grok_feedback.md` (above the Template section). Use the literal headings below.
 
 ```markdown
 ## YYYY-MM-DD — <TASK-ID>

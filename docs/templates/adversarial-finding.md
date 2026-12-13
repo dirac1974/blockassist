@@ -30,5 +30,5 @@ Severity scale:
 
 Notes:
 - A finding without evidence and an owner is not a finding — it's a hunch.
-- "Reviewer uncertainty" is required. Honest uncertainty > false certainty (`CLAUDE.md`).
+- "Reviewer uncertainty" is required. Honest uncertainty > false certainty (`docs/claude.md`).
 - If you raise a Critical or High, also propose the smallest mitigation that downgrades severity.

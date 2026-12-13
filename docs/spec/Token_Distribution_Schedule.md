@@ -1,5 +1,7 @@
 # BlockAssist Token Distribution Schedule
 
+> **Pilot runs no-token (DECISIONS 2026-12-13); token, staking and yield content is halted by ADV-F-006 and is not an offer or projection.** See `docs/ROADMAP.md`.
+
 **Total Supply**: 1,000,000,000 $ASSIST (example)
 
 | Allocation                    | %     | Amount       | Vesting                  | Purpose                              |

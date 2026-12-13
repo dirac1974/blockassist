@@ -1,7 +1,7 @@
 # No-Token Alternative Specification (Parallel Track)
 
 **Owner**: Tokenomics Engineer + Legal Lead (joint)
-**Status**: Active parallel track. Must remain shippable until token-vs-no-token decision is made (target: end of Phase 0).
+**Status**: Chosen for the pilot (DECISIONS 2026-12-13: pilot runs no-token). The fee level and recipient are still open; see §3.0.
 **Goal**: Demonstrate that BlockAssist can launch a functional, sustainable, and legally cleaner product *without* the $ASSIST token. This protects against the worst-case outcome of LEGAL-002 (securities opinion) and serves as a continuous reality check on the value proposition of the token track.
 
 > A no-token launch is not the "failure mode" of the token track. It is a legitimate product in its own right, and may turn out to be the better long-term option. The two tracks are evaluated on the criteria in §8, not on which one founders prefer.
@@ -36,6 +36,20 @@ Off-chain changes:
 ---
 
 ## 3. Economics
+
+### 3.0 Fee model conflicts (open owner decision)
+
+Added 2026-12-13 (review D7). The repo states contradictory fee figures; none is decided:
+
+| Source | Figure |
+|---|---|
+| `docs/tokenomics/model.md`, `docs/architecture/v2-architecture.md` §7 | 6%, split 1.2 / 1.8 / 3.0 (ops / insurance / staker yield) |
+| `docs/tokenomics.md`, `docs/spec/BlockAssist_Complete_Detailed_Spec_v2.1.md` §4 | 6% of delivery fee, five-way split 1.2 / 1.8 / 1.2 / 1.2 / 0.6 (ops / insurance / growth treasury / stakers / airdrop) |
+| This spec §3.1 | 4.5%, split 1.5 / 2.5 / 0.5 (ops / insurance / reputation bonus) |
+| `docs/architecture/escrow-state-machine.md` open question 4 | 1.5–3% |
+| Escrow program (code) | 0% — no fee is charged |
+
+Fee level and recipient for the no-token pilot are listed in `docs/ROADMAP.md` "Open owner decisions". Until decided, no fee is added in code. The insurance and reputation-bonus buckets below also depend on ADV-F-007 and counsel review.
 
 ### 3.1 Fee model
 
@@ -153,7 +167,7 @@ Decision in favor of **no-token track** if any of:
 - Sybil-resistance unsolved → token yield becomes whale-capture vector.
 - Pilot data shows reputation tiers + Reputation Bonus Pool deliver adequate assistant retention without token.
 
-Decision is logged in `docs/decisions/DECISIONS.md` with full rationale. Decision is **revisable** per `CLAUDE.md`.
+Decision is logged in `docs/decisions/DECISIONS.md` with full rationale. Decision is **revisable** per `docs/claude.md`.
 
 ---
 

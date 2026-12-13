@@ -2,6 +2,8 @@
 
 **Primary Pilot City**: Las Vegas
 
+> **2026-12-13**: LV extras (LV-001..013) are pilot-phase features. They stay off until roadmap phase 9 (capped invite-only pilot), after an end-to-end order works on devnet, audits and the compliance gate. "Shipped" below means mobile-side code exists and passes unit tests; none is verified on a device or switched on for users. See `docs/ROADMAP.md`.
+
 ## Phase 1 Immediate
 
 | ID | Feature | Priority | Status |
@@ -22,7 +24,7 @@
 ## Phase 3 (Post-Launch)
 - LV-011: Server-side matching-engine authority that consumes client signals (LV-001 hardening).
 - LV-012: Live Eventbrite + Ticketmaster integration (LV-003 unhold).
-- LV-013: Tokenomics-calibrated category weights and multiplier caps.
+- LV-013: Category weights and multiplier caps calibrated on pilot data (no-token; was "tokenomics-calibrated").
 
 ## Persisted Halts (untouched in autonomous session)
 

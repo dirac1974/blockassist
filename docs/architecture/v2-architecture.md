@@ -1,25 +1,25 @@
 # BlockAssist v2.1 Architecture
 
 **Owner**: Lead Smart Contract Engineer (with cross-functional inputs).
-**Status**: Living document. Originally a one-pager; expanded 2026-05-25 to incorporate dispute-system phased plan and post-ADV-001 corrections.
+**Status**: Living document. Originally a one-pager; expanded 2026-05-25 to incorporate dispute-system phased plan and post-ADV-001 corrections. Updated 2026-12-13 (DOCS-005): web mirror removed, storage marked open, dispute status per owner rulings. Delivery order: `docs/ROADMAP.md`.
 
 ## 1. High-level shape
 
 - **L1**: Solana mainnet-beta (target). Devnet for everything until audited.
 - **Programs**: Anchor 0.30.1 for all on-chain logic. Pinocchio considered only if profiling justifies it post-MVP.
 - **Custody asset**: USDC on Solana. Single-stable for MVP; dual-stable (PYUSD or DAI on Solana) evaluated for collateral once primary stack is stable.
-- **Off-chain storage**: IPFS for order metadata and dispute evidence (content-addressed). ZK Compression considered for high-volume reputation history.
-- **Mobile**: React Native + Expo + Privy passkeys. Web mirror (Next.js) for desktop / fallback.
+- **Off-chain storage**: **open owner decision** (IPFS vs Supabase storage vs other) for order metadata and dispute evidence. Earlier docs assumed IPFS here while the mobile app stubs Supabase; resolved in the roadmap phase 5 design doc. ZK Compression considered for high-volume reputation history.
+- **Mobile**: React Native + Expo + Privy passkeys. No web client (the Next.js `web/` mirror was deleted in AUDIT-002).
 - **Identity**: Privy session → wallet. Sybil-resistance primitive choice **open** (ADV-F-009).
 
 ## 2. Programs
 
 | Program | Status | Notes |
 |---|---|---|
-| `escrow` | First-pass implemented (CONTRACT-002) | 8-state machine, USDC SPL CPI, optimistic release + affirmative-accept threshold. |
+| `escrow` | First-pass implemented (CONTRACT-002); fixes in CONTRACT-004 | 8-state machine, USDC SPL CPI, optimistic release + affirmative-accept threshold. Disputed funds settle only via the dispute program's resolver PDA; accept is checked against the marketplace `Listing` (DECISIONS 2026-12-13). Not yet built or tested in CI. |
 | `marketplace` | First-pass implemented (CONTRACT-003) | Listing fee anti-spam; create/accept/cancel/expire. |
 | `collateral` | Deposit/withdraw only (CONTRACT-003) | Slashing halted (ADV-F-005). |
-| `dispute` | **Not implemented**. Phased plan in §4. | Dispute program drives slashing CPI once both land. |
+| `dispute` | Escrow-linked mediator (CONTRACT-004), jury next | Cases keyed by escrow account; only escrow parties open, only while `Disputed`; an admin-set protocol mediator rules for now. Jury (DISPUTE-002/003) replaces the mediator inside this program. Slashing CPI waits on ADV-F-005. See `contracts/programs/dispute/PLANNED.md`. |
 | `registry` | Stub only | Reputation/identity primitive choice pending. |
 
 ## 3. Custody flow (escrow happy path)
@@ -38,8 +38,10 @@ Full state machine: `docs/architecture/escrow-state-machine.md`.
 
 Per `docs/adversarial/v2.1-review-deep-dive.md` §B. No production-grade on-chain jury primitive exists on Solana; we build *minimally* and stage growth.
 
+Owner ruling 2026-12-13: the jury is the target; the protocol mediator is the interim, sitting in the dispute program's mediator seat. Roadmap phase 6.
+
 ### Phase 1 (MVP, single pilot city)
-- **Level-0 mediator**. Named role inside the team. Public acceptance/rejection rate. SLA.
+- **Level-0 mediator**. Admin-set protocol key in the dispute program; never the customer or assistant. Named role inside the team. Public acceptance/rejection rate. SLA.
 - Legally and operationally cheap. Appropriate for low order volume.
 - Trade-off: not "decentralized" in the marketing sense; honest framing required.
 
@@ -69,9 +71,8 @@ Cross-chain Kleros is **not** on the roadmap (bridge risk).
 
 ## 7. Tokenomics
 
-- Token track: 6% fee, 1.2/1.8/3.0 ops/insurance/staker-yield. **Halted** by ADV-F-006 pending securities opinion.
-- No-token track: 4.5% fee, 1.5/2.5/0.5 ops/insurance/reputation-bonus. Parallel-track shippable.
-- Decision date: end of Phase 0 (currently rolling with LEGAL-001 deferral).
+- Pilot runs **no-token** (DECISIONS 2026-12-13). Token track **halted** by ADV-F-006.
+- Fee level and recipient: open owner decision. Conflicting figures are listed in `docs/alternatives/no-token-spec.md` §3.0. Escrow currently charges 0%.
 
 ## 8. Identity & Sybil resistance
 
@@ -90,7 +91,7 @@ Open (ADV-F-002). Default proposal: 3-of-5 multisig with 48h timelock for the fi
 
 - **RPC strategy**: ≥2 providers; client cross-checks for high-value tx reads (CC-2).
 - **VRF**: Switchboard (CC-9).
-- **IPFS pinning**: provider TBD (B4).
+- **Evidence storage / pinning**: open owner decision (see §1).
 - **Monitoring**: dashboard with insurance reserve ratio, dispute rate, claim rate, sybil-incident counter.
 
 ## 11. What is intentionally NOT in this architecture

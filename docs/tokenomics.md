@@ -1,5 +1,7 @@
 # BlockAssist Tokenomics v2.1 (Final - With 20% Treasury)
 
+> **Pilot runs no-token (DECISIONS 2026-12-13); token, staking and yield content is halted by ADV-F-006 and is not an offer or projection.** See `docs/ROADMAP.md`.
+
 **Date**: May 25, 2026
 
 ## Updated Fee Split (Incorporating 20% Growth Treasury)

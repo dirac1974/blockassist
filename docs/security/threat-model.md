@@ -206,7 +206,7 @@ Order is rough priority for the Security Lead's queue.
 4. **Select dispute oracle / jury implementation** (ADV-F-004) — entire 3.3 + 3.8 depend on this.
 5. **Select Sybil-resistance primitive** (ADV-F-009) — gates reputation-weighted yield + jury.
 6. **Set up secrets scanning + dependency audit in CI** (CONTRACT-001 / ADV-F-015) — covers 3.6, 3.7.
-7. **CODEOWNERS on `docs/decisions/**` and `CLAUDE.md`** (ADV-F-012) — process integrity.
+7. **CODEOWNERS on `docs/decisions/**` and `docs/claude.md`** (ADV-F-012) — process integrity.
 8. **Wallet/device runbook for multisig signers** — covers 3.9.
 9. **Threat-model live update process** — re-review on each new component design.
 10. **Audit-firm shortlist + slot reservation** — per `verification-criteria.md`; firms have 6–9mo lead times.

@@ -5,6 +5,7 @@
 2. Update `grok_feedback.md` after every commit
 3. Use standardized output format
 4. All PRs require Adversarial Reviewer approval for high-risk changes
+5. CI must be green before merge; contract changes need an Anchor test that runs in CI
 
 ## Branching
 - `main` = stable
