@@ -1,0 +1,38 @@
+# cargo-audit config for the Anchor workspace. Every ignored advisory sits in a transitive
+# dependency of solana-program / solana-sdk 1.18.26 or anchor-lang / anchor-spl 0.30.1 and cannot
+# be lifted without moving to Solana 2.x / Anchor 0.31+ (platform tools rustc > 1.75).
+# Re-check this list when the Solana/Anchor upgrade lands; drop entries that no longer match.
+
+[advisories]
+ignore = [
+    # curve25519-dalek 3.2.1 (solana-program, zk-token-sdk): timing variability in Scalar sub.
+    # Programs never handle secret scalars on-chain; fix needs dalek 4 (Solana 2.x).
+    "RUSTSEC-2024-0344",
+    # curve25519-dalek 3.2.1: AVX-512 backend arithmetic bug. The sbf target and the
+    # host-side IDL/test builds do not select the AVX-512 backend; fix needs dalek 5.
+    "RUSTSEC-2026-0620",
+    # ed25519-dalek 1.0.1 (solana-sdk): double public key signing oracle. Only reachable by
+    # signing with a caller-supplied public key; our programs do not sign. Fix needs dalek 2.
+    "RUSTSEC-2022-0093",
+
+    # Unmaintained crates pulled in by solana-program / solana-sdk / anchor 1.18-era deps.
+    "RUSTSEC-2024-0375", # atty (solana-logger)
+    "RUSTSEC-2025-0141", # bincode 1.x (solana-program serialization)
+    "RUSTSEC-2026-0247", # bitmaps (im, solana-frozen-abi)
+    "RUSTSEC-2026-0543", # chrono (solana-sdk)
+    "RUSTSEC-2024-0388", # derivative (solana-program)
+    "RUSTSEC-2026-0542", # humantime (env_logger via solana-logger)
+    "RUSTSEC-2026-0248", # im (solana-frozen-abi)
+    "RUSTSEC-2025-0161", # libsecp256k1 (solana-program secp256k1_recover)
+    "RUSTSEC-2024-0436", # paste (solana-program, ark-*)
+    "RUSTSEC-2026-0251", # sized-chunks (im)
+
+    # Unsound-API notices in the same transitive deps; the affected APIs are not called by our
+    # programs.
+    "RUSTSEC-2021-0145", # atty unaligned read (Windows-only, solana-logger)
+    "RUSTSEC-2023-0033", # borsh 0.9.3 ZST parsing (solana-program legacy borsh0_9 module)
+    "RUSTSEC-2023-0126", # im OrdSet aliasing (solana-frozen-abi)
+    "RUSTSEC-2026-0186", # memmap2 0.5 pointer offset (solana-frozen-abi, host only)
+    "RUSTSEC-2026-0097", # rand 0.7 custom logger unsoundness (solana-program)
+    "RUSTSEC-2026-0255", # sized-chunks panic safety (im)
+]

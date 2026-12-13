@@ -24,6 +24,9 @@ env:
   # anchor-cli 0.30.1's own Cargo.lock pins time 0.3.29, which does not build on rustc >= 1.80,
   # and there is no prebuilt 0.30.1 release binary. 1.79.0 also drives IDL generation.
   RUST_TOOLCHAIN: '1.79.0'
+  # anchor 0.30.1 IDL generation builds with --cfg procmacro2_semver_exempt and needs a nightly
+  # that still has proc_macro::SourceFile (removed mid-2025); unset, it installs latest nightly.
+  IDL_TOOLCHAIN: 'nightly-2025-04-01'
 
 jobs:
   build-and-test:
@@ -38,6 +41,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install IDL toolchain
+        run: rustup toolchain install "$IDL_TOOLCHAIN" --profile minimal
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -100,6 +106,8 @@ jobs:
           solana config set --url localhost
 
       - name: Anchor build
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
         run: anchor build
 
       - name: Anchor test
