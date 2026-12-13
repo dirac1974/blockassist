@@ -5,7 +5,8 @@
 // by line number, in one pass (so swapping IDs between programs is safe):
 //   - base58 strings in .rs/.toml/.json/.ts/.tsx/.js/.mjs/.cjs files (declare_id!, pubkey!(),
 //     comments, IDL `address` fields incl. nested cross-program accounts, SDK literals)
-//   - 32-byte integer arrays in .rs files (Pubkey::new_from_array([...]) constants)
+//   - 32-byte integer arrays: Pubkey::new_from_array([...]) constants in .rs (rustfmt-style layout) and
+//     IDL PDA seed constants ("program": {"kind": "const", "value": [...]}) in .json/.ts (layout kept)
 //   - contracts/Anchor.toml [programs.localnet] and [programs.devnet] (section added if missing)
 // Lock files, node_modules, target, dist, .git and scripts/devnet itself are skipped.
 //
@@ -154,17 +155,19 @@ export function rewriteText(text: string, isRust: boolean, map: Map<string, stri
     base58++;
     return next;
   });
-  if (isRust) {
-    out = out.replace(BYTE_ARRAY, (arr) => {
-      const nums = arr.match(/\d+/g)!.map(Number);
-      if (nums.some((n) => n > 255)) return arr;
-      const key = b58encode(Uint8Array.from(nums));
-      const next = map.get(key);
-      if (next === undefined || next === key) return arr;
-      byteArrays++;
-      return formatByteArray(arr, b58decode(next));
-    });
-  }
+  out = out.replace(BYTE_ARRAY, (arr) => {
+    const nums = arr.match(/\d+/g)!.map(Number);
+    if (nums.some((n) => n > 255)) return arr;
+    const key = b58encode(Uint8Array.from(nums));
+    const next = map.get(key);
+    if (next === undefined || next === key) return arr;
+    byteArrays++;
+    const bytes = b58decode(next);
+    if (isRust) return formatByteArray(arr, bytes);
+    // IDL seed constants (`"program": {"kind": "const", "value": [..]}`): keep the layout, swap the numbers.
+    let i = 0;
+    return arr.replace(/\d+/g, () => String(bytes[i++]));
+  });
   return { text: out, base58, byteArrays };
 }
 
@@ -256,6 +259,7 @@ export interface CheckResult {
 
 const IDL_HEAD = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})",\s*"metadata":\s*\{\s*"name":\s*"([A-Za-z0-9_]+)"/g;
 const NESTED_ADDRESS = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})"/g;
+const SEED_PROGRAM = /"program":\s*\{\s*"kind":\s*"const",\s*"value":\s*(\[[\d,\s]*\])/g;
 const RUST_CONST =
   /const\s+([A-Z0-9_]+)_PROGRAM_ID\s*:\s*Pubkey\s*=\s*(?:Pubkey::new_from_array\(\s*(\[[^\]]*\])\s*\)|pubkey!\(\s*"([^"]+)"\s*\)|Pubkey::from_str_const\(\s*"([^"]+)"\s*\))/g;
 
@@ -312,6 +316,13 @@ export function check(root: string, expected?: Ids): CheckResult {
     for (const m of text.matchAll(NESTED_ADDRESS)) {
       if (known.has(m[1]) || WELL_KNOWN.has(m[1])) continue;
       errors.push(`${rel}: address ${m[1]} is neither a declared program nor well-known (stale ID? if legitimate, add it to WELL_KNOWN)`);
+    }
+    for (const m of text.matchAll(SEED_PROGRAM)) {
+      checked++;
+      const nums = m[1].match(/\d+/g)?.map(Number) ?? [];
+      const id = nums.length === 32 && nums.every((n) => n <= 255) ? b58encode(Uint8Array.from(nums)) : `[${nums.length} numbers]`;
+      if (known.has(id) || WELL_KNOWN.has(id)) continue;
+      errors.push(`${rel}: PDA seed program ${id} is neither a declared program nor well-known (stale ID? if legitimate, add it to WELL_KNOWN)`);
     }
   }
   for (const p of programs) if (!idlSeen.has(p)) errors.push(`no IDL (contracts/idl/${p}.json or SDK copy) declares program ${p}`);

@@ -31,6 +31,10 @@ const randomKey = (): string => b58encode(randomBytes(32));
 function freshIds(programs: string[]): Ids {
   return Object.fromEntries(programs.map((p) => [p, randomKey()]));
 }
+const BYTE_ARRAYS = /\[(\s*\d{1,3}\s*,){31}\s*\d{1,3}\s*,?\s*\]/g;
+function byteArrayKeys(text: string): string[] {
+  return [...text.matchAll(BYTE_ARRAYS)].map((m) => b58encode(Uint8Array.from(m[0].match(/\d+/g)!.map(Number))));
+}
 function readAll(root: string): string {
   return listFiles(root)
     .map((f) => readFileSync(f, 'utf8'))
@@ -98,7 +102,18 @@ describe('set-program-ids on a temp copy of the repo', () => {
 
     const all = readAll(root);
     for (const id of Object.values(old)) expect(all).not.toContain(id);
+    const arrays = byteArrayKeys(all);
+    for (const id of Object.values(old)) expect(arrays).not.toContain(id);
+    expect(arrays).toContain(next.dispute);
+    expect(arrays).toContain(next.escrow);
     expect(check(root, next).errors).toEqual([]);
+
+    // IDL PDA seed `"program": {"kind": "const", "value": [..]}` (seeds::program = DISPUTE_PROGRAM_ID)
+    const escrowIdl = readFileSync(join(root, 'contracts', 'idl', 'escrow.json'), 'utf8');
+    const seeds = [...escrowIdl.matchAll(/"program":\s*\{\s*"kind":\s*"const",\s*"value":\s*(\[[\d,\s]*\])/g)].map((m) => m[1]);
+    const disputeSeed = seeds.find((v) => b58encode(Uint8Array.from(JSON.parse(v) as number[])) === next.dispute);
+    expect(disputeSeed?.split('\n').length).toBe(34);
+    expect(r.changes.find((c) => c.file === 'contracts/idl/escrow.json')?.byteArrays).toBeGreaterThan(0);
 
     const toml = readFileSync(join(root, 'contracts', 'Anchor.toml'), 'utf8');
     expect(readTomlPrograms(toml, 'localnet')).toEqual(next);
@@ -168,6 +183,26 @@ describe('set-program-ids on a temp copy of the repo', () => {
     expect(errors).toMatch(/marketplace\/src\/lib\.rs: ESCROW_PROGRAM_ID is kC8zx/);
     expect(errors).toMatch(/sdk\/src\/idl\/raw\.ts: address kCGg\w+ is neither a declared program/);
     expect(errors).toMatch(/\[programs\.localnet\] registry/);
+  });
+
+  it('--check catches a stale PDA seed program in an IDL', () => {
+    const old = discoverPrograms(root);
+    const next = freshIds(Object.keys(old));
+    rewrite(root, next);
+    const idl = join(root, 'contracts', 'idl', 'collateral.json');
+    const json = JSON.parse(readFileSync(idl, 'utf8')) as unknown;
+    const stale = Array.from(b58decode(old.dispute));
+    const swap = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(swap);
+      if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        if (o.kind === 'const' && Array.isArray(o.value) && b58encode(Uint8Array.from(o.value as number[])) === next.dispute) return { ...o, value: stale };
+        return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, swap(x)]));
+      }
+      return v;
+    };
+    writeFileSync(idl, JSON.stringify(swap(json), null, 2));
+    expect(check(root, next).errors.join('\n')).toMatch(/collateral\.json: PDA seed program kCLGnAm\w+ is neither/);
   });
 
   it('--check fails when the declared IDs differ from the expected file', () => {
