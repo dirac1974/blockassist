@@ -1,16 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 import { useT } from '@/i18n';
 import { useNextTrip, usePracticeSpeed, useServices } from '@/state';
-import { Button, ChoiceGroup, ConfirmDialog, List, ListRow, Section, Sheet, Text, radius, space, useTheme } from '@/ui';
+import { ChoiceGroup, ConfirmDialog, List, ListRow, PracticeBox, Section, Sheet, Text } from '@/ui';
 
 const SPEEDS = [1, 10, 60] as const;
 
-/** Fenced off like road work: these exist only while the app is in practice mode. */
 export function PracticePanel() {
-  const { c } = useTheme();
   const t = useT('account');
   const router = useRouter();
   const { account } = useServices();
@@ -33,18 +29,16 @@ export function PracticePanel() {
   };
 
   return (
-    <View style={{ borderWidth: 2, borderColor: c.ink, borderRadius: radius.control, overflow: 'hidden' }}>
-      <Barrier />
-      <View style={{ padding: space.lg, gap: space.md }}>
-        <Section title={t('practice.title')} gap={space.xs}>
-          <Text variant="small" tone="soft">{t('practice.lead')}</Text>
+    <>
+      <PracticeBox>
+        <Section title={t('practice.title')} gap={0}>
+          <List>
+            <ListRow icon="skip" title={t('practice.speed')} detail={t(`practice.speed${speed.speed}`)} onPress={() => setOpen('speed')} />
+            <ListRow icon="flag" title={t('practice.next')} detail={trips.find((trip) => trip.value === next.nextTrip)!.label} onPress={() => setOpen('next')} />
+            <ListRow icon="refresh" title={t('practice.reset')} onPress={() => setOpen('reset')} />
+          </List>
         </Section>
-        <List>
-          <ListRow icon="skip" title={t('practice.speed')} detail={t(`practice.speed${speed.speed}`)} onPress={() => setOpen('speed')} />
-          <ListRow icon="flag" title={t('practice.next')} detail={trips.find((trip) => trip.value === next.nextTrip)!.label} onPress={() => setOpen('next')} />
-          <ListRow icon="refresh" title={t('practice.reset')} onPress={() => setOpen('reset')} />
-        </List>
-      </View>
+      </PracticeBox>
       <Sheet open={open === 'speed'} onClose={() => setOpen(null)} title={t('practice.speed')}>
         <ChoiceGroup
           label={t('practice.speed')} showLabel={false} value={speed.speed} onChange={speed.setSpeed}
@@ -59,21 +53,6 @@ export function PracticePanel() {
         open={open === 'reset'} danger loading={erasing} title={t('practice.resetTitle')} body={`${t('practice.resetBody')} ${t('practice.resetKeeps')}`}
         confirmLabel={t('practice.resetYes')} cancelLabel={t('practice.resetNo')} onConfirm={() => void startOver()} onClose={() => setOpen(null)}
       />
-    </View>
-  );
-}
-
-function Barrier() {
-  const { c } = useTheme();
-  return (
-    <Svg width="100%" height={16} aria-hidden>
-      <Defs>
-        <Pattern id="barrier" width={36} height={16} patternUnits="userSpaceOnUse">
-          <Rect width={36} height={16} fill={c.onRibbon} />
-          <Path d="M0 16L12 0H30L18 16Z" fill={c.ribbon} />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height={16} fill="url(#barrier)" />
-    </Svg>
+    </>
   );
 }

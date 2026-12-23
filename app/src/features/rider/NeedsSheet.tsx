@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Needs } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { List, Sheet, Text, ToggleRow, type IconName } from '@/ui';
@@ -14,10 +15,10 @@ export function useNeedsWords(): (needs: Needs) => string | null {
   };
 }
 
-export function NeedsSheet({ open, needs, onChange, onClose }: { open: boolean; needs: Needs; onChange: (needs: Needs) => void; onClose: () => void }) {
+export function NeedsSheet({ open, needs, note, onChange, onClose }: { open: boolean; needs: Needs; note?: ReactNode; onChange: (needs: Needs) => void; onClose: () => void }) {
   const t = useT('rider');
   return (
-    <Sheet open={open} onClose={onClose} title={t('price.needs')} closeLabel={t('price.done')}>
+    <Sheet open={open} onClose={onClose} title={t('price.needs')} closeLabel={t('price.done')} footer={note}>
       <Text>{t('price.needsBody')}</Text>
       <List>
         {NEEDS.map((need) => (

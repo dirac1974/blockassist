@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import type { Role } from '@blockassist/core';
+import type { Place, Role } from '@blockassist/core';
 import { useLanguage, useT, type Lang } from '@/i18n';
 import { useMe, useServices } from '@/state';
 import { Button, Icon, Screen, Section, Text, TextField, radius, space, useTheme } from '@/ui';
@@ -11,6 +11,7 @@ import { PlacePicker } from './PlacePicker';
 import { Plate } from './Plate';
 import { StreetCorner } from './StreetCorner';
 import { asHome, changePlaces, inWords } from './savedPlaces';
+import { SaveFailed, useSave } from './saving';
 
 const RIDER_STEPS = ['language', 'name', 'role', 'home', 'how'] as const;
 type Step = (typeof RIDER_STEPS)[number];
@@ -63,24 +64,23 @@ function NamePage({ back, progress, onNext }: PageProps & { onNext: () => void }
   const { account } = useServices();
   const [name, setName] = useState(() => account.me()?.firstName ?? '');
   const [missing, setMissing] = useState(false);
-  const done = () => {
+  const { save, failed, forget } = useSave();
+  const done = async () => {
     const firstName = name.trim();
     if (!firstName) { setMissing(true); return; }
-    void account.update({ firstName }).then(onNext);
+    if (await save(() => account.update({ firstName }))) onNext();
   };
-  const sign = (name.trim() || t('name.you')).toUpperCase();
+  const sign = name.trim().toUpperCase();
   return (
-    <Screen back={{ onPress: back }} help={false} title={t('name.title')} lead={t('name.lead')} footer={<Button label={app('action.continue')} onPress={done} />}>
+    <Screen back={{ onPress: back }} help={false} title={t('name.title')} lead={t('name.lead')} footer={<Button label={app('action.continue')} onPress={() => void done()} />}>
       {progress}
       <TextField
         label={t('name.label')} value={name} maxLength={24} autoComplete="given-name" autoCapitalize="words" autoCorrect={false} returnKeyType="next"
-        onChangeText={(next) => { setName(next); setMissing(false); }} onSubmitEditing={done} error={missing ? t('name.missing') : null}
+        onChangeText={(next) => { setName(next); setMissing(false); }} onSubmitEditing={() => void done()} error={missing ? t('name.missing') : null}
       />
-      {textScale < 1.5 ? <Plate text={sign} tone="you" height={88} biggest={46} label={t('name.preview', { name: sign })} /> : null}
-      <View style={{ gap: space.xs }}>
-        <Text variant="bodyBold">{t('name.whyTitle')}</Text>
-        <Text variant="small" tone="soft">{t('name.why')}</Text>
-      </View>
+      {sign && textScale < 1.5 ? <Plate text={sign} tone="you" height={88} biggest={46} label={t('name.preview', { name: sign })} /> : null}
+      <Text variant="small" tone="soft">{t('name.why')}</Text>
+      <SaveFailed open={failed} onClose={forget} />
     </Screen>
   );
 }
@@ -89,12 +89,14 @@ function RolePage({ back, progress, onNext }: PageProps & { onNext: (role: Role)
   const t = useT('account');
   const { account } = useServices();
   const name = useMe()?.firstName ?? '';
-  const choose = (mode: Role) => void account.update({ mode }).then(() => onNext(mode));
+  const { save, failed, forget } = useSave();
+  const choose = async (mode: Role) => { if (await save(() => account.update({ mode }))) onNext(mode); };
   return (
     <Screen back={{ onPress: back }} help={false} title={t('role.title', { name })} lead={t('role.lead')}>
       {progress}
-      <RoleCard testID="role-rider" title={t('role.rider')} detail={t('role.riderDetail')} picture={<Plate text={t('places.home').toUpperCase()} height={64} width={132} />} onPress={() => choose('rider')} />
-      <RoleCard testID="role-driver" title={t('role.driver')} detail={t('role.driverDetail')} picture={<CarDrawing color="#F4F5F2" width={150} />} onPress={() => choose('driver')} />
+      <RoleCard testID="role-rider" title={t('role.rider')} detail={t('role.riderDetail')} picture={<Plate text={t('places.home').toUpperCase()} height={64} width={132} />} onPress={() => void choose('rider')} />
+      <RoleCard testID="role-driver" title={t('role.driver')} detail={t('role.driverDetail')} picture={<CarDrawing color="#F4F5F2" width={150} />} onPress={() => void choose('driver')} />
+      <SaveFailed open={failed} onClose={forget} />
     </Screen>
   );
 }
@@ -122,14 +124,21 @@ function RoleCard({ title, detail, picture, onPress, testID }: { title: string; 
 function HomePage({ back, progress, onNext }: PageProps & { onNext: () => void }) {
   const t = useT('account');
   const { account } = useServices();
+  const { save, failed, forget } = useSave();
+  const choose = async (place: Place) => {
+    if (await save(() => changePlaces(account, (all) => [asHome(place, t), ...all.filter((p) => p.kind !== 'home')]))) onNext();
+  };
   return (
-    <PlacePicker
-      title={t('home.title')} lead={t('home.lead')} fieldLabel={t('home.label')} top={progress}
-      confirm={{ title: t('home.confirmTitle'), label: t('home.confirm') }}
-      skip={{ label: t('home.skip'), note: t('home.skipNote'), onPress: onNext }}
-      onBack={back}
-      onDone={(place) => void changePlaces(account, (all) => [asHome(place, t), ...all.filter((p) => p.kind !== 'home')]).then(onNext)}
-    />
+    <>
+      <PlacePicker
+        title={t('home.title')} lead={t('home.lead')} fieldLabel={t('home.label')} top={progress}
+        confirm={{ title: t('home.confirmTitle'), label: t('home.confirm') }}
+        skip={{ label: t('home.skip'), note: t('home.skipNote'), onPress: onNext }}
+        onBack={back}
+        onDone={(place) => void choose(place)}
+      />
+      <SaveFailed open={failed} onClose={forget} />
+    </>
   );
 }
 
@@ -137,11 +146,13 @@ function HowPage({ back, progress, role }: PageProps & { role: Role }) {
   const t = useT('account');
   const router = useRouter();
   const { account } = useServices();
+  const { unsaved } = useLocalSearchParams<{ unsaved?: string }>();
+  const { save, failed, forget } = useSave(Boolean(unsaved));
   const start = async () => {
-    await changePlaces(account, (all) => all.map((p) => inWords(p, t)));
+    if (!await save(() => changePlaces(account, (all) => all.map((p) => inWords(p, t))))) return;
     // The questions leave the history first, so the phone's back button does not return to them.
     if (router.canDismiss()) router.dismissAll();
-    await account.update({ onboarded: true });
+    if (!await save(() => account.update({ onboarded: true }))) router.push({ pathname: '/welcome', params: { step: 'how', unsaved: '1' } });
   };
   return (
     <Screen back={{ onPress: back }} help={false} title={t('how.title')} lead={t('how.lead')} footer={<Button label={t('how.start')} onPress={() => void start()} />}>
@@ -151,6 +162,7 @@ function HowPage({ back, progress, role }: PageProps & { role: Role }) {
         <Difference sign="HERON" title={t('how.word')} detail={t(role === 'driver' ? 'how.wordDriver' : 'how.wordDetail')} />
         <Difference sign="5" title={t('how.fair')} detail={t('how.fairDetail')} />
       </Section>
+      <SaveFailed open={failed} onClose={forget} />
     </Screen>
   );
 }

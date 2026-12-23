@@ -14,7 +14,7 @@ const PINNED_HOME = 'home-pin'; // pointed to on the map, no address known
 /** Home is called Home in the language of the app, also after the language changes. */
 export function inWords(place: Place, t: Words): Place {
   if (place.kind !== 'home') return place;
-  if (place.id === PRACTICE_HOME) return { ...place, name: t('places.practiceHome'), detail: t('places.practiceHomeDetail') };
+  if (place.id === PRACTICE_HOME) return { ...place, name: t('places.home'), detail: t('places.practiceHome') };
   return { ...place, name: t('places.home'), detail: place.id === PINNED_HOME ? t('pin.name') : place.detail };
 }
 
@@ -25,6 +25,9 @@ export const describeSpot = (place: Place, t: Words): Place =>
 const address = (place: Place) => (place.kind === 'pin' ? place.name : [place.name, place.detail].filter(Boolean).join(', '));
 
 export const asHome = (place: Place, t: Words): Place => ({ ...place, id: place.kind === 'pin' ? PINNED_HOME : 'home', kind: 'home', name: t('places.home'), detail: address(place) });
+
+/** Tells nothing about the place, unlike the ids of the map, which can be its coordinates. */
+export const newId = (): string => `saved-${Math.random().toString(36).slice(2, 12)}`;
 
 export function asSaved(place: Place, name: string, id: string): Place {
   const kind = place.kind === 'address' || place.kind === 'pin' ? 'saved' : place.kind;
