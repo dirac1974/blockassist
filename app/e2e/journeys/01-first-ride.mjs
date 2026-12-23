@@ -18,6 +18,26 @@ const ES = {
   back: 'Atrás', done: 'Listo', rides: 'Mis viajes', paid: /Pagado/,
 };
 
+/** The sign first shows its blank back. It has to turn over by itself, or the rider has no word to check the car by. */
+async function signTurnsOver(p) {
+  p.run.step('the sign turns over');
+  await p.release(); // the turn needs the clock
+  await p.page.waitForFunction(() => {
+    const plate = [...document.querySelectorAll('[role="img"]')].find((e) => /^Your sign word is /.test(e.getAttribute('aria-label') ?? '') && e.getClientRects().length);
+    const word = plate?.getAttribute('aria-label').replace('Your sign word is ', '');
+    const text = word && [...plate.querySelectorAll('*')].find((e) => !e.childElementCount && e.textContent === word);
+    if (!text) return false;
+    let shown = 1;
+    for (let e = text; e !== plate; e = e.parentElement) {
+      const { opacity, transform } = getComputedStyle(e);
+      shown *= Number(opacity);
+      if (transform !== 'none' && Math.abs(new DOMMatrix(transform).m22 - 1) > 0.00001) return false; // still on its way round
+    }
+    return shown > 0.99;
+  }, null, { timeout: 5000 });
+  await p.hold();
+}
+
 async function firstRide(p, w) {
   await p.open('/');
   await p.see('welcome-language', w.headline);
@@ -48,6 +68,8 @@ async function firstRide(p, w) {
   assert.equal((await p.amounts())[0], price, 'the price changed after booking');
 
   await p.tap(w.skipWait);
+  await p.heading(w.coming).waitFor();
+  if (p.motion !== 'reduce') await signTurnsOver(p);
   await p.see('live-driver-coming', w.coming);
   await p.tap(w.skipWait);
   await p.see('live-driver-here', w.here);
