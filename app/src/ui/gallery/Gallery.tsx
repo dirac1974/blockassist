@@ -149,7 +149,7 @@ function Everything() {
       <Block name="Colors">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
           {SWATCHES.map((role) => (
-            <View key={role} style={{ width: 128, gap: 4 }}><View style={{ height: 48, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c[role] }} /><Text variant="small">{role}</Text></View>
+            <View key={role} style={{ minWidth: 128, gap: 4 }}><View style={{ height: 48, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c[role] }} /><Text variant="small">{role}</Text></View>
           ))}
         </View>
       </Block>

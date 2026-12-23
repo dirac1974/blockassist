@@ -66,7 +66,6 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
     >
       {titleInRow ? heading : null}
       {back ? <BackButton {...(back === true ? {} : back)} /> : null}
-      <View style={{ flexGrow: 1 }} />
       {help !== false ? <HelpButton to={help === true ? '/help' : help} /> : null}
     </View>
   ) : null;

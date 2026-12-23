@@ -44,6 +44,19 @@ for (const view of VIEWS) {
       return box.left < -1 || box.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'hidden';
     }).map((el) => el.textContent.slice(0, 40)));
     if (cut.length) complain(where, `cut off: ${cut.join(' | ')}`);
+    const broken = await page.evaluate(() => {
+      const found = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (!node.parentElement?.offsetParent || node.parentElement.offsetWidth <= 1) continue;
+        for (const m of node.textContent.matchAll(/[\p{L}\d’']+/gu)) {
+          const range = document.createRange();
+          range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(m[0]);
+        }
+      }
+      return found;
+    });
+    if (broken.length) complain(where, `words broken in two: ${broken.join(', ')}`);
     const small = await page.evaluate(() => [...document.querySelectorAll('[role=button],[role=link],[role=radio],[role=switch],input,textarea')].filter((el) => {
       const box = (el.closest('[data-target]') ?? el).getBoundingClientRect();
       return box.width > 0 && (Math.round(box.height) < 56 || Math.round(box.width) < 56);

@@ -38,7 +38,7 @@ export function ListRow({ title, detail, icon, value, onPress, role = 'link', te
   const stacked = textScale >= 1.5;
   const words = (
     <>
-      {icon ? <Icon name={icon} color="goText" /> : null}
+      {icon ? <Icon name={icon} color="goText" top={stacked ? 6 : 0} /> : null}
       <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', gap: stacked ? space.xs : space.md }}>
         <View style={stacked ? undefined : { flex: 1 }}>
           <Text variant="bodyBold">{title}</Text>
@@ -46,7 +46,7 @@ export function ListRow({ title, detail, icon, value, onPress, role = 'link', te
         </View>
         {value ? <Text variant="body" tone="soft" style={{ flexShrink: 1 }}>{value}</Text> : null}
       </View>
-      {onPress && role === 'link' ? <View style={{ marginRight: -6 }}><Icon name="next" color="soft" size={24} /></View> : null}
+      {onPress && role === 'link' ? <View style={{ marginRight: -6, alignSelf: 'center' }}><Icon name="next" color="soft" size={24} /></View> : null}
     </>
   );
   return <RowFrame onPress={onPress} role={role} label={[title, value, detail].filter(Boolean).join(', ')} testID={testID}>{words}</RowFrame>;
@@ -80,7 +80,7 @@ export function PlaceRow({ place, minutes, onPress, sign = false, testID }: Plac
   const label = [place.name, place.detail, minutes === undefined ? null : t('time.minutes', { count: minutes })].filter(Boolean).join(', ');
   return (
     <RowFrame onPress={onPress} role="button" label={label} testID={testID} sign={sign} minHeight={sign ? 92 : 80}>
-      <Icon name={KIND_ICON[place.kind]} color={sign ? 'onGo' : 'goText'} size={sign ? 32 : 28} />
+      <Icon name={KIND_ICON[place.kind]} color={sign ? 'onGo' : 'goText'} size={sign ? 32 : 28} top={stacked ? 8 : 0} />
       <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', gap: stacked ? space.xs : space.md }}>
         <View style={stacked ? undefined : { flex: 1 }}>
           <Text variant={sign ? 'placeBig' : 'place'} tone={tone}>{place.name}</Text>

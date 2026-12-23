@@ -61,6 +61,7 @@ function ChoiceRow<V extends string | number>({ option, selected, tabIndex, setR
   const { c, textScale } = useTheme();
   const [hover, setHover] = useState(false);
   const stacked = textScale >= 1.5;
+  const ring = 32 * Math.min(1.5, textScale);
   const pressOnSpace = onSpace(onPress);
   return (
     <Pressable
@@ -89,7 +90,7 @@ function ChoiceRow<V extends string | number>({ option, selected, tabIndex, setR
       <View
         aria-hidden
         style={{
-          width: 32, height: 32, borderRadius: 16, borderWidth: selected ? 0 : 2.5, borderColor: c.line,
+          width: ring, height: ring, borderRadius: ring / 2, flexShrink: 0, borderWidth: selected ? 0 : 2.5, borderColor: c.line,
           backgroundColor: selected ? c.goText : c.panel, alignItems: 'center', justifyContent: 'center',
         }}
       >

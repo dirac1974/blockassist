@@ -99,11 +99,11 @@ const ICONS = {
 } satisfies Record<string, LucideIcon>;
 export type IconName = keyof typeof ICONS;
 
-export interface IconProps { name: IconName; size?: number; color?: keyof Colors; stroke?: number }
+export interface IconProps { name: IconName; size?: number; color?: keyof Colors; stroke?: number; top?: number }
 
 /** Always next to a word, so it is hidden from screen readers. */
-export function Icon({ name, size = 28, color = 'ink', stroke = 2.4 }: IconProps) {
+export function Icon({ name, size = 28, color = 'ink', stroke = 2.4, top = 0 }: IconProps) {
   const { c, textScale } = useTheme();
   const Glyph = ICONS[name];
-  return <Glyph size={size * Math.min(1.5, textScale)} color={c[color]} strokeWidth={stroke} aria-hidden />;
+  return <Glyph size={size * Math.min(1.5, textScale)} color={c[color]} strokeWidth={stroke} style={{ flexShrink: 0, marginTop: top }} aria-hidden />;
 }

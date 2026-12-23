@@ -11,6 +11,8 @@ export function useWebStyles() {
     el.textContent = `
       :root { color-scheme: ${dark ? 'dark' : 'light'}; }
       html, body { background: ${c.ground}; -webkit-text-size-adjust: 100%; }
+      [dir=auto] { text-wrap-style: pretty; }
+      [role=heading] { text-wrap-style: balance; }
       :focus { outline: none; }
       :focus-visible { outline: 4px solid ${c.focus} !important; outline-offset: 3px; box-shadow: 0 0 0 3px ${c.focusGap}; }
       [role=heading]:focus-visible, main:focus-visible, [data-focus=none]:focus-visible { outline: none !important; box-shadow: none; }

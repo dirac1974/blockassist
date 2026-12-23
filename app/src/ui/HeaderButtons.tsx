@@ -6,15 +6,16 @@ import { Text, type Tone } from './Text';
 import { useTheme } from './theme';
 import { radius, size, space, type Colors } from './tokens';
 
-interface PillProps { label: string; icon: IconName; onPress: () => void; role: 'button' | 'link'; tone: Tone; color: keyof Colors; edge: keyof Colors }
+interface PillProps { label: string; icon: IconName; onPress: () => void; role: 'button' | 'link'; tone: Tone; color: keyof Colors; edge: keyof Colors; end?: boolean }
 
-function Pill({ label, icon, onPress, role, tone, color, edge }: PillProps) {
+function Pill({ label, icon, onPress, role, tone, color, edge, end = false }: PillProps) {
   const { c } = useTheme();
   return (
     <Pressable
       role={role}
       onPress={onPress}
       style={({ pressed }) => ({
+        marginLeft: end ? 'auto' : undefined,
         minHeight: size.target,
         minWidth: size.target,
         flexDirection: 'row',
@@ -45,5 +46,5 @@ export function BackButton({ label, to = '/', onPress }: { label?: string; to?: 
 export function HelpButton({ to = '/help' }: { to?: Href }) {
   const t = useT('common');
   const router = useRouter();
-  return <Pill role="link" label={t('nav.help')} icon="help" onPress={() => router.push(to)} tone="danger" color="dangerText" edge="dangerEdge" />;
+  return <Pill role="link" label={t('nav.help')} icon="help" onPress={() => router.push(to)} tone="danger" color="dangerText" edge="dangerEdge" end />;
 }
