@@ -45,7 +45,7 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
   const frame = useMemo<Frame>(() => ({ width, height, padding: usable(width, height, { top, right, bottom, left }) }), [width, height, top, right, bottom, left]);
 
   const [moved, setMoved] = useState(false);
-  const { camera, current, goTo, zoom, handlers } = useCamera(pickup && picking ? { center: pickup.at, zoom: PICK_ZOOM } : OVERVIEW, {
+  const { camera, control, handlers } = useCamera(pickup && picking ? { center: pickup.at, zoom: PICK_ZOOM } : OVERVIEW, {
     box, frame, enabled: movable, pinned: picking, reducedMotion,
     onUserMove: () => { setMoved(true); onPickMove?.(); },
     onRest: ({ center }) => onPickPoint?.(center),
@@ -70,13 +70,14 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
     const changed = before?.subject !== subject;
     fitted.current = { subject, frame };
     if (picking) {
-      // The person's own choice comes back as the pickup: the view is already there.
-      if (changed && pickup && distanceMeters(pickup.at, current.current.center) > 2) goTo({ center: pickup.at, zoom: Math.max(PICK_ZOOM, current.current.zoom) }, Boolean(before));
+      // The person's own choice comes back as the pickup: the view is already there. If they moved on
+      // since, the view stays with their hand.
+      if (changed && !control.busy() && pickup && distanceMeters(pickup.at, control.camera().center) > 2) control.goTo({ center: pickup.at, zoom: Math.max(PICK_ZOOM, control.camera().zoom) }, Boolean(before));
       return;
     }
     if (!changed && moved) return;
     setMoved(false);
-    goTo(wholeRide() ?? OVERVIEW, Boolean(before));
+    control.goTo(wholeRide() ?? OVERVIEW, Boolean(before));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, frame]);
 
@@ -84,11 +85,11 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
   const carAt = car ? key(car.at) : null;
   useEffect(() => {
     if (!car || moved || picking || !width) return;
-    const p = toScreen(current.current, frame, car.at);
+    const p = toScreen(control.camera(), frame, car.at);
     const { padding } = frame;
     const seen = p.x > padding.left + 24 && p.x < width - padding.right - 24 && p.y > padding.top + 24 && p.y < height - padding.bottom - 24;
     const all = seen ? null : wholeRide();
-    if (all) goTo(all, true);
+    if (all) control.goTo(all, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carAt]);
 
@@ -135,9 +136,9 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
       {width > 0 && <Attribution live={live} frame={frame} dark={scheme === 'dark'} />}
       {movable && width > 0 && (
         <View style={{ position: 'absolute', right: frame.padding.right + space.md, top: frame.padding.top + space.md, gap: space.md }}>
-          <MapButton label={words.zoomIn} icon="plus" onPress={() => zoom(1)} />
-          <MapButton label={words.zoomOut} icon="minus" onPress={() => zoom(-1)} />
-          {moved && !picking && <MapButton label={words.wholeRide} icon="locate" onPress={() => { setMoved(false); goTo(wholeRide() ?? OVERVIEW, true); }} />}
+          <MapButton label={words.zoomIn} icon="plus" onPress={() => control.zoom(1)} />
+          <MapButton label={words.zoomOut} icon="minus" onPress={() => control.zoom(-1)} />
+          {moved && !picking && <MapButton label={words.wholeRide} icon="locate" onPress={() => { setMoved(false); control.goTo(wholeRide() ?? OVERVIEW, true); }} />}
         </View>
       )}
     </View>

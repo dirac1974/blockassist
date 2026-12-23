@@ -40,16 +40,17 @@ export function toMap(camera: Camera, frame: Frame, point: XY): LngLat {
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
-export function keepInArea({ center, zoom }: Camera): Camera {
-  return {
-    center: [clamp(center[0], SERVICE_AREA[0], SERVICE_AREA[2]), clamp(center[1], SERVICE_AREA[1], SERVICE_AREA[3])],
-    zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM),
-  };
+// The nearest allowed view, or null when the numbers make no sense. margin: degrees around the service area.
+export function keepInArea({ center: [lng, lat], zoom }: Camera, margin = 0): Camera | null {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat) || !Number.isFinite(zoom)) return null;
+  const [west, south, east, north] = SERVICE_AREA;
+  return { center: [clamp(lng, west - margin, east + margin), clamp(lat, south - margin, north + margin)], zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM) };
 }
 
+// Neither of these two knows the edges: the camera control applies them to every change.
 export function moveBy(camera: Camera, dx: number, dy: number): Camera {
   const c = toWorld(camera.center, camera.zoom);
-  return keepInArea({ center: fromWorld({ x: c.x - dx, y: c.y - dy }, camera.zoom), zoom: camera.zoom });
+  return { center: fromWorld({ x: c.x - dx, y: c.y - dy }, camera.zoom), zoom: camera.zoom };
 }
 
 // Zooms while the place under one screen point stays under it.
@@ -57,7 +58,7 @@ export function zoomAt(camera: Camera, frame: Frame, zoom: number, point: XY = m
   const next = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
   const held = toWorld(toMap(camera, frame, point), next);
   const m = middle(frame);
-  return keepInArea({ center: fromWorld({ x: held.x - point.x + m.x, y: held.y - point.y + m.y }, next), zoom: next });
+  return { center: fromWorld({ x: held.x - point.x + m.x, y: held.y - point.y + m.y }, next), zoom: next };
 }
 
 // Shrinks padding that leaves almost nothing, for example a tall panel on a small phone.

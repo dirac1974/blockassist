@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { LngLat } from '@blockassist/core';
 import { distanceMeters } from '../../src/adapters/geo/geometry';
 import { FAMILIAR_PLACES } from '../../src/adapters/geo/places.data';
-import { between, fitTo, fromWorld, moveBy, toMap, toScreen, toWorld, usable, zoomAt, type Camera, type Frame } from '../../src/map/camera';
+import { between, fitTo, fromWorld, keepInArea, moveBy, toMap, toScreen, toWorld, usable, zoomAt, type Camera, type Frame } from '../../src/map/camera';
 import { chooseLabels, clip } from '../../src/map/chooseLabels';
 import { MAP_COLORS } from '../../src/map/palette';
 import { placeSigns } from '../../src/map/placeSigns';
@@ -43,7 +43,9 @@ describe('camera', () => {
     const finger = { x: 100, y: 120 };
     near(toMap(zoomAt(camera, frame, 14.5, finger), frame, finger), toMap(camera, frame, finger));
     near(zoomAt(camera, frame, 14.5).center, camera.center);
-    expect(moveBy(camera, -1e6, 0).center[0]).toBe(-114.92);
+    expect(keepInArea(moveBy(camera, -1e6, 0))!.center[0]).toBe(-114.92);
+    expect(keepInArea(moveBy(camera, NaN, 0))).toBeNull();
+    expect(keepInArea(moveBy(camera, Infinity, 0))).toBeNull();
     expect(zoomAt(camera, frame, 40).zoom).toBe(18);
   });
 
