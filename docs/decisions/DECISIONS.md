@@ -203,12 +203,21 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 
 **Approved by**: Owner for the direction (2026-12-23). Detailed rules: project lead, open to the owner's change.
 
-## 2026-12-23 — PROPOSED: on-chain panel for rides (awaiting owner sign-off)
+## 2026-12-23 — On-chain panel for rides: three departures approved, the rest open
 
-**Status**: PROPOSED. Not approved. The entry of 2026-12-13 says no jury code before the owner signs `docs/dispute/jury-spec.md` §13, so none is in the repository. The practice app simulates the panel on the device only.
+**Status**: PARTLY APPROVED. No jury code is in the repository yet.
 
-**Proposal**: a small program that seats five reviewers, records their votes and tells `rides` the middle answer. It differs from the 2026-12-13 defaults: no mediator first (D1), no $50 minimum (D2), and refunds may be a share of the fare (D8).
+**Approved by the owner (2026-12-23)**, for rides only:
+- D1: no mediator first. A ride dispute goes straight to five neighbors.
+- D2: no $50 minimum.
+- D8: a refund may be a share of the fare.
 
-**Until decided**: a ride dispute on-chain ends only by a signed offer or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
+**Still open**: the owner was asked about these three only. The existing draft program also differs from `docs/dispute/jury-spec.md` §13 as follows, and that was not in the question:
+- D5 and D6: there is no random draw and no published pool. The operator names the five reviewers, so an operator who seats five accounts of their own decides the refund.
+- D3: nothing on-chain checks who may be a reviewer.
+- D4: no alternates. Three opened votes are enough and the middle one wins; one redraw, then the seven-day fallback.
+- D9: reviewers are not paid.
 
-**Approved by**: Not yet (awaiting owner).
+**Until decided**: the practice app simulates the panel on the device only. A ride dispute on-chain ends only by a signed offer, by one side giving up, or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
+
+**Approved by**: Owner for D1, D2 and D8 (2026-12-23). Not yet for the rest.
