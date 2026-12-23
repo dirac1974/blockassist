@@ -31,6 +31,10 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
         return { title: t('settled.auto'), why: oneStop(t('settled.autoHelp', { name, time, count })) };
       }
       case 'agreed': return { title: t('settled.agreed', { name }), why: shares };
+      case 'conceded': {
+        const title = settlement.concededBy === 'driver' ? t('settled.gaveBack', { name }) : ride.problem?.reportedBy === 'driver' ? t('settled.paidAll') : t('settled.dropped');
+        return { title, why: shares };
+      }
       case 'panel': return { title: t('settled.panel'), why: shares };
       case 'fallback': {
         const why = ride.startedAt === null ? t('settled.fallbackNever') : refundCents > 0 ? `${t('settled.fallbackOffer', { name })} ${shares}` : t('settled.fallbackHelp', { name });

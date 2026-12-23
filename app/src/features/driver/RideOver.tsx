@@ -70,7 +70,7 @@ function Earned({ ride, onLeave }: Props) {
   useSpoken(`${t('done.title')} ${formatUsd(cents)}`);
   const status = !ride.settlement ? t('done.later', { when: when(ride.stateDeadlineAt!, now), name })
     : ride.settlement.how === 'all_good' ? t('done.now', { name })
-      : ride.settlement.how === 'auto' ? t('done.nowAuto') : t('done.nowSettled');
+      : ride.settlement.how === 'auto' ? t('done.nowAuto') : cents === 0 ? t('done.nowNothing', { name }) : t('done.nowSettled');
   return (
     <Screen title={t('done.title')} map={map} footer={<GoOn onLeave={onLeave} />}>
       <Price variant="hero" cents={cents} />
