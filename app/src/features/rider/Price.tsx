@@ -5,8 +5,9 @@ import type { Needs, Place } from '@blockassist/core';
 import { minutes, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { RideError } from '@/ports';
+import { SaveFailedNotice, useSave } from '@/features/account/saving';
 import { useMe, useServices } from '@/state';
-import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text } from '@/ui';
+import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text, useTheme } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
 import { Failure } from './Failure';
 import { useElsewhere } from './gate';
@@ -14,8 +15,10 @@ import { useMapProps, useMapRoom } from './mapProps';
 import { NeedsSheet, useNeedsWords } from './NeedsSheet';
 import { usePlaceWords } from './places';
 import { PriceLines } from './PriceLines';
+import { TripEnds } from './TripEnds';
 
 const NONE: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
+const LOW = 680;
 const codeOf = (error: unknown): string => (error instanceof RideError ? error.code : 'unknown');
 
 export default function Price() {
@@ -34,10 +37,12 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const router = useRouter();
   const { network, account } = useServices();
   const needs = useMe()?.needs ?? NONE;
+  const saving = useSave();
   const words = usePlaceWords();
   const needsWords = useNeedsWords();
   const map = useMapProps();
-  const roomy = useMapRoom();
+  const { wide, height } = useTheme();
+  const roomy = useMapRoom() && (wide || height >= LOW); // the price must be in sight without scrolling
   const [trouble, setTrouble] = useState<string | null>(null); // why there is no price
   const [tries, setTries] = useState(0);
   const [notBooked, setNotBooked] = useState<'gone' | 'later' | 'failed' | null>(null);
@@ -89,7 +94,10 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   };
 
   const place = words(to).name;
-  const title = t('price.title', { place });
+  const title = to.kind === 'home' ? t('price.titleHome') : t('price.title', { place });
+  const otherPickup = () => { choosePickup(); router.dismissTo('/ride/pickup'); };
+  const otherPlace = () => router.dismissTo('/ride');
+  const ends = <TripEnds from={from} to={to} onFrom={otherPickup} onTo={otherPlace} />;
   const tripMap = roomy ? (
     <RideMap {...map} pickup={from} dropoff={words(to)} route={quoted?.route.points} accessibilityLabel={t('map.trip', { from: words(from).name, to: place })} />
   ) : undefined;
@@ -101,8 +109,8 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
         key="trouble" back title={known ? t(`price.${known}`) : t('price.failed')} map={tripMap}
         footer={known ? (
           <>
-            <Button label={t('price.otherPickup')} onPress={() => { choosePickup(); router.dismissTo('/ride/pickup'); }} />
-            <Button kind="secondary" label={t('price.otherPlace')} onPress={() => router.dismissTo('/ride')} />
+            <Button label={t('price.otherPickup')} onPress={otherPickup} />
+            <Button kind="secondary" label={t('price.otherPlace')} onPress={otherPlace} />
           </>
         ) : <Button label={common('action.tryAgain')} icon="refresh" onPress={ask} />}
       >
@@ -111,7 +119,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
     );
   }
   if (!quoted) {
-    return <Screen key="price" back title={title} map={tripMap}><Busy label={t('price.loading')} /></Screen>;
+    return <Screen key="price" back title={title} map={tripMap}>{ends}<Busy label={t('price.loading')} /></Screen>;
   }
 
   const { quote, pickupMinutes } = quoted;
@@ -128,6 +136,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       >
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
+        {ends}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>
@@ -142,7 +151,9 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
           <ListRow icon="money" title={t('price.how')} onPress={() => setOpen('how')} />
         </List>
       </Screen>
-      <NeedsSheet open={open === 'needs'} needs={needs} onChange={(next) => void account.update({ needs: next })} onClose={() => setOpen(null)} />
+      <NeedsSheet open={open === 'needs'} needs={needs} onClose={() => { saving.forget(); setOpen(null); }}
+        onChange={(next) => void saving.save(() => account.update({ needs: next }))} note={saving.failed ? <SaveFailedNotice /> : undefined}
+      />
       <PriceLines open={open === 'how'} quoted={quoted} onClose={() => setOpen(null)} />
     </>
   );

@@ -3,15 +3,15 @@ import type { ReactNode } from 'react';
 import { RULES, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
-import { useDriverPosition, useRide } from '@/state';
-import { Screen, useTheme, type ScreenProps } from '@/ui';
+import { useDriverPosition, useRide, useServices } from '@/state';
+import { PracticeBox, Screen, useTheme, type ScreenProps } from '@/ui';
 import { CancelRide } from './CancelRide';
 import { CancelledFooter, CancelledWords, useCancelledTitle } from './Cancelled';
 import { donePath, problemPath } from './gate';
+import { heldOnTheWay } from './rideStatus';
 import { Arrived, Coming, EndRide, Riding, Searching, useMinutesTo } from './liveParts';
 import { useMapProps } from './mapProps';
 import { usePlaceWords } from './places';
-import { PracticeStrip } from './PracticeStrip';
 import { UnknownRide } from './UnknownRide';
 import { useSpoken } from './useSpoken';
 
@@ -21,7 +21,8 @@ export default function Live() {
   if (!ride) return <UnknownRide />;
   switch (ride.state) {
     case 'ended': case 'settled': return <Redirect href={donePath(id)} />;
-    case 'agreeing': case 'panel': case 'safety_hold': return <Redirect href={problemPath(id)} />;
+    case 'safety_hold': return heldOnTheWay(ride) ? <LiveRide key={id} ride={ride} /> : <Redirect href={donePath(id)} />;
+    case 'agreeing': case 'panel': return <Redirect href={problemPath(id)} />;
     default: return <LiveRide key={id} ride={ride} />;
   }
 }
@@ -30,6 +31,7 @@ export default function Live() {
 function LiveRide({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const { wide } = useTheme();
+  const { practice } = useServices();
   const words = usePlaceWords();
   const map = useMapProps();
   const car = useDriverPosition(ride.id);
@@ -54,7 +56,7 @@ function LiveRide({ ride }: { ride: Ride }) {
       break;
     case 'on_the_way':
       page = {
-        title: left === null || left === 0 ? t('live.almost', { name }) : t('live.away', { count: left }),
+        title: left === null || left === 0 ? t('live.almost', { name }) : t('live.away', { name, count: left }),
         map: <RideMap {...map} pickup={pickup} car={spot} accessibilityLabel={t('map.coming', { place: from })} />,
         footer: <CancelRide ride={ride} />,
       };
@@ -70,9 +72,9 @@ function LiveRide({ ride }: { ride: Ride }) {
       body = <Arrived ride={ride} locked={locked} />;
       break;
     }
-    case 'in_trip':
+    case 'in_trip': case 'safety_hold':
       page = {
-        title: t('live.riding', { place: dropoff.name }),
+        title: dropoff.kind === 'home' ? t('live.ridingHome') : t('live.riding', { place: dropoff.name }),
         map: <RideMap {...map} dropoff={dropoff} route={ride.route.points} car={spot} accessibilityLabel={t('map.riding', { place: dropoff.name })} />,
         footer: left === 0 ? <EndRide ride={ride} /> : undefined,
       };
@@ -85,7 +87,7 @@ function LiveRide({ ride }: { ride: Ride }) {
   return (
     <Screen {...page}>
       {body}
-      {state === 'cancelled' || locked ? null : <PracticeStrip rideId={ride.id} />}
+      {state === 'cancelled' || locked ? null : <PracticeBox onSkip={() => practice?.skipToNextDeadline(ride.id)} />}
     </Screen>
   );
 }

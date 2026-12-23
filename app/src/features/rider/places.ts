@@ -1,16 +1,7 @@
 import { useMemo } from 'react';
 import type { LngLat, Place } from '@blockassist/core';
 import { useT } from '@/i18n';
-
-const DOOR = 60; // meters: closer than this is the same place
-
-const M_PER_DEGREE = 111_320;
-/** Flat-earth distance: exact enough inside one city. */
-export function metersBetween(a: LngLat, b: LngLat): number {
-  const x = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
-  return Math.hypot(x, b[1] - a[1]) * M_PER_DEGREE;
-}
-export const samePlace = (a: Pick<Place, 'at'>, b: Pick<Place, 'at'>): boolean => metersBetween(a.at, b.at) < DOOR;
+import { metersBetween, samePlace } from './match';
 
 /** Names that belong to the app, not to the city, in the reader's language. */
 export function usePlaceWords(): <P extends Pick<Place, 'id' | 'kind' | 'name' | 'detail'>>(place: P) => P {

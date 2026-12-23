@@ -10,7 +10,7 @@ import { livePath, problemPath } from './gate';
 import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 import { FareLines } from './PriceLines';
-import { GOING_ON } from './rideStatus';
+import { goingOn } from './rideStatus';
 import { useSettled } from './settled';
 import { UnknownRide } from './UnknownRide';
 import { capital } from './when';
@@ -19,7 +19,7 @@ export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ride = useRide(id);
   if (!ride) return <UnknownRide />;
-  return GOING_ON.includes(ride.state) ? <Redirect href={livePath(id)} /> : <ReceiptOf ride={ride} />;
+  return goingOn(ride) ? <Redirect href={livePath(id)} /> : <ReceiptOf ride={ride} />;
 }
 
 function ReceiptOf({ ride }: { ride: Ride }) {
@@ -51,7 +51,7 @@ function ReceiptOf({ ride }: { ride: Ride }) {
       ) : null}
       {ride.problem ? <ListRow icon="message" title={t('receipt.follow')} to={problemPath(ride.id)} />
         : ride.state === 'ended' ? <ListRow icon="flag" title={t('receipt.report')} to={problemPath(ride.id)} />
-          : settlement?.how === 'cancelled' ? null : <Text variant="small" tone="soft">{t('receipt.closed')}</Text>}
+          : !settlement || settlement.how === 'cancelled' ? null : <Text variant="small" tone="soft">{t('receipt.closed')}</Text>}
     </Screen>
   );
 }

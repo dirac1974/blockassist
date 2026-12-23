@@ -1,19 +1,20 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Place } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useMe, useMyRides, useServices } from '@/state';
-import { announce, Busy, Button, List, ListRow, Notice, Screen, Section, Text, useTheme } from '@/ui';
+import { announce, Busy, Button, List, ListRow, Notice, Screen, Section, Text, useBackCloses, useTheme } from '@/ui';
 import { choosePickup, pickedUpAt, useDraft } from './draft';
 import { useElsewhere } from './gate';
 import { useMapProps, useMapRoom } from './mapProps';
 import { PlaceFinder, Rows } from './PlaceFinder';
-import { lookAround, samePlace, shortList, usePlaceWords } from './places';
+import { samePlace } from './match';
+import { lookAround, shortList, usePlaceWords } from './places';
 import { PickOnMap } from './PickOnMap';
 
 type View = 'here' | 'choose' | 'search' | 'map'; // here: the place we suggest, or the wait for it
-type Trouble = 'denied' | 'unavailable' | 'outside';
+type Trouble = 'denied' | 'unavailable' | 'stillNot' | 'outside';
 
 export default function Pickup() {
   const draft = useDraft();
@@ -28,7 +29,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
   const t = useT('rider');
   const common = useT('common');
   const router = useRouter();
-  const { wide } = useTheme();
+  const { wide, height, short } = useTheme();
   const map = useMapProps();
   const roomy = useMapRoom();
   const words = usePlaceWords();
@@ -36,12 +37,15 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
   const [picked, setView] = useState<View>('here');
   const view = picked === 'here' && !from && byHand ? 'choose' : picked;
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const asked = useRef(false); // the person tapped, so a second failure needs an answer of its own
   const saved = me?.savedPlaces;
 
-  const suggest = (place: Place) => { pickedUpAt(place); setTrouble(null); setView('here'); };
-  const failed = (what: Trouble) => { setTrouble(what); choosePickup(); setView('here'); };
+  const suggest = (place: Place) => { asked.current = false; pickedUpAt(place); setTrouble(null); setView('here'); };
+  const failed = (what: Trouble) => { setTrouble(what === 'unavailable' && asked.current ? 'stillNot' : what); choosePickup(); setView('here'); };
   useLocation(view === 'here' && !from, saved ?? [], suggest, failed);
   const next = () => router.push('/ride/price');
+  const up = view === 'choose' ? 'here' : 'choose';
+  useBackCloses(view === 'search' || view === 'map' || (view === 'choose' && from !== null), () => setView(up));
 
   const near = from?.at ?? lookAround(saved);
   const area = <RideMap {...map} accessibilityLabel={t('map.town')} />;
@@ -62,7 +66,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
           <List>
             <ListRow icon="search" title={t('pickup.search')} onPress={() => setView('search')} />
             <ListRow icon="pin" title={t('pickup.move')} onPress={() => setView('map')} />
-            {trouble === 'outside' ? null : <ListRow icon="locate" title={t('pickup.here')} onPress={() => { pickedUpAt(null); setView('here'); }} />}
+            {trouble === 'outside' || trouble === 'denied' ? null : <ListRow icon="locate" title={t('pickup.here')} onPress={() => { asked.current = true; pickedUpAt(null); setView('here'); }} />}
           </List>
           <Familiar to={to} onPick={suggest} />
         </Screen>
@@ -81,7 +85,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
       }
       return (
         <Screen
-          key="here" back title={t('pickup.confirm')} mapSize="large"
+          key="here" back title={t('pickup.confirm')} mapSize={height < 720 ? 'small' : short ? 'medium' : 'large'}
           map={roomy ? <RideMap {...map} pickup={from} accessibilityLabel={t('map.pickup', { place: words(from).name })} /> : undefined}
           footer={(
             <>
@@ -131,9 +135,7 @@ export function Address({ place }: { place: Place }) {
 
 function TroubleNotice({ what }: { what: Trouble }) {
   const t = useT('rider');
-  const { practice } = useServices().network.capabilities();
-  const help = what === 'outside' && practice ? 'pickup.outsidePractice' : (`pickup.${what}Help` as const);
-  return <Notice live title={t(`pickup.${what}`)}>{t(help)}</Notice>;
+  return <Notice live title={t(`pickup.${what}`)}>{t(what === 'outside' ? 'pickup.outsideHelp' : what === 'denied' ? 'pickup.deniedHelp' : 'pickup.unavailableHelp')}</Notice>;
 }
 
 function Familiar({ to, onPick }: { to: Place; onPick: (place: Place) => void }) {

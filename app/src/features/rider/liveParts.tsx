@@ -4,7 +4,7 @@ import { formatUsd, RULES, type Ride } from '@blockassist/core';
 import { clock, useLanguage, useT } from '@/i18n';
 import type { RideNetwork } from '@/ports';
 import { useNow, useRiderPin, useServices } from '@/state';
-import { Busy, Button, FactRow, MatchSign, Notice, NumberPlates, Section, space, Text } from '@/ui';
+import { Busy, Button, FactRow, MatchSign, Notice, NumberPlates, Section, space, Text, useTheme } from '@/ui';
 import { CarCheck, DriverRow, WordAndDriver } from './CarCheck';
 import { Failure } from './Failure';
 import { oneStop, useWhen } from './when';
@@ -33,6 +33,7 @@ export function Coming({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const { lang } = useLanguage();
   const now = useNow();
+  const { short } = useTheme();
   const { driver, promisedPickupAt, signWord } = ride;
   if (!driver || !signWord) return null;
   const late = promisedPickupAt !== null && now > promisedPickupAt + LATE;
@@ -40,7 +41,7 @@ export function Coming({ ride }: { ride: Ride }) {
     <>
       {late ? <Notice live title={t('live.late', { name: driver.firstName })}>{oneStop(t('live.lateHelp', { time: clock(promisedPickupAt, lang) }))}</Notice> : null}
       <View style={{ gap: space.md }}>
-        <MatchSign word={signWord} flipId={ride.id} />
+        <MatchSign word={signWord} flipId={ride.id} height={short ? 88 : undefined} />
         <Text variant="small">{t('live.word', { name: driver.firstName })}</Text>
       </View>
       <CarCheck driver={driver} />
@@ -52,6 +53,7 @@ export function Coming({ ride }: { ride: Ride }) {
 export function Arrived({ ride, locked }: { ride: Ride; locked: boolean }) {
   const t = useT('rider');
   const pin = useRiderPin(ride.id);
+  const { short } = useTheme();
   const { driver, pinAttempts, signWord } = ride;
   if (!driver || !signWord) return null;
   if (locked) {
@@ -64,13 +66,15 @@ export function Arrived({ ride, locked }: { ride: Ride; locked: boolean }) {
   }
   return (
     <>
-      <MatchSign word={signWord} flipId={ride.id} />
-      <CarCheck driver={driver} />
+      <View style={{ gap: space.md }}>
+        <MatchSign word={signWord} flipId={ride.id} height={short ? 88 : undefined} />
+        <Text variant="bodyBold">{t('live.check', { name: driver.firstName, word: signWord, plate: driver.car.plate })}</Text>
+      </View>
       {pinAttempts > 0 ? (
         <Notice live kind="warn" title={t('live.again')}>{t('live.againHelp', { count: RULES.start.maxPinAttempts - pinAttempts })}</Notice>
       ) : null}
-      {pin ? <Section title={t('live.number')}><NumberPlates digits={pin} /></Section> : null}
-      <Text>{t('live.check', { name: driver.firstName })}</Text>
+      {pin ? <Section title={short && pinAttempts > 0 ? undefined : t('live.number')}><NumberPlates digits={pin} height={short ? 80 : undefined} /></Section> : null}
+      <CarCheck driver={driver} />
       <DriverRow driver={driver} />
     </>
   );
@@ -83,12 +87,14 @@ export function Riding({ ride, etaSeconds }: { ride: Ride; etaSeconds: number | 
   const count = etaSeconds === null ? 0 : Math.ceil(etaSeconds / 60);
   return (
     <>
+      {ride.held ? <Notice title={t('live.heldMine')}>{t('live.heldHelp')}</Notice> : null}
       <View>
         <Text>{t('live.arriveAt')}</Text>
         <Text variant="sign">{clock(now + (etaSeconds ?? 0) * 1000, lang)}</Text>
         <Text tone="soft">{count > 0 ? t('live.minutesLeft', { count }) : t('live.arriving')}</Text>
       </View>
-      <WordAndDriver ride={ride} words={t('live.with', { name: ride.driver?.firstName ?? '' })} />
+      {ride.held && ride.driver ? <CarCheck driver={ride.driver} /> : null}
+      <WordAndDriver noCar={ride.held !== null} ride={ride} words={t('live.with', { name: ride.driver?.firstName ?? '' })} />
     </>
   );
 }

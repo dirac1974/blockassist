@@ -24,7 +24,7 @@ export function useSpoken(ride: Ride): void {
     switch (ride.state) {
       case 'on_the_way': return t('say.found', who);
       case 'arrived': return t('say.here', { ...who, digits: [...(network.riderPin(ride.id) ?? '')].join(', ') });
-      case 'in_trip': return t('say.started', { place: words(ride.dropoff).name });
+      case 'in_trip': return ride.dropoff.kind === 'home' ? t('live.ridingHome') : t('say.started', { place: words(ride.dropoff).name });
       default: return null;
     }
   };

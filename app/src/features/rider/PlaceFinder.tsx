@@ -5,7 +5,8 @@ import { useT } from '@/i18n';
 import type { Places } from '@/ports';
 import { useMe, useServices } from '@/state';
 import { announce, Button, List, Notice, PlaceRow, Section, Skeleton, Text, TextField } from '@/ui';
-import { samePlace, usePlaceWords } from './places';
+import { namesHome, ownFirst, samePlace } from './match';
+import { usePlaceWords } from './places';
 
 const LETTERS = 3; // fewer say too little to search every address for
 const PAUSE = 900;
@@ -19,6 +20,8 @@ interface Props { near: LngLat; skip?: Place | null; onPick: (place: Place) => v
 export function PlaceFinder({ near, skip, onPick }: Props) {
   const t = useT('rider');
   const { places } = useServices();
+  const words = usePlaceWords();
+  const own = useMe()?.savedPlaces ?? [];
   const [text, setText] = useState('');
   const [again, setAgain] = useState(0);
   const [found, setFound] = useState<Found | null>(null);
@@ -33,12 +36,13 @@ export function PlaceFinder({ near, skip, onPick }: Props) {
   }, [places, wanted, lng, lat, again]);
 
   const settled = found?.text === wanted ? found : null;
-  const list = found?.places.filter((p) => !skip || !samePlace(p, skip)) ?? [];
+  const list = found ? ownFirst(wanted, own.map(words), found.places, t('place.home')).filter((p) => !skip || !samePlace(p, skip)) : [];
+  const noHome = namesHome(wanted, t('place.home')) && !own.some((p) => p.kind === 'home');
   const short = wanted.replace(/\s/g, '').length < LETTERS;
   // Nothing found without having asked the address service: it could not be reached.
   const offline = settled !== null && list.length === 0 && !short && settled.source === 'bundled';
 
-  const news = !settled ? null : list.length > 0 ? t('find.found', { count: list.length }) : short ? null : offline ? t('find.offline') : t('find.none', { text: wanted });
+  const news = !settled || (noHome && list.length === 0) ? null : list.length > 0 ? t('find.found', { count: list.length }) : short ? null : offline ? t('find.offline') : t('find.none', { text: wanted });
   // Only once the typing pauses: a count after every letter talks over the letters.
   useEffect(() => {
     if (!news) return;
@@ -52,10 +56,11 @@ export function PlaceFinder({ near, skip, onPick }: Props) {
         label={t('find.label')} icon="search" value={text} onChangeText={setText} autoFocus
         inputMode="search" enterKeyHint="search" autoCorrect={false} autoComplete="off" onSubmitEditing={() => Keyboard.dismiss()}
       />
+      {noHome ? <PlaceRow sign place={{ kind: 'home', name: t('where.addHome'), detail: t('where.addHomeDetail') }} to="/me/places" /> : null}
       {!wanted ? <Browse skip={skip} onPick={onPick} />
         : list.length > 0 ? <Rows places={list} onPick={onPick} />
           : !settled ? <Skeleton rows={3} />
-            : short ? <Text tone="soft">{t('find.more')}</Text>
+            : noHome ? null : short ? <Text tone="soft">{t('find.more')}</Text>
               : offline ? (
                 <>
                   <Notice kind="warn" title={t('find.offline')}>{t('find.offlineHelp')}</Notice>

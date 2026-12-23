@@ -5,13 +5,14 @@ import { useMe, useMyRides, useNow } from '@/state';
 import { Button, EmptyState, List, ListRow, Screen, Section } from '@/ui';
 import { donePath, livePath, problemPath, receiptPath } from './gate';
 import { usePlaceWords } from './places';
-import { GOING_ON, useRideStatus } from './rideStatus';
+import { goingOn, useRideStatus } from './rideStatus';
 import { capital, oneStop } from './when';
 
-function pathFor({ id, state }: Ride): Href {
-  if (GOING_ON.includes(state)) return livePath(id);
-  if (state === 'ended') return donePath(id);
-  if (state === 'agreeing' || state === 'panel' || state === 'safety_hold') return problemPath(id);
+function pathFor(ride: Ride): Href {
+  const { id, state } = ride;
+  if (goingOn(ride)) return livePath(id);
+  if (state === 'ended' || state === 'safety_hold') return donePath(id);
+  if (state === 'agreeing' || state === 'panel') return problemPath(id);
   return receiptPath(id);
 }
 
