@@ -70,8 +70,8 @@
     { "from": "on_the_way|arrived|in_trip|ended|agreeing|panel", "event": "safety_report", "by": "rider|driver", "to": "safety_hold" }
   ],
   "money": {
-    "refund": "min(fare, ceilToCent(fare * refundBps / 10000)); the driver gets fare - refund",
-    "fallback": "trip started: refundBps = the highest refund the driver ever signed as an offer, else 0. Trip never started: refundBps = 10000",
+    "refund": "a verdict or a fixed refundBps: min(fare, ceilToCent(fare * refundBps / 10000)). An accepted offer: exactly the signed amount, in whole cents from 0 to the fare, never converted to bps. The driver gets fare - refund",
+    "fallback": "trip started: refund = the highest amount in cents the driver ever signed as an offer, else 0. Trip never started: refundBps = 10000",
     "median": "sort the votes, dropping cannot_tell. Odd count: the middle. Even count: the mean of the two middle values (whole bps)"
   },
   "suggestions": {
