@@ -94,11 +94,11 @@ fn offers_are_accepted_by_the_other_side_only_and_only_as_shown() {
     let offer = |ride: &Ride, by, cents| ride.apply(Event::Offer { refund: cents }, by, T0).unwrap().ride;
     let accept = |ride: &Ride, by, cents| refund(ride.apply(Event::AcceptOffer { refund: cents }, by, T0));
 
-    assert_eq!(accept(&ride, Actor::Rider, 0), Err(Error::OfferMismatch), "no offer yet");
+    assert_eq!(accept(&ride, Actor::Rider, 0), Err(Error::NotAllowedNow), "no offer yet");
     let ride = offer(&ride, Actor::Driver, 600);
-    assert_eq!(accept(&ride, Actor::Driver, 600), Err(Error::OfferMismatch), "own offer");
+    assert_eq!(accept(&ride, Actor::Driver, 600), Err(Error::NotAllowedNow), "own offer");
     let lowered = offer(&ride, Actor::Driver, 100);
-    assert_eq!(accept(&lowered, Actor::Rider, 600), Err(Error::OfferMismatch), "swapped under the rider");
+    assert_eq!(accept(&lowered, Actor::Rider, 600), Err(Error::OfferChanged), "swapped under the rider");
     assert_eq!(accept(&lowered, Actor::Rider, 100), Ok(Some(100)));
     let both = offer(&lowered, Actor::Rider, 900);
     assert_eq!(accept(&both, Actor::Driver, 900), Ok(Some(900)));
@@ -117,6 +117,13 @@ fn fallback() {
     assert_eq!(rider(true, Some(400)), 400);
     assert_eq!(rider(false, None), FARE);
     assert_eq!(rider(false, Some(0)), FARE);
+
+    // Never started: reached when a ride that was booked, accepted or waiting runs out of time.
+    for state in [State::Searching, State::OnTheWay, State::Arrived] {
+        let ride = Ride { started_at: None, ..at(state) };
+        let end = ride.deadline().unwrap();
+        assert_eq!(refund(ride.apply(Event::Timeout, Actor::Clock, end)), Ok(Some(FARE)), "{state:?}");
+    }
 }
 
 #[test]
@@ -161,7 +168,7 @@ const EVENTS: [Event; 17] = [
     Event::End,
     Event::Cancel,
     Event::AllGood,
-    Event::Report,
+    Event::Report { asked: 800 },
     Event::Offer { refund: 0 },
     Event::Offer { refund: 800 },
     Event::AcceptOffer { refund: 0 },

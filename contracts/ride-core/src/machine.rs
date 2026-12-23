@@ -54,7 +54,9 @@ pub enum Event {
     End,
     Cancel,
     AllGood,
-    Report,
+    /// `asked`: what the reporter wants the rider to get back, in cents. A report that asks for no
+    /// amount is a note between the two people and never reaches this crate.
+    Report { asked: u64 },
     /// `refund`: what the rider gets back, in cents.
     Offer { refund: u64 },
     /// Names the refund being accepted, so an offer changed in the meantime is not accepted.
@@ -78,8 +80,8 @@ pub enum Error {
     TooLate,
     /// A refund above the fare.
     InvalidRefund,
-    /// The other side has no standing offer, or a different one.
-    OfferMismatch,
+    /// The other side's latest offer is a different amount.
+    OfferChanged,
 }
 
 /// Facts about one ride. Times are unix seconds and only meaningful once their state was reached.
@@ -205,7 +207,10 @@ impl Ride {
                 split = Some(self.full_fare());
                 State::Settled
             }
-            Event::Report => {
+            Event::Report { asked } => {
+                if asked > self.fare {
+                    return Err(Error::InvalidRefund);
+                }
                 ride.reported_at = now;
                 State::Agreeing
             }
@@ -223,8 +228,8 @@ impl Ride {
             }
             Event::AcceptOffer { refund } => {
                 let standing = if by == Actor::Driver { self.rider_offer } else { self.driver_offer };
-                if standing != Some(refund) {
-                    return Err(Error::OfferMismatch);
+                if standing.ok_or(Error::NotAllowedNow)? != refund {
+                    return Err(Error::OfferChanged);
                 }
                 split = Some(Split::by_amount(self.fare, refund).ok_or(Error::InvalidRefund)?);
                 State::Settled
@@ -271,7 +276,8 @@ impl Ride {
         let mut split = None;
         ride.state = match self.state {
             State::Searching | State::OnTheWay | State::Arrived => {
-                split = Some(self.full_refund());
+                // The "never started" half of the fallback: everything back.
+                split = Some(self.fallback());
                 State::Cancelled
             }
             State::InTrip => {
@@ -306,7 +312,7 @@ impl Ride {
             (State::Arrived, Event::Start) => &[Rider],
             (State::InTrip, Event::End) => &[Rider, Driver],
             (State::Ended, Event::AllGood) => &[Rider],
-            (State::Ended, Event::Report) => &[Rider, Driver],
+            (State::Ended, Event::Report { .. }) => &[Rider, Driver],
             (State::Agreeing, Event::Offer { .. } | Event::AcceptOffer { .. } | Event::AskPanel) => &[Rider, Driver],
             (State::Panel, Event::Verdict { .. }) => &[Panel],
             (State::Panel, Event::Redraw | Event::PanelFails(_)) => &[Clock],

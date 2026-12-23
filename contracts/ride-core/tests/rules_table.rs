@@ -72,7 +72,7 @@ const EVENTS: [(&str, Event); 15] = [
     ("end", Event::End),
     ("cancel", Event::Cancel),
     ("all_good", Event::AllGood),
-    ("report", Event::Report),
+    ("report", Event::Report { asked: OFFER }),
     ("offer", Event::Offer { refund: OFFER }),
     ("accept_offer", Event::AcceptOffer { refund: OFFER }),
     ("ask_panel", Event::AskPanel),

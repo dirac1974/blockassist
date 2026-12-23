@@ -153,7 +153,7 @@ fn legal_and_refused_events() {
                 "end" => Event::End,
                 "cancel" => Event::Cancel,
                 "all_good" => Event::AllGood,
-                "report" => Event::Report,
+                "report" => Event::Report { asked: OFFER },
                 "offer" => Event::Offer { refund: OFFER },
                 "accept_offer" => Event::AcceptOffer { refund: OFFER },
                 "ask_panel" => Event::AskPanel,
@@ -205,5 +205,23 @@ fn guards() {
     // Negative amounts cannot be written in this crate's types.
     for amount in offers["refused_cents"].as_array().unwrap().iter().filter_map(Value::as_u64) {
         assert_eq!(offer(amount), Err(Error::InvalidRefund), "{amount}");
+        let ended = entered(State::Ended, 0);
+        assert_eq!(ended.apply(Event::Report { asked: amount }, Actor::Rider, 0), Err(Error::InvalidRefund));
     }
+
+    let changed = &v["guards"]["accept_changed_offer"];
+    assert_eq!(changed["error"], "offer_changed");
+    assert_eq!(v["guards"]["accept_own_or_missing_offer_error"], "not_allowed_now");
+    let mut ride = Ride { fare: cents(&changed["fare_cents"]), ..entered(State::Agreeing, 0) };
+    let accept = |ride: &Ride, by, refund| ride.apply(Event::AcceptOffer { refund }, by, 0).map(|step| step.split.unwrap().rider);
+    let last = cents(&changed["accepted_cents"]);
+    assert_eq!(accept(&ride, Actor::Rider, last), Err(Error::NotAllowedNow), "missing");
+    for amount in changed["offers_cents"].as_array().unwrap() {
+        ride = ride.apply(Event::Offer { refund: cents(amount) }, Actor::Driver, 0).unwrap().ride;
+    }
+    assert_eq!(accept(&ride, Actor::Driver, last), Err(Error::NotAllowedNow), "own");
+    for amount in changed["refused_cents"].as_array().unwrap() {
+        assert_eq!(accept(&ride, Actor::Rider, cents(amount)), Err(Error::OfferChanged), "{amount}");
+    }
+    assert_eq!(accept(&ride, Actor::Rider, last), Ok(last));
 }
