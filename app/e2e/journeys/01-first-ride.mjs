@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+
+// The words are written out here, not taken from the app's dictionaries, so a changed button is noticed.
+const EN = {
+  headline: 'A ride at one fixed price.', language: 'Continue in English', nameTitle: 'What is your first name?', nameLabel: 'First name', next: 'Continue',
+  role: 'What brings you here, Rosa?', rider: 'I need rides', home: 'Where is home?', skip: 'Skip for now', how: 'This is practice', start: 'Start practicing',
+  where: 'Where to?', homeRow: /^Home/, pickup: 'Pick you up here?', yes: 'Yes, pick me up here', price: 'To Home', fixed: 'This price will not change.', book: 'Book this ride',
+  searching: 'Looking for a driver', skipWait: 'Skip the wait', coming: /minutes? away$|is almost here$/, here: /is here$/, number: 'Tell your driver this number', riding: 'On the way to Home',
+  arrived: 'You have arrived.', pay: 'All good, pay the driver', thanks: 'Thank you, Rosa', receiptButton: 'See your receipt', receipt: 'Receipt', settled: 'You said all was good',
+  back: 'Back', done: 'Done', rides: 'My rides', paid: /Paid/,
+};
+const ES = {
+  headline: /precio/, language: 'Seguir en español', nameTitle: '¿Cuál es su nombre?', nameLabel: 'Nombre', next: 'Continuar',
+  role: '¿Qué necesita, Rosa?', rider: 'Necesito viajes', home: '¿Dónde está su casa?', skip: 'Omitir por ahora', how: 'Esto es práctica', start: 'Empezar a practicar',
+  where: '¿A dónde va?', homeRow: /^Casa/, pickup: '¿Pasamos por usted aquí?', yes: 'Sí, pasen por mí aquí', price: 'A Casa', fixed: 'Este precio no va a cambiar.', book: 'Pedir este viaje',
+  searching: 'Buscando un conductor', skipWait: 'Saltar la espera', coming: /^Llega en|está por llegar$/, here: /ya llegó$/, number: 'Dígale este número a su conductor', riding: 'En camino a Casa',
+  arrived: 'Ya llegó.', pay: 'Todo bien, pagar al conductor', thanks: 'Gracias, Rosa', receiptButton: 'Ver su recibo', receipt: 'Recibo', settled: 'Usted dijo que todo estuvo bien',
+  back: 'Atrás', done: 'Listo', rides: 'Mis viajes', paid: /Pagado/,
+};
+
+async function firstRide(p, w) {
+  await p.open('/');
+  await p.see('welcome-language', w.headline);
+  await p.tap(w.language);
+  await p.see('welcome-name', w.nameTitle);
+  await p.write(w.nameLabel, 'Rosa');
+  await p.tap(w.next);
+  await p.see('welcome-role', w.role);
+  await p.tap(w.rider);
+  await p.see('welcome-home', w.home);
+  await p.tap(w.skip);
+  await p.see('welcome-practice', w.how);
+  await p.tap(w.start);
+
+  await p.see('ride-where-to', w.where);
+  p.taps = 0;
+  await p.tap(w.homeRow);
+  await p.see('ride-pickup', w.pickup);
+  await p.tap(w.yes);
+  await p.see('ride-price', w.price);
+  await p.reads(w.fixed);
+  const [price] = await p.amounts();
+  assert.ok(price >= 700, `the price is ${price} cents, under the lowest fare`);
+  await p.tap(w.book);
+  const { taps } = p;
+  await p.see('live-searching', w.searching);
+  assert.equal((await p.amounts())[0], price, 'the price changed after booking');
+
+  await p.tap(w.skipWait);
+  await p.see('live-driver-coming', w.coming);
+  await p.tap(w.skipWait);
+  await p.see('live-driver-here', w.here);
+  await p.heading(w.number).waitFor();
+  await p.tap(w.skipWait);
+  await p.see('live-in-trip', w.riding);
+  await p.tap(w.skipWait);
+  await p.see('done-arrived', w.arrived);
+  assert.ok((await p.amounts()).includes(price), 'the fare at the end is not the price that was booked');
+  await p.tap(w.pay);
+
+  await p.see('done-thanks', w.thanks);
+  assert.ok((await p.amounts()).includes(price), 'the amount paid is not the price that was booked');
+  await p.tap(w.receiptButton);
+  await p.see('receipt-paid', w.receipt);
+  await p.reads(w.settled);
+  assert.ok((await p.amounts()).includes(price), 'the receipt shows another price');
+  await p.tap(w.back);
+  await p.tap(w.done);
+  await p.heading(w.where).waitFor();
+  await p.tab(w.rides);
+  await p.see('my-rides', w.rides);
+  await p.reads(w.paid);
+  assert.ok((await p.amounts()).includes(price), 'the list of rides does not show the fare');
+  return taps;
+}
+
+export default [
+  {
+    name: 'First ride home, in English, in three taps',
+    async go(run) {
+      const p = await run.person({ motion: 'no-preference' });
+      const taps = await firstRide(p, EN);
+      assert.equal(taps, 3, `booking a ride home took ${taps} taps`);
+    },
+  },
+  {
+    name: 'First ride home, in Spanish',
+    async go(run) {
+      const p = await run.person({ lang: 'es', names: ['Rosa'] });
+      await firstRide(p, ES);
+    },
+  },
+];
