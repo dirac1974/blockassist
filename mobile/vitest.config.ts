@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 // Resolve mock paths via fileURLToPath rather than URL.pathname: on Windows the
-// latter yields a leading-slash, percent-encoded path (e.g. "/C:/Users/David%20S/…")
+// latter yields a leading-slash, percent-encoded path (e.g. "/C:/Users/My%20Name/…")
 // that Vitest cannot resolve when the home directory contains a space.
 const here = dirname(fileURLToPath(import.meta.url));
 

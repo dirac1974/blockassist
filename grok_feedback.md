@@ -53,7 +53,7 @@
 **Agent**: Full-project audit (Claude)
 **Task ID**: AUDIT-001
 **Changes Made**: Comprehensive audit + bug fixes across mobile + contracts.
-- **vitest.config.ts**: fixed Windows mock resolution (`URL.pathname` → `fileURLToPath`); this alone unblocked 5 test files / ~51 tests that could not load because the home path contains a space (`David%20S`).
+- **vitest.config.ts**: fixed Windows mock resolution (`URL.pathname` → `fileURLToPath`); this alone unblocked 5 test files / ~51 tests that could not load because the home path contains a space (percent-encoded).
 - **events.ts** `attendanceFactor`: corrected constants (`-0.1 + 0.2·log10`) to match the documented curve; the old form saturated to 1.0 at ~46k attendance, breaking multi-event stacking (and one test). Added `NaN` guard.
 - **format.ts** `timeAgo`: fixed "0 years ago" gap for days 360–364 (derive years from months).
 - **night-mode.ts**: night detection now keyed to `America/Los_Angeles` (was device-local `getHours()` — wrong for the Tourist-Mode traveler population and TZ-spoofable). Added `hourInZone`/`LAS_VEGAS_TZ`.
