@@ -1,0 +1,25 @@
+{
+  "name": "blockassist-devnet-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DEVNET-001: program-ID rewrite, devnet config initialisation and read-only deploy verification. Never creates keys.",
+  "type": "module",
+  "scripts": {
+    "set-program-ids": "tsx set-program-ids.ts",
+    "check-ids": "tsx set-program-ids.ts --check --ids program-ids.devnet.json",
+    "init-configs": "tsx init-configs.ts",
+    "verify-deploy": "tsx verify-deploy.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "tsx": "^4.19.2",
+    "typescript": "~5.3.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}
