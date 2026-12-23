@@ -80,12 +80,18 @@ export interface Account {
   subscribe(cb: () => void): Unsubscribe;
 }
 
+// What happens on the next practice ride. It goes back to 'smooth' once a ride has used it.
+export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
+
 // Practice only: lets one person see every side. Never present when capabilities().practice is false.
 export interface PracticeControls {
   speed(): 1 | 10 | 60;
   setSpeed(x: 1 | 10 | 60): void;
   skipToNextDeadline(rideId: string): void;
   now(): number;
+  nextTrip(): PracticeTrip;
+  setNextTrip(x: PracticeTrip): void;
+  riderSays(rideId: string): string | null; // the digits the simulated rider reads out to you, the driver; the screen adds the words
 }
 
 export interface Services {

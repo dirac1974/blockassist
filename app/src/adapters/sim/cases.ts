@@ -1,0 +1,145 @@
+import { RULES, refundFor, signWordFor, step } from '@blockassist/core';
+import type { LngLat, Place, Ride, RideEvent, RouteInfo } from '@blockassist/core';
+import { RideError, type Places, type ReviewCase } from '../../ports';
+import type { Lang } from '../../i18n/dictionary';
+import { lengthMeters, positionAlong } from '../geo/geometry';
+import { PRACTICE_HOME } from '../geo/places.data';
+import { sketchRoute } from '../geo/sketch';
+import { CAST_DRIVERS, chooseDriver } from './cast';
+import { STORIES, type Story } from './cases.data';
+import { invite } from './panels';
+import type { Sim } from './sim';
+import { caseEntry, type Roads } from './trips';
+import { roughTime } from './words';
+import { ME, NO_NEEDS, type CaseFile, type Entry, type World } from './world';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const METERS_PER_MILE = 1609.344;
+
+export const isWaiting = (e: Entry): boolean => e.file?.mine === 'invited';
+/** The same limit as in real panels: nobody holds more than this many cases at once. */
+export const MOST_OPEN = RULES.panel.maxOpenSeats;
+export const openCases = (world: World): Entry[] => world.entries.filter((e) => e.file && e.file.mine !== 'gone' && e.ride.state === 'panel');
+
+/** The story not told for the longest time. */
+export function nextStory(world: World): Story {
+  const { told } = world.cases;
+  return STORIES.find((s) => !told.includes(s.id)) ?? STORIES.reduce((a, b) => (told.lastIndexOf(a.id) <= told.lastIndexOf(b.id) ? a : b));
+}
+
+export interface StoryRoute { pickup: Place; dropoff: Place; route: RouteInfo; actual: CaseFile['actual']; sketch: CaseFile['sketch'] }
+
+/** Works out what was planned and what was driven, and keeps only a drawing nobody can place on a map. */
+export async function storyRoute(story: Story, places: Places, roads: Roads, seed: string): Promise<StoryRoute> {
+  const known = [PRACTICE_HOME, ...places.suggestions()];
+  const find = (id: string): Place => known.find((p) => p.id === id) ?? known[0]!;
+  const pickup = find(story.from);
+  const dropoff = find(story.to);
+  const route = await roads.between(pickup.at, dropoff.at);
+  let driven: { points: readonly LngLat[]; meters: number; seconds: number } = route;
+  if (story.via) {
+    const middle = find(story.via).at;
+    const [a, b] = await Promise.all([roads.between(pickup.at, middle), roads.between(middle, dropoff.at)]);
+    driven = { points: [...a.points, ...b.points], meters: a.meters + b.meters, seconds: a.seconds + b.seconds };
+  }
+  const share = 1 - Math.min(0.5, (story.shortBy ?? 0) / driven.meters);
+  return {
+    pickup, dropoff, route,
+    actual: { meters: Math.round(driven.meters * share), seconds: Math.round(driven.seconds * share) + (story.slowBy ?? 0) * 60 },
+    sketch: sketchRoute(share < 1 ? cutAfter(driven.points, share) : driven.points, seed),
+  };
+}
+
+function cutAfter(points: readonly LngLat[], share: number): LngLat[] {
+  const end = lengthMeters(points) * share;
+  const kept: LngLat[] = [];
+  let walked = 0;
+  for (const [i, p] of points.entries()) {
+    if (i > 0) walked += lengthMeters([points[i - 1]!, p]);
+    if (walked >= end) break;
+    kept.push(p);
+  }
+  return [...kept, positionAlong(points, share)!.at];
+}
+
+/**
+ * A finished practice ride between two invented people, taken through the real rules up to the moment neighbors are
+ * asked. While seats are being filled, one of them is kept for the person holding the phone: answering takes it, and
+ * stepping aside or not answering gives it to the next neighbor. Null if the rules find too few neighbors.
+ */
+export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null {
+  const now = sim.time();
+  const { chance } = sim;
+  const driver = chooseDriver(CAST_DRIVERS, NO_NEEDS, null, 'en', chance)!;
+  const minutes = (from: number, to: number) => chance.between(from, to) * MINUTE;
+  const told = minutes(20, 90);
+  const answered = minutes(10, 60);
+  const wait = 6 * MINUTE + (story.lateBy ?? 0) * MINUTE;
+  const drive = trip.actual.seconds * SECOND;
+  const endedAt = now - told - answered - minutes(1, 6 * 60);
+  const startedAt = endedAt - drive;
+  const arrivedAt = startedAt - 2 * MINUTE;
+  const acceptedAt = arrivedAt - wait;
+
+  const entry = caseEntry(sim.world(), chance, { ...trip, driver, bookedAt: acceptedAt - 5 * SECOND });
+  const fare = entry.ride.quote.totalCents;
+  const problemEvents: [number, RideEvent][] = [
+    [endedAt + told, {
+      type: 'report', by: story.by, kind: story.kind, statement: story[story.by]?.en ?? null,
+      askedCents: story.asks === null ? null : refundFor(fare, story.asks),
+    }],
+  ];
+  const other = story.by === 'rider' ? 'driver' : 'rider';
+  if (story[other]) problemEvents.push([endedAt + told + answered / 2, { type: 'statement', by: other, text: story[other].en }]);
+  // `offers` is a share of the fare in stories; an offer is an amount of money, so round it like a person would.
+  if (story.offers !== null) problemEvents.push([endedAt + told + answered / 2, { type: 'offer', by: 'driver', refundCents: Math.round(refundFor(fare, story.offers) / 50) * 50 }]);
+
+  const events: [number, RideEvent][] = [
+    [acceptedAt, { type: 'driver_accepts', by: 'driver', driver, signWord: signWordFor(entry.ride.id), promisedPickupAt: acceptedAt + 6 * MINUTE }],
+    [arrivedAt, { type: 'driver_arrives', by: 'driver' }],
+    [startedAt, { type: 'pin_tried', by: 'driver', matches: true }],
+    [endedAt, { type: 'end', by: 'driver', metersFromDropoff: story.shortBy ?? 15 }],
+    ...problemEvents,
+    [now, { type: 'ask_panel', by: story.by }],
+  ];
+  entry.ride = events.reduce((ride, [at, event]) => follow(ride, event, Math.round(at)), entry.ride);
+  entry.file = { story: story.id, sketch: trip.sketch, actual: trip.actual, mine: 'invited' };
+  if (!invite(sim, entry, 0) || entry.accepted.length < RULES.panel.quorum) return null;
+  entry.tasks = [{ at: entry.ride.problem!.panel!.phaseEndsAt - 10 * MINUTE, do: 'seat' }];
+  return entry;
+}
+
+function follow(ride: Ride, event: RideEvent, at: number): Ride {
+  const result = step(ride, event, at);
+  if (!result.ok) throw new RideError(result.error);
+  return result.ride;
+}
+
+const miles = (meters: number): number => Math.round((meters / METERS_PER_MILE) * 10) / 10;
+const minutesOf = (seconds: number): number => Math.max(1, Math.round(seconds / 60));
+
+export function reviewCase(entry: Entry, lang: Lang): ReviewCase {
+  const { ride, file } = entry;
+  const problem = ride.problem!;
+  const story = STORIES.find((s) => s.id === file!.story);
+  const offers = problem.offers.filter((o) => o.by === 'driver');
+  return {
+    id: ride.id,
+    kind: problem.kind,
+    fareCents: ride.quote.totalCents,
+    when: roughTime(ride.startedAt!, lang),
+    planned: { miles: miles(ride.quote.meters), minutes: minutesOf(ride.quote.seconds) },
+    actual: { miles: miles(file!.actual.meters), minutes: minutesOf(file!.actual.seconds) },
+    sketch: file!.sketch,
+    statements: {
+      rider: story?.rider?.[lang] ?? problem.statement.rider,
+      driver: story?.driver?.[lang] ?? problem.statement.driver,
+    },
+    askedCents: problem.askedCents,
+    offeredCents: offers.at(-1)?.refundCents ?? null,
+    closesAt: ride.settlement?.at ?? problem.panel!.phaseEndsAt,
+    myVote: problem.panel!.seats.find((s) => s.reviewerId === ME)?.vote ?? null,
+    result: ride.settlement ? { refundCents: ride.settlement.refundCents, votes: ride.settlement.votes ?? [] } : null,
+  };
+}
