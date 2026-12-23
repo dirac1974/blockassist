@@ -40,8 +40,9 @@ Migrations: `backend/supabase/migrations/`. Enums match the programs exactly: `e
 | `assistant_availability` | assistant (own row) | coarse location | geohash precision 5 (about 4.9 km cell); `expires_at` at most 1 h ahead, default 15 min; purged at expiry. |
 | `listings` | indexer | no | Mirror of `Listing`. |
 | `orders` | indexer | no | Mirror of `Escrow`; `state` = finalized, `state_hint` = confirmed (UI only). Profile ids resolved from linked wallets. |
-| `order_details` | customer | yes | Keyed by `order_id`; readable by the order's assistant once the mirror links them. |
-| `order_messages` | parties | yes | Insert only; no edit/delete by clients. |
+| `order_details` | customer | yes | Keyed by `order_id`; readable by the assistant from acceptance until the order ends. |
+| `order_messages` | parties | yes | Insert only; no edit/delete by clients. Closes 24 h after the order settles. |
+| `user_blocks` | blocker (own rows) | link only | Stops chat between the two, both ways. The blocked person cannot see the row. |
 | `evidence_objects` | parties | yes (files) | Path `<order uuid>/<uploader uuid>/<sha256>`; size 20 MiB; jpeg/png/heic/pdf. |
 | `disputes` | indexer | no | Mirror of `Case` (keyed by escrow, like the case PDA). |
 | `push_tokens` | owner | device token | Pruned on `DeviceNotRegistered`. |
@@ -50,7 +51,7 @@ Migrations: `backend/supabase/migrations/`. Enums match the programs exactly: `e
 | `indexer_cursors` | indexer | no | Last finalized signature per program. |
 | `audit_log` | triggers | no | Append-only; records column names changed, never values. |
 | `rate_limits` | functions/triggers | no | Fixed-window counters. |
-| `deletion_requests` | owner (insert), ops | no | Section 10. |
+| `deletion_requests` | owner (insert), hourly job | no | Section 10. |
 
 The mobile `OrderStatus` type (`mobile/types/index.ts`) has `open` and `expired`, which are not escrow states. When mobile switches to this backend it should use `escrow_state` for orders and `listing_state` for listings (mobile owns that change).
 
@@ -68,22 +69,25 @@ All tables have RLS on. `anon` has no grants. Clients use `authenticated`; mirro
 
 | Table | Select | Insert | Update / delete |
 |---|---|---|---|
-| `profiles` | public card columns (`id, display_name, is_assistant`) of non-deleted profiles; column grants hide `privy_did` | own `id` only | own row, `display_name` / `is_assistant` only |
+| `profiles` | public card columns (`id, display_name, is_assistant`) of non-deleted profiles; column grants hide `privy_did` | own `id` only | own row, `display_name` only. `is_assistant` is a service-role approval; official-looking names (`is_reserved_name`) are refused |
 | `staff_roles` | own | none | none |
 | `wallets` | own | none (function) | none |
-| `assistant_availability` | own, or rows with `available and expires_at > now()` | own, and only if `is_assistant` | own |
+| `assistant_availability` | own; matching is server-side (`match_assistants`, service role) | own, and only if `is_assistant` | own (update only if `is_assistant`) |
 | `listings` | all signed-in users (public chain data) | none | none |
-| `orders` | customer, expected assistant, accepted assistant, mediators | none | none |
-| `order_details` | customer; the order's assistant when the mirror's customer matches; mediators | customer as self | none |
-| `order_messages` | parties, mediators | party as self, order not `initialized`/`cancelled`, 30/min | none |
-| `evidence_objects` | parties, mediators | party as self, order `in_progress`/`awaiting_acceptance`/`disputed`, 20/h | none |
-| `storage.objects` (bucket `evidence`) | parties of the order in the path, mediators | path folder 1 = an order the caller is party to, folder 2 = caller | none (immutable: the hash is on-chain) |
+| `orders` | customer, expected assistant, accepted assistant, mediators* | none | none |
+| `order_details` | customer; the accepted assistant while the order is `in_progress`/`awaiting_acceptance`/`disputed`; mediators* | customer as self | none |
+| `order_messages` | parties, mediators* | party as self (`can_message`): order active or settled less than 24 h ago, no block between them, 30/min | none |
+| `user_blocks` | own (as blocker) | own | own (delete only) |
+| `evidence_objects` | parties, mediators* | party as self, order `in_progress`/`awaiting_acceptance`/`disputed`, 20/h | none |
+| `storage.objects` (bucket `evidence`) | parties of the order in the path, mediators* | `can_upload_evidence`: path is exactly `<order>/<caller>/<sha256>`, order active as for `evidence_objects`, at most 30 files per uploader and order | none (immutable: the hash is on-chain) |
 | `disputes` | parties, mediators | none | none |
 | `push_tokens` | own | own | own |
 | `deletion_requests` | own | own, `pending` | none |
 | `chain_events`, `indexer_cursors`, `notification_outbox`, `audit_log`, `rate_limits`, `wallet_link_challenges` | none | none | none |
 
-`ingest_chain_event`, `set_state_hint`, `purge_expired`, `process_deletion_request` are executable by `service_role` only.
+\* Only while the order has an open dispute case (`is_case_mediator`). Cases are not assigned to individual mediators yet: every mediator sees every open case.
+
+`ingest_chain_event`, `set_state_hint`, `purge_expired`, `process_deletion_request`, `process_pending_deletions`, `orphan_evidence`, `match_assistants` and `invoke_retention` are executable by `service_role` only. Supabase grants EXECUTE on new functions to clients by default; `backend/tests/sql.test.ts` fails when a migration forgets to revoke it.
 
 ## 6. Indexer
 
@@ -93,7 +97,7 @@ Edge function `indexer`, called every 15 s by Supabase Cron (pg_cron + pg_net) w
 2. **Parsing**: `getTransaction` (finalized); a failed transaction has no events. The programs emit with `emit_cpi!`, so events are inner instructions: a self-CPI addressed to the program, data = event tag + `sha256("event:<Name>")[0..8]` + borsh fields. An instruction counts only if its first account is that program's event authority PDA, which only the program can sign for (same rule as `sdk/src/events.ts`). Logs are not read. Layouts live in `EVENT_LAYOUTS` (`_shared/events.ts`); `backend/tests/idl-parity.test.ts` fails when they differ from `contracts/idl/*.json`. An event the build cannot decode, a response without inner instructions, or a listed transaction the node cannot return aborts the run with the cursor unmoved, instead of silently missing events.
 3. **Keys**: every escrow event carries `escrow`, every listing event `listing`, every dispute event `case` and `escrow`; the projection keys on those. Admin, pause, treasury and mediator-change events go to the ledger only. On creation the indexer also reads the `Escrow` / `Listing` account once for the immutable fields events do not carry (expected assistant, listing id, hashes, title, price); if that account is already closed those columns stay null.
 4. **Idempotency**: `chain_events` primary key `(signature, event_index)`, where `event_index` is the instruction's position among all inner instructions of the transaction; a duplicate is a no-op and projection runs only for newly inserted events. Losing the cursor and replaying from genesis changes nothing (tested).
-5. **Ordering**: a transition applies only when its `from` equals the mirrored state; otherwise it waits (`applied = false`) and is retried when the missing event lands. Events seen before their order's init wait the same way.
+5. **Ordering**: a transition applies only when its `from` equals the mirrored state; otherwise it waits (`applied = false`) and is retried when the missing event lands. Events seen before their order's init wait the same way. A dispute case seen before its order is linked, and its parties notified, when the order arrives.
 6. **Finality / reorgs**: state changes only from `finalized` (no rollback logic needed). A separate `confirmed` pass writes `state_hint` (+ slot) for UI responsiveness only; finalized state at or past the hint slot clears it. A confirmed tx that is later dropped leaves a stale hint that the UI ignores after 2 min.
 7. **Second provider**: before writing, the batch's finality is cross-checked with `getSignatureStatuses` on a different provider; disagreement aborts the run (threat model CC-2). RPC calls fail over across providers on transport errors, 429 and 5xx.
 8. **Latency target**: finalized state in the mirror within 60 s of the transaction (about 13 s finality + up to 15 s poll + processing); confirmed hint within 20 s.
@@ -123,11 +127,11 @@ The server never assigns an order, never sets or adjusts a price, and never pena
 
 Proposed defaults (owner + counsel to confirm): availability deleted at expiry; chat and order details 180 days after settlement unless a dispute is open; outbox 30 days; chain mirrors and `audit_log` kept (financial record; the chain is public and immutable anyway). `purge_expired()` runs every 15 min via pg_cron.
 
-Deletion requests (Nevada SB 370 / CCPA-style): the user files `deletion_requests`; ops runs `process_deletion_request`, which defers while a dispute involving the user is open, deletes chat, order details, evidence rows, tokens, availability and wallet links, unlinks the profile from mirror rows, blanks the profile, and returns the Storage paths that the calling function deletes through the Storage API. Target: completed within 45 days. On-chain history cannot be deleted; the privacy policy must say so (CC-6).
+Deletion requests (Nevada SB 370 / CCPA-style): the user files `deletion_requests`; pg_cron runs `process_pending_deletions()` hourly. A request is deferred while an escrow of the user is disputed or a case is open; otherwise chat, order details, listing descriptions, evidence rows, tokens, availability, blocks and wallet links are deleted, the profile is unlinked from mirror rows and blanked. Files can only be removed through the Storage API: the `retention` edge function deletes every evidence file no row refers to (files of deleted accounts at once, other unrecorded uploads after a day). pg_cron calls it hourly through `invoke_retention()`, which needs two Vault secrets per environment: `project_url` and `cron_secret` (same value as `CRON_SECRET`). **Without them files are not removed.** Target: completed within 45 days. On-chain history cannot be deleted; the privacy policy must say so (CC-6).
 
 ## 11. Rate limiting
 
-Postgres fixed-window counters (`hit_rate_limit`): chat 30/min per sender, evidence 20/h per uploader, wallet linking 10/h per profile. PostgREST requests are additionally limited at the Supabase gateway / a WAF in front of the project; push abuse is bounded because only triggers write the outbox.
+Postgres fixed-window counters (`hit_rate_limit`): chat 30/min per sender, evidence 20/h per uploader (and 30 files per order), wallet linking 10/h per profile. PostgREST requests are additionally limited at the Supabase gateway / a WAF in front of the project; push abuse is bounded because only triggers write the outbox.
 
 ## 12. RPC providers
 
@@ -219,5 +223,5 @@ sequenceDiagram
 1. Privy as a Supabase third-party auth issuer vs the `auth-exchange` function (section 4).
 2. Retention periods and the deletion SLA (section 10) need counsel sign-off; does a deleted user's evidence stay while the other party's dispute window is open?
 3. Mediator identity and console hosting (phase 6) decide who gets `staff_roles.mediator`.
-4. Should `order_details` be readable by the expected assistant before they accept (needed to decide), or only a summary?
+4. The expected assistant sees no order notes before accepting. If they need more to decide (for example a coarse area), the customer app must write it as a separate field.
 5. Listing titles are on-chain and public: confirm the app keeps them generic (no addresses or names).

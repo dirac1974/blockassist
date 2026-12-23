@@ -37,3 +37,17 @@ describe("seed.sql", () => {
     expect(listings).toEqual([{ title: "Grocery pickup (demo)" }]);
   }, 60_000);
 });
+
+describe("function privileges", () => {
+  // Supabase grants EXECUTE on every new public function to clients by default, so a migration that
+  // forgets to revoke it exposes a security definer function. New entries here need a reason.
+  it("clients can call only the row level security helpers", async () => {
+    const db = await freshDb();
+    const callable = async (role: string) => (await db.query<{ f: string }>(
+      `select proname as f from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege($1, oid, 'execute') order by 1`, [role])).rows.map((r) => r.f);
+    expect(await callable("anon")).toEqual([]);
+    expect(await callable("authenticated")).toEqual([
+      "can_message", "can_upload_evidence", "is_case_mediator", "is_case_mediator_path", "is_order_party", "is_order_party_path", "is_staff",
+    ]);
+  }, 60_000);
+});
