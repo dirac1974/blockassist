@@ -38,6 +38,7 @@ Crypto words are allowed only in `account` keys that start with `money.`. Browse
 
 ## Rules that keep pages alike
 - One `Screen` per route, one `title` (the level 1 heading), one primary `Button`, in `footer`. `Section` adds level 2 headings.
+- When the title becomes about something new, `Screen` scrolls to its top and gives a lost focus to the title; minutes that tick do not count. A page with its own heading: `<Text ref={useTitleFocus()} heading={1} tabIndex={-1}>`.
 - `Screen` spaces its children. Do not add outer padding, safe areas, the practice label or tabs.
 - Help shows by itself; `help={false}` hides it, a path changes where it goes. On a problem page pass `back={{ onPress }}` to step back inside a flow.
 - Colour from `useTheme().c`: green is go, marigold is the person holding the phone, red is help and danger. No other use.

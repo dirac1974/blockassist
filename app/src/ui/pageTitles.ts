@@ -14,3 +14,6 @@ export function pageTitleKey(segments: readonly string[]): PageTitleKey {
   const route = parts.join('/') === 'review/[id]' ? 'review/case' : parts.filter((s) => !s.startsWith('[')).join('/');
   return TITLES[route as keyof typeof TITLES] ?? 'page.lost';
 }
+
+/** What a title is about, without the minutes that tick: "6 minutes away" and "1 minute away" are the same page. */
+export const pageSubject = (title: string) => title.replace(/\d+\s*\S*/g, '#');

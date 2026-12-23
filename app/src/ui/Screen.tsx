@@ -4,12 +4,13 @@ import { KeyboardAvoidingView, Platform, ScrollView, View, type HostInstance, ty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pinsFooter } from './footerPin';
 import { BackButton, HelpButton } from './HeaderButtons';
+import { pageSubject } from './pageTitles';
 import { PracticeRibbon } from './PracticeRibbon';
 import { StreetBackdrop } from './StreetBackdrop';
 import { Text } from './Text';
 import { isWeb, useTheme } from './theme';
 import { radius, size, space } from './tokens';
-import { pageSubject, useTitleFocus } from './useTitleFocus';
+import { useTitleFocus } from './useTitleFocus';
 
 /** On wide windows the tab bar floats over the bottom of the panel; pages leave it this much room. */
 export const TabBarSpace = createContext(0);

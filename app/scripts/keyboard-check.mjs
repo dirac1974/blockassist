@@ -58,7 +58,7 @@ const PAGES = [
   ['welcome', {}, '/welcome'],
   ['where to', who.fresh, '/ride'],
   ['pickup', who.fresh, '/ride', [/^Home/], 'Pick you up here?'],
-  ['price', who.fresh, '/ride', [/^Home/, 'Yes, pick me up here'], 'To Home'],
+  ['price', who.fresh, '/ride', [/^Home/, 'Yes, pick me up here'], 'Your ride home'],
   ['where to, ride waiting', who.arrived, '/ride'],
   ['done', who.arrived, `/ride/done/${who.id}`],
   ['problem', who.arrived, `/problem/${who.id}`],

@@ -3,9 +3,6 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { HostInstance } from 'react-native';
 import { isWeb } from './theme';
 
-/** What a title is about, without the minutes that tick: "6 minutes away" and "1 minute away" are the same page. */
-export const pageSubject = (title: string) => title.replace(/\d+\s*\S*/g, '#');
-
 let firstPageShown = false;
 let last: Element | null = null; // what had the focus most recently
 if (isWeb && typeof document !== 'undefined') document.addEventListener('focusin', (e) => { last = e.target as Element; });
