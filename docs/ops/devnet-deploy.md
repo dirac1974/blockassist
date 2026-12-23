@@ -6,7 +6,7 @@
 
 > Keys are created by the owner on the owner's machine, stored outside the repository, and handed to GitHub only as secrets of the `devnet` environment. Claude never creates, sees or handles a private key; Claude only needs the **public** keys (step 6). Nothing in this document or the scripts prints a private key.
 
-> **`rides` is not deployed.** No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less his highest offer. The workflow and `deploy-programs.sh` refuse `rides` on every cluster but a local validator until the owner has decided on the jury (`docs/architecture/rides.md` §7). `all` means the other five.
+> **`rides` is not deployed.** No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered. The workflow and `deploy-programs.sh` refuse `rides` on every cluster but a local validator until the owner has decided on the jury (`docs/architecture/rides.md` §7). `all` means the other five.
 
 ---
 

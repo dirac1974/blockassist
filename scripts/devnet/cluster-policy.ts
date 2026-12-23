@@ -18,7 +18,7 @@ export const RESERVED_IDS: Readonly<Record<string, ReservedId>> = {
 };
 
 export const RESERVED_WARNING =
-  'no jury program exists: a ride dispute that the two sides do not end themselves goes to the driver after 7 days, less his highest offer. ' +
+  'no jury program exists: a ride dispute that the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered. ' +
   'rides must not be deployed to any cluster but localnet until the owner decides on the jury';
 
 export const LOCALNET_ONLY: readonly string[] = ['rides'];
