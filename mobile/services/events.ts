@@ -57,7 +57,7 @@ export const MOCK_LAS_VEGAS_EVENTS: Event[] = [
 export async function fetchUpcomingEvents(): Promise<Event[]> {
   // Eventbrite / Ticketmaster integration is ON HOLD. Supabase mirror only.
   const { data, error } = await supabase
-    .from<Event>('events')
+    .from('events')
     .select('*')
     .gte('startTime', new Date().toISOString())
     .order('startTime', { ascending: true })
@@ -66,7 +66,7 @@ export async function fetchUpcomingEvents(): Promise<Event[]> {
   if (error || !data || data.length === 0) {
     return MOCK_LAS_VEGAS_EVENTS;
   }
-  return data;
+  return data as Event[];
 }
 
 // --------------------------------------------------------------------------

@@ -62,7 +62,15 @@
         {
           "color": "#1a73e8"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to attach photos as delivery or dispute evidence.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to take photos as delivery or dispute evidence."
+        }
       ]
-    ]
+    ],
+    "scheme": "blockassist"
   }
 }

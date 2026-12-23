@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'mobile/**'
+      - 'sdk/**'
       - '.github/workflows/ci-mobile.yml'
   pull_request:
     paths:
       - 'mobile/**'
+      - 'sdk/**'
       - '.github/workflows/ci-mobile.yml'
 
 jobs:
@@ -31,7 +33,17 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            mobile/package-lock.json
+            sdk/package-lock.json
+
+      # mobile depends on "@blockassist/sdk": "file:../sdk" (types + dist), so build it first.
+      - name: Build SDK
+        if: steps.lockfile.outputs.exists == 'true'
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
 
       - name: Install
         if: steps.lockfile.outputs.exists == 'true'
