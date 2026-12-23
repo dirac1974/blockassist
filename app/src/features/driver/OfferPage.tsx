@@ -8,6 +8,7 @@ import { useNow, usePracticeSpeed, useServices } from '@/state';
 import { Button, Price, Screen, Text, space, useTheme } from '@/ui';
 import { areaOf, destinationBefore } from './areas';
 import { FooterNote, NeedsList, useMapPadding, useSpoken, useSpokenOnce } from './parts';
+import { signName } from './signName';
 import { useTry } from './useTry';
 
 type Offer = NonNullable<ReturnType<DriverDesk['currentOffer']>>;
@@ -21,7 +22,8 @@ const inTens = (seconds: number) => Math.ceil(seconds / 10) * 10;
 export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () => void }) {
   const t = useT('driver');
   const words = useT('common');
-  const { wide } = useTheme();
+  const { wide, short, textScale } = useTheme();
+  const compact = short && textScale < 1.3; // a small phone: all of the offer has to show without scrolling
   const { driver } = useServices();
   const { busy, error, run } = useTry();
   const { ride } = offer;
@@ -42,30 +44,32 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
       map={wide ? (
         <RideMap
           accessibilityLabel={t('offer.map', { area: areaName, place: to.name })}
-          pickup={{ at: area.middle }} dropoff={to.sign} words={{ you: t('offer.mapSign') }} padding={padding}
+          pickup={{ at: area.middle }} dropoff={{ at: to.sign.at, name: signName(to.sign.name) }} words={{ you: t('offer.mapSign') }} padding={padding}
         />
       ) : undefined}
       footer={(
         <>
-          <TimeLeft left={left} />
+          <TimeLeft left={left} compact={compact} />
           <FooterNote error={error} />
-          <View style={{ gap: space.md, pointerEvents: ready ? 'auto' : 'none' }}>
-            <Button label={t('offer.accept')} loading={busy} onPress={() => void run(() => driver.acceptOffer(ride.id))} />
-            <Button kind="secondary" label={t('offer.decline')} onPress={() => { onDecline(); void run(() => driver.declineOffer(ride.id)); }} />
+          <View style={{ flexDirection: compact ? 'row-reverse' : 'column', gap: space.md, pointerEvents: ready ? 'auto' : 'none' }}>
+            <View style={compact && { flexGrow: 1 }}><Button label={t(compact ? 'offer.acceptShort' : 'offer.accept')} loading={busy} onPress={() => void run(() => driver.acceptOffer(ride.id))} /></View>
+            <View><Button kind="secondary" label={t('offer.decline')} onPress={() => { onDecline(); void run(() => driver.declineOffer(ride.id)); }} /></View>
           </View>
           <Text variant="small" align="center">{t('offer.noPenalty')}</Text>
         </>
       )}
     >
-      <Price variant="hero" cents={ride.quote.totalCents} />
-      <View style={{ gap: space.lg }}>
-        <Leg sign="you" place={areaName} detail={t('offer.pickup', { minutes: away, miles: words('distance.miles', { count: miles(offer.pickupMeters) }) })} />
-        <Leg
-          sign="sign" place={to.name}
-          detail={t('offer.trip', { minutes: words('time.minutes', { count: minutes(ride.route.seconds) }), miles: words('distance.miles', { count: miles(ride.route.meters) }) })}
-        />
+      <View style={{ gap: compact ? space.sm : space.xl }}>
+        <Price variant="hero" cents={ride.quote.totalCents} />
+        <View style={{ gap: compact ? space.md : space.lg }}>
+          <Leg compact={compact} sign="you" place={areaName} detail={t('offer.pickup', { minutes: away, miles: words('distance.miles', { count: miles(offer.pickupMeters) }) })} />
+          <Leg
+            compact={compact} sign="sign" place={to.name}
+            detail={t('offer.trip', { minutes: words('time.minutes', { count: minutes(ride.route.seconds) }), miles: words('distance.miles', { count: miles(ride.route.meters) }) })}
+          />
+        </View>
+        <NeedsList needs={ride.needs} />
       </View>
-      <NeedsList needs={ride.needs} />
     </Screen>
   );
 }
@@ -81,14 +85,14 @@ function useReady(): boolean {
 }
 
 /** The marker has the colour of the same sign on the map. */
-function Leg({ sign, place, detail }: { sign: 'you' | 'sign'; place: string; detail: string }) {
+function Leg({ sign, place, detail, compact }: { sign: 'you' | 'sign'; place: string; detail: string; compact: boolean }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row', gap: space.lg }}>
       <View aria-hidden style={{ width: 10, borderRadius: 5, backgroundColor: c[sign], borderWidth: 1.5, borderColor: sign === 'you' ? c.ink : c.goEdge }} />
       <View style={{ flex: 1 }}>
-        <Text variant="placeBig">{place}</Text>
-        <Text variant="lead">{detail}</Text>
+        <Text variant={compact ? 'place' : 'placeBig'}>{place}</Text>
+        <Text variant={compact ? 'body' : 'lead'}>{detail}</Text>
       </View>
     </View>
   );
@@ -101,12 +105,12 @@ function useSecondsLeft(until: number): number {
 }
 
 /** In steps of ten, and no red: there is always another ride. */
-function TimeLeft({ left }: { left: number }) {
+function TimeLeft({ left, compact }: { left: number; compact: boolean }) {
   const { c } = useTheme();
   const t = useT('driver');
   return (
-    <View style={{ gap: space.xs }}>
-      <View aria-hidden style={{ height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: c.line, overflow: 'hidden' }}>
+    <View style={compact ? { flexDirection: 'row-reverse', alignItems: 'center', gap: space.md } : { gap: space.xs }}>
+      <View aria-hidden style={{ flex: compact ? 1 : undefined, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: c.line, overflow: 'hidden' }}>
         <View style={{ flex: 1, width: `${Math.min(1, left / FULL) * 100}%`, backgroundColor: c.goText }} />
       </View>
       <Text variant="small">{left > 10 ? t('offer.open', { count: inTens(left) }) : t('offer.closing')}</Text>

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { RULES, type Ride } from '@blockassist/core';
 import { useLanguage, useT } from '@/i18n';
 import { useNow, useRiderSays, useServices } from '@/state';
-import { Busy, Button, ConfirmDialog, MatchSign, PinPad, Screen, Text, useTheme } from '@/ui';
+import { Busy, Button, ConfirmDialog, MatchSign, PinPad, PracticeBox, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { FooterNote, NeedsList, useSpoken } from './parts';
-import { PracticeBox, RiderSpeech } from './PracticeBox';
+import { RiderSpeech } from './RiderSpeech';
 import { useTry, type Try } from './useTry';
 import { atTime } from './when';
 
@@ -84,10 +84,7 @@ function LeaveRule({ ride, text }: { ride: Ride; text: 'pickup.leaveAt' | 'locke
     <>
       <Text role="status" aria-live="polite">{mayLeave ? t('pickup.mayLeave') : t(text, { time: atTime(mayLeaveAt(ride), lang) })}</Text>
       {practice && !mayLeave ? (
-        <PracticeBox>
-          <Text variant="small">{t('practice.wait')}</Text>
-          <Button kind="quiet" icon="skip" label={t('practice.skipWait')} onPress={skip} />
-        </PracticeBox>
+        <PracticeBox onSkip={skip}>{t('practice.wait')}</PracticeBox>
       ) : null}
     </>
   );
@@ -101,14 +98,15 @@ function TypeNumber({ ride, onBack }: { ride: Ride; onBack: () => void }) {
   const { busy, error, run } = useTry();
   const name = ride.rider.firstName;
   const map = usePickupMap(ride);
+  const { narrow } = useTheme();
   const left = RULES.start.maxPinAttempts - ride.pinAttempts;
   const submit = (pin: string) => void run(() => driver.tryPin(ride.id, pin)).then(() => setDigits(''));
   return (
-    <Screen title={t('pin.title')} map={map}>
+    <Screen title={narrow ? t('pin.titleShort') : t('pin.title', { name })} map={map}>
       {practice ? <RiderSpeech name={name} photo={ride.rider.photo ?? ride.rider.id} digits={says} /> : <Text variant="lead">{t('pin.lead', { name })}</Text>}
       <PinPad
         value={digits} onChange={setDigits} onComplete={submit} disabled={busy}
-        error={error ?? (ride.pinAttempts > 0 ? t('pin.wrong', { count: left }) : null)}
+        error={error ?? (ride.pinAttempts > 0 ? t('pin.wrong', { count: left, name }) : null)}
       />
       <Button kind="quiet" label={t('pin.back')} onPress={onBack} />
     </Screen>

@@ -3,10 +3,9 @@ import { View } from 'react-native';
 import { RULES, formatUsd, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useDriverOnline, useNow, useOffer, useServices } from '@/state';
-import { Button, FactRow, ListRow, Notice, Price, Screen, Text, useTheme } from '@/ui';
+import { Button, FactRow, ListRow, Notice, PracticeBox, Price, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { FooterNote, useSpoken } from './parts';
-import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 import { useWhen } from './when';
 
@@ -81,10 +80,7 @@ function Earned({ ride, onLeave }: Props) {
         <ListRow icon="flag" title={t('done.report')} detail={t('done.reportDetail')} to={{ pathname: '/problem/[id]', params: { id: ride.id } }} />
       ) : null}
       {practice && ride.state === 'ended' ? (
-        <PracticeBox>
-          <Text variant="small">{t('practice.payout')}</Text>
-          <Button kind="quiet" icon="skip" label={t('practice.skipPayout')} onPress={() => practice.skipToNextDeadline(ride.id)} />
-        </PracticeBox>
+        <PracticeBox onSkip={() => practice.skipToNextDeadline(ride.id)}>{t('practice.payout')}</PracticeBox>
       ) : null}
     </Screen>
   );

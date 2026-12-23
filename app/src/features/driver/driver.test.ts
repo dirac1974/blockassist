@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Place, Ride } from '@blockassist/core';
 import { areaOf, destinationBefore } from './areas';
 import { earned, sortRides, today } from './money';
+import { signName } from './signName';
+import { inTheCar } from './underWay';
 
 const say = ((key: string) => key) as never;
 const place = (kind: Place['kind']): Place => ({ id: 'p', kind, name: '418 Maple Street', detail: 'Unit 2', at: [-115.2, 36.15] });
@@ -27,6 +29,14 @@ describe('before the driver accepts', () => {
   });
 });
 
+describe('map signs', () => {
+  it('shorten a long name at a comma or between words', () => {
+    expect(signName('Bellagio')).toBe('Bellagio');
+    expect(signName('Whole Foods, Town Square')).toBe('Whole Foods');
+    expect(signName('Clark County Government Center')).toBe('Clark County…');
+  });
+});
+
 describe('earnings', () => {
   const now = new Date(2026, 11, 23, 15).getTime();
   const ride = (state: Ride['state'], more: Partial<Ride> = {}) => ({ state, endedAt: now - 1000, settlement: null, stateDeadlineAt: now, quote: { totalCents: 1000 }, ...more }) as Ride;
@@ -43,5 +53,12 @@ describe('earnings', () => {
   it('puts every finished ride in exactly one list', () => {
     const { arriving, held, past } = sortRides([ride('ended'), paid, ride('agreeing'), ride('panel'), ride('safety_hold'), cancelled, ride('in_trip')]);
     expect([arriving.length, held.length, past.length]).toEqual([1, 3, 2]);
+  });
+
+  it('keeps a trip on the Drive page after the driver reported it, until it has ended', () => {
+    const reported = ride('safety_hold', { endedAt: null, held: { from: 'in_trip', at: now, by: 'driver' } });
+    expect(inTheCar(reported)).toBe(true);
+    expect(sortRides([reported]).held).toEqual([]);
+    expect(sortRides([{ ...reported, endedAt: now }]).held).toHaveLength(1);
   });
 });

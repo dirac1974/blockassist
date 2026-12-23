@@ -3,6 +3,7 @@ import { useSegments } from 'expo-router';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Role } from '@blockassist/core';
+import { useBusyDriving } from '@/features/driver/useBusyDriving';
 import { useMe } from '@/state';
 import { TabBar, useTheme } from '@/ui';
 import { TAB_SETS } from '@/ui/TabBar';
@@ -20,24 +21,32 @@ function useMode(): Role {
   return me?.mode ?? 'rider';
 }
 
+/** Like a live ride of a rider: during an offer or a drive the whole page is about that one thing. */
+function useNoTabs(): boolean {
+  const [, section, page] = useSegments() as string[];
+  const busy = useBusyDriving();
+  return busy && section === 'drive' && page !== 'earnings';
+}
+
 export default function TabsLayout() {
   const { c, wide } = useTheme();
   const insets = useSafeAreaInsets();
   const mode = useMode();
+  const noTabs = useNoTabs();
   const [barHeight, setBarHeight] = useState(0);
   return (
-    <InTabs value>
-      <TabBarSpace value={wide ? barHeight : 0}>
+    <InTabs value={!noTabs}>
+      <TabBarSpace value={wide && !noTabs ? barHeight : 0}>
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.ground } }}
-          tabBar={({ state }) => (
+          tabBar={({ state }) => (noTabs ? null : (
             <TabBar
               mode={mode}
               current={state.routes[state.index]?.name ?? ''}
               bottomInset={insets.bottom}
               onHeight={setBarHeight}
             />
-          )}
+          ))}
         >
           {TAB_ROUTES.map((name) => <Tabs.Screen key={name} name={name} />)}
         </Tabs>

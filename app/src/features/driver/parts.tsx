@@ -10,8 +10,6 @@ const NEEDS: { key: keyof Needs; icon: IconName }[] = [
   { key: 'wheelchair', icon: 'wheelchair' }, { key: 'walker', icon: 'walker' }, { key: 'doorHelp', icon: 'door' }, { key: 'serviceAnimal', icon: 'animal' },
 ];
 
-export const hasNeeds = (needs: Needs): boolean => NEEDS.some(({ key }) => needs[key]);
-
 export function NeedsList({ needs }: { needs: Needs }) {
   const t = useT('driver');
   const wanted = NEEDS.filter(({ key }) => needs[key]);

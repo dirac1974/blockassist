@@ -4,6 +4,7 @@ import { RideMap } from '@/map/RideMap';
 import { useDriverPosition, useWayToPickup } from '@/state';
 import { useTheme } from '@/ui';
 import { useMapPadding } from './parts';
+import { signName } from './signName';
 
 export function DriveMap({ ride, label }: { ride: Ride; label: string }) {
   const t = useT('driver');
@@ -16,7 +17,7 @@ export function DriveMap({ ride, label }: { ride: Ride; label: string }) {
     <RideMap
       accessibilityLabel={label}
       pickup={toPickup ? ride.pickup : null}
-      dropoff={toPickup ? null : textScale >= 1.5 ? { at: ride.dropoff.at, name: t('trip.mapSign') } : ride.dropoff} // a long name has no room beside Help
+      dropoff={toPickup ? null : { at: ride.dropoff.at, name: textScale >= 1.5 ? t('trip.mapSign') : signName(ride.dropoff.name) }} // no name has room beside Help at large text
       route={toPickup ? way?.points ?? null : ride.route.points}
       car={position ? { at: position.at, bearing: position.bearing, color: ride.driver?.car.colorHex } : null}
       interactive={wide}

@@ -2,18 +2,12 @@ import { dictionary } from './dictionary';
 
 export const driver = dictionary(
   {
-    'practice.label': 'Practice',
-    'practice.says': 'Practice: {name} reads you four numbers',
-    'practice.number': 'My number is',
+    'practice.says': '{name} says',
     'practice.numberSpoken': '{name} says: my number is {digits}',
-    'practice.looking': '{name} is looking for the number',
+    'practice.looking': '{name} is looking for it',
     'practice.carMoves': 'The car moves by itself here. Stay where you are.',
-    'practice.toPickup': 'Skip to the pickup',
-    'practice.toDropoff': 'Skip to the drop-off',
     'practice.wait': 'You do not have to wait ten real minutes here.',
-    'practice.skipWait': 'Skip the wait',
     'practice.payout': 'You do not have to wait a real day here.',
-    'practice.skipPayout': 'Skip to the payment',
     'practice.money': 'This is practice money. Nobody pays it out.',
 
     'error.moved': 'This ride has already moved on. This page now shows where it stands.',
@@ -52,6 +46,7 @@ export const driver = dictionary(
     'offer.pickup': 'Pickup: {minutes}, {miles}',
     'offer.trip': 'Ride: {minutes}, {miles}',
     'offer.accept': 'Accept this ride',
+    'offer.acceptShort': 'Accept',
     'offer.decline': 'No thanks',
     'offer.noPenalty': '“No thanks” has no penalty.',
     'offer.open': 'Open for about {count} more seconds',
@@ -62,7 +57,7 @@ export const driver = dictionary(
 
     'need.wheelchair': 'Rides in a wheelchair or scooter',
     'need.walker': 'Has a walker for the trunk',
-    'need.doorHelp': 'Wants help to and from the door',
+    'need.doorHelp': 'Wants door-to-door help',
     'need.serviceAnimal': 'Brings a service animal',
 
     'way.title': '{minutes} to {name}',
@@ -96,10 +91,11 @@ export const driver = dictionary(
     'pickup.leaveYes': 'Yes, leave',
     'pickup.leaveNo': 'Keep waiting',
 
-    'pin.title': 'The number',
+    'pin.titleShort': 'Ask for the number',
+    'pin.title': 'Ask {name} for the number',
     'pin.lead': 'Ask {name} for the four numbers. Type them to start.',
     'pin.back': 'Show the word again',
-    'pin.wrong': { one: 'No match. {count} try left.', other: 'No match. {count} tries left.' },
+    'pin.wrong': { one: 'That did not match. Ask {name} to read it again. {count} try left.', other: 'That did not match. Ask {name} to read it again. {count} tries left.' },
 
     'locked.title': 'This ride cannot start',
     'locked.why': 'Five numbers did not match. This may be the wrong car or the wrong person.',
@@ -217,18 +213,12 @@ export const driver = dictionary(
     'area.henderson': 'Henderson',
   },
   {
-    'practice.label': 'Práctica',
-    'practice.says': 'Práctica: {name} le lee cuatro números',
-    'practice.number': 'Mi número es',
+    'practice.says': '{name} dice',
     'practice.numberSpoken': '{name} dice: mi número es {digits}',
-    'practice.looking': '{name} está buscando el número',
+    'practice.looking': '{name} lo está buscando',
     'practice.carMoves': 'Aquí el auto se mueve solo. Quédese donde está.',
-    'practice.toPickup': 'Saltar hasta la recogida',
-    'practice.toDropoff': 'Saltar hasta el destino',
     'practice.wait': 'Aquí no tiene que esperar diez minutos de verdad.',
-    'practice.skipWait': 'Saltar la espera',
     'practice.payout': 'Aquí no tiene que esperar un día de verdad.',
-    'practice.skipPayout': 'Saltar hasta el pago',
     'practice.money': 'Es dinero de práctica. Nadie se lo paga.',
 
     'error.moved': 'Este viaje ya cambió. Esta página muestra ahora cómo está.',
@@ -267,6 +257,7 @@ export const driver = dictionary(
     'offer.pickup': 'Recogida: {minutes}, {miles}',
     'offer.trip': 'Viaje: {minutes}, {miles}',
     'offer.accept': 'Aceptar este viaje',
+    'offer.acceptShort': 'Aceptar',
     'offer.decline': 'No, gracias',
     'offer.noPenalty': '“No, gracias” no tiene penalización.',
     'offer.open': 'Disponible unos {count} segundos más',
@@ -276,7 +267,7 @@ export const driver = dictionary(
     'offer.mapSign': 'Zona de recogida',
 
     'need.wheelchair': 'Viaja en silla de ruedas o scooter',
-    'need.walker': 'Lleva un andador para el maletero',
+    'need.walker': 'Andador para el maletero',
     'need.doorHelp': 'Quiere ayuda hasta la puerta',
     'need.serviceAnimal': 'Lleva un animal de servicio',
 
@@ -311,10 +302,11 @@ export const driver = dictionary(
     'pickup.leaveYes': 'Sí, irme',
     'pickup.leaveNo': 'Seguir esperando',
 
-    'pin.title': 'El número',
+    'pin.titleShort': 'Pida el número',
+    'pin.title': 'Pida el número a {name}',
     'pin.lead': 'Pida a {name} los cuatro números. Escríbalos para empezar.',
     'pin.back': 'Mostrar la palabra otra vez',
-    'pin.wrong': { one: 'No coincide. Queda {count} intento.', other: 'No coincide. Quedan {count} intentos.' },
+    'pin.wrong': { one: 'No coincidió. Pida a {name} que lo repita. Queda {count} intento.', other: 'No coincidió. Pida a {name} que lo repita. Quedan {count} intentos.' },
 
     'locked.title': 'Este viaje no puede empezar',
     'locked.why': 'Cinco números no coincidieron. Quizás es otro auto u otra persona.',

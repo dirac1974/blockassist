@@ -2,10 +2,9 @@ import { useState } from 'react';
 import type { Ride } from '@blockassist/core';
 import { clock, minutes, useLanguage, useT } from '@/i18n';
 import { useDriverPosition, useServices } from '@/state';
-import { Button, ConfirmDialog, Screen, Text, useTheme } from '@/ui';
+import { Button, ConfirmDialog, PracticeBox, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken, useSpokenOnce } from './parts';
-import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 
 /** Closer than this the map may simply be wrong, so nobody is asked "are you sure". */
@@ -48,10 +47,7 @@ export function OnTheWay({ ride }: { ride: Ride }) {
       <RiderLine ride={ride} label={ride.promisedPickupAt ? t('way.told', { name, time: clock(ride.promisedPickupAt, lang) }) : undefined} />
       <NeedsList needs={ride.needs} />
       {practice && !there ? (
-        <PracticeBox>
-          <Text variant="small">{t('practice.carMoves')}</Text>
-          <Button kind="quiet" icon="skip" label={t('practice.toPickup')} onPress={() => practice.skipToNextDeadline(ride.id)} />
-        </PracticeBox>
+        <PracticeBox onSkip={() => practice.skipToNextDeadline(ride.id)}>{t('practice.carMoves')}</PracticeBox>
       ) : null}
       <Button kind="quiet" label={t('way.cannot')} onPress={() => setAsking('cancel')} />
 

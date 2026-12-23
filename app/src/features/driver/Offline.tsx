@@ -2,15 +2,14 @@ import { View } from 'react-native';
 import { useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useEarnings, useNow, useServices } from '@/state';
-import { Button, Icon, ListRow, Price, Screen, Section, Text, space } from '@/ui';
+import { Button, Icon, ListRow, PracticeBox, Price, Screen, Section, Text, space } from '@/ui';
 import { today } from './money';
 import { FooterNote, useMapPadding } from './parts';
-import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 
 export function Offline() {
   const t = useT('driver');
-  const { driver, practice } = useServices();
+  const { driver } = useServices();
   const { rides } = useEarnings();
   const { cents, count } = today(rides, useNow());
   const { busy, error, run } = useTry();
@@ -37,7 +36,7 @@ export function Offline() {
           ))}
         </Section>
       )}
-      {practice ? <PracticeBox><Text variant="small">{t('offline.practice')}</Text></PracticeBox> : null}
+      <PracticeBox>{t('offline.practice')}</PracticeBox>
       <ListRow icon="car" title={t('offline.setup')} to="/drive-setup" />
     </Screen>
   );
