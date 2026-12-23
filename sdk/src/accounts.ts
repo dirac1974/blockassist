@@ -44,6 +44,45 @@ export enum FinalizeMode {
   Optimistic = 'Optimistic',
 }
 
+// Matches rides `RideState` variant for variant, in on-chain order.
+export enum RideStatus {
+  Booked = 'Booked',
+  OnTheWay = 'OnTheWay',
+  Arrived = 'Arrived',
+  InTrip = 'InTrip',
+  Ended = 'Ended',
+  Agreeing = 'Agreeing',
+  Panel = 'Panel',
+  Settled = 'Settled',
+  Cancelled = 'Cancelled',
+}
+export const RIDE_STATUS_ORDER: readonly RideStatus[] = [
+  RideStatus.Booked,
+  RideStatus.OnTheWay,
+  RideStatus.Arrived,
+  RideStatus.InTrip,
+  RideStatus.Ended,
+  RideStatus.Agreeing,
+  RideStatus.Panel,
+  RideStatus.Settled,
+  RideStatus.Cancelled,
+];
+
+// What ended a ride (rides `SettledBy`, in events only).
+export enum RideSettledBy {
+  Cancel = 'Cancel',
+  Rider = 'Rider',
+  Clock = 'Clock',
+  Agreement = 'Agreement',
+  Panel = 'Panel',
+  Fallback = 'Fallback',
+}
+
+export enum RideParty {
+  Rider = 'Rider',
+  Driver = 'Driver',
+}
+
 // Amounts are USDC base units (bigint); timestamps are unix seconds (bigint, 0 = not set).
 export interface EscrowAccount {
   customer: PublicKey;
@@ -134,6 +173,34 @@ export interface AssistantProfileAccount {
   bump: number;
 }
 
+export interface RideAccount {
+  rider: PublicKey;
+  driver: PublicKey;
+  // Paid the rent and gets it back from close_ride.
+  payer: PublicKey;
+  rideId: Uint8Array;
+  termsHash: Uint8Array;
+  usdcMint: PublicKey;
+  fare: bigint;
+  status: RideStatus;
+  bookedAt: bigint;
+  acceptedAt: bigint;
+  arrivedAt: bigint;
+  startedAt: bigint;
+  endedAt: bigint;
+  endedByTimeout: boolean;
+  disputedAt: bigint;
+  settledAt: bigint;
+  // How much of the fare would go back to the rider; null when that side has not offered.
+  riderOffer: bigint | null;
+  driverOffer: bigint | null;
+  highestDriverOffer: bigint | null;
+  // Owed and not yet paid out.
+  riderDue: bigint;
+  driverDue: bigint;
+  bump: number;
+}
+
 // Every config: admin, pendingAdmin (null when no transfer is proposed), paused (entry actions only).
 export interface AdminConfig {
   admin: PublicKey;
@@ -158,6 +225,10 @@ export interface DisputeConfigAccount extends AdminConfig {
   usdcMint: PublicKey;
   bump: number;
 }
+export interface RidesConfigAccount extends AdminConfig {
+  usdcMint: PublicKey;
+  bump: number;
+}
 
 // ---------------------------------------------------------------- conversion helpers
 
@@ -165,6 +236,7 @@ export interface DisputeConfigAccount extends AdminConfig {
 type Raw = Record<string, any>;
 
 const big = (v: BN): bigint => BigInt(v.toString());
+const optionalBig = (v: BN | null): bigint | null => (v === null ? null : big(v));
 const bytes = (v: number[]): Uint8Array => Uint8Array.from(v);
 // The on-chain default (all-zero) key means "none".
 function optionalKey(k: PublicKey): PublicKey | null {
@@ -281,6 +353,34 @@ export function decodeAssistantProfile(data: Uint8Array): AssistantProfileAccoun
   return { assistant: r.assistant, metadataHash: bytes(r.metadataHash), active: r.active, registeredAt: big(r.registeredAt), bump: r.bump };
 }
 
+export function decodeRide(data: Uint8Array): RideAccount {
+  const r = decodeRaw('rides', 'ride', data);
+  return {
+    rider: r.rider,
+    driver: r.driver,
+    payer: r.payer,
+    rideId: bytes(r.rideId),
+    termsHash: bytes(r.termsHash),
+    usdcMint: r.usdcMint,
+    fare: big(r.fare),
+    status: enumVariant(r.state, RIDE_STATUS_ORDER, 'RideState'),
+    bookedAt: big(r.bookedAt),
+    acceptedAt: big(r.acceptedAt),
+    arrivedAt: big(r.arrivedAt),
+    startedAt: big(r.startedAt),
+    endedAt: big(r.endedAt),
+    endedByTimeout: r.endedByTimeout,
+    disputedAt: big(r.disputedAt),
+    settledAt: big(r.settledAt),
+    riderOffer: optionalBig(r.riderOffer),
+    driverOffer: optionalBig(r.driverOffer),
+    highestDriverOffer: optionalBig(r.highestDriverOffer),
+    riderDue: big(r.riderDue),
+    driverDue: big(r.driverDue),
+    bump: r.bump,
+  };
+}
+
 function adminFields(r: Raw): AdminConfig {
   return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), paused: r.paused };
 }
@@ -300,6 +400,11 @@ export function decodeCollateralConfig(data: Uint8Array): CollateralConfigAccoun
 export function decodeDisputeConfig(data: Uint8Array): DisputeConfigAccount {
   const r = decodeRaw('dispute', 'disputeConfig', data);
   return { ...adminFields(r), mediator: r.mediator, usdcMint: r.usdcMint, bump: r.bump };
+}
+
+export function decodeRidesConfig(data: Uint8Array): RidesConfigAccount {
+  const r = decodeRaw('rides', 'ridesConfig', data);
+  return { ...adminFields(r), usdcMint: r.usdcMint, bump: r.bump };
 }
 
 // ---------------------------------------------------------------- fetchers (null when the account does not exist)
@@ -329,6 +434,8 @@ export const fetchCollateralLock = (c: Connection, ids: ProgramIds, address: Pub
   fetchDecoded(c, address, ids.collateral, decodeCollateralLock, commitment);
 export const fetchAssistantProfile = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
   fetchDecoded(c, address, ids.registry, decodeAssistantProfile, commitment);
+export const fetchRide = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.rides, decodeRide, commitment);
 export const fetchEscrowConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
   fetchDecoded(c, configPda(ids.escrow), ids.escrow, decodeEscrowConfig, commitment);
 export const fetchMarketplaceConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
@@ -337,3 +444,5 @@ export const fetchCollateralConfig = (c: Connection, ids: ProgramIds, commitment
   fetchDecoded(c, configPda(ids.collateral), ids.collateral, decodeCollateralConfig, commitment);
 export const fetchDisputeConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
   fetchDecoded(c, configPda(ids.dispute), ids.dispute, decodeDisputeConfig, commitment);
+export const fetchRidesConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.rides), ids.rides, decodeRidesConfig, commitment);

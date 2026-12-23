@@ -1,3 +1,4 @@
+import { BN } from '@coral-xyz/anchor';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
 import * as sdk from '../src/index.js';
@@ -18,6 +19,8 @@ const escrow = sdk.escrowPda(ids, orderId, customer);
 const caseKey = sdk.casePda(ids, escrow);
 const collateral = sdk.collateralPda(ids, assistant);
 const listing = sdk.listingPda(ids, listingId, assistant);
+// The customer rides, the assistant drives.
+const ride = sdk.ridePda(ids, customer, orderId);
 
 // On-chain field values the IDL's account-field seeds refer to (e.g. "escrow.orderId").
 const fields: Record<string, Uint8Array> = {
@@ -32,6 +35,9 @@ const fields: Record<string, Uint8Array> = {
   'listing.usdcMint': usdcMint.toBytes(),
   'case.usdcMint': usdcMint.toBytes(),
   'collateral.usdcMint': usdcMint.toBytes(),
+  'ride.rider': customer.toBytes(),
+  'ride.rideId': orderId,
+  'ride.usdcMint': usdcMint.toBytes(),
 };
 
 interface Case {
@@ -116,8 +122,42 @@ const cases: Case[] = [
     build: () => sdk.closeExpiredCaseIx(ids, { cranker, escrow, usdcMint, opener: customer, collateral }),
     args: {},
   },
-  // admin (escrow, marketplace, collateral, dispute)
-  ...(['escrow', 'marketplace', 'collateral', 'dispute'] as const).flatMap((program): Case[] => [
+  // rides
+  { program: 'rides', name: 'initializeConfig', build: () => sdk.ridesInitializeConfigIx(ids, { authority: admin, usdcMint, admin }), args: { admin } },
+  {
+    program: 'rides',
+    name: 'bookRide',
+    build: () =>
+      sdk.bookRideIx(ids, { payer: cranker, rider: customer, driver: assistant, usdcMint, rideId: orderId, fare: 14_200_000n, termsHash: hash }),
+    args: { rideId: orderId, driver: assistant, fare: 14_200_000n, termsHash: hash },
+  },
+  {
+    program: 'rides',
+    name: 'acceptRide',
+    build: () => sdk.acceptRideIx(ids, { driver: assistant, ride, fare: 14_200_000n, termsHash: hash }),
+    args: { fare: 14_200_000n, termsHash: hash },
+  },
+  { program: 'rides', name: 'cancelRide', build: () => sdk.cancelRideIx(ids, { signer: customer, ride }), args: {} },
+  { program: 'rides', name: 'expireRide', build: () => sdk.expireRideIx(ids, { signer: cranker, ride }), args: {} },
+  { program: 'rides', name: 'markArrived', build: () => sdk.markArrivedIx(ids, { signer: assistant, ride }), args: {} },
+  { program: 'rides', name: 'startTrip', build: () => sdk.startTripIx(ids, { signer: customer, ride }), args: {} },
+  { program: 'rides', name: 'endTrip', build: () => sdk.endTripIx(ids, { signer: assistant, ride }), args: {} },
+  { program: 'rides', name: 'confirm', build: () => sdk.confirmRideIx(ids, { signer: customer, ride }), args: {} },
+  { program: 'rides', name: 'finalize', build: () => sdk.finalizeRideIx(ids, { signer: cranker, ride }), args: {} },
+  { program: 'rides', name: 'openDispute', build: () => sdk.openRideDisputeIx(ids, { signer: customer, ride, asked: 20_000n }), args: { asked: 20_000n } },
+  { program: 'rides', name: 'makeOffer', build: () => sdk.makeOfferIx(ids, { signer: assistant, ride, refund: 10_000n }), args: { refund: 10_000n } },
+  { program: 'rides', name: 'acceptOffer', build: () => sdk.acceptOfferIx(ids, { signer: customer, ride, refund: 10_000n }), args: { refund: 10_000n } },
+  { program: 'rides', name: 'askPanel', build: () => sdk.askPanelIx(ids, { signer: customer, ride }), args: {} },
+  { program: 'rides', name: 'expireDispute', build: () => sdk.expireRideDisputeIx(ids, { signer: cranker, ride }), args: {} },
+  {
+    program: 'rides',
+    name: 'payOut',
+    build: () => sdk.payOutRideIx(ids, { signer: cranker, ride, usdcMint, to: sdk.RideParty.Driver, payee: assistant }),
+    args: { to: { driver: {} } },
+  },
+  { program: 'rides', name: 'closeRide', build: () => sdk.closeRideIx(ids, { signer: cranker, ride, usdcMint, payer: admin }), args: {} },
+  // admin
+  ...(['escrow', 'marketplace', 'collateral', 'dispute', 'rides'] as const).flatMap((program): Case[] => [
     { program, name: 'proposeAdmin', build: () => sdk.proposeAdminIx(program, ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
     { program, name: 'acceptAdmin', build: () => sdk.acceptAdminIx(program, ids, { newAdmin: cranker }), args: {} },
     { program, name: 'setPaused', build: () => sdk.setPausedIx(program, ids, { admin, paused: true }), args: { paused: true } },
@@ -133,7 +173,7 @@ const cases: Case[] = [
 ];
 
 // Instructions only reachable through CPI or halted on-chain; deliberately without a builder.
-const NO_BUILDER = new Set(['escrow.resolveDispute', 'marketplace.acceptListing', 'collateral.lockForDispute', 'collateral.unlockForDispute', 'collateral.slash']);
+const NO_BUILDER = new Set(['escrow.resolveDispute', 'marketplace.acceptListing', 'collateral.lockForDispute', 'collateral.unlockForDispute', 'collateral.slash', 'rides.resolveDispute']);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type IdlAccount = { name: string; writable?: boolean; signer?: boolean; optional?: boolean; address?: string; pda?: any };
@@ -163,7 +203,7 @@ const plainArgs = (a: Record<string, unknown>) =>
 describe('instruction builders', () => {
   it('cover every client-facing instruction in the IDLs', () => {
     const built = new Set(cases.map((c) => `${c.program}.${c.name}`));
-    for (const program of ['escrow', 'marketplace', 'collateral', 'dispute', 'registry'] as ProgramName[]) {
+    for (const program of ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides'] as ProgramName[]) {
       for (const ix of compiledIdl(program).idl.instructions) {
         const id = `${program}.${ix.name}`;
         expect(built.has(id) || NO_BUILDER.has(id), `${id} has no builder`).toBe(true);
@@ -183,7 +223,7 @@ describe('instruction builders', () => {
     const decodedArgs = Object.fromEntries(
       Object.entries((decoded?.data ?? {}) as Record<string, unknown>).map(([key, v]) => [
         key,
-        v instanceof PublicKey ? v.toBase58() : typeof v === 'object' && v !== null && 'toString' in v && !Array.isArray(v) ? v.toString() : v,
+        v instanceof PublicKey ? v.toBase58() : BN.isBN(v) ? v.toString() : v,
       ]),
     );
     expect(decodedArgs).toEqual(plainArgs(c.args));
@@ -251,6 +291,13 @@ describe('instruction builders', () => {
     expect(keys).toContain(sdk.collateralLockPda(ids, collateral, caseKey).toBase58());
     expect(keys).toContain(sdk.resolverPda(ids).toBase58());
     expect(keys).not.toContain(listing.toBase58());
+  });
+
+  it('payOut pays the ATA of the named side, or another account it names', () => {
+    const base = { signer: customer, ride, usdcMint, to: sdk.RideParty.Rider, payee: customer };
+    const at = (ix: TransactionInstruction) => ix.keys[3].pubkey.toBase58();
+    expect(at(sdk.payOutRideIx(ids, base))).toBe(sdk.usdcAta(usdcMint, customer).toBase58());
+    expect(at(sdk.payOutRideIx(ids, { ...base, destination: cranker }))).toBe(cranker.toBase58());
   });
 
   it('rejects malformed input before encoding', () => {

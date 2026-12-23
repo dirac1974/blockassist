@@ -9,9 +9,12 @@ import {
   decodeEscrowConfig,
   decodeListing,
   decodeMarketplaceConfig,
+  decodeRide,
+  decodeRidesConfig,
   ESCROW_STATUS_ORDER,
   EscrowStatus,
   ListingStatus,
+  RIDE_STATUS_ORDER,
 } from '../src/index.js';
 
 const disc = (name: string) => createHash('sha256').update(`account:${name}`).digest().subarray(0, 8);
@@ -81,6 +84,64 @@ describe('account decoders (hand-built Borsh buffers)', () => {
       EscrowStatus.Refunded,
       EscrowStatus.Cancelled,
     ]);
+  });
+
+  it('Ride, every state in on-chain order, with and without offers', () => {
+    const [rider, driver, payer, mint] = [key(), key(), key(), key()];
+    const ride = (state: number, offers: Buffer[]) =>
+      Buffer.concat([
+        disc('Ride'),
+        ...[rider, driver, payer].map((k) => k.toBuffer()),
+        fill(1),
+        fill(2),
+        mint.toBuffer(),
+        u64(14_200_000n),
+        Buffer.from([state]),
+        ...[100n, 200n, 300n, 400n, 500n].map(i64),
+        Buffer.from([1]),
+        i64(600n),
+        i64(700n),
+        ...offers,
+        u64(3_550_000n),
+        u64(10_650_000n),
+        Buffer.from([253]),
+      ]);
+    const none = Buffer.from([0]);
+    const some = (v: bigint) => Buffer.concat([Buffer.from([1]), u64(v)]);
+    expect(RIDE_STATUS_ORDER).toHaveLength(9);
+    RIDE_STATUS_ORDER.forEach((status, i) => {
+      expect(decodeRide(ride(i, [none, some(3_550_000n), some(4_000_000n)]))).toEqual({
+        rider,
+        driver,
+        payer,
+        rideId: Uint8Array.from(fill(1)),
+        termsHash: Uint8Array.from(fill(2)),
+        usdcMint: mint,
+        fare: 14_200_000n,
+        status,
+        bookedAt: 100n,
+        acceptedAt: 200n,
+        arrivedAt: 300n,
+        startedAt: 400n,
+        endedAt: 500n,
+        endedByTimeout: true,
+        disputedAt: 600n,
+        settledAt: 700n,
+        riderOffer: null,
+        driverOffer: 3_550_000n,
+        highestDriverOffer: 4_000_000n,
+        riderDue: 3_550_000n,
+        driverDue: 10_650_000n,
+        bump: 253,
+      });
+    });
+    expect(decodeRide(ride(0, [none, none, none])).highestDriverOffer).toBeNull();
+  });
+
+  it('RidesConfig', () => {
+    const [admin, mint] = [key(), key()];
+    const data = Buffer.concat([disc('RidesConfig'), admin.toBuffer(), Buffer.alloc(32), mint.toBuffer(), Buffer.from([1, 250])]);
+    expect(decodeRidesConfig(data)).toEqual({ admin, pendingAdmin: null, paused: true, usdcMint: mint, bump: 250 });
   });
 
   it('rejects a buffer with the wrong discriminator', () => {
