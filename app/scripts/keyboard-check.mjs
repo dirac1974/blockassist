@@ -107,13 +107,15 @@ function pageState() {
 const problems = [];
 let pressed = 0;
 
-async function open(page, [, , path, taps = [], title]) {
+async function open(context, [, , path, taps = [], title]) {
+  const page = await context.newPage();
   await page.goto(base + path);
   await page.waitForSelector('[role=main]');
   for (const name of taps) await tap(page, name);
   if (title) await heading(page, title);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
+  return page;
 }
 
 /** Presses Tab until it has been round once. Stops early at control number `target`. */
@@ -129,13 +131,13 @@ async function walk(page, target) {
   return reached;
 }
 
-async function pressIt(page, job, index, control, key) {
+/** On a page of its own: a browser that offers to open the phone app keeps the keyboard for itself. */
+async function pressIt(context, job, index, control, key) {
   const where = `${job[0]}: ${control.role} "${control.name}"`;
+  const page = await open(context, job);
   let elsewhere = false;
-  const popup = (other) => { elsewhere = true; void other.close(); };
-  page.on('popup', popup);
+  page.on('popup', (other) => { elsewhere = true; void other.close(); });
   try {
-    await open(page, job);
     await page.evaluate(controlsHere, CONTROLS);
     if (!(await walk(page, index)).has(index)) { problems.push(`${where} is not reached with Tab`); return; }
     await page.evaluate(() => { window.sameDocument = true; });
@@ -148,13 +150,12 @@ async function pressIt(page, job, index, control, key) {
     else if (control.role === 'link' && !control.outside && !(await page.evaluate(() => window.sameDocument === true))) problems.push(`${where}: ${key} loads the whole app again`);
   } catch (e) {
     problems.push(`${where}, ${key}: ${e.message.split('\n')[0]}`);
-  } finally { page.off('popup', popup); }
+  } finally { await page.close(); }
 }
 
 async function check(job) {
   const context = await phone(job[1]);
-  const page = await context.newPage();
-  await open(page, job);
+  const page = await open(context, job);
   const controls = await page.evaluate(controlsHere, CONTROLS);
   const reached = await walk(page);
   const tries = [];
@@ -167,7 +168,7 @@ async function check(job) {
     if (control.role !== 'radio' && control.role !== 'switch') tries.push([i, control, 'Enter']);
     if (control.role !== 'link') tries.push([i, control, 'Space']);
   });
-  for (const [i, control, key] of tries) await pressIt(page, job, i, control, key);
+  for (const [i, control, key] of tries) await pressIt(context, job, i, control, key);
   await context.close();
   console.log(`${job[0]}: ${controls.length} controls, ${tries.length} presses`);
 }

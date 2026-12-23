@@ -23,7 +23,7 @@ export const TAB_SETS = {
 export interface TabBarProps { mode: Role; current: string; bottomInset?: number; onHeight?: (height: number) => void }
 
 export function TabBar({ mode, current, bottomInset = 0, onHeight }: TabBarProps) {
-  const { c, wide, textScale } = useTheme();
+  const { c, wide, textScale, short } = useTheme();
   const t = useT('common');
   return (
     <View
@@ -47,7 +47,7 @@ export function TabBar({ mode, current, bottomInset = 0, onHeight }: TabBarProps
             style={({ pressed }) => ({
               // Long words at large text sizes get more of the width than short ones.
               flexGrow: 1, flexShrink: 1, flexBasis: textScale > 1.2 ? 'auto' : 0,
-              minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: space.xs, paddingVertical: space.sm,
+              minHeight: short ? 64 : 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: space.xs, paddingVertical: short ? space.xs : space.sm,
               backgroundColor: pressed ? c.tint : 'transparent',
             })}
           >

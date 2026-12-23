@@ -28,7 +28,7 @@ export interface ScreenProps {
 const MAP_SHARE = { small: 0.24, medium: 0.36, large: 0.5 } as const;
 
 export function Screen({ title, lead, back = false, help = true, footer, map, mapSize = 'medium', children }: ScreenProps) {
-  const { c, wide, width, height, textScale, topInset } = useTheme();
+  const { c, wide, width, height, narrow, short, textScale, topInset } = useTheme();
   const insets = useSafeAreaInsets();
   const inTabs = useContext(InTabs);
   const tabBarSpace = useContext(TabBarSpace);
@@ -44,7 +44,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
   const titleInRow = Boolean(title) && !back && !mapAbove && textScale < 1.3;
 
   const heading = title ? (
-    <Text ref={titleRef} variant="title" heading={1} tabIndex={isWeb ? -1 : undefined} style={{ flexShrink: 1 }}>{title}</Text>
+    <Text ref={titleRef} variant={titleInRow && narrow ? 'titleSmall' : 'title'} heading={1} tabIndex={isWeb ? -1 : undefined} style={{ flexShrink: 1 }}>{title}</Text>
   ) : null;
   const intro = (title && !titleInRow) || lead ? (
     <View style={{ gap: space.sm }}>
@@ -61,7 +61,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
         alignItems: 'center',
         gap: space.md,
         paddingHorizontal: space.page,
-        paddingTop: space.md,
+        paddingTop: short ? space.sm : space.md,
         paddingBottom: space.sm,
       }}
     >
@@ -112,7 +112,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
             borderTopRightRadius: radius.panel,
           }}
         >
-          <View style={{ flexGrow: 1, gap: space.page, padding: space.page, paddingTop: space.xl, paddingBottom: space.xl + (footer ? 0 : bottom) }}>
+          <View style={{ flexGrow: 1, gap: short ? space.lg : space.page, padding: space.page, paddingTop: short ? space.lg : space.xl, paddingBottom: space.xl + (footer ? 0 : bottom) }}>
             {mapAbove ? intro : null}
             {children}
           </View>

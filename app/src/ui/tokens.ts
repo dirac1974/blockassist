@@ -111,7 +111,7 @@ export const dark: Colors = {
 // Multiples of 4. Names, not numbers, in component code.
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 36, page: 20 } as const;
 export const radius = { control: 14, panel: 22, plate: 10 } as const;
-export const size = { target: 56, main: 64, dock: 460, wideFrom: 900 } as const;
+export const size = { target: 56, main: 64, dock: 460, wideFrom: 900, narrowBelow: 380, shortBelow: 800 } as const;
 export const motion = { flip: 720, slide: 240 } as const; // ms
 
 export type Family = 'sign' | 'signBold' | 'text' | 'textBold' | 'textHeavy';
@@ -126,6 +126,7 @@ export const type = {
   amount: { family: 'sign', size: 24, line: 30, track: 0.3 },
   amountSmall: { family: 'signBold', size: 20, line: 28, track: 0.3 },
   title: { family: 'textHeavy', size: 36, line: 42, track: -0.5 },
+  titleSmall: { family: 'textHeavy', size: 30, line: 36, track: -0.4 }, // beside the Help button on a narrow phone
   heading: { family: 'textBold', size: 26, line: 32, track: -0.2 },
   lead: { family: 'text', size: 22, line: 31 },
   body: { family: 'text', size: 20, line: 29 },

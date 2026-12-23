@@ -19,6 +19,8 @@ export interface Theme {
   wide: boolean; // the map fills the window and the panel docks at its left
   width: number;
   height: number;
+  narrow: boolean; // a small phone: less room for ornament,
+  short: boolean; // and for air between things
   textScale: number; // the reader's own text-size setting. Layouts stack from 1.5 up.
   webScale: number; // what Text multiplies sizes by. 1 on phones, where the system does it.
   reducedMotion: boolean;
@@ -72,6 +74,8 @@ export function ThemeProvider({ fontsLoaded, practice, topInset, children, schem
     wide: width >= size.wideFrom,
     width,
     height,
+    narrow: width < size.narrowBelow,
+    short: height < size.shortBelow,
     textScale: isWeb ? webScale : fontScale,
     webScale,
     reducedMotion,

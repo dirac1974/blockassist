@@ -105,7 +105,7 @@ export const common = dictionary(
   },
   {
     'app.name': 'BlockAssist',
-    'practice.ribbon': 'Modo de práctica: sin autos ni dinero reales',
+    'practice.ribbon': 'Práctica: sin autos ni dinero reales',
     'practice.region': 'Modo de práctica',
 
     'nav.back': 'Atrás',
