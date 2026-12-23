@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableActions, clockMs, newRide, nextDeadline, step } from '../src';
+import { availableActions, clockMs, newRide, nextDeadline, step, viewFor } from '../src';
 import type { Ride, RideEvent } from '../src';
 import { DRIVER, HOUR, SECOND, STATES, T0, accepts, booked, errorOf, must, reports, rideIn, seats, votes } from './helpers';
 
@@ -74,7 +74,7 @@ describe('agreeing', () => {
     const ride = must(rideIn('ended'), reports('driver', { kind: 'damage_or_mess', askedCents: 0, statement: '  Wet seat ' }), T0 + HOUR);
     expect(ride.problem).toStrictEqual({
       kind: 'damage_or_mess', reportedBy: 'driver', reportedAt: T0 + HOUR, askedCents: 0,
-      statement: { rider: null, driver: 'Wet seat' }, suggestion: null, offers: [], panel: null, deadlineAt: T0 + 169 * HOUR,
+      statement: { rider: null, driver: 'Wet seat' }, statementAt: { rider: null, driver: T0 + HOUR }, suggestion: null, offers: [], panel: null, deadlineAt: T0 + 169 * HOUR,
     });
   });
   it('refuses an impossible amount', () => {
@@ -90,6 +90,23 @@ describe('agreeing', () => {
     for (const [by, refundCents] of [['driver', 300], ['driver', 200], ['rider', 900]] as const) ride = must(ride, { type: 'offer', by, refundCents }, T0);
     expect(must(ride, { type: 'accept_offer', by: 'rider', refundCents: 200 }, T0 + 5).settlement).toStrictEqual({ how: 'agreed', refundBps: null, refundCents: 200, driverCents: 1220, at: T0 + 5 });
     expect(must(ride, { type: 'accept_offer', by: 'driver', refundCents: 900 }, T0).settlement).toMatchObject({ refundCents: 900, driverCents: 520 });
+  });
+  it('knows when each side last wrote something', () => {
+    let ride = must(rideIn('ended'), reports('rider'), T0 + 1);
+    ride = must(ride, { type: 'statement', by: 'driver', text: 'Sorry' }, T0 + 2);
+    expect(ride.problem!.statementAt).toEqual({ rider: T0 + 1, driver: T0 + 2 });
+    ride = must(ride, { type: 'statement', by: 'driver', text: 'Really sorry' }, T0 + 3);
+    ride = must(ride, { type: 'statement', by: 'rider', text: '  ' }, T0 + 4);
+    expect(ride.problem!.statementAt).toEqual({ rider: null, driver: T0 + 3 });
+    expect(must(ride, { type: 'safety_report', by: 'rider' }, T0 + 5).problem!.statementAt).toEqual({ rider: null, driver: T0 + 3 });
+    expect(must(rideIn('ended'), reports('rider', { statement: null }), T0).problem!.statementAt).toEqual({ rider: null, driver: null });
+  });
+  it('goes on with a ride saved before those times were kept', () => {
+    const ride = rideIn('agreeing');
+    const { statementAt: _, ...old } = ride.problem!;
+    const saved = { ...ride, problem: old } as Ride;
+    expect(must(saved, { type: 'statement', by: 'driver', text: 'Sorry' }, T0 + 2).problem!.statementAt).toEqual({ rider: null, driver: T0 + 2 });
+    expect(must(saved, { type: 'safety_report', by: 'driver' }, T0 + 2).problem!.statementAt).toEqual({ rider: null, driver: null });
   });
   it('lets both sides use their own words until voting starts', () => {
     let ride = must(rideIn('agreeing'), { type: 'statement', by: 'driver', text: 'The road was closed' }, T0);
@@ -259,8 +276,68 @@ describe('safety', () => {
     expect(ride.problem).toMatchObject({ kind: 'unsafe', panel: null, statement: before.problem!.statement, askedCents: before.problem!.askedCents });
     expect(errorOf(ride, votes(1, 0), T0)).toBe('not_allowed_now');
   });
+  it('remembers where the ride was, and keeps the trip and its clock going', () => {
+    const trip = rideIn('in_trip');
+    const held = must(trip, report, T0 + 1);
+    expect(held.held).toStrictEqual({ from: 'in_trip', at: T0 + 1, by: 'driver' });
+    expect(nextDeadline(held)).toBe(nextDeadline(trip));
+    const over = must(held, { type: 'end', by: 'rider', metersFromDropoff: 40 }, T0 + HOUR);
+    expect(over).toMatchObject({ state: 'safety_hold', endedAt: T0 + HOUR, endedBy: 'person', endedMetersFromDropoff: 40, stateDeadlineAt: null, settlement: null });
+    expect(errorOf(over, { type: 'end', by: 'rider', metersFromDropoff: 1 }, T0 + HOUR)).toBe('not_allowed_now');
+  });
+  it('takes a second report without an error and keeps the first of each side', () => {
+    const first = must(rideIn('in_trip'), report, T0 + 1);
+    expect(must(first, report, T0 + 2)).toBe(first);
+    const both = must(first, { type: 'safety_report', by: 'rider' }, T0 + 3);
+    expect(both).toStrictEqual({ ...first, held: { from: 'in_trip', at: T0 + 1, by: 'driver', alsoAt: T0 + 3 } });
+    for (const by of ['rider', 'driver'] as const) expect(must(both, { type: 'safety_report', by }, T0 + 4)).toBe(both);
+  });
   it('is the only way to report danger', () => {
     expect(errorOf(rideIn('ended'), reports('rider', { kind: 'unsafe', askedCents: null }), T0)).toBe('not_allowed_now');
+  });
+});
+
+describe('viewFor', () => {
+  const SIDES = [['rider', 'driver'], ['driver', 'rider']] as const;
+
+  it('shows any other ride as it is', () => {
+    for (const state of STATES.filter((s) => s !== 'safety_hold')) for (const role of ['rider', 'driver'] as const) {
+      const ride = rideIn(state);
+      expect(viewFor(ride, role)).toBe(ride);
+    }
+  });
+  it.each(SIDES)('during the trip, a report by the %s leaves no trace for the %s', (by, other) => {
+    const trip = rideIn('in_trip');
+    const held = must(trip, { type: 'safety_report', by }, T0 + 60 * SECOND);
+    for (const now of [T0 + 60 * SECOND, T0 + 11 * HOUR]) {
+      expect(viewFor(must(held, tick, now), other)).toStrictEqual(must(trip, tick, now));
+      expect(availableActions(held, other, now)).toEqual(availableActions(trip, other, now));
+    }
+    // Whatever the other side tries, the answer is the one an ordinary trip gives.
+    const tries: RideEvent[] = [{ type: 'cancel', by: other }, { type: 'all_good', by: 'rider' }, reports(other), { type: 'concede', by: other }, { type: 'statement', by: other, text: 'x' }];
+    for (const event of tries) expect(errorOf(held, event, T0 + HOUR)).toBe(errorOf(trip, event, T0 + HOUR));
+  });
+  it.each(SIDES)('after the trip, a report by the %s is a hold for the %s, without who or when', (by, other) => {
+    const held = must(must(rideIn('in_trip'), { type: 'safety_report', by }, T0 + 1), { type: 'end', by: other, metersFromDropoff: 5 }, T0 + HOUR);
+    const view = viewFor(held, other);
+    expect(view).toStrictEqual({ ...held, held: { from: 'in_trip', at: T0 + HOUR }, problem: null });
+    expect(JSON.stringify(view)).not.toMatch(/"(by|reportedBy|alsoAt)"/);
+  });
+  it.each(SIDES)('before a trip, the hold by the %s is there for the %s at once', (by, other) => {
+    for (const state of ['on_the_way', 'arrived'] as const) {
+      const held = must(rideIn(state), { type: 'safety_report', by }, T0 + 1);
+      expect(viewFor(held, other)).toMatchObject({ state: 'safety_hold', held: { from: state, at: T0 + 1 }, problem: null });
+      expect(viewFor(held, other).held).not.toHaveProperty('by');
+    }
+  });
+  it.each(SIDES)('always shows the %s their own report, also when the %s reported too', (by, other) => {
+    const first = must(rideIn('in_trip'), { type: 'safety_report', by }, T0 + 1);
+    const both = must(first, { type: 'safety_report', by: other }, T0 + 2);
+    const mine = { state: 'safety_hold', held: { from: 'in_trip', at: T0 + 1, by }, problem: { kind: 'unsafe', reportedBy: by, reportedAt: T0 + 1 } };
+    expect(viewFor(first, by)).toMatchObject(mine);
+    expect(viewFor(both, by)).toStrictEqual(viewFor(first, by));
+    expect(viewFor(both, other)).toMatchObject({ state: 'safety_hold', held: { from: 'in_trip', at: T0 + 2, by: other }, problem: { reportedBy: other, reportedAt: T0 + 2 } });
+    expect(viewFor(both, other).held).not.toHaveProperty('alsoAt');
   });
 });
 
