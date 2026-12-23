@@ -3,7 +3,7 @@ import type { Bps, PoolMember, Ride, VoteChoice } from '@blockassist/core';
 import { NEIGHBORS } from './cast';
 import type { Sim } from './sim';
 import { STORIES } from './cases.data';
-import { ME, type Entry } from './world';
+import { myId, type Entry } from './world';
 
 const DAY = 86_400_000;
 const SEATS = RULES.panel.seats;
@@ -42,7 +42,7 @@ export function seat(sim: Sim, entry: Entry, withMe: boolean): void {
   const log = sim.world().seatLog;
   for (const id of neighbors) log[id] = [...(log[id] ?? []).filter((at) => at > sim.time() - 30 * DAY), sim.time()];
   const seats = neighbors.map((reviewerId) => ({ reviewerId, simulated: true }));
-  sim.perform(entry, { type: 'panel_seated', seats: withMe ? [{ reviewerId: ME, simulated: false }, ...seats] : seats });
+  sim.perform(entry, { type: 'panel_seated', seats: withMe ? [{ reviewerId: myId(sim.world()), simulated: false }, ...seats] : seats });
 }
 
 /** The answer closest to what the facts of this ride support. */

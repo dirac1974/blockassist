@@ -1,7 +1,7 @@
 // The only file that chooses adapters. Everything else sees the ports.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createGeo } from '../adapters/geo';
-import { createSimServices, type WatchStorage } from '../adapters/sim';
+import { createSimServices, isPersonal, type WatchStorage } from '../adapters/sim';
 import type { Lang } from '../i18n';
 import type { Services } from '../ports';
 import { createOpener } from './opener';
@@ -18,7 +18,17 @@ const watchTabs: WatchStorage = (key, changed) => {
   return () => window.removeEventListener('storage', listener);
 };
 
+/** Half-written words that a browser keeps for one tab only. The other tabs cannot remove them. */
+function forgetTab(): void {
+  // Only after the screens have closed what belonged to the old account: they save it once more when they close.
+  setTimeout(() => {
+    try {
+      for (const key of Object.keys(sessionStorage).filter(isPersonal)) sessionStorage.removeItem(key);
+    } catch { /* phones have none, and some browsers block it */ }
+  }, 0);
+}
+
 /** Opens the services once for the whole app. */
 export const opener = createOpener((startClean): Promise<Services> => createSimServices({
-  storage: AsyncStorage, random: Math.random, realNow: Date.now, language: () => language, watch: watchTabs, startClean, ...createGeo(),
+  storage: AsyncStorage, random: Math.random, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
 }));

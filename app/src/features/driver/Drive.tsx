@@ -1,37 +1,34 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/i18n';
-import { useActiveRide, useDriverOnline, useMe, useMyRides, useOffer, useServices } from '@/state';
-import { Button, Screen, Skeleton, Text } from '@/ui';
+import { useActiveRide, useDriverOnline, useLastDrive, useMe, useOffer, useServices } from '@/state';
+import { Button, Screen, Text } from '@/ui';
 import { AtPickup } from './AtPickup';
 import { InTrip } from './InTrip';
 import { OfferPage } from './OfferPage';
 import { Offline } from './Offline';
 import { OnTheWay } from './OnTheWay';
 import { RideOver } from './RideOver';
-import { useSeen } from './useSeen';
 import { Waiting } from './Waiting';
 
 /** One page, one state, one thing to do. The state comes from the ride itself, so a reload shows the same page again. */
 export default function Drive() {
   const t = useT('driver');
   const router = useRouter();
-  const { account } = useServices();
+  const { account, driver } = useServices();
   const me = useMe();
   const active = useActiveRide('driver');
-  const latest = useMyRides('driver')[0];
+  const over = useLastDrive();
   const ownRide = useActiveRide('rider');
   const offer = useOffer();
   const online = useDriverOnline();
-  const { seen, markSeen } = useSeen();
   const { after, declined } = useAfterOffer(offer?.ride.id ?? null, online);
 
   if (!me?.onboarded) return <Redirect href="/welcome" />;
   if (active?.state === 'on_the_way') return <OnTheWay key={active.id} ride={active} />;
   if (active?.state === 'arrived') return <AtPickup key={active.id} ride={active} />;
   if (active?.state === 'in_trip') return <InTrip key={active.id} ride={active} />;
-  if (latest && seen === undefined) return <Screen title={t('waiting.title')}><Skeleton rows={3} /></Screen>;
-  if (latest && latest.id !== seen) return <RideOver key={latest.id} ride={latest} onLeave={() => markSeen(latest.id)} />;
+  if (over) return <RideOver key={over.id} ride={over} onLeave={() => driver.markSeen(over.id)} />;
   if (ownRide) {
     const see = () => router.push({ pathname: '/ride/live/[id]', params: { id: ownRide.id } });
     return <Screen title={t('busy.title')} footer={<Button label={t('busy.see')} onPress={see} />}><Text variant="lead">{t('busy.body')}</Text></Screen>;

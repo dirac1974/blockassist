@@ -165,6 +165,7 @@ describe('storage', () => {
       getItem: (k: string) => (broken ? Promise.reject(new Error('busy')) : storage.getItem(k)),
       setItem: (k: string, v: string) => { written.push(k); return storage.setItem(k, v); },
       removeItem: (k: string) => { written.push(k); return storage.removeItem(k); },
+      getAllKeys: storage.getAllKeys,
     };
     const opener = createOpener((startClean) => open({ storage: shaky, startClean }));
     const failed = expect(opener.open()).rejects.toBeInstanceOf(SavedDataUnreadable);
@@ -222,7 +223,7 @@ describe('storage', () => {
 
   it('still works after starting over when nothing can be read or written', async () => {
     const fail = () => Promise.reject(new Error('quota'));
-    const s = await onboarded({ storage: { getItem: fail, setItem: fail, removeItem: fail }, startClean: true });
+    const s = await onboarded({ storage: { getItem: fail, setItem: fail, removeItem: fail, getAllKeys: fail }, startClean: true });
     await rideTo(s, 'ended');
     await s.account.reset();
     expect(s.account.me()).toBeNull();
@@ -271,13 +272,46 @@ describe('starting over', () => {
     empty(await reload(s, { storage }));
   });
 
-  it('leaves the chosen language alone', async () => {
-    const storage = memoryStorage();
-    storage.data.set('blockassist.language', 'es');
+  it('erases what any screen has saved, but not the language or the data of others', async () => {
+    const kept = { 'blockassist.language': 'es', 'other.app': 'x' };
+    const personal = { 'blockassist.trip': '{"to":"Quentin"}', 'blockassist.driver.seen': 'ride-1', [backupKey(STORAGE_KEY)]: 'Quentin' };
+    for (const way of ['on the page', 'when nothing opens'] as const) {
+      const storage = memoryStorage();
+      const s = await onboarded({ storage });
+      await s.saved();
+      for (const [key, value] of Object.entries({ ...kept, ...personal })) storage.data.set(key, value);
+      if (way === 'on the page') await s.account.reset();
+      else {
+        s.stop();
+        await open({ storage, startClean: true });
+      }
+      await pass(SECOND);
+      expect(Object.fromEntries([...storage.data].filter(([key]) => key !== STORAGE_KEY))).toEqual(kept);
+    }
+  });
+
+  it('still erases its own data if the phone cannot list the keys', async () => {
+    const memory = memoryStorage();
+    const storage = { ...memory, getAllKeys: () => Promise.reject(new Error('busy')) };
     const s = await onboarded({ storage });
+    memory.data.set(backupKey(STORAGE_KEY), 'Quentin');
     await s.account.reset();
     await s.saved();
-    expect(storage.data.get('blockassist.language')).toBe('es');
+    expect([...memory.data.keys()]).toEqual([STORAGE_KEY]);
+    expect(savedWorld(memory).me).toBeNull();
+  });
+
+  it('opens an account saved before ids were given, with its rides', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage });
+    const { id } = await rideTo(s, 'ended');
+    await s.saved();
+    s.stop();
+    const old = savedWorld(storage);
+    storage.data.set(STORAGE_KEY, JSON.stringify({ ...old, me: { ...old.me, id: undefined } }).replaceAll(old.me!.id, 'me'));
+    const again = await open({ storage });
+    expect(again.account.me()).toMatchObject({ id: 'me', firstName: 'Ana' });
+    expect(again.network.ride(id)!.rider.id).toBe('me');
   });
 
   it('ignores answers that belong to the time before', async () => {

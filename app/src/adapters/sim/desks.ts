@@ -6,7 +6,7 @@ import { communityTotals } from './community';
 import type { Engine } from './engine';
 import { meAsPerson } from './network';
 import { seat } from './panels';
-import { ME, freshProfile, stageOf, type Entry } from './world';
+import { freshProfile, myId, stageOf, type Entry } from './world';
 
 const CLOSED_SHOWN = 10;
 const stillSeating = (entry: Entry): boolean => entry.ride.problem?.panel?.phase === 'seating';
@@ -25,13 +25,13 @@ export function createReviewDesk(engine: Engine): ReviewDesk {
       const newest = files().reverse();
       const closed = newest.filter((e) => e.ride.settlement).slice(0, CLOSED_SHOWN);
       const open = newest.filter((e) => !e.ride.settlement);
-      return [...open.filter(isWaiting), ...open.filter((e) => !isWaiting(e)), ...closed].map((e) => reviewCase(e, sim.lang()));
+      return [...open.filter(isWaiting), ...open.filter((e) => !isWaiting(e)), ...closed].map((e) => reviewCase(e, myId(sim.world()), sim.lang()));
     },
     async vote(caseId, choice, reason) {
       engine.change(() => {
         const entry = find(caseId);
         if (stillSeating(entry)) seat(sim, entry, true); // answering is what takes the seat
-        sim.perform(entry, { type: 'vote', reviewerId: ME, choice, reason });
+        sim.perform(entry, { type: 'vote', reviewerId: myId(sim.world()), choice, reason });
         entry.file!.mine = 'voted';
         sim.world().cases.creditCents += RULES.panel.reviewerCreditCents;
       });
@@ -40,7 +40,7 @@ export function createReviewDesk(engine: Engine): ReviewDesk {
       engine.change(() => {
         const entry = find(caseId);
         if (stillSeating(entry)) seat(sim, entry, false); // the next neighbor gets the seat
-        else sim.perform(entry, { type: 'recuse', reviewerId: ME });
+        else sim.perform(entry, { type: 'recuse', reviewerId: myId(sim.world()) });
         entry.file!.mine = 'gone';
       });
     },
@@ -62,7 +62,7 @@ export function createAccount(engine: Engine): Account {
       engine.change(() => {
         const world = sim.world();
         const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-        world.me = { ...(world.me ?? freshProfile()), ...given };
+        world.me = { ...(world.me ?? freshProfile(`person-${sim.chance.code()}`)), ...given };
       });
     },
     reset: engine.reset,

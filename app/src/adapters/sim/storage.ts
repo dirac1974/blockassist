@@ -3,6 +3,7 @@ export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
+  getAllKeys(): Promise<readonly string[]>;
 }
 
 /** Calls back when something else, such as a second tab, has saved under this key. */
@@ -47,9 +48,14 @@ export async function setAside(storage: KeyValueStorage, key: string, text: stri
   }
 }
 
-/** Erases the saved data and any damaged copy of it. */
+/** Everything this app keeps about a person, whichever screen saved it. The language stays: it is needed to start again. */
+export const isPersonal = (key: string): boolean => key.startsWith('blockassist.') && key !== 'blockassist.language';
+
+/** Erases the saved data, any damaged copy of it, and whatever screens have saved for themselves. */
 export async function erase(storage: KeyValueStorage, key: string): Promise<void> {
-  await Promise.all([key, backupKey(key)].map((k) => inTime(storage.removeItem(k)).catch(() => {})));
+  const all = await inTime(storage.getAllKeys()).catch(() => []);
+  const keys = new Set([key, backupKey(key), ...all.filter(isPersonal)]);
+  await Promise.all([...keys].map((k) => inTime(storage.removeItem(k)).catch(() => {})));
 }
 
 /**

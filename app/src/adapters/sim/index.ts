@@ -8,7 +8,7 @@ import type { KeyValueStorage, WatchStorage } from './storage';
 import { createRoads } from './trips';
 import { createChance } from './chance';
 
-export { SavedDataUnreadable, type KeyValueStorage, type WatchStorage } from './storage';
+export { SavedDataUnreadable, isPersonal, type KeyValueStorage, type WatchStorage } from './storage';
 export type { Script } from './sim';
 
 export interface SimOptions {
@@ -21,6 +21,7 @@ export interface SimOptions {
   language?: () => Lang; // for what the simulated people say
   watch?: WatchStorage; // where a second copy of the app can be open
   startClean?: boolean; // erase what is saved, without reading it first
+  forget?: () => void; // after starting over, here or in another tab: drop what only this tab keeps
   script?: Script; // tests only
 }
 
@@ -34,9 +35,9 @@ export type SimServices = Services & {
  * Rejects with SavedDataUnreadable if something may be saved that cannot be read; it is then left untouched.
  */
 export async function createSimServices(options: SimOptions): Promise<SimServices> {
-  const { storage, random, realNow, places, router, locator, language = () => 'en', watch, startClean = false, script = {} } = options;
+  const { storage, random, realNow, places, router, locator, language = () => 'en', watch, startClean = false, forget, script = {} } = options;
   const roads = createRoads(places, router, createChance(random));
-  const engine = await openEngine({ storage, random, realNow, language, places, roads, script, watch, startClean });
+  const engine = await openEngine({ storage, random, realNow, language, places, roads, script, watch, startClean, forget });
   return {
     network: createNetwork(engine, roads),
     driver: createDriverDesk(engine),

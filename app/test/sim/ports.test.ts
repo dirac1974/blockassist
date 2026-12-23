@@ -15,7 +15,7 @@ describeServices('practice mode', async () => {
       return services.practice!.riderSays(id)!;
     },
     async reopen() {
-      services = await reload(services, { storage });
+      services = await reload(services, { storage, seed: 2 }); // a phone never repeats its random numbers
       return services;
     },
     close: () => services.stop(),

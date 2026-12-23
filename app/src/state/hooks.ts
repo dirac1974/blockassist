@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { Ride, Role } from '@blockassist/core';
+import type { Car, Ride, Role, RouteInfo } from '@blockassist/core';
 import { useLanguage } from '../i18n';
 import type { Account, DriverDesk, PracticeControls, PracticeTrip, ReviewCase, ReviewDesk, RideNetwork, Services } from '../ports';
 import { useServices } from './ServicesProvider';
@@ -31,6 +31,14 @@ export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.m
 
 export const useDriverOnline = (): boolean => useRead((s) => s.driver.online(), '');
 export const useOffer = (): ReturnType<DriverDesk['currentOffer']> => useRead((s) => s.driver.currentOffer(), '');
+/** The driver's last ride once it is over, until `driver.markSeen`. */
+export const useLastDrive = (): Ride | null => useRead((s) => s.driver.lastRide(), '');
+export const useWayToPickup = (id: string): RouteInfo | null => useRead((s) => s.driver.wayToPickup(id), id);
+/** The car this person drives. */
+export function useMyCar(): Car | null {
+  const { lang } = useLanguage();
+  return useRead((s) => s.driver.car(), lang);
+}
 export const useEarnings = (): ReturnType<DriverDesk['earnings']> => useRead((s) => s.driver.earnings(), '');
 
 export function useReviewCases(): ReviewCase[] {

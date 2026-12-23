@@ -19,6 +19,7 @@ export function memoryStorage(): KeyValueStorage & { data: Map<string, string> }
     getItem: async (key) => data.get(key) ?? null,
     setItem: async (key, value) => { data.set(key, value); },
     removeItem: async (key) => { data.delete(key); },
+    getAllKeys: async () => [...data.keys()],
   };
 }
 
@@ -32,6 +33,7 @@ export function sharedStorage() {
     return {
       storage: {
         getItem: memory.getItem,
+        getAllKeys: memory.getAllKeys,
         setItem: async (key, text) => { await memory.setItem(key, text); tell(key, text); },
         removeItem: async (key) => { await memory.removeItem(key); tell(key, null); },
       },
@@ -71,11 +73,11 @@ export function useFakeTime(): void {
   });
 }
 
-export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es'; watch?: WatchStorage; startClean?: boolean }
+export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es'; watch?: WatchStorage; startClean?: boolean; forget?: () => void }
 
-export async function open({ storage = memoryStorage(), seed = 1, script, language, watch, startClean }: Options = {}): Promise<SimServices> {
+export async function open({ storage = memoryStorage(), seed = 1, script, language, watch, startClean, forget }: Options = {}): Promise<SimServices> {
   const services = await createSimServices({
-    storage, script, language, watch, startClean, random: seeded(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
+    storage, script, language, watch, startClean, forget, random: seeded(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
     locator: { current: async () => ({ status: 'unavailable' }) },
   });
   running.push(services);

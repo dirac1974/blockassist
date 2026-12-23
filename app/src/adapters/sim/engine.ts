@@ -27,6 +27,7 @@ export interface EngineInput {
   script: Script;
   watch?: WatchStorage;
   startClean: boolean; // the person chose to erase everything, whatever is saved
+  forget?: () => void;
 }
 
 interface Due { at: number; run: () => void }
@@ -304,10 +305,12 @@ export async function openEngine(input: EngineInput) {
     if (stopped || !other) return;
     if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
-    if (other.stamp.life !== world.stamp.life) shown = 0;
+    const startedOver = other.stamp.life !== world.stamp.life;
+    if (startedOver) shown = 0;
     world = other;
     looking = { offer: false, story: false };
     announce();
+    if (startedOver) input.forget?.();
   }
 
   function startOver(): void {
@@ -326,6 +329,7 @@ export async function openEngine(input: EngineInput) {
   }
   opened = true;
   change(() => {});
+  if (input.startClean) input.forget?.();
 
   const unwatch = input.watch?.(STORAGE_KEY, adopt);
 
@@ -348,6 +352,7 @@ export async function openEngine(input: EngineInput) {
       startOver();
       await saver.clear();
       publish();
+      input.forget?.();
     },
     stop(): void {
       stopped = true;

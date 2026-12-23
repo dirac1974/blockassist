@@ -1,6 +1,6 @@
 // Boundaries between screens and the outside world. Frozen: changes go through the lead.
 // Screens import @blockassist/core and these ports only. src/state/services.ts picks the adapters.
-import type { FareQuote, LngLat, Needs, Person, Place, Ride, RideEvent, Role, RouteInfo, VoteChoice } from '@blockassist/core';
+import type { Car, FareQuote, LngLat, Needs, Person, Place, Ride, RideEvent, Role, RouteInfo, VoteChoice } from '@blockassist/core';
 
 export type Unsubscribe = () => void;
 
@@ -34,6 +34,10 @@ export interface DriverDesk {
   acceptOffer(): Promise<Ride>;
   declineOffer(): Promise<void>;
   tryPin(rideId: string, pin: string): Promise<{ ok: boolean; attemptsLeft: number }>;
+  lastRide(): Ride | null; // the driver's last ride once it is over, until markSeen
+  markSeen(rideId: string): Promise<void>;
+  car(): Car | null; // the one this person drives
+  wayToPickup(rideId: string): RouteInfo | null; // the road the car takes to the rider, only while on the way
   earnings(): { yoursNowCents: number; arrivingCents: number; rides: Ride[] };
 }
 

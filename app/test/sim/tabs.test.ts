@@ -69,6 +69,28 @@ describe('two tabs at once', () => {
     expect(savedWorld(memory).me).toBeNull();
   });
 
+  it('knows one person by one id in both, and tells both to forget after starting over', async () => {
+    const { memory, tab } = sharedStorage();
+    const forgot: string[] = [];
+    const a = await onboarded({ ...tab(), seed: 1, forget: () => forgot.push('a') });
+    await pass(SECOND);
+    const b = await open({ ...tab(), seed: 2, forget: () => forgot.push('b') });
+    const { id } = a.account.me()!;
+    expect(b.account.me()!.id).toBe(id);
+    await book(b);
+    await pass(SECOND);
+    expect(forgot).toEqual([]);
+    memory.data.set('blockassist.trip', 'where the last person was going');
+    await b.account.reset();
+    await pass(SECOND);
+    expect(forgot.sort()).toEqual(['a', 'b']);
+    expect(memory.data.has('blockassist.trip')).toBe(false);
+    await a.account.update({ firstName: 'Ana', onboarded: true });
+    await pass(SECOND);
+    expect(a.account.me()!.id).not.toBe(id);
+    expect(b.account.me()!.id).toBe(a.account.me()!.id);
+  });
+
   it('starts over in both, and the old state never comes back', async () => {
     const { a, b, memory } = await twoTabs();
     a.practice!.setSpeed(60);

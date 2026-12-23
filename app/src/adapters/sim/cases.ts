@@ -11,7 +11,7 @@ import { invite } from './panels';
 import type { Sim } from './sim';
 import { caseEntry, type Roads } from './trips';
 import { roughTime } from './words';
-import { ME, NO_NEEDS, type CaseFile, type Entry, type World } from './world';
+import { NO_NEEDS, type CaseFile, type Entry, type World } from './world';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -123,7 +123,7 @@ function lateMinutes({ arrivedAt, promisedPickupAt }: Ride): number | null {
   return arrivedAt === null || promisedPickupAt === null ? null : Math.max(0, Math.round((arrivedAt - promisedPickupAt) / MINUTE));
 }
 
-export function reviewCase(entry: Entry, lang: Lang): ReviewCase {
+export function reviewCase(entry: Entry, me: string, lang: Lang): ReviewCase {
   const { ride, file } = entry;
   const problem = ride.problem!;
   const story = STORIES.find((s) => s.id === file!.story);
@@ -144,7 +144,7 @@ export function reviewCase(entry: Entry, lang: Lang): ReviewCase {
     askedCents: problem.askedCents,
     offeredCents: offers.at(-1)?.refundCents ?? null,
     closesAt: ride.settlement?.at ?? problem.panel!.phaseEndsAt,
-    myVote: problem.panel!.seats.find((s) => s.reviewerId === ME)?.vote ?? null,
+    myVote: problem.panel!.seats.find((s) => s.reviewerId === me)?.vote ?? null,
     result: ride.settlement ? { refundCents: ride.settlement.refundCents, votes: ride.settlement.votes ?? [] } : null,
   };
 }

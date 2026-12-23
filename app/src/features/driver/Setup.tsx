@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { useT } from '@/i18n';
-import { useMe, useServices } from '@/state';
+import { useMe, useMyCar, useServices } from '@/state';
 import { CarDrawing, Icon, Notice, Screen, Section, Text, space, useTheme, type IconName } from '@/ui';
 
 const NEEDED = [
@@ -15,14 +15,15 @@ const NEEDED = [
 export default function Setup() {
   const t = useT('driver');
   const me = useMe();
+  const car = useMyCar();
   const { practice } = useServices();
   const { textScale } = useTheme();
   if (!me?.onboarded) return <Redirect href="/welcome" />;
   return (
     <Screen back={{ to: '/drive' }} title={t('setup.title')}>
-      {me.car ? (
+      {car && me.car ? (
         <View style={{ gap: space.md }}>
-          <CarDrawing color="#F4F5F2" width={220} />
+          <CarDrawing color={car.colorHex} width={220} />
           <Text variant="place">{me.car.summary}</Text>
           {practice ? <Text>{`${t('setup.practiceCar')} ${t('setup.noRamp')}`}</Text> : null}
         </View>

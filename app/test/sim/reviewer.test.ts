@@ -54,7 +54,7 @@ describe('the reviewer desk', () => {
     await s.saved();
     const { seats } = savedWorld(storage).entries.find((e) => e.ride.id === id)!.ride.problem!.panel!;
     expect(seats).toHaveLength(5);
-    expect(seats.some((x) => x.reviewerId === 'me')).toBe(false);
+    expect(seats.some((x) => x.reviewerId === s.account.me()!.id)).toBe(false);
     expect(s.review.credits()).toBe(0);
     await until(() => waiting(s).length === 2, 5 * MINUTE);
     await expect(s.review.vote(id, 0, null)).rejects.toMatchObject({ code: 'not_found' });

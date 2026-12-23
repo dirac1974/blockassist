@@ -3,7 +3,7 @@ import type { Ride } from '@blockassist/core';
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
 import { NEIGHBORS } from '../../src/adapters/sim/cast';
-import { HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, pass, reach, rideTo, savedWorld, stateOf, until, useFakeTime } from './helpers';
+import { book, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, pass, reach, rideTo, savedWorld, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -168,7 +168,20 @@ describe('a problem with a ride', () => {
     await pass(12 * HOUR);
     expect(s.network.ride(id)).toEqual(held);
     s.practice!.setSpeed(1);
-    await rideTo(s, 'on_the_way');
+    expect(s.network.activeRide('rider')).toBeNull();
+    const next = await rideTo(s, 'ended');
+    expect(next.id).not.toBe(id);
+    expect(await s.network.act(next.id, { type: 'all_good', by: 'rider' })).toMatchObject({ state: 'settled' });
+    expect(s.network.ride(id)).toEqual(held);
+  });
+
+  it('lets a rider book again at once after a safety hold from every page that has the help button', async () => {
+    for (const state of ['on_the_way', 'arrived', 'in_trip', 'ended'] as const) {
+      const s = await onboarded();
+      const { id } = await rideTo(s, state);
+      expect(await s.network.act(id, { type: 'safety_report', by: 'rider' })).toMatchObject({ state: 'safety_hold' });
+      expect((await book(s)).state).toBe('searching');
+    }
   });
 
   it('pays by itself after a day and calls that automatic', async () => {

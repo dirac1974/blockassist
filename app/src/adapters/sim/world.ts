@@ -3,8 +3,6 @@ import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride
 import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
 
-export const ME = 'me';
-
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
 export interface Task {
   at: EpochMs;
@@ -43,6 +41,7 @@ export interface Entry {
   accepted: string[]; // those who said yes in this round, in draw order
   answers: number; // how often the simulated other side has answered
   numberRead: boolean;
+  seen?: true; // the driver has left the last page of this ride
   file: CaseFile | null; // reviewer cases only
 }
 
@@ -57,6 +56,7 @@ export interface SavedQuote {
 }
 
 export interface Profile {
+  id: string; // new for every account, so nothing kept from an earlier one can be taken for this one's
   firstName: string;
   savedPlaces: Place[];
   people: { name: string; phone: string }[];
@@ -93,8 +93,8 @@ export interface World {
 
 export const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 
-export const freshProfile = (): Profile => ({
-  firstName: '', savedPlaces: [PRACTICE_HOME], people: [], needs: NO_NEEDS, onboarded: false, mode: 'rider',
+export const freshProfile = (id: string): Profile => ({
+  id, firstName: '', savedPlaces: [PRACTICE_HOME], people: [], needs: NO_NEEDS, onboarded: false, mode: 'rider',
 });
 
 export const freshWorld = (realNow: number, stamp: Stamp): World => ({
@@ -120,6 +120,9 @@ export function stageOf(ride: Ride): string {
 
 export const RIDING = ['searching', 'on_the_way', 'arrived', 'in_trip'];
 
+/** Whoever holds the phone. Empty before there is an account. */
+export const myId = (world: World): string => world.me?.id ?? '';
+
 export const activeEntry = (world: World, side: Role): Entry | undefined =>
   world.entries.find((e) => e.side === side && RIDING.includes(e.ride.state));
 
@@ -141,7 +144,9 @@ export function readWorld(text: string | null): World | null {
   if (!text) return null;
   try {
     const world: unknown = JSON.parse(text);
-    return isWorld(world) ? world : null;
+    if (!isWorld(world)) return null;
+    if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
+    return world;
   } catch {
     return null;
   }

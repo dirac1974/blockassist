@@ -7,16 +7,17 @@ import type { Engine } from './engine';
 import { heard } from './people';
 import { metersLeft, positionOf } from './travel';
 import { bookedEntry, minutesUntilPickup, type Roads } from './trips';
-import { ME, activeEntry, type Entry, type SavedQuote } from './world';
+import { RIDING, activeEntry, myId, type Entry, type SavedQuote } from './world';
 
 const TOO_CLOSE = 200; // meters
 const QUOTES_KEPT = 4;
 
 export function meAsPerson(engine: Engine): Person {
-  const { me, entries } = engine.sim.world();
+  const world = engine.sim.world();
+  const { me, entries } = world;
   const done = entries.filter((e) => !e.file && e.ride.state === 'settled');
   return {
-    id: ME, firstName: me?.firstName ?? '', photo: null,
+    id: myId(world), firstName: me?.firstName ?? '', photo: null,
     ridesCompleted: done.length,
     ridesAllGood: done.filter((e) => !e.ride.problem || e.ride.problem.kind === 'lost_item').length,
   };
@@ -188,6 +189,22 @@ export function createDriverDesk(engine: Engine): DriverDesk {
         if (attemptsLeft === 0) sim.later(entry, 'give_up', 15, 25); // the rider finds another car
         return { ok: matches, attemptsLeft };
       });
+    },
+    lastRide() {
+      const last = mine().at(-1);
+      return last && !last.seen && !RIDING.includes(last.ride.state) ? publicRide(last.ride) : null;
+    },
+    async markSeen(rideId) {
+      engine.change(() => {
+        const entry = mine().find((e) => e.ride.id === rideId);
+        if (!entry) throw new RideError('not_found');
+        entry.seen = true;
+      });
+    },
+    car: () => (sim.world().me ? myPracticeCar(sim.lang()) : null),
+    wayToPickup(rideId) {
+      const entry = mine().find((e) => e.ride.id === rideId);
+      return entry?.ride.state === 'on_the_way' ? entry.approach : null;
     },
     earnings() {
       const rides = mine().map((e) => publicRide(e.ride)).reverse();

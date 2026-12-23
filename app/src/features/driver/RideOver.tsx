@@ -10,7 +10,7 @@ import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 import { useWhen } from './when';
 
-interface Props { ride: Ride; onLeave: () => void }
+interface Props { ride: Ride; onLeave: () => Promise<void> }
 
 /** The last page of a ride. It stays until the driver goes on, also after a reload and while the next offer waits. */
 export function RideOver({ ride, onLeave }: Props) {
@@ -19,7 +19,7 @@ export function RideOver({ ride, onLeave }: Props) {
   return <Held ride={ride} onLeave={onLeave} />;
 }
 
-function GoOn({ onLeave, second = false }: { onLeave: () => void; second?: boolean }) {
+function GoOn({ onLeave, second = false }: { onLeave: Props['onLeave']; second?: boolean }) {
   const t = useT('driver');
   const { driver } = useServices();
   const online = useDriverOnline();
@@ -27,7 +27,7 @@ function GoOn({ onLeave, second = false }: { onLeave: () => void; second?: boole
   const { busy, error, run } = useTry();
   const leave = (stayOnline: boolean) => void run(async () => {
     if (online !== stayOnline) await driver.setOnline(stayOnline);
-    onLeave();
+    await onLeave();
   });
   return (
     <>

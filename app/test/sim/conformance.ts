@@ -119,16 +119,21 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       await driver.setOnline(true);
       await x.until(() => driver.currentOffer());
       const { id, quote } = await driver.acceptOffer();
-      expect(network.activeRide('driver')?.id).toBe(id);
+      expect(network.activeRide('driver')).toMatchObject({ id, driver: { id: x.services.account.me()!.id, car: driver.car() } });
+      expect(driver.wayToPickup(id)!.points.length).toBeGreaterThanOrEqual(2);
       expect(driver.currentOffer()).toBeNull();
       await network.act(id, { type: 'driver_arrives', by: 'driver' });
       expect(network.riderPin(id)).toBeNull();
+      expect(driver.wayToPickup(id)).toBeNull();
       const digits = await x.hearNumber(id);
       const wrong = digits === '1357' ? '1358' : '1357';
       expect(await driver.tryPin(id, wrong)).toEqual({ ok: false, attemptsLeft: 4 });
       expect(await driver.tryPin(id, digits)).toMatchObject({ ok: true });
       expect((await network.act(id, { type: 'end', by: 'driver' })).state).toBe('ended');
       expect(driver.earnings()).toMatchObject({ yoursNowCents: 0, arrivingCents: quote.totalCents, rides: [{ id }] });
+      expect(driver.lastRide()?.id).toBe(id);
+      await driver.markSeen(id);
+      expect(driver.lastRide()).toBeNull();
     });
 
     it('holds a safety report back from everybody', async () => {
@@ -136,6 +141,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       const { id } = await rideTo(x, 'on_the_way');
       const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
       expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { panel: null } });
+      expect((await book(x)).state).toBe('searching'); // and it does not keep the person from riding
     });
 
     it('lets a neighbor answer a case once, or step aside', async () => {
@@ -164,6 +170,17 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(again.network.ride(id)).toEqual(before);
       expect(again.network.activeRide('rider' satisfies Role)?.id).toBe(id);
       expect(again.account.me()).toMatchObject({ firstName: 'Bea', needs: { walker: true }, onboarded: true });
+    });
+
+    it('gives every account its own id, the same after closing the app', async () => {
+      const x = await begin();
+      const { id } = x.services.account.me()!;
+      expect((await rideTo(x, 'on_the_way')).rider.id).toBe(id);
+      const again = await x.reopen();
+      expect(again.account.me()!.id).toBe(id);
+      await again.account.reset();
+      await again.account.update({ firstName: 'Bea', onboarded: true });
+      expect(again.account.me()!.id).not.toBe(id);
     });
 
     it('is honest about what it is', async () => {

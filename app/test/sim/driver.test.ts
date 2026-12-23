@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR, MINUTE, SECOND, driveTo, onboarded, pass, reach, until, useFakeTime } from './helpers';
+import { distanceMeters } from '../../src/adapters/geo/geometry';
+import { HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, pass, reach, reload, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -16,7 +17,7 @@ describe('driving', () => {
     expect(s.network.myRides('driver')).toEqual([]);
 
     const ride = await s.driver.acceptOffer();
-    expect(ride).toMatchObject({ id: offer.ride.id, state: 'on_the_way', driver: { id: 'me', firstName: 'Ana', car: { plate: 'DEMO 10' } } });
+    expect(ride).toMatchObject({ id: offer.ride.id, state: 'on_the_way', driver: { id: s.account.me()!.id, firstName: 'Ana', car: { plate: 'DEMO 10' } } });
     expect(s.driver.currentOffer()).toBeNull();
     expect(await until(() => s.network.driverPosition(ride.id)!.etaSeconds === 0)).toBeLessThanOrEqual(41 * SECOND);
     await pass(MINUTE);
@@ -122,6 +123,62 @@ describe('driving', () => {
       expect(problem!.askedCents!).toBeGreaterThanOrEqual(problem!.suggestion!.refundCents);
       const agreed = await s.network.act(id, { type: 'accept_offer', by: 'driver', refundCents: problem!.offers[0]!.refundCents });
       expect(agreed.settlement).toMatchObject({ how: 'agreed', driverCents: quote.totalCents - problem!.askedCents! });
+    }
+  });
+
+  it('keeps the last page of a ride until the driver has left it, also after a reload', async () => {
+    const storage = memoryStorage();
+    let s = await onboarded({ storage }, 'driver');
+    expect(s.driver.lastRide()).toBeNull();
+    const { id } = await driveTo(s, 'in_trip');
+    expect(s.driver.lastRide()).toBeNull();
+    await s.network.act(id, { type: 'end', by: 'driver' });
+    expect(s.driver.lastRide()).toEqual(s.network.ride(id));
+    s = await reload(s, { storage });
+    expect(s.driver.lastRide()?.id).toBe(id);
+    await s.driver.markSeen(id);
+    expect(s.driver.lastRide()).toBeNull();
+    s = await reload(s, { storage });
+    expect(s.driver.lastRide()).toBeNull();
+    await expect(s.driver.markSeen('nothing')).rejects.toMatchObject({ code: 'not_found' });
+    const next = await driveTo(s, 'on_the_way');
+    await s.network.act(next.id, { type: 'cancel', by: 'driver' });
+    expect(s.driver.lastRide()).toMatchObject({ id: next.id, state: 'cancelled' });
+  });
+
+  it('shows the car of this person, the same one the rider sees', async () => {
+    const s = await onboarded({}, 'driver');
+    const { driver } = await driveTo(s, 'on_the_way');
+    expect(s.driver.car()).toEqual(driver!.car);
+    await s.account.reset();
+    expect(s.driver.car()).toBeNull();
+  });
+
+  it('knows the road to the rider while on the way, and the car stays on it', async () => {
+    const s = await onboarded({}, 'driver');
+    const { id, pickup } = await driveTo(s, 'on_the_way');
+    const way = s.driver.wayToPickup(id)!;
+    expect(way.points.length).toBeGreaterThanOrEqual(2);
+    expect(s.network.driverPosition(id)!.at).toEqual(way.points[0]);
+    await until(() => s.network.driverPosition(id)!.etaSeconds === 0);
+    expect(s.driver.wayToPickup(id)).toEqual(way);
+    expect(s.network.driverPosition(id)!.at).toEqual(way.points.at(-1));
+    expect(distanceMeters(way.points.at(-1)!, pickup.at)).toBeLessThan(100);
+    await s.network.act(id, { type: 'driver_arrives', by: 'driver' });
+    expect(s.driver.wayToPickup(id)).toBeNull();
+  });
+
+  it('brings new offers after a safety hold, whoever asked for help', async () => {
+    for (const state of ['on_the_way', 'in_trip'] as const) {
+      const s = await onboarded({}, 'driver');
+      const { id } = await driveTo(s, state);
+      expect(await s.network.act(id, { type: 'safety_report', by: 'driver' })).toMatchObject({ state: 'safety_hold' });
+      expect(s.network.activeRide('driver')).toBeNull();
+      expect(s.driver.lastRide()?.id).toBe(id);
+      await s.driver.markSeen(id);
+      const next = await driveTo(s, 'ended');
+      expect(next.id).not.toBe(id);
+      expect(s.network.ride(id)!.state).toBe('safety_hold');
     }
   });
 
