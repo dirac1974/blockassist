@@ -11,12 +11,25 @@ export function same(a: unknown, b: unknown): boolean {
 
 export interface Reader<T> { subscribe: (cb: () => void) => Unsubscribe; getSnapshot: () => T }
 
-/** What useSyncExternalStore needs: the same object again and again until the content changes. */
+/**
+ * What useSyncExternalStore needs. It asks many times per draw and draws again whenever the answer differs, without end
+ * if it always does. So `read`, which may depend on a running clock, runs only after a notification (and once on
+ * subscribing, for whatever happened just before), and the same object is kept while the content is the same.
+ */
 export function createReader<T>(subscribe: Reader<T>['subscribe'], read: () => T): Reader<T> {
   let last: { value: T } | null = null;
+  let outdated = true;
   return {
-    subscribe,
+    subscribe(cb) {
+      outdated = true;
+      return subscribe(() => {
+        outdated = true;
+        cb();
+      });
+    },
     getSnapshot() {
+      if (last && !outdated) return last.value;
+      outdated = false;
       const value = read();
       if (!last || !same(last.value, value)) last = { value };
       return last.value;
@@ -26,7 +39,7 @@ export function createReader<T>(subscribe: Reader<T>['subscribe'], read: () => T
 
 export const TICK = 1000;
 
-export interface Ticker extends Reader<number> { now(): number }
+export interface Ticker extends Reader<number> { wake(): void }
 
 /** One shared timer for every clock on the screen. It runs only while something is watching, and never faster than once a second. */
 export function createTicker(services: Pick<Services, 'network' | 'practice'>): Ticker {
@@ -57,7 +70,12 @@ export function createTicker(services: Pick<Services, 'network' | 'practice'>): 
   }
 
   return {
-    now,
+    /** For the first draw after nobody was watching: not a time from long ago. */
+    wake() {
+      if (stop || Date.now() - readAt < TICK) return;
+      value = now();
+      readAt = Date.now();
+    },
     subscribe(cb) {
       watching.add(cb);
       stop ??= start();
@@ -76,7 +94,10 @@ const tickers = new WeakMap<object, Ticker>();
 
 export function tickerOf(services: Services): Ticker {
   const known = tickers.get(services);
-  if (known) return known;
+  if (known) {
+    known.wake();
+    return known;
+  }
   const ticker = createTicker(services);
   tickers.set(services, ticker);
   return ticker;

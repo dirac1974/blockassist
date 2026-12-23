@@ -20,6 +20,7 @@ describe('what screens read', () => {
       earnings: createReader(s.network.subscribe, () => s.driver.earnings()),
       community: createReader(s.network.subscribe, () => s.review.community()),
     };
+    Object.values(reads).forEach((r) => r.subscribe(() => {}));
     const first = Object.values(reads).map((r) => r.getSnapshot());
     await pass(10 * SECOND);
     s.practice!.setNextTrip('late'); // a change none of these are about
