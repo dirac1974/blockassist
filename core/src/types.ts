@@ -55,7 +55,7 @@ export type RideState =
 
 export type ProblemKind =
   | 'wrong_charge' | 'wrong_place' | 'wrong_route' | 'very_late' | 'no_show' // panel may decide
-  | 'car_condition' | 'behaviour' | 'damage_or_mess'
+  | 'car_condition' | 'behaviour' | 'damage_or_mess' | 'something_else' // panel may decide
   | 'lost_item' // goes to the driver, never a panel
   | 'unsafe'; // never a panel: safety_hold
 

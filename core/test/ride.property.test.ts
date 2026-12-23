@@ -8,7 +8,7 @@ const TERMINAL = ['settled', 'cancelled', 'safety_hold'];
 const role = fc.constantFrom('rider', 'driver');
 // Mostly from a short list, so that an accepted amount often is the one offered.
 const cents = fc.oneof(fc.constantFrom(0, 355, 710), fc.integer({ min: 0, max: 1420 }), fc.constantFrom(-1, 1421, 0.5));
-const kind = fc.constantFrom<ProblemKind>('wrong_place', 'very_late', 'behaviour', 'lost_item', 'unsafe');
+const kind = fc.constantFrom<ProblemKind>('wrong_place', 'very_late', 'behaviour', 'something_else', 'lost_item', 'unsafe');
 const choice = fc.constantFrom<VoteChoice>(0, 2500, 5000, 7500, 10000, 'cannot_tell');
 const text = fc.option(fc.string({ maxLength: 20 }), { nil: null });
 

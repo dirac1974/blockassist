@@ -164,6 +164,7 @@
       { "kind": "car_condition", "to": "agreeing" },
       { "kind": "behaviour", "to": "agreeing" },
       { "kind": "damage_or_mess", "to": "agreeing" },
+      { "kind": "something_else", "to": "agreeing" },
       { "kind": "lost_item", "to": "ended" },
       { "kind": "unsafe", "to": null }
     ]

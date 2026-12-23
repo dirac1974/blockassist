@@ -102,7 +102,7 @@ describe('agreeing', () => {
   });
 });
 
-describe.each(['lost_item', 'car_condition', 'damage_or_mess'] as const)('a note: %s with no amount', (kind) => {
+describe.each(['lost_item', 'car_condition', 'damage_or_mess', 'something_else'] as const)('a note: %s with no amount', (kind) => {
   const lost = (): Ride => must(rideIn('ended'), reports('rider', { kind, askedCents: null, statement: 'Blue umbrella' }), T0 + HOUR);
   it('is a message that does not hold up the payment', () => {
     let ride = lost();
