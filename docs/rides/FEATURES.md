@@ -18,7 +18,8 @@ Everything here runs in practice mode: drivers, riders, neighbors and money are 
 | The middle answer wins | One very high or very low answer cannot decide the result alone. |
 | Two driver seats and two rider seats on every panel | Neither side can fill the panel with its own kind. |
 | A stated outcome when a panel fails | Money can never be stuck. A started trip pays the driver minus the highest refund the driver offered; a trip that never started is refunded. |
-| Separate safety path | Neighbors are not trained for it and must never see it. The app offers 911 and says plainly that nobody at BlockAssist will answer. |
+| Either side can give in at any time before the decision | People change their minds. The rider can drop the problem, or the driver can give the whole fare back, even while neighbors are deciding. |
+| Separate safety path | Neighbors are not trained for it and must never see it. The app offers 911 and says plainly that nobody at BlockAssist will answer. If someone reports during a ride, the ride stays on their screen and the other person is told nothing until it has ended. |
 | Reviewer desk and community page | People can see how decisions are made, what was decided, and the limits of the method. |
 | Driver side: offers, pickup, trip, earnings | "No thanks" has no penalty. The exact address appears only after accepting. |
 | English and Spanish, dark mode, 200% text, keyboard use | The goal is that someone aged 75 can use it without help. |
