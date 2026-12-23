@@ -27,6 +27,9 @@
 //     (once it exists) by the jury program's resolver PDA. No other key can do it.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
+//   - Not covered while there is no jury: after the rider has signed the start, a driver who ends
+//     the trip at once and offers nothing back is owed the whole fare on day 7. A rider's dispute
+//     only delays that. Do not put real money in before a verdict is possible.
 //
 // Privacy: accounts and events hold keys, amounts, times and one salted terms hash. Never put an
 // address, name, plate, start code or message on-chain; an unsalted hash of any of them can be
