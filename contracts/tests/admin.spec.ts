@@ -82,6 +82,7 @@ const ERR: Record<ConfigProgram, { unauthorized: number; invalidKey: number }> =
   marketplace: { unauthorized: 6004, invalidKey: 6010 },
   collateral: { unauthorized: 6001, invalidKey: 6009 },
   dispute: { unauthorized: 6002, invalidKey: 6010 },
+  rides: { unauthorized: 6001, invalidKey: 6011 },
 };
 
 describe('admin model', () => {

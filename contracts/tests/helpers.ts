@@ -4,7 +4,7 @@
 // upgrade authority can initialise. Under `anchor test` the programs are
 // deployed upgradeable with the provider wallet as upgrade authority
 // (Anchor.toml [test] upgradeable = true), so setupProtocol() initialises all
-// four configs once per test run with one local mint, and every spec shares it.
+// configs once per test run with one local mint, and every spec shares it.
 // Bankrun specs cannot use the upgrade path (programs load non-upgradeable), so
 // they write the config accounts directly with configAccount().
 
@@ -31,10 +31,11 @@ export interface Programs {
   marketplace: AnyProgram;
   dispute: AnyProgram;
   collateral: AnyProgram;
+  rides: AnyProgram;
 }
 
 export type ConfigProgram = keyof Programs;
-export const CONFIG_PROGRAMS: ConfigProgram[] = ['escrow', 'marketplace', 'collateral', 'dispute'];
+export const CONFIG_PROGRAMS: ConfigProgram[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'rides'];
 
 export const BPF_LOADER_UPGRADEABLE = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
 export const LISTING_FEE = 50_000;
@@ -77,6 +78,7 @@ export function workspacePrograms(): Programs {
     marketplace: anchor.workspace.marketplace as AnyProgram,
     dispute: anchor.workspace.dispute as AnyProgram,
     collateral: anchor.workspace.collateral as AnyProgram,
+    rides: anchor.workspace.rides as AnyProgram,
   };
 }
 
@@ -91,7 +93,7 @@ function walletPayer(provider: anchor.AnchorProvider): Keypair {
 
 let protocol: Promise<PublicKey> | null = null;
 
-// Initialise the four configs (idempotent within a run) and return the pinned
+// Initialise the configs (idempotent within a run) and return the pinned
 // USDC mint. The provider wallet is the upgrade authority, config admin and
 // mint authority; `mediator` is set as the dispute mediator.
 export function setupProtocol(provider: anchor.AnchorProvider): Promise<PublicKey> {
@@ -129,6 +131,9 @@ async function doSetupProtocol(provider: anchor.AnchorProvider): Promise<PublicK
   }
   if (!(await p.collateral.account.collateralConfig.fetchNullable(pda.config(p.collateral.programId)))) {
     await p.collateral.methods.initializeConfig(wallet.publicKey).accountsPartial(common(p.collateral)).rpc();
+  }
+  if (!(await p.rides.account.ridesConfig.fetchNullable(pda.config(p.rides.programId)))) {
+    await p.rides.methods.initializeConfig(wallet.publicKey).accountsPartial(common(p.rides)).rpc();
   }
   if (!(await p.dispute.account.disputeConfig.fetchNullable(pda.config(p.dispute.programId)))) {
     await p.dispute.methods

@@ -49,6 +49,7 @@ const escrowIdl = require('../target/idl/escrow.json');
 const marketplaceIdl = require('../target/idl/marketplace.json');
 const disputeIdl = require('../target/idl/dispute.json');
 const collateralIdl = require('../target/idl/collateral.json');
+const ridesIdl = require('../target/idl/rides.json');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 describe('escrow (time-gated, bankrun)', () => {
@@ -79,6 +80,7 @@ describe('escrow (time-gated, bankrun)', () => {
       marketplace: new Program(marketplaceIdl, provider),
       dispute: new Program(disputeIdl, provider),
       collateral: new Program(collateralIdl, provider),
+      rides: new Program(ridesIdl, provider),
     };
     banks = context.banksClient;
 
