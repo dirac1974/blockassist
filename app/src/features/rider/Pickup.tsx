@@ -7,7 +7,7 @@ import { useMe, useMyRides, useServices } from '@/state';
 import { announce, Busy, Button, List, ListRow, Notice, Screen, Section, Text, useTheme } from '@/ui';
 import { choosePickup, pickedUpAt, useDraft } from './draft';
 import { useElsewhere } from './gate';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { PlaceFinder, Rows } from './PlaceFinder';
 import { insideArea, lookAround, samePlace, shortList, usePlaceWords } from './places';
 import { PickOnMap } from './PickOnMap';
@@ -30,6 +30,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
   const router = useRouter();
   const { wide } = useTheme();
   const map = useMapProps();
+  const roomy = useMapRoom();
   const words = usePlaceWords();
   const me = useMe();
   const [picked, setView] = useState<View>('here');
@@ -70,7 +71,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
       if (!from) {
         return (
           <Screen
-            key="here" back title={t('pickup.finding')} map={area}
+            key="here" back title={t('pickup.finding')} map={roomy ? area : undefined}
             footer={<Button kind="secondary" label={t('pickup.other')} onPress={choosePickup} />}
           >
             <Busy label={common('state.oneMoment')} />
@@ -81,7 +82,7 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
       return (
         <Screen
           key="here" back title={t('pickup.confirm')} mapSize="large"
-          map={<RideMap {...map} pickup={from} accessibilityLabel={t('map.pickup', { place: words(from).name })} />}
+          map={roomy ? <RideMap {...map} pickup={from} accessibilityLabel={t('map.pickup', { place: words(from).name })} /> : undefined}
           footer={(
             <>
               <Button label={t('pickup.yes')} onPress={next} />

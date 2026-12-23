@@ -9,7 +9,7 @@ import { useMe, useServices } from '@/state';
 import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
 import { useElsewhere } from './gate';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { NeedsSheet, useNeedsWords } from './NeedsSheet';
 import { usePlaceWords } from './places';
 import { PriceLines } from './PriceLines';
@@ -36,6 +36,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const words = usePlaceWords();
   const needsWords = useNeedsWords();
   const map = useMapProps();
+  const roomy = useMapRoom();
   const [trouble, setTrouble] = useState<string | null>(null); // why there is no price
   const [tries, setTries] = useState(0);
   const [notBooked, setNotBooked] = useState<'gone' | 'failed' | null>(null);
@@ -70,9 +71,9 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
 
   const place = words(to).name;
   const title = t('price.title', { place });
-  const tripMap = (
+  const tripMap = roomy ? (
     <RideMap {...map} pickup={from} dropoff={words(to)} route={quoted?.route.points} accessibilityLabel={t('map.trip', { from: words(from).name, to: place })} />
-  );
+  ) : undefined;
 
   if (trouble) {
     const known = trouble === 'too_close' ? 'close' : trouble === 'outside_area' ? 'outside' : null;

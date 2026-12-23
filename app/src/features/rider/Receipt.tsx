@@ -7,12 +7,13 @@ import { useNow, useRide } from '@/state';
 import { FactRow, ListRow, MatchSign, Notice, Screen, Section, SplitBar, Text, Timeline, type TimelineStep } from '@/ui';
 import { milesShort } from './Done';
 import { livePath, problemPath } from './gate';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 import { FareLines } from './PriceLines';
 import { GOING_ON } from './rideStatus';
 import { useSettled } from './settled';
 import { UnknownRide } from './UnknownRide';
+import { capital } from './when';
 
 export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,6 +28,7 @@ function ReceiptOf({ ride }: { ride: Ride }) {
   const router = useRouter();
   const words = usePlaceWords();
   const map = useMapProps();
+  const roomy = useMapRoom();
   const now = useNow();
   const settled = useSettled()(ride, now);
   const steps = useSteps()(ride);
@@ -36,8 +38,8 @@ function ReceiptOf({ ride }: { ride: Ride }) {
   const problem = () => router.push(problemPath(ride.id));
   return (
     <Screen
-      back={{ to: '/rides' }} title={t('receipt.title')} lead={longDay(ride.bookedAt, lang)}
-      map={<RideMap {...map} pickup={ride.pickup} dropoff={dropoff} route={ride.route.points} accessibilityLabel={t('map.trip', { from: from.name, to: dropoff.name })} />}
+      back={{ to: '/rides' }} title={t('receipt.title')} lead={capital(longDay(ride.bookedAt, lang))}
+      map={roomy ? <RideMap {...map} pickup={ride.pickup} dropoff={dropoff} route={ride.route.points} accessibilityLabel={t('map.trip', { from: from.name, to: dropoff.name })} /> : undefined}
     >
       <Notice title={settled.title}>{settled.why}</Notice>
       {ride.signWord ? <MatchSign size="inline" word={ride.signWord} label={t('receipt.word', { word: ride.signWord })} /> : null}

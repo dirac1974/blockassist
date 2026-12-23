@@ -1,7 +1,7 @@
 import { formatUsd, RULES, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { whyCancelled } from './Cancelled';
-import { useWhen } from './when';
+import { oneStop, useWhen } from './when';
 
 /** How a ride was paid for, or why it is not yet: one short title and the reason, for every way a ride can stand. */
 export function useSettled(): (ride: Ride, now: number) => { title: string; why: string } {
@@ -24,11 +24,11 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
       ? t('settled.back', { amount: formatUsd(refundCents), name, rest: formatUsd(driverCents) })
       : t('settled.noBack', { name, rest: formatUsd(driverCents) });
     switch (how) {
-      case 'all_good': return { title: t('settled.good'), why: t('settled.goodHelp', { name, time }) };
+      case 'all_good': return { title: t('settled.good'), why: oneStop(t('settled.goodHelp', { name, time })) };
       case 'auto': {
         const { payoutAfterEndedByTimeout, payoutAfterEndedByPerson } = RULES.clocks;
         const count = (ride.endedBy === 'timeout' ? payoutAfterEndedByTimeout : payoutAfterEndedByPerson) / 3600;
-        return { title: t('settled.auto'), why: t('settled.autoHelp', { name, time, count }) };
+        return { title: t('settled.auto'), why: oneStop(t('settled.autoHelp', { name, time, count })) };
       }
       case 'agreed': return { title: t('settled.agreed', { name }), why: shares };
       case 'panel': return { title: t('settled.panel'), why: shares };

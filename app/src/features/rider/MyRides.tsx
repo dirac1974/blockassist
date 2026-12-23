@@ -6,6 +6,7 @@ import { Button, EmptyState, List, ListRow, Screen, Section } from '@/ui';
 import { donePath, livePath, problemPath, receiptPath } from './gate';
 import { usePlaceWords } from './places';
 import { GOING_ON, useRideStatus } from './rideStatus';
+import { capital, oneStop } from './when';
 
 function pathFor({ id, state }: Ride): Href {
   if (GOING_ON.includes(state)) return livePath(id);
@@ -49,8 +50,8 @@ export default function MyRides() {
           <List>
             {list.map((ride) => (
               <ListRow
-                key={ride.id} title={words(ride.dropoff).name} detail={t('rides.row', { time: clock(ride.bookedAt, lang), status: status(ride) })}
-                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.quote.totalCents)} onPress={() => router.push(pathFor(ride))}
+                key={ride.id} title={words(ride.dropoff).name} detail={oneStop(t('rides.row', { time: clock(ride.bookedAt, lang), status: status(ride) }))}
+                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.settlement?.driverCents ?? ride.quote.totalCents)} onPress={() => router.push(pathFor(ride))}
               />
             ))}
           </List>
@@ -59,5 +60,3 @@ export default function MyRides() {
     </Screen>
   );
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1); // Spanish writes days in lower case

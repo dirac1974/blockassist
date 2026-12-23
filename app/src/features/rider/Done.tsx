@@ -8,10 +8,10 @@ import { useNow, useRide, useServices } from '@/state';
 import { Button, ListRow, Notice, Price, Screen, Text } from '@/ui';
 import { livePath, problemPath, receiptPath } from './gate';
 import { WordAndDriver } from './CarCheck';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 import { UnknownRide } from './UnknownRide';
-import { useWhen } from './when';
+import { oneStop, useWhen } from './when';
 
 export default function Done() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,13 +51,14 @@ function Answer({ ride }: { ride: Ride }) {
     }
   };
 
+  const roomy = useMapRoom();
   const name = ride.driver?.firstName ?? '';
   const place = words(ride.dropoff).name;
   const short = milesShort(ride);
   const byClock = ride.endedBy === 'timeout';
   return (
     <Screen
-      map={<EndMap ride={ride} />} mapSize="small"
+      map={roomy ? <EndMap ride={ride} /> : undefined} mapSize="small"
       title={byClock ? t('done.clock') : short !== null ? t('done.short') : t('done.title')}
       footer={(
         <>
@@ -74,7 +75,7 @@ function Answer({ ride }: { ride: Ride }) {
         <Text>{t('done.fare', { place })}</Text>
         <Price variant="hero" cents={ride.quote.totalCents} />
       </View>
-      {ride.stateDeadlineAt ? <Text>{t('done.auto', { name, time: when(ride.stateDeadlineAt, now) })}</Text> : null}
+      {ride.stateDeadlineAt ? <Text>{oneStop(t('done.auto', { name, time: when(ride.stateDeadlineAt, now) }))}</Text> : null}
       {ride.problem ? <ListRow icon="message" title={t('done.note', { name })} detail={t('done.noteSee')} onPress={() => router.push(problemPath(ride.id))} /> : null}
       <WordAndDriver ride={ride} words={t('done.with', { name })} />
     </Screen>
@@ -84,11 +85,12 @@ function Answer({ ride }: { ride: Ride }) {
 function Finished({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const router = useRouter();
+  const roomy = useMapRoom();
   const name = ride.driver?.firstName ?? '';
   const rider = ride.rider.firstName;
   return (
     <Screen
-      map={<EndMap ride={ride} />} mapSize="small"
+      map={roomy ? <EndMap ride={ride} /> : undefined} mapSize="small"
       title={rider ? t('done.thanks', { rider }) : t('done.thanksPlain')}
       footer={(
         <>

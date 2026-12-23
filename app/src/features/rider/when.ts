@@ -16,3 +16,9 @@ export function useWhen(): (ms: number, now: number) => string {
     }
   }, [t, lang]);
 }
+
+/** Spanish times end in "a.m." or "p.m.", so a sentence that ends with one would get two stops. */
+export const oneStop = (text: string): string => text.replace(/\.\.+/g, '.');
+
+/** Spanish writes days in lower case, also where a line starts. */
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

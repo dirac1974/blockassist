@@ -8,7 +8,7 @@ import { useMe, useMyRides, useServices } from '@/state';
 import { PlaceRow, Screen, space, useTheme } from '@/ui';
 import { clearDraft, goingTo } from './draft';
 import { useElsewhere } from './gate';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { PlaceFinder, Rows } from './PlaceFinder';
 import { lookAround, shortList, usePlaceWords } from './places';
 import { SearchButton } from './SearchButton';
@@ -24,6 +24,7 @@ export default function WhereTo() {
   const elsewhere = useElsewhere();
   const words = usePlaceWords();
   const map = useMapProps();
+  const roomy = useMapRoom();
   const [searching, setSearching] = useState(false);
   useFocusEffect(useCallback(() => { clearDraft(); return () => setSearching(false); }, []));
 
@@ -45,7 +46,7 @@ export default function WhereTo() {
   const list = shortList({ saved: me.savedPlaces, been: rides.map((r) => r.dropoff), known: places.suggestions(), near });
   const newHere = me.ridesCompleted === 0; // on a first visit nothing stands between a person and their first ride
   return (
-    <Screen key="where" title={t('where.title')} map={town} mapSize="small">
+    <Screen key="where" title={t('where.title')} map={roomy ? town : undefined} mapSize="small">
       <RideWaiting rides={rides} />
       {newHere ? null : <ReviewWaiting />}
       {home

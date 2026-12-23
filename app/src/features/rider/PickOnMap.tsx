@@ -5,7 +5,7 @@ import { useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useServices } from '@/state';
 import { Button, Screen, Text } from '@/ui';
-import { useMapProps } from './mapProps';
+import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 
 /** The map moves under a sign that stands still in the middle. The address follows in words. */
@@ -14,6 +14,7 @@ export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBa
   const { places } = useServices();
   const words = usePlaceWords();
   const map = useMapProps();
+  const roomy = useMapRoom();
   const [place, setPlace] = useState<Place | null>(start);
   const [looking, setLooking] = useState(false);
   const question = useRef(0);
@@ -29,10 +30,11 @@ export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBa
   const moving = () => { question.current += 1; setLooking(true); };
 
   const shown = place && !looking ? words(place) : null;
+  const picker = <RideMap {...map} pickup={place} onPickPoint={rested} onPickMove={moving} accessibilityLabel={t('map.choose')} />;
   return (
     <Screen
       key="map" back={{ onPress: onBack }} title={t('pickup.mapTitle')} mapSize="large"
-      map={<RideMap {...map} pickup={place} onPickPoint={rested} onPickMove={moving} accessibilityLabel={t('map.choose')} />}
+      map={roomy ? picker : undefined}
       footer={(
         <Button
           label={t('pickup.mapUse')} loading={looking} onPress={() => { if (place) onPick(place); }}
@@ -40,6 +42,7 @@ export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBa
         />
       )}
     >
+      {roomy ? null : <View style={{ height: 300 }}>{picker}</View>}
       <View role="status" aria-live="polite" style={{ minHeight: 62 }}>
         {shown ? <><Text variant="place">{shown.name}</Text><Text variant="small" tone="soft">{shown.detail}</Text></>
           : looking ? <Text tone="soft">{t('pickup.mapLooking')}</Text> : null}

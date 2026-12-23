@@ -6,7 +6,7 @@ import type { RideNetwork } from '@/ports';
 import { useNow, useRiderPin, useServices } from '@/state';
 import { Busy, Button, FactRow, MatchSign, Notice, NumberPlates, Section, space, Text } from '@/ui';
 import { CarCheck, DriverRow, WordAndDriver } from './CarCheck';
-import { useWhen } from './when';
+import { oneStop, useWhen } from './when';
 
 const LATE = 120_000; // a minute or two is not worth worrying anybody
 
@@ -23,7 +23,7 @@ export function Searching({ ride }: { ride: Ride }) {
     <>
       <Busy label={t('live.asking')} detail={t('live.askingDetail')} />
       <FactRow label={t('live.price')} value={formatUsd(ride.quote.totalCents)} money strong />
-      {ride.stateDeadlineAt ? <Text>{t('live.nobody', { time: when(ride.stateDeadlineAt, now) })}</Text> : null}
+      {ride.stateDeadlineAt ? <Text>{oneStop(t('live.nobody', { time: when(ride.stateDeadlineAt, now) }))}</Text> : null}
     </>
   );
 }
@@ -37,7 +37,7 @@ export function Coming({ ride }: { ride: Ride }) {
   const late = promisedPickupAt !== null && now > promisedPickupAt + LATE;
   return (
     <>
-      {late ? <Notice live title={t('live.late', { name: driver.firstName })}>{t('live.lateHelp', { time: clock(promisedPickupAt, lang) })}</Notice> : null}
+      {late ? <Notice live title={t('live.late', { name: driver.firstName })}>{oneStop(t('live.lateHelp', { time: clock(promisedPickupAt, lang) }))}</Notice> : null}
       <View style={{ gap: space.md }}>
         <MatchSign word={signWord} flipId={ride.id} />
         <Text variant="small">{t('live.word', { name: driver.firstName })}</Text>
@@ -96,10 +96,15 @@ export function Riding({ ride, etaSeconds }: { ride: Ride; etaSeconds: number | 
 export function EndRide({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const { network } = useServices();
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<'ready' | 'busy' | 'failed'>('ready');
   const end = () => {
-    setBusy(true);
-    network.act(ride.id, { type: 'end', by: 'rider' }).catch(() => setBusy(false));
+    setStep('busy');
+    network.act(ride.id, { type: 'end', by: 'rider' }).catch(() => setStep('failed'));
   };
-  return <Button kind="secondary" label={t('live.end')} loading={busy} onPress={end} />;
+  return (
+    <>
+      {step === 'failed' ? <Notice live kind="warn" title={t('live.endFailed')}>{t('live.endFailedHelp')}</Notice> : null}
+      <Button kind="secondary" label={t('live.end')} loading={step === 'busy'} onPress={end} />
+    </>
+  );
 }
