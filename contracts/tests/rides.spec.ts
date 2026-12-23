@@ -2,7 +2,7 @@
 // names the exact error, and after every test all tokens are accounted for.
 
 import { BN } from '@coral-xyz/anchor';
-import { Keypair, PublicKey } from '@solana/web3.js';
+import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
 import { randomBytes } from 'crypto';
 import { DAY, FARE, HOUR, MINUTE, RideBench } from './ride-bench';
@@ -208,19 +208,31 @@ describe('rides', () => {
       }
     });
 
-    it('a trip nobody ended closes after 12 h, and then leaves 72 h to object from the report on', async () => {
-      const [quiet, disputed] = [await b.rideIn('inTrip'), await b.rideIn('inTrip')];
+    it('a trip nobody ended counts as ended 12 h after the start, however late that is reported', async () => {
+      const r = await b.rideIn('inTrip');
+      const startedAt = await b.now();
       await b.wait(3 * DAY);
       // The driver reports it, but it still counts as ended by the clock.
-      await b.act('endTrip', driver, quiet);
-      await b.act('endTrip', attacker, disputed);
-      expect((await b.fetch(quiet)).endedByTimeout).to.equal(true);
-      await b.wait(3 * DAY - 1);
-      await b.refused(b.act('finalize', driver, quiet), 'TooEarly');
-      await b.dispute(rider, disputed);
+      await b.act('endTrip', driver, r);
+      await b.hasTimes(r, { startedAt, endedAt: startedAt + 12 * HOUR });
+      expect((await b.fetch(r)).endedByTimeout).to.equal(true);
+      await b.wait(12 * HOUR - 1);
+      await b.refused(b.act('finalize', driver, r), 'TooEarly');
       await b.wait(1);
-      await b.act('finalize', driver, quiet);
-      await b.settles(quiet, 0, FARE);
+      await b.refused(b.dispute(rider, r), 'TooLate');
+      await b.act('finalize', driver, r);
+      await b.settles(r, 0, FARE);
+    });
+
+    it('until 72 h after that the rider can still object, also in the transaction that reports the end', async () => {
+      const r = await b.rideIn('inTrip');
+      await b.wait(12 * HOUR + 3 * DAY - 1);
+      await b.refused(b.dispute(rider, r), 'InvalidState');
+      const step = (name: string, ...args: unknown[]) =>
+        b.rides.methods[name](...args).accountsPartial({ signer: rider.publicKey, ride: r.key }).instruction();
+      await b.send([await step('endTrip'), await step('openDispute', new BN(FARE))], rider);
+      expect(await b.state(r)).to.equal('agreeing');
+      await b.hasTimes(r, { disputedAt: await b.now() });
     });
   });
 
@@ -232,7 +244,10 @@ describe('rides', () => {
       for (const other of [attacker, payer]) await b.refused(b.dispute(other, r), 'Unauthorized');
       await b.refused(b.dispute(rider, r, FARE + 10_000), 'InvalidAmount');
       await b.refused(b.dispute(rider, r, 1), 'InvalidAmount');
-      await b.dispute(driver, r, 0);
+      // A report that asks for nothing is a note for the app: the payout clock keeps running.
+      for (const who of [rider, driver]) await b.refused(b.dispute(who, r, 0), 'InvalidAmount');
+      expect(await b.state(r)).to.equal('ended');
+      await b.dispute(driver, r, 10_000);
       await b.refused(b.dispute(rider, r), 'InvalidState');
       await b.refused(b.act('confirm', rider, r), 'InvalidState');
       await b.refused(b.act('finalize', attacker, r), 'InvalidState');
@@ -275,15 +290,38 @@ describe('rides', () => {
       await b.refused(b.acceptOffer(rider, r, 5_000_000), 'InvalidState');
     });
 
-    it('nobody can give a verdict: not a side, the admin, or the reserved resolver address without its signature', async () => {
+    it('either side can give up everything until the dispute is settled, and nobody else can do it for them', async () => {
+      const cases = [[rider, 0], [driver, FARE]] as const;
+      for (const [who, refund] of cases) {
+        for (const state of ['agreeing', 'panel']) {
+          const r = await b.rideIn(state);
+          for (const other of [attacker, payer, b.admin]) await b.refused(b.act('concede', other, r), 'Unauthorized');
+          await b.act('concede', who, r);
+          await b.settles(r, refund, FARE - refund);
+        }
+        // Nobody reported that the 24 hours to agree are over.
+        const late = await b.rideIn('agreeing');
+        await b.offer(driver, late, 5_000_000);
+        await b.wait(7 * DAY - 1);
+        await b.act('concede', who, late);
+        await b.settles(late, refund, FARE - refund);
+      }
+      const over = await b.rideIn('panel');
+      await b.wait(7 * DAY);
+      for (const who of [rider, driver]) await b.refused(b.act('concede', who, over), 'TooLate');
+      for (const state of ['arrived', 'inTrip', 'ended']) {
+        const r = await b.rideIn(state);
+        for (const who of [rider, driver]) await b.refused(b.act('concede', who, r), 'InvalidState');
+      }
+    });
+
+    it('nobody can give a verdict: the seat belongs to the system program, which never signs for anybody', async () => {
       const r = await b.rideIn('panel');
-      const [resolver] = PublicKey.findProgramAddressSync(
-        [Buffer.from('resolver')],
-        new PublicKey('kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ'),
-      );
+      const { disputedAt } = await b.fetch(r);
+      const [resolver] = PublicKey.findProgramAddressSync([Buffer.from('resolver')], SystemProgram.programId);
       const verdict = async (signer: PublicKey) => {
         const accounts = { resolver: signer, ride: r.key, eventAuthority: pda.eventAuthority(b.rides.programId), program: b.rides.programId };
-        return b.rides.methods.resolveDispute(10_000).accountsStrict(accounts).instruction();
+        return b.rides.methods.resolveDispute(10_000, disputedAt).accountsStrict(accounts).instruction();
       };
       for (const who of [rider, driver, attacker, b.admin]) {
         await b.refused(b.send([await verdict(who.publicKey)], who), 'ConstraintSeeds');
@@ -408,6 +446,27 @@ describe('rides', () => {
       await b.setAtaOwner(attacker, driver.publicKey, driver.publicKey);
     });
 
+    it('after 30 days anyone can pay a side into any account it owns, so its lost ATA cannot keep the rent', async () => {
+      const rent = await b.lamports(payer.publicKey);
+      const r = await split();
+      await b.payOut(r, 'rider');
+      await b.setAtaOwner(driver, driver.publicKey, attacker.publicKey);
+      // Anyone can create an account for the driver; the driver need not do anything.
+      const other = await b.extraAccount(driver.publicKey);
+      await b.wait(30 * DAY - 1);
+      await b.refused(b.payOut(r, 'driver', { destination: other }), 'InvalidDestination');
+      await b.refused(b.close(r), 'StillOwed');
+      await b.wait(1);
+      for (const stolen of [b.ata(driver.publicKey), b.ata(attacker.publicKey), b.ata(rider.publicKey)]) {
+        await b.refused(b.payOut(r, 'driver', { destination: stolen }), 'InvalidDestination');
+      }
+      await b.payOut(r, 'driver', { destination: other });
+      expect(await b.balance(other)).to.equal(FARE - SHARE);
+      await b.close(r);
+      expect(await b.lamports(payer.publicKey)).to.equal(rent);
+      await b.setAtaOwner(attacker, driver.publicKey, driver.publicKey);
+    });
+
     it('closes only when both are paid, and only to the payer', async () => {
       const r = await split();
       await b.refused(b.close(await b.rideIn('inTrip')), 'InvalidState');
@@ -446,6 +505,12 @@ describe('rides', () => {
       expect((await b.balance(b.ata(driver.publicKey))) - paid[1]).to.equal(fare - refund);
       await b.close(r);
     }
+  });
+
+  it('a ride names the version of its layout and keeps room for later fields', async () => {
+    const ride = await b.fetch(await b.rideIn('panel'));
+    expect(ride.version).to.equal(1);
+    expect(ride.reserved).to.deep.equal(Array(64).fill(0));
   });
 
   it('no instruction lets the admin touch a ride', async () => {

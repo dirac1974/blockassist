@@ -320,21 +320,34 @@ export class RideBench {
     await this.send([ix], this.attacker);
   }
 
-  // Walks a fresh ride to `state` by the shortest honest path.
+  // Walks a fresh ride to `state` by the shortest honest path. The wait before each step is
+  // different, so a step that writes the wrong time, or into the wrong field, is noticed.
   async rideIn(state: string, fare = FARE): Promise<RideRef> {
     const r = await this.book(this.rideRef(fare));
-    const steps: [string, () => Promise<void>][] = [
-      ['onTheWay', () => this.accept(r)],
-      ['arrived', () => this.act('markArrived', this.driver, r)],
-      ['inTrip', () => this.act('startTrip', this.rider, r)],
-      ['ended', () => this.act('endTrip', this.driver, r)],
-      ['agreeing', () => this.dispute(this.rider, r)],
-      ['panel', () => this.act('askPanel', this.rider, r)],
+    const steps: [string, string | null, number, () => Promise<void>][] = [
+      ['onTheWay', 'acceptedAt', 11, () => this.accept(r)],
+      ['arrived', 'arrivedAt', 23, () => this.act('markArrived', this.driver, r)],
+      ['inTrip', 'startedAt', 47, () => this.act('startTrip', this.rider, r)],
+      ['ended', 'endedAt', 95, () => this.act('endTrip', this.driver, r)],
+      ['agreeing', 'disputedAt', 191, () => this.dispute(this.rider, r)],
+      ['panel', null, 383, () => this.act('askPanel', this.rider, r)],
     ];
+    const times: Record<string, number> = { bookedAt: await this.now(), acceptedAt: 0, arrivedAt: 0, startedAt: 0, endedAt: 0, disputedAt: 0, settledAt: 0 };
     const last = steps.findIndex(([name]) => name === state);
-    for (const [, step] of steps.slice(0, last + 1)) await step();
+    for (const [, field, wait, step] of steps.slice(0, last + 1)) {
+      await this.wait(wait);
+      await step();
+      if (field) times[field] = await this.now();
+    }
     expect(await this.state(r)).to.equal(state);
+    await this.hasTimes(r, times);
     return r;
+  }
+
+  async hasTimes(r: RideRef, expected: Record<string, number>): Promise<void> {
+    const ride = await this.fetch(r);
+    const stored = Object.fromEntries(Object.keys(expected).map((field) => [field, ride[field].toNumber()]));
+    expect(stored).to.deep.equal(expected);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -354,12 +367,13 @@ export class RideBench {
     return Number(await this.context.banksClient.getBalance(key));
   }
 
-  // The ride is over and owes exactly this. Pays both sides, closes it and checks every balance.
+  // The ride was settled just now and owes exactly this. Pays both sides, closes it and checks every balance.
   async settles(r: RideRef, rider: number, driver: number, state = 'settled'): Promise<void> {
     const ride = await this.fetch(r);
     expect(Object.keys(ride.state)[0]).to.equal(state);
     expect([ride.riderDue.toNumber(), ride.driverDue.toNumber()]).to.deep.equal([rider, driver]);
     expect(rider + driver).to.equal(r.fare);
+    await this.hasTimes(r, { settledAt: await this.now() });
     for (const [side, due] of [['rider', rider], ['driver', driver]] as const) {
       const ata = this.ata(this[side].publicKey);
       const before = await this.balance(ata);
