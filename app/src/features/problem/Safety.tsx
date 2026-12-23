@@ -1,10 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, View, type HostInstance } from 'react-native';
 import { availableActions, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe, useNow, useRide, useServices } from '@/state';
-import { Button, ConfirmDialog, Notice, Screen, Section, Text, space } from '@/ui';
+import { Button, ConfirmDialog, Notice, Screen, Section, Text, space, useTheme } from '@/ui';
 import { CALL_911, textLink } from './callLinks';
 import { LinkButton } from './LinkButton';
 import { nameOf, otherSide, sideOf } from './sides';
@@ -23,6 +23,7 @@ export default function Safety() {
   const ride = useRide(id);
   const me = useMe();
   const now = useNow();
+  const { textScale, height } = useTheme();
   const { safetyTeam } = useServices().network.capabilities();
   const { act, busy, trouble } = useAct(id);
   const [asking, setAsking] = useState(false);
@@ -35,10 +36,15 @@ export default function Safety() {
   const amount = formatUsd(ride?.quote.totalCents ?? 0);
   const goBack = () => (held || !router.canGoBack() ? router.replace('/') : router.back());
 
+  const safe = <Button kind="secondary" label={t('danger.back')} onPress={goBack} />;
+  const call = <LinkButton kind="danger" icon="phone" href={CALL_911} label={t('danger.call')} testID="call-911" />;
+  // Very large text or a phone on its side: Call 911 comes above the title and nothing is pinned, so it is always in sight.
+  const tight = textScale >= 1.5 || height < 560;
+
   return (
-    <Screen key={held ? 'held' : 'open'} back help={false} title={t('danger.title')} footer={<Button kind="secondary" label={t('danger.back')} onPress={goBack} />}>
+    <Screen key={held ? 'held' : 'open'} back help={false} title={tight ? undefined : t('danger.title')} footer={tight ? undefined : safe}>
       <View style={{ gap: space.sm }}>
-        <LinkButton kind="danger" icon="phone" href={CALL_911} label={t('danger.call')} testID="call-911" />
+        {tight ? <View style={{ flexDirection: 'column-reverse', gap: space.lg }}><Title>{t('danger.title')}</Title>{call}</View> : call}
         <Text variant="small">{t('danger.callNote')}</Text>
         {computer ? <Text variant="smallBold">{t('danger.computer')}</Text> : null}
       </View>
@@ -57,7 +63,7 @@ export default function Safety() {
       ) : null}
       {ride ? (
         <ConfirmDialog
-          open={asking}
+          open={asking && mayReport} // gone at once when the ride is on hold: closing later would scroll the new page
           title={t('danger.confirmTitle')}
           body={t('danger.confirmBody', { amount, name: nameOf(ride, otherSide(role)) })}
           confirmLabel={t('danger.confirmYes')}
@@ -67,6 +73,16 @@ export default function Safety() {
           onClose={() => setAsking(false)}
         />
       ) : null}
+      {tight ? safe : null}
     </Screen>
   );
+}
+
+/** Drawn under Call 911 but read before it. `Screen` puts the reader at its own title; this one does it itself. */
+function Title({ children }: { children: string }) {
+  const ref = useRef<HostInstance>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') (ref.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+  }, []);
+  return <Text ref={ref} variant="title" heading={1} tabIndex={Platform.OS === 'web' ? -1 : undefined}>{children}</Text>;
 }
