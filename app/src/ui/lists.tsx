@@ -1,0 +1,142 @@
+import { Children, Fragment, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import type { Place } from '@blockassist/core';
+import { useT } from '@/i18n';
+import { Icon, type IconName } from './Icon';
+import { Text } from './Text';
+import { isWeb, useTheme } from './theme';
+import { radius, size, space } from './tokens';
+
+/** Rows with a rule between them. */
+export function List({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  const rows = Children.toArray(children);
+  return (
+    <View role="list">
+      {rows.map((row, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <View aria-hidden style={{ height: 1, backgroundColor: c.line }} /> : null}
+          <View role="listitem">{row}</View>
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+export interface ListRowProps {
+  title: string;
+  detail?: string;
+  icon?: IconName;
+  value?: string; // short answer at the end: "English", "$14.20"
+  onPress?: () => void;
+  role?: 'link' | 'button'; // link (default) opens a page, button does something here
+  testID?: string;
+}
+
+export function ListRow({ title, detail, icon, value, onPress, role = 'link', testID }: ListRowProps) {
+  const { textScale } = useTheme();
+  const stacked = textScale >= 1.5;
+  const words = (
+    <>
+      {icon ? <Icon name={icon} color="goText" /> : null}
+      <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', gap: stacked ? space.xs : space.md }}>
+        <View style={stacked ? undefined : { flex: 1 }}>
+          <Text variant="bodyBold">{title}</Text>
+          {detail ? <Text variant="small" tone="soft">{detail}</Text> : null}
+        </View>
+        {value ? <Text variant="body" tone="soft" style={{ flexShrink: 1 }}>{value}</Text> : null}
+      </View>
+      {onPress && role === 'link' ? <View style={{ marginRight: -6 }}><Icon name="next" color="soft" size={24} /></View> : null}
+    </>
+  );
+  return <RowFrame onPress={onPress} role={role} label={[title, value, detail].filter(Boolean).join(', ')} testID={testID}>{words}</RowFrame>;
+}
+
+export interface PlaceRowProps {
+  place: Pick<Place, 'name' | 'detail' | 'kind'>;
+  minutes?: number;
+  onPress: () => void;
+  /** Green guide sign for the one place people go most: Home. At most one on a page. */
+  sign?: boolean;
+  testID?: string;
+}
+
+const KIND_ICON: Record<Place['kind'], IconName> = {
+  home: 'home', saved: 'star', medical: 'medical', shop: 'shop', airport: 'airport', fun: 'fun', food: 'food', worship: 'worship', address: 'pin', pin: 'pin',
+};
+
+/** Set like a highway guide sign: where on the left, how far on the right. */
+export function PlaceRow({ place, minutes, onPress, sign = false, testID }: PlaceRowProps) {
+  const { textScale } = useTheme();
+  const t = useT('common');
+  const stacked = textScale >= 1.5;
+  const tone = sign ? 'onGo' : 'ink';
+  const time = minutes === undefined ? null : (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.xs }}>
+      <Text variant={sign ? 'placeBig' : 'place'} tone={tone}>{minutes}</Text>
+      <Text variant="small" tone={sign ? 'onGo' : 'soft'}>{t('time.min')}</Text>
+    </View>
+  );
+  const label = [place.name, place.detail, minutes === undefined ? null : t('time.minutes', { count: minutes })].filter(Boolean).join(', ');
+  return (
+    <RowFrame onPress={onPress} role="button" label={label} testID={testID} sign={sign} minHeight={sign ? 92 : 80}>
+      <Icon name={KIND_ICON[place.kind]} color={sign ? 'onGo' : 'goText'} size={sign ? 32 : 28} />
+      <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', gap: stacked ? space.xs : space.md }}>
+        <View style={stacked ? undefined : { flex: 1 }}>
+          <Text variant={sign ? 'placeBig' : 'place'} tone={tone}>{place.name}</Text>
+          {place.detail ? <Text variant="small" tone={sign ? 'onGo' : 'soft'}>{place.detail}</Text> : null}
+        </View>
+        {time}
+      </View>
+    </RowFrame>
+  );
+}
+
+interface FrameProps { onPress?: () => void; role: 'link' | 'button'; label: string; children: ReactNode; sign?: boolean; minHeight?: number; testID?: string }
+
+function RowFrame({ onPress, role, label, children, sign = false, minHeight = size.main, testID }: FrameProps) {
+  const { c, textScale } = useTheme();
+  const [hover, setHover] = useState(false);
+  const base = {
+    minHeight,
+    flexDirection: 'row' as const,
+    alignItems: textScale >= 1.5 ? 'flex-start' as const : 'center' as const,
+    gap: space.lg,
+    paddingVertical: space.md,
+    paddingHorizontal: sign ? space.lg : space.sm,
+    marginHorizontal: sign ? 0 : -space.sm,
+    borderRadius: radius.control,
+  };
+  if (!onPress) return <View testID={testID} style={base}>{children}</View>;
+  return (
+    <Pressable
+      role={role}
+      // Browsers read the words in the row itself, which must match what people see and say aloud.
+      aria-label={isWeb ? undefined : label}
+      testID={testID}
+      onPress={onPress}
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      style={({ pressed }) => [
+        base,
+        sign
+          ? { backgroundColor: pressed || hover ? c.goPressed : c.go, borderWidth: 2, borderColor: c.goEdge }
+          : { backgroundColor: pressed || hover ? c.tint : 'transparent' },
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+export interface FactRowProps { label: string; value: string; strong?: boolean; money?: boolean }
+
+/** One line of a receipt or summary: what, then how much. */
+export function FactRow({ label, value, strong = false, money = false }: FactRowProps) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: space.lg, paddingVertical: space.sm }}>
+      <Text variant={strong ? 'bodyBold' : 'body'} style={{ flexShrink: 1 }}>{label}</Text>
+      <Text variant={money ? (strong ? 'amount' : 'amountSmall') : strong ? 'bodyBold' : 'body'}>{value}</Text>
+    </View>
+  );
+}

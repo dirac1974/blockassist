@@ -1,0 +1,16 @@
+// Browser tab titles, by route. The key is the route with groups and [id] removed.
+const TITLES = {
+  '': 'page.home', welcome: 'page.welcome', help: 'page.help',
+  ride: 'page.ride', 'ride/pickup': 'page.pickup', 'ride/price': 'page.price', 'ride/live': 'page.live', 'ride/done': 'page.done',
+  rides: 'page.rides', receipt: 'page.receipt', problem: 'page.problem', safety: 'page.safety',
+  review: 'page.review', 'review/case': 'page.case', community: 'page.community',
+  drive: 'page.drive', 'drive/earnings': 'page.earnings', 'drive-setup': 'page.setup',
+  me: 'page.me', 'me/places': 'page.places', 'me/people': 'page.people', 'me/needs': 'page.needs', 'me/money': 'page.money',
+} as const;
+export type PageTitleKey = (typeof TITLES)[keyof typeof TITLES];
+
+export function pageTitleKey(segments: readonly string[]): PageTitleKey {
+  const parts = segments.filter((s) => !s.startsWith('(') && s !== 'index');
+  const route = parts.join('/') === 'review/[id]' ? 'review/case' : parts.filter((s) => !s.startsWith('[')).join('/');
+  return TITLES[route as keyof typeof TITLES] ?? 'page.home';
+}
