@@ -113,7 +113,11 @@ describe('the reviewer desk', () => {
       const text = JSON.stringify(c);
       for (const secret of [...names, ...places, 'Practice home', '-115.', 'neighbor-', 'rider-', 'driver-']) expect(text).not.toContain(secret);
       expect(c.plannedSketch.length).toBeGreaterThan(1);
-      if (c.kind === 'wrong_route' && JSON.stringify(c.plannedSketch) !== JSON.stringify(c.sketch)) detours += 1;
+      if (c.kind === 'wrong_route' && JSON.stringify(c.plannedSketch) !== JSON.stringify(c.sketch)) {
+        detours += 1;
+        const size = (k: 'x' | 'y') => Math.max(...c.plannedSketch.map((p) => p[k])) - Math.min(...c.plannedSketch.map((p) => p[k]));
+        expect(Math.max(size('x'), size('y'))).toBeLessThan(0.95); // the detour is the bigger one in their common frame
+      }
       await s.review.recuse(c.id);
     }
     expect(detours).toBe(STORIES.filter((story) => story.via).length);

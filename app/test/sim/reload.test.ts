@@ -192,6 +192,15 @@ describe('storage', () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+    for (const wrong of [
+      { state: 'safety_hold', held: null }, // on hold since when?
+      { held: { from: 'ended', at: 1, by: 'rider' } }, // on hold, but settled
+      { state: 'safety_hold', held: { from: 'in_trip', at: 1, by: 'rider' }, endedAt: null, stateDeadlineAt: null }, // a trip that could go on forever
+    ]) {
+      const world = savedWorld(storage);
+      Object.assign(world.entries[at]!.ride, wrong);
+      expect(readWorld(JSON.stringify(world)), JSON.stringify(wrong)).toBeNull();
+    }
   });
 
   it('opens rides from before holds and statements had their own fields', async () => {
