@@ -12,22 +12,22 @@ export const TOWN: LngLat = [-115.17, 36.13];
 export const nearTown = ([lng, lat]: LngLat): boolean => Math.abs(lng - TOWN[0]) < 0.25 && Math.abs(lat - TOWN[1]) < 0.21;
 
 const PRACTICE_HOME = 'practice-home';
+const PINNED_HOME = 'home-pin'; // pointed to on the map, no address known
 
 /** Home is called Home in the language of the app, also after the language changes. */
 export function inWords(place: Place, t: Words): Place {
   if (place.kind !== 'home') return place;
-  return place.id === PRACTICE_HOME
-    ? { ...place, name: t('places.practiceHome'), detail: t('places.practiceHomeDetail') }
-    : { ...place, name: t('places.home') };
+  if (place.id === PRACTICE_HOME) return { ...place, name: t('places.practiceHome'), detail: t('places.practiceHomeDetail') };
+  return { ...place, name: t('places.home'), detail: place.id === PINNED_HOME ? t('pin.name') : place.detail };
 }
 
 /** Nothing is known about a spot without an address, so it gets words of its own. */
 export const describeSpot = (place: Place, t: Words): Place =>
   (place.kind === 'pin' ? { ...place, name: t('pin.name'), detail: t('pin.detail') } : place);
 
-const address = (place: Place) => [place.name, place.detail].filter(Boolean).join(', ');
+const address = (place: Place) => (place.kind === 'pin' ? place.name : [place.name, place.detail].filter(Boolean).join(', '));
 
-export const asHome = (place: Place, t: Words): Place => ({ ...place, id: 'home', kind: 'home', name: t('places.home'), detail: address(place) });
+export const asHome = (place: Place, t: Words): Place => ({ ...place, id: place.kind === 'pin' ? PINNED_HOME : 'home', kind: 'home', name: t('places.home'), detail: address(place) });
 
 export function asSaved(place: Place, name: string, id: string): Place {
   const kind = place.kind === 'address' || place.kind === 'pin' ? 'saved' : place.kind;

@@ -74,7 +74,6 @@ function TextPeople({ practice }: { practice: boolean }) {
   return (
     <Section title={t('help.text')}>
       <Text variant="small">{[t('help.textNote'), practice ? t('help.practiceNote') : null].filter(Boolean).join(' ')}</Text>
-      <TextField label={t('help.message')} multiline numberOfLines={isWeb ? lines : undefined} value={message} onChangeText={setEdited} maxLength={400} testID="help-message" />
       {me?.people.map((person) => <Button key={person.phone} kind="secondary" icon="message" label={t('help.textTo', { name: person.name })} onPress={() => send(person.phone)} />)}
       {me?.people.length ? null : (
         <>
@@ -83,6 +82,7 @@ function TextPeople({ practice }: { practice: boolean }) {
         </>
       )}
       {opened ? <Notice live title={t('help.textDone')} /> : null}
+      <TextField label={t('help.message')} multiline numberOfLines={isWeb ? lines : undefined} value={message} onChangeText={setEdited} maxLength={400} testID="help-message" />
     </Section>
   );
 }
