@@ -22,6 +22,7 @@ export const problem = dictionary(
     'kind.behaviour': 'How someone behaved',
     'kind.damage_or_mess': 'Damage or a mess',
     'kind.lost_item': 'Something left in the car',
+    'kind.something_else': 'Something else',
     'kind.unsafe': 'Safety',
 
     'tell.rider.wrong_place': 'I was dropped at the wrong place',
@@ -254,6 +255,7 @@ export const problem = dictionary(
     'kind.behaviour': 'El trato de alguien',
     'kind.damage_or_mess': 'Daños o suciedad',
     'kind.lost_item': 'Algo quedó en el auto',
+    'kind.something_else': 'Otra cosa',
     'kind.unsafe': 'Seguridad',
 
     'tell.rider.wrong_place': 'Me dejaron en otro lugar',
