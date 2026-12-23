@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LOCALNET_ONLY, RESERVED_IDS, isLocalRpc } from '../cluster-policy.js';
+import { LOCALNET_ONLY, PUBLIC_GENESIS, isLocalnet } from '../cluster-policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
@@ -56,16 +56,14 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
 
   it('uses the same policy as cluster-policy.ts', () => {
     expect(/^localnet_only='([^']*)'$/m.exec(script)?.[1].split(' ')).toEqual(LOCALNET_ONLY);
-    expect(/^jury_id='([^']*)'$/m.exec(script)?.[1]).toBe(RESERVED_IDS.jury.id);
+    const refused = /^\s*'' \| (.+)\) return 1 ;;$/m.exec(script)?.[1].split(' | ');
+    expect(refused).toEqual(PUBLIC_GENESIS);
   });
 
   it('plans the deployable programs on devnet with a loud jury warning', () => {
     const r = run('plan', DEVNET_RPC, ['escrow']);
     expect(r.status, r.out).toBe(0);
-    for (const text of [r.out, r.summary]) {
-      expect(text).toContain(RESERVED_IDS.jury.id);
-      expect(text).toContain('decides every ride dispute');
-    }
+    for (const text of [r.out, r.summary]) expect(text).toContain('nobody can decide a ride dispute');
     expect(r.out).toContain('::warning::');
   });
 
@@ -83,12 +81,12 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
   });
 
   it.each(['http://127.0.0.1.example.com:8899', 'http://localhost@example.com', 'https://api.mainnet-beta.solana.com'])('does not take %s for localnet', (rpc) => {
-    expect(isLocalRpc(rpc)).toBe(false);
+    expect(isLocalnet(rpc, 'LocalGenesis')).toBe(false);
     expect(run('deploy', rpc, ['rides']).status).toBe(1);
   });
 
   it.each(['plan', 'deploy'] as const)('allows rides on a local validator in %s', (mode) => {
-    expect(isLocalRpc(LOCAL_RPC)).toBe(true);
+    expect(isLocalnet(LOCAL_RPC, 'LocalGenesis')).toBe(true);
     // The stub knows no deployed program, so deploy stops at its closing `program show`.
     const r = run(mode, LOCAL_RPC, ['rides']);
     if (mode === 'plan') expect(r.status, r.out).toBe(0);

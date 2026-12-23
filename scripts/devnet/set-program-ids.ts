@@ -36,8 +36,9 @@ const SELF_DIR = join('scripts', 'devnet');
 export const IDS_FILE = 'program-ids.devnet.json';
 
 // Program IDs that legitimately appear in IDLs next to ours (nested account `address` fields).
+const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 export const WELL_KNOWN = new Set([
-  '11111111111111111111111111111111',
+  SYSTEM_PROGRAM,
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
   'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
@@ -267,8 +268,17 @@ const RESERVED_VALUES = new Set(Object.values(RESERVED_IDS).map((r) => r.id));
 const IDL_HEAD = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})",\s*"metadata":\s*\{\s*"name":\s*"([A-Za-z0-9_]+)"/g;
 const NESTED_ADDRESS = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})"/g;
 const SEED_PROGRAM = /"program":\s*\{\s*"kind":\s*"const",\s*"value":\s*(\[[\d,\s]*\])/g;
-const RUST_CONST =
-  /const\s+([A-Z0-9_]+)_PROGRAM_ID\s*:\s*Pubkey\s*=\s*(?:Pubkey::new_from_array\(\s*(\[[^\]]*\])\s*\)|pubkey!\(\s*"([^"]+)"\s*\)|Pubkey::from_str_const\(\s*"([^"]+)"\s*\))/g;
+const RUST_CONST = /\b(?:const|static)\s+([A-Z0-9_]+)_PROGRAM_ID\s*:[^=;]*=\s*([^;]+);/g;
+
+// The ID a Rust constant holds, or undefined if it is written in a way this does not know. Those
+// fail the check: a value nobody compares could be anything, also under a cfg attribute.
+function rustId(expr: string): string | undefined {
+  const text = /^(?:[a-z_]+::)*pubkey!\(\s*"([^"]+)"\s*\)$|^Pubkey::from_str_const\(\s*"([^"]+)"\s*\)$/.exec(expr);
+  if (text) return text[1] ?? text[2];
+  const bytes = /^Pubkey::new_from_array\(\s*\[([\d,\s]+)\]\s*\)$/.exec(expr)?.[1].match(/\d+/g)?.map(Number);
+  if (bytes) return bytes.length === 32 && bytes.every((n) => n <= 255) ? b58encode(Uint8Array.from(bytes)) : undefined;
+  return /^(?:[a-z_]+::)*system_program::ID$/.test(expr) ? SYSTEM_PROGRAM : undefined;
+}
 
 export function check(root: string, expected?: Ids): CheckResult {
   const declared = discoverPrograms(root);
@@ -306,9 +316,10 @@ export function check(root: string, expected?: Ids): CheckResult {
       for (const m of text.matchAll(RUST_CONST)) {
         checked++;
         const target = m[1].toLowerCase();
-        const value = m[2] ? b58encode(Uint8Array.from(m[2].match(/\d+/g)!.map(Number))) : (m[3] ?? m[4]);
+        const value = rustId(m[2].trim());
         const reserved = RESERVED_IDS[target];
-        if (!(target in declared)) {
+        if (value === undefined) errors.push(`${rel}: cannot read ${m[1]}_PROGRAM_ID (${m[2].trim()})`);
+        else if (!(target in declared)) {
           if (!reserved) errors.push(`${rel}: ${m[1]}_PROGRAM_ID names no program in contracts/programs and is not in RESERVED_IDS`);
           else if (value !== reserved.id) errors.push(`${rel}: ${m[1]}_PROGRAM_ID is ${value}, RESERVED_IDS has ${reserved.id}`);
         } else if (value !== declared[target]) errors.push(`${rel}: ${m[1]}_PROGRAM_ID is ${value}, declare_id! of ${target} is ${declared[target]}`);

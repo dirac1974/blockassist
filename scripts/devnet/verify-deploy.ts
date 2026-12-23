@@ -1,6 +1,6 @@
 // DEVNET-001: read-only post-deploy check. For each program prints the loader state, last deploy
-// slot, data length and upgrade authority; for each config PDA prints its contents. On any cluster but localnet it fails
-// if rides, or anything at the reserved jury ID, is deployed (cluster-policy.ts). Never reads a key
+// slot, data length and upgrade authority; for each config PDA prints its contents. On any cluster but localnet
+// (loopback URL and no public genesis hash) it fails if rides is deployed (cluster-policy.ts). Never reads a key
 // file, never signs, never sends.
 //
 // Usage (from scripts/devnet, after `npm ci` here and in sdk/):
@@ -20,7 +20,7 @@ import {
   fetchMarketplaceConfig,
   type ProgramIds,
 } from '../../sdk/src/index.js';
-import { LOCALNET_ONLY, RESERVED_IDS, isLocalRpc } from './cluster-policy.js';
+import { LOCALNET_ONLY, isLocalnet } from './cluster-policy.js';
 import { web3 } from './web3.js';
 
 const LOADER = new web3.PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
@@ -98,7 +98,7 @@ async function checkProgram(conn: InstanceType<typeof web3.Connection>, name: st
 
 async function checkAbsent(conn: InstanceType<typeof web3.Connection>, name: string, id: PublicKey): Promise<void> {
   console.log(`\n${name} ${id.toBase58()} (must not be deployed here)`);
-  if (await conn.getAccountInfo(id)) fail('an account exists at this ID; ride disputes are not safe on this cluster');
+  if (await conn.getAccountInfo(id)) fail('an account exists at this ID; this program must not run on this cluster');
   else ok('nothing deployed');
 }
 
@@ -108,9 +108,8 @@ async function main(): Promise<void> {
   const ids = IDL_PROGRAM_IDS;
   console.log(`BlockAssist devnet deploy check — ${args.rpc} — ${new Date().toISOString()}`);
   for (const p of args.programs) await checkProgram(conn, p, ids[p], args);
-  if (!isLocalRpc(args.rpc)) {
+  if (!isLocalnet(args.rpc, await conn.getGenesisHash())) {
     for (const p of ALL.filter((x) => LOCALNET_ONLY.includes(x))) await checkAbsent(conn, `${p} program`, ids[p]);
-    for (const [name, { id }] of Object.entries(RESERVED_IDS)) await checkAbsent(conn, `reserved ${name} ID`, new web3.PublicKey(id));
   }
 
   const mints: PublicKey[] = [];

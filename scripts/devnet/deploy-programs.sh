@@ -20,11 +20,10 @@ shift 4
 
 summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi; }
 
-# Keep equal to LOCALNET_ONLY and RESERVED_IDS.jury in cluster-policy.ts (a test compares them).
+# Keep equal to LOCALNET_ONLY and PUBLIC_GENESIS in cluster-policy.ts (a test compares them).
 localnet_only='rides'
-jury_id='kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ'
 
-warning="No jury program exists. rides accepts verdicts from $jury_id: whoever deploys a program at that ID decides every ride dispute."
+warning="No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less his highest offer."
 policy="rides is refused on every cluster but localnet until the owner decides on the jury (docs/architecture/rides.md)."
 echo "::warning::$warning $policy"
 summary "> **WARNING** $warning $policy"

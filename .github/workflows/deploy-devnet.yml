@@ -45,8 +45,8 @@ env:
   # Same toolchain as ci-contracts.yml (see the notes there).
   RUST_TOOLCHAIN: '1.79.0'
   IDL_TOOLCHAIN: 'nightly-2025-04-01'
-  # rides is left out on purpose: no jury program exists, so whoever deploys at its reserved jury ID
-  # would decide ride disputes. deploy-programs.sh refuses it as well (docs/architecture/rides.md).
+  # rides is left out on purpose: no jury program exists, so nobody can decide a ride dispute that the
+  # two sides do not end themselves. deploy-programs.sh refuses it as well (docs/architecture/rides.md).
   ALL_PROGRAMS: 'escrow marketplace collateral dispute registry'
 
 jobs:

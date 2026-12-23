@@ -108,8 +108,8 @@ describe('set-program-ids on a temp copy of the repo', () => {
     expect(arrays).toContain(next.escrow);
     expect(check(root, next).errors).toEqual([]);
 
-    // The reserved jury ID is not a program: the Rust constant and the IDL seeds keep it.
-    expect(arrays.filter((id) => id === RESERVED_IDS.jury.id).length).toBeGreaterThanOrEqual(4);
+    // The reserved jury ID is not one of our programs: the IDL seeds keep it.
+    expect(arrays.filter((id) => id === RESERVED_IDS.jury.id).length).toBeGreaterThanOrEqual(3);
 
     // IDL PDA seed `"program": {"kind": "const", "value": [..]}` (seeds::program = DISPUTE_PROGRAM_ID)
     const escrowIdl = readFileSync(join(root, 'contracts', 'idl', 'escrow.json'), 'utf8');
@@ -212,14 +212,25 @@ describe('set-program-ids on a temp copy of the repo', () => {
   describe('reserved IDs', () => {
     const ridesLib = (): string => join(root, 'contracts', 'programs', 'rides', 'src', 'lib.rs');
     const errors = (): string[] => check(root).errors.filter((e) => !e.includes('no [programs.devnet] section'));
-    const JURY_CONST = /JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array\(\[[^\]]+\]\)/;
+    const JURY_CONST = 'JURY_PROGRAM_ID: Pubkey = system_program::ID;';
 
     it('fails when the jury constant holds any other value', () => {
       const other = randomKey();
       const text = readFileSync(ridesLib(), 'utf8');
-      expect(text).toMatch(JURY_CONST);
-      writeFileSync(ridesLib(), text.replace(JURY_CONST, `JURY_PROGRAM_ID: Pubkey = pubkey!("${other}")`));
+      expect(text).toContain(JURY_CONST);
+      writeFileSync(ridesLib(), text.replace(JURY_CONST, `JURY_PROGRAM_ID: Pubkey = pubkey!("${other}");`));
       expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, RESERVED_IDS has ${RESERVED_IDS.jury.id}`]);
+    });
+
+    it('fails when a build flag swaps in another jury, in any file and in any notation', () => {
+      const other = randomKey();
+      const text = readFileSync(ridesLib(), 'utf8');
+      const constant = (value: string): string => `#[cfg(feature = "test-jury")]\npub const JURY_PROGRAM_ID: Pubkey = ${value};\n`;
+      writeFileSync(ridesLib(), text + constant(`anchor_lang::solana_program::pubkey!("${other}")`));
+      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, RESERVED_IDS has ${RESERVED_IDS.jury.id}`]);
+      writeFileSync(ridesLib(), text);
+      writeFileSync(join(root, 'contracts', 'programs', 'rides', 'src', 'jury.rs'), constant('test_jury::ID'));
+      expect(errors()).toEqual(['contracts/programs/rides/src/jury.rs: cannot read JURY_PROGRAM_ID (test_jury::ID)']);
     });
 
     it('fails on an unknown constant even if it reuses the reserved value', () => {
@@ -250,7 +261,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
       main(['--check', '--root', root], here);
       const out = log.mock.calls.flat().join('\n');
       expect(out).toContain(`WARN  reserved ID jury ${RESERVED_IDS.jury.id}`);
-      expect(out).toContain('decides every ride dispute');
+      expect(out).toContain('no jury program exists');
     });
   });
 
