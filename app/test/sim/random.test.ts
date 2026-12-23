@@ -58,12 +58,13 @@ async function tap(s: SimServices, random: () => number): Promise<void> {
   const to = PLACE(pick(['umc', 'meadows-mall', 'sams-town', 'bellagio']));
   const needs = { wheelchair: random() < 0.2, walker: random() < 0.2, doorHelp: false, serviceAnimal: random() < 0.2 };
   const on = (go: (r: Ride) => Promise<unknown>) => (ride ? go(ride) : Promise.resolve());
+  const offered = s.driver.currentOffer()?.ride.id ?? 'none';
   const taps: (() => Promise<unknown>)[] = [
-    async () => { const { quote } = await s.network.quote(PLACE('home'), to, needs); return s.network.book({ pickup: PLACE('home'), dropoff: to, needs, quoteId: quote.id }); },
-    async () => { const { quote } = await s.network.quote(PLACE('home'), to, needs); return s.network.book({ pickup: PLACE('home'), dropoff: to, needs, quoteId: quote.id }); },
+    async () => { const { quote, pickupMinutes } = await s.network.quote(PLACE('home'), to, needs); return s.network.book({ pickup: PLACE('home'), dropoff: to, needs, quoteId: quote.id, pickupMinutes }); },
+    async () => { const { quote, pickupMinutes } = await s.network.quote(PLACE('home'), to, needs); return s.network.book({ pickup: PLACE('home'), dropoff: to, needs, quoteId: quote.id, pickupMinutes }); },
     () => s.driver.setOnline(random() < 0.8),
-    () => s.driver.acceptOffer(), () => s.driver.acceptOffer(),
-    () => s.driver.declineOffer(),
+    () => s.driver.acceptOffer(offered), () => s.driver.acceptOffer(offered),
+    () => s.driver.declineOffer(offered),
     () => on((r) => s.network.act(r.id, { type: 'driver_arrives', by: 'driver' })), () => on((r) => s.network.act(r.id, { type: 'driver_arrives', by: 'driver' })),
     () => on((r) => s.driver.tryPin(r.id, random() < 0.7 ? s.practice!.riderSays(r.id) ?? '1' : '0')), () => on((r) => s.driver.tryPin(r.id, s.practice!.riderSays(r.id) ?? '1')),
     () => on((r) => (random() < 0.5 ? s.network.act(r.id, { type: 'end', by: role }) : Promise.resolve())),

@@ -17,10 +17,13 @@ export type RideAction = Exclude<RideEvent,
 export interface RideNetwork {
   capabilities(): Capabilities;
   quote(pickup: Place, dropoff: Place, needs: Needs): Promise<{ quote: FareQuote; route: RouteInfo; pickupMinutes: number }>;
-  book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string }): Promise<Ride>;
+  /** The same price for other needs: how soon a driver who can take them gets there. */
+  pickupFor(quoteId: string, needs: Needs): Promise<{ pickupMinutes: number }>;
+  /** `pickupMinutes` is what the person was shown, and becomes the promise. If it no longer holds: 'pickup_changed', and `pickupFor` has the new one. */
+  book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string; pickupMinutes: number }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
   concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
-  ride(rideId: string): Ride | null;
+  ride(rideId: string): Ride | null; // like every ride here, without who the reviewers are, and without `problem` if the other person asked for safety help
   myRides(role: Role): Ride[]; // newest first
   activeRide(role: Role): Ride | null;
   riderPin(rideId: string): string | null; // the rider's phone only
@@ -32,8 +35,8 @@ export interface DriverDesk {
   online(): boolean;
   setOnline(on: boolean): Promise<void>;
   currentOffer(): { ride: Ride; pickupMeters: number; pickupMinutes: number; expiresAt: number } | null;
-  acceptOffer(): Promise<Ride>;
-  declineOffer(): Promise<void>;
+  acceptOffer(rideId: string): Promise<Ride>; // the ride the person has read; 'offer_gone' if another one is offered now
+  declineOffer(rideId: string): Promise<void>;
   tryPin(rideId: string, pin: string): Promise<{ ok: boolean; attemptsLeft: number }>;
   lastRide(): Ride | null; // the driver's last ride once it is over, until markSeen
   markSeen(rideId: string): Promise<void>;
@@ -84,6 +87,7 @@ export interface Account {
   me(): (Person & { savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role; car: { summary: string } | null }) | null;
   update(patch: Partial<{ firstName: string; savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role }>): Promise<void>;
   reset(): Promise<void>;
+  notSaved(): boolean; // true while this phone fails to keep the latest changes
   subscribe(cb: () => void): Unsubscribe;
 }
 

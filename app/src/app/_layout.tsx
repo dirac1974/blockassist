@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LanguageProvider, useLanguage, useT, type Lang } from '@/i18n';
-import { ServicesProvider, useServices } from '@/state';
+import { NotSaved, ServicesProvider, useServices } from '@/state';
 import { CouldNotOpen } from '@/state/CouldNotOpen';
 import { opener } from '@/state/services';
 import { Announcer, PracticeRibbon, ThemeProvider, useTheme } from '@/ui';
@@ -61,6 +61,7 @@ function Pages({ topInset }: { topInset: number }) {
     <View style={{ flex: 1, backgroundColor: c.ground }}>
       <StatusBar style={practice || dark ? 'light' : 'dark'} />
       {practice ? <PracticeRibbon inset={topInset} /> : null}
+      <NotSaved />
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'default', contentStyle: { backgroundColor: c.ground } }} />
       </View>

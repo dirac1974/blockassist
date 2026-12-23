@@ -2,6 +2,7 @@ import type { Ride } from '@blockassist/core';
 import { describe, expect, it, vi } from 'vitest';
 import { createSimServices, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
+import { readWorld } from '../../src/adapters/sim/readWorld';
 import { SavedDataUnreadable, backupKey } from '../../src/adapters/sim/storage';
 import { createOpener } from '../../src/state/opener';
 import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, stateOf, until, useFakeTime } from './helpers';
@@ -74,7 +75,7 @@ describe('closing and opening the app', () => {
     const offer = s.driver.currentOffer()!;
     s = await reload(s, { storage, seed: 4 });
     expect(s.driver.currentOffer()).toEqual(offer);
-    expect((await s.driver.acceptOffer()).id).toBe(offer.ride.id);
+    expect((await s.driver.acceptOffer(offer.ride.id)).id).toBe(offer.ride.id);
     await s.network.act(offer.ride.id, { type: 'driver_arrives', by: 'driver' });
     await until(() => s.practice!.riderSays(offer.ride.id));
     const digits = s.practice!.riderSays(offer.ride.id)!;
@@ -132,6 +133,11 @@ describe('storage', () => {
     'a ride in an unknown state': (good) => good.replace('"state":"in_trip"', '"state":"flying"'),
     'a clock that is not a number': (good) => JSON.stringify({ ...JSON.parse(good), clock: { at: null, realAt: 'x', speed: 1 } }),
     'rides that are not rides': (good) => JSON.stringify({ ...JSON.parse(good), entries: [{ side: 'rider' }] }),
+    'a planned step that cannot be': (good) => {
+      const world = JSON.parse(good);
+      world.entries.find((e: { side: string }) => e.side === 'rider').tasks = [{ at: 1, do: 'vote', neighbor: 'neighbor-1' }]; // there is no panel
+      return JSON.stringify(world);
+    },
     'no driver where there must be one': (good) => {
       const world = JSON.parse(good);
       Object.assign(world.entries.at(-1).ride, { state: 'panel', driver: null, problem: { offers: [] }, stateDeadlineAt: 5 });
@@ -156,6 +162,57 @@ describe('storage', () => {
       await rideTo(again, 'on_the_way');
     });
   }
+
+  /** Every field in here is on some screen or in some rule. */
+  const parts: Record<string, (ride: Ride) => object> = {
+    ride: (r) => r, driver: (r) => r.driver!, car: (r) => r.driver!.car, rider: (r) => r.rider, needs: (r) => r.needs, pickup: (r) => r.pickup, quote: (r) => r.quote,
+    problem: (r) => r.problem!, statement: (r) => r.problem!.statement, settlement: (r) => r.settlement!,
+  };
+  const spare = ['formulaVersion', 'concededBy']; // never read, or not always there
+  it('puts a ride aside if any one of its fields is missing or of the wrong kind', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage });
+    const { id } = await rideTo(s, 'ended');
+    await s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 100, statement: 'x' });
+    await s.network.concede(id);
+    await s.saved();
+    const good = storage.data.get(STORAGE_KEY)!;
+    expect(readWorld(good)).not.toBeNull();
+    const at = savedWorld(storage).entries.findIndex((e) => e.ride.id === id);
+    let checked = 0;
+    for (const [name, part] of Object.entries(parts)) {
+      for (const field of Object.keys(part(savedWorld(storage).entries[at]!.ride)).filter((f) => !spare.includes(f))) {
+        for (const wrong of [undefined, { odd: true }]) {
+          const world = savedWorld(storage);
+          Object.assign(part(world.entries[at]!.ride), { [field]: wrong });
+          expect(readWorld(JSON.stringify(world)), `${name}.${field} = ${JSON.stringify(wrong)}`).toBeNull();
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('says when nothing can be saved, and when it works again', async () => {
+    const memory = memoryStorage();
+    let full = false;
+    const s = await onboarded({ storage: { ...memory, setItem: (k, v) => (full ? Promise.reject(new Error('quota')) : memory.setItem(k, v)) } });
+    await s.saved();
+    let told = 0;
+    s.account.subscribe(() => { told += 1; });
+    expect(s.account.notSaved()).toBe(false);
+    full = true;
+    await s.account.update({ firstName: 'Bea' });
+    const before = told;
+    await s.saved();
+    expect(s.account.notSaved()).toBe(true);
+    expect(told).toBe(before + 1);
+    full = false;
+    await s.account.update({ firstName: 'Cid' });
+    await s.saved();
+    expect(s.account.notSaved()).toBe(false);
+    expect((await reload(s, { storage: memory })).account.me()!.firstName).toBe('Cid');
+  });
 
   it('never writes over data it could not read, and opens it as soon as it can', async () => {
     const { storage, good } = await savedRide();
@@ -194,7 +251,7 @@ describe('storage', () => {
   });
 
   it('leaves damaged data where it is if it cannot be put aside', async () => {
-    for (const break_ of [damage['half a file']!, damage['no driver where there must be one']!]) {
+    for (const break_ of [damage['half a file']!, damage['a planned step that cannot be']!]) {
       const { storage, good } = await savedRide();
       const damaged = break_(good);
       storage.data.set(STORAGE_KEY, damaged);

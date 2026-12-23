@@ -1,4 +1,3 @@
-import { RULES } from '@blockassist/core';
 import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride, Role, RouteInfo } from '@blockassist/core';
 import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
@@ -46,6 +45,7 @@ export interface Entry {
 }
 
 export interface SavedQuote {
+  needs: Needs; // what the driver was chosen for
   quote: FareQuote;
   route: RouteInfo;
   pickup: Place;
@@ -138,60 +138,3 @@ export function trim(world: World): void {
 }
 
 const thin = (route: RouteInfo): RouteInfo => ({ ...route, points: [route.points[0]!, route.points.at(-1)!] });
-
-/** Null for anything that is not a complete saved world of this version. */
-export function readWorld(text: string | null): World | null {
-  if (!text) return null;
-  try {
-    const world: unknown = JSON.parse(text);
-    if (!isWorld(world)) return null;
-    if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
-    return world;
-  } catch {
-    return null;
-  }
-}
-
-type Loose = Record<string, unknown>;
-const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
-const isTime = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x < 8e15;
-const isTimeOrNull = (x: unknown): boolean => x === null || isTime(x);
-const isList = (x: unknown, each: (item: unknown) => boolean): boolean => Array.isArray(x) && x.every(each);
-const isText = (x: unknown): x is string => typeof x === 'string';
-const isSpot = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every((n) => Number.isFinite(n));
-const isPlace = (x: unknown): boolean => isObject(x) && isText(x.id) && isText(x.name) && isText(x.detail) && isSpot(x.at);
-const isRoute = (x: unknown): boolean => isObject(x) && isList(x.points, isSpot) && isTime(x.meters) && isTime(x.seconds);
-const isQuote = (x: unknown): boolean => isObject(x) && isText(x.id) && isTime(x.totalCents) && Array.isArray(x.lines);
-
-function isRide(x: unknown): boolean {
-  return isObject(x) && isText(x.id) && RULES.states.includes(x.state as string)
-    && isPlace(x.pickup) && isPlace(x.dropoff) && isRoute(x.route) && isQuote(x.quote)
-    && isObject(x.needs) && isObject(x.rider) && (x.driver === null || isObject(x.driver))
-    && isTime(x.bookedAt) && isTimeOrNull(x.stateDeadlineAt)
-    && (x.problem === null || (isObject(x.problem) && Array.isArray(x.problem.offers)))
-    && (x.settlement === null || (isObject(x.settlement) && isTime(x.settlement.refundCents) && isTime(x.settlement.driverCents)));
-}
-
-function isEntry(x: unknown): boolean {
-  return isObject(x) && ['rider', 'driver', 'reviewer'].includes(x.side as string) && isRide(x.ride) && isText(x.number)
-    && isRoute(x.approach) && isTime(x.pickupMinutes) && (x.leg === null || (isObject(x.leg) && isTime(x.leg.startAt) && isTime(x.leg.driveMs)))
-    && isList(x.tasks, (t) => isObject(t) && isTime(t.at) && isText(t.do)) && isList(x.invited, isText) && isList(x.accepted, isText)
-    && (x.side === 'reviewer') === isObject(x.file);
-}
-
-function isProfile(x: unknown): boolean {
-  return isObject(x) && isText(x.firstName) && isList(x.savedPlaces, isPlace) && isObject(x.needs)
-    && isList(x.people, (p) => isObject(p) && isText(p.name) && isText(p.phone)) && (x.mode === 'rider' || x.mode === 'driver');
-}
-
-function isWorld(x: unknown): x is World {
-  if (!isObject(x) || x.version !== 1 || !isObject(x.stamp) || !isObject(x.clock) || !isObject(x.desk) || !isObject(x.cases) || !isObject(x.seatLog)) return false;
-  return isTime(x.stamp.revision) && isText(x.stamp.by) && isText(x.stamp.life) && isTime(x.clock.at) && isTime(x.clock.realAt) && [1, 10, 60].includes(x.clock.speed as number) && isTime(x.serial)
-    && ['smooth', 'short', 'late', 'no_driver'].includes(x.nextTrip as string)
-    && (x.me === null || isProfile(x.me)) && isList(x.entries, isEntry)
-    && isList(x.quotes, (q) => isObject(q) && isQuote(q.quote) && isRoute(q.route) && isRoute(q.approach) && isPlace(q.pickup) && isPlace(q.dropoff))
-    && isSpot(x.desk.at) && (x.desk.offer === null || isEntry(x.desk.offer)) && isTimeOrNull(x.desk.offerEndsAt) && isTimeOrNull(x.desk.offerAt)
-    && isTimeOrNull(x.cases.nextAt) && isList(x.cases.told, isText) && isTime(x.cases.creditCents)
-    && Object.values(x.seatLog).every((times) => isList(times, isTime))
-    && isList(x.resolved, (r) => isObject(r) && isText(r.how) && Number.isFinite(r.hours) && Number.isFinite(r.bps));
-}

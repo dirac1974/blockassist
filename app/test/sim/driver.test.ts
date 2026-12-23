@@ -16,7 +16,7 @@ describe('driving', () => {
     expect(offer.expiresAt).toBeGreaterThan(s.practice!.now());
     expect(s.network.myRides('driver')).toEqual([]);
 
-    const ride = await s.driver.acceptOffer();
+    const ride = await s.driver.acceptOffer(offer.ride.id);
     expect(ride).toMatchObject({ id: offer.ride.id, state: 'on_the_way', driver: { id: s.account.me()!.id, firstName: 'Ana', car: { plate: 'DEMO 10' } } });
     expect(s.driver.currentOffer()).toBeNull();
     expect(await until(() => s.network.driverPosition(ride.id)!.etaSeconds === 0)).toBeLessThanOrEqual(41 * SECOND);
@@ -46,14 +46,14 @@ describe('driving', () => {
     for (let i = 0; i < 6; i++) {
       expect(await until(() => s.driver.currentOffer())).toBeLessThanOrEqual(10 * SECOND);
       seen.add(s.driver.currentOffer()!.ride.id);
-      await s.driver.declineOffer();
+      await s.driver.declineOffer(s.driver.currentOffer()!.ride.id);
       expect(s.driver.currentOffer()).toBeNull();
     }
     expect(seen.size).toBe(6);
     await until(() => s.driver.currentOffer());
     await s.driver.setOnline(false);
     expect(s.driver.currentOffer()).toBeNull();
-    await expect(s.driver.acceptOffer()).rejects.toMatchObject({ code: 'offer_gone' });
+    await expect(s.driver.acceptOffer('gone')).rejects.toMatchObject({ code: 'offer_gone' });
     await pass(MINUTE);
     expect(s.driver.currentOffer()).toBeNull();
     expect(s.driver.earnings().rides).toEqual([]);
@@ -68,7 +68,7 @@ describe('driving', () => {
       const { ride } = s.driver.currentOffer()!;
       expect(ride.needs.wheelchair).toBe(false);
       needs.add(JSON.stringify(ride.needs));
-      await s.driver.declineOffer();
+      await s.driver.declineOffer(s.driver.currentOffer()!.ride.id);
     }
     expect(needs.size).toBeGreaterThanOrEqual(3);
   });
@@ -189,6 +189,6 @@ describe('driving', () => {
     const { rideTo } = await import('./helpers');
     await rideTo(s, 'in_trip');
     expect(s.driver.currentOffer()).toBeNull();
-    await expect(s.driver.acceptOffer()).rejects.toMatchObject({ code: 'offer_gone' });
+    await expect(s.driver.acceptOffer('gone')).rejects.toMatchObject({ code: 'offer_gone' });
   });
 });

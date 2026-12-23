@@ -121,6 +121,8 @@ export const rider = dictionary(
     'price.outsideHelp': 'For now, rides start and end in the Las Vegas area. Choose another place.',
     'price.otherPickup': 'Choose another pickup place',
     'price.otherPlace': 'Go somewhere else',
+    'price.otherTime': 'The driver now needs about {time}',
+    'price.otherTimeHelp': 'The price is the same. Nothing was booked yet. If this time is all right, tap “Book this ride” again.',
     'price.notBooked': 'Your ride was not booked',
     'price.notBookedHelp': 'Nothing was charged. Check your internet connection and tap “Book this ride” again.',
 
@@ -389,6 +391,8 @@ export const rider = dictionary(
     'price.outsideHelp': 'Por ahora, los viajes empiezan y terminan en la zona de Las Vegas. Elija otro lugar.',
     'price.otherPickup': 'Elegir otro punto de encuentro',
     'price.otherPlace': 'Ir a otro lugar',
+    'price.otherTime': 'El conductor tarda ahora unos {time}',
+    'price.otherTimeHelp': 'El precio es el mismo. Todavía no se pidió nada. Si le parece bien, toque “Pedir este viaje” otra vez.',
     'price.notBooked': 'Su viaje no se pidió',
     'price.notBookedHelp': 'No se cobró nada. Revise su conexión a internet y toque “Pedir este viaje” otra vez.',
 

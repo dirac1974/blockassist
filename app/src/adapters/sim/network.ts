@@ -23,17 +23,16 @@ export function meAsPerson(engine: Engine): Person {
   };
 }
 
-/** Neighbors' answers stay sealed, also from the two people on the ride. Afterwards only the totals are shown. */
-const sealed = new WeakMap<Ride, Ride>();
-export function publicRide(ride: Ride): Ride {
+/**
+ * What one of the two people on a ride may know. Neighbors stay unknown and their answers sealed; afterwards only the
+ * totals are shown. After a safety report the other person learns that the ride is on hold, but not who reported it.
+ */
+export function publicRide({ ride, side }: Pick<Entry, 'ride' | 'side'>): Ride {
   const { problem } = ride;
+  if (ride.state === 'safety_hold' && problem?.reportedBy !== side) return { ...ride, problem: null };
   if (!problem?.panel) return ride;
-  const known = sealed.get(ride);
-  if (known) return known;
-  const seats = problem.panel.seats.map((s) => ({ ...s, vote: null, reason: null }));
-  const shown = { ...ride, problem: { ...problem, panel: { ...problem.panel, seats } } };
-  sealed.set(ride, shown);
-  return shown;
+  const seats = problem.panel.seats.map((s, i) => ({ ...s, reviewerId: `seat-${i + 1}`, vote: null, reason: null }));
+  return { ...ride, problem: { ...problem, panel: { ...problem.panel, seats } } };
 }
 
 export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
@@ -52,10 +51,34 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
     return { driver, approach, pickupMinutes: minutesUntilPickup(approach) };
   }
 
-  const stillFits = (driver: Driver | null, needs: Needs): boolean => {
-    const found = (sim.script.drivers ?? CAST_DRIVERS).find((d) => d.id === driver?.id);
+  const stillFits = ({ driver, needs: before }: SavedQuote, needs: Needs): boolean => {
+    if (!driver) return same(before, needs); // nobody can come, and looking again would only show another time
+    const found = (sim.script.drivers ?? CAST_DRIVERS).find((d) => d.id === driver.id);
     return !!found && canTake(found, needs);
   };
+
+  function priceOf(quoteId: string): SavedQuote {
+    const saved = sim.world().quotes.find((q) => q.quote.id === quoteId);
+    if (!saved) throw new RideError('price_gone');
+    return saved;
+  }
+
+  /** The saved price with a driver for these needs. The driver changes only if the one it had cannot take them. */
+  async function fitted(quoteId: string, needs: Needs): Promise<SavedQuote> {
+    const before = priceOf(quoteId);
+    if (stillFits(before, needs)) return before;
+    const era = engine.era();
+    const car = await findCar(before.pickup, needs);
+    if (era !== engine.era()) throw new RideError('started_over');
+    return engine.change(() => {
+      const now = priceOf(quoteId);
+      if (stillFits(now, needs)) return now; // somebody asked twice, and the first answer counts
+      const world = sim.world();
+      const next = { ...now, ...car, needs };
+      world.quotes = world.quotes.map((q) => (q === now ? next : q));
+      return next;
+    });
+  }
 
   return {
     capabilities: () => ({ practice: true, safetyTeam: false, onChain: false }),
@@ -70,29 +93,32 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
         const world = sim.world();
         world.serial += 1;
         const quote = quoteFare({ id: `price-${world.serial}-${sim.chance.code()}`, meters: route.meters, seconds: route.seconds });
-        world.quotes = [...world.quotes, { quote, route, pickup, dropoff, ...car }].slice(-QUOTES_KEPT);
+        world.quotes = [...world.quotes, { needs, quote, route, pickup, dropoff, ...car }].slice(-QUOTES_KEPT);
         return { quote, route, pickupMinutes: car.pickupMinutes };
       });
     },
 
-    async book({ pickup, dropoff, needs, quoteId }) {
+    async pickupFor(quoteId, needs) {
+      const { pickupMinutes } = await fitted(quoteId, needs);
+      return { pickupMinutes };
+    },
+
+    async book({ pickup, dropoff, needs, quoteId, pickupMinutes }) {
       const check = (): SavedQuote => {
         const world = sim.world();
         if (!world.me) throw new RideError('no_account');
         if (activeEntry(world, 'rider')) throw new RideError('already_active');
-        const saved = world.quotes.find((q) => q.quote.id === quoteId);
+        const saved = priceOf(quoteId);
         // A price belongs to one trip. For another trip the person must see another price first.
-        if (!saved || !samePlace(saved.pickup, pickup) || !samePlace(saved.dropoff, dropoff)) throw new RideError('price_gone');
+        if (!samePlace(saved.pickup, pickup) || !samePlace(saved.dropoff, dropoff)) throw new RideError('price_gone');
         return saved;
       };
       engine.change(() => {}); // a ride that has just ended must not block this one
-      let from = check();
-      const era = engine.era();
-      // The needs can change after the price was made. They do not change the price, but they can change the driver.
-      if (!stillFits(from.driver, needs)) from = { ...from, ...(await findCar(pickup, needs)) };
-      if (era !== engine.era()) throw new RideError('started_over');
+      check();
+      await fitted(quoteId, needs);
       return engine.change(() => {
-        check(); // again: a second tap may have booked while a driver was being looked for
+        const from = check(); // again: a second tap may have booked while a driver was being looked for
+        if (from.pickupMinutes !== pickupMinutes || !stillFits(from, needs)) throw new RideError('pickup_changed');
         const world = sim.world();
         const entry = bookedEntry(world, sim.chance, sim.time(), { ...from, pickup, dropoff }, needs, meAsPerson(engine));
         entry.trip = world.nextTrip;
@@ -111,7 +137,7 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
         if (action.by !== entry.side) throw new RideError('wrong_person');
         sim.perform(entry, action.type === 'end' ? { ...action, metersFromDropoff: metersLeft(entry, sim.time(), sim.chance) } : action);
         heard(sim, entry, action.type);
-        return publicRide(entry.ride);
+        return publicRide(entry);
       });
     },
 
@@ -119,18 +145,18 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
       return engine.change(() => {
         const entry = mustFind(rideId);
         sim.perform(entry, { type: 'concede', by: entry.side as Role });
-        return publicRide(entry.ride);
+        return publicRide(entry);
       });
     },
 
     ride: (id) => {
       const entry = find(id);
-      return entry ? publicRide(entry.ride) : null;
+      return entry ? publicRide(entry) : null;
     },
-    myRides: (role) => sim.world().entries.filter((e) => e.side === role).map((e) => publicRide(e.ride)).reverse(),
+    myRides: (role) => sim.world().entries.filter((e) => e.side === role).map(publicRide).reverse(),
     activeRide: (role) => {
       const entry = activeEntry(sim.world(), role);
-      return entry ? publicRide(entry.ride) : null;
+      return entry ? publicRide(entry) : null;
     },
     riderPin: (id) => {
       const entry = find(id);
@@ -144,6 +170,7 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
   };
 }
 
+const same = (a: Needs, b: Needs): boolean => (Object.keys(b) as (keyof Needs)[]).every((need) => a[need] === b[need]);
 const samePlace = (a: Place, b: Place): boolean => a.at[0] === b.at[0] && a.at[1] === b.at[1];
 
 export function createDriverDesk(engine: Engine): DriverDesk {
@@ -166,11 +193,11 @@ export function createDriverDesk(engine: Engine): DriverDesk {
       if (!offer || offerEndsAt === null) return null;
       return { ride: offer.ride, pickupMeters: offer.approach.meters, pickupMinutes: offer.pickupMinutes, expiresAt: offerEndsAt };
     },
-    async acceptOffer() {
+    async acceptOffer(rideId) {
       return engine.change(() => {
         const world = sim.world();
         const { offer } = world.desk;
-        if (!offer) throw new RideError('offer_gone');
+        if (offer?.ride.id !== rideId) throw new RideError('offer_gone');
         if (world.nextTrip !== 'no_driver') {
           offer.trip = world.nextTrip;
           world.nextTrip = 'smooth';
@@ -185,8 +212,9 @@ export function createDriverDesk(engine: Engine): DriverDesk {
         return offer.ride;
       });
     },
-    async declineOffer() {
+    async declineOffer(rideId) {
       engine.change(() => {
+        if (desk().offer?.ride.id !== rideId) throw new RideError('offer_gone');
         desk().missed = 0;
         engine.dropOffer();
       });
@@ -204,7 +232,7 @@ export function createDriverDesk(engine: Engine): DriverDesk {
     },
     lastRide() {
       const last = mine().at(-1);
-      return last && !last.seen && !RIDING.includes(last.ride.state) ? publicRide(last.ride) : null;
+      return last && !last.seen && !RIDING.includes(last.ride.state) ? publicRide(last) : null;
     },
     async markSeen(rideId) {
       engine.change(() => {
@@ -219,7 +247,7 @@ export function createDriverDesk(engine: Engine): DriverDesk {
       return entry?.ride.state === 'on_the_way' ? entry.approach : null;
     },
     earnings() {
-      const rides = mine().map((e) => publicRide(e.ride)).reverse();
+      const rides = mine().map(publicRide).reverse();
       return {
         yoursNowCents: sum(rides.map((r) => r.settlement?.driverCents ?? 0)),
         // Only what has a date. A fare with an open problem may still change, so it is in the list, not in the sum.

@@ -40,7 +40,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const roomy = useMapRoom();
   const [trouble, setTrouble] = useState<string | null>(null); // why there is no price
   const [tries, setTries] = useState(0);
-  const [notBooked, setNotBooked] = useState<'gone' | 'failed' | null>(null);
+  const [notBooked, setNotBooked] = useState<'gone' | 'later' | 'failed' | null>(null);
   const [booking, setBooking] = useState(false);
   const [open, setOpen] = useState<'needs' | 'how' | null>(null);
 
@@ -53,6 +53,21 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
     // Needs never change the price, so changing them asks for no new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [network, from, to, missing, tries]);
+
+  // Other needs can mean another driver, who is nearer or farther. The time on the page is what will be promised.
+  const quoteId = quoted?.quote.id;
+  const wanted = JSON.stringify(needs);
+  useEffect(() => {
+    if (!quoteId) return;
+    let current = true;
+    network.pickupFor(quoteId, needs).then(
+      ({ pickupMinutes: next }) => { if (current && next !== quoted?.pickupMinutes) priced({ ...quoted!, pickupMinutes: next }); },
+      (error) => { if (current && codeOf(error) === 'price_gone') { setNotBooked('gone'); priced(null); } }, // otherwise `book` asks again
+    );
+    return () => { current = false; };
+    // `wanted` stands for the needs, and everything else about a price stays as it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network, quoteId, wanted]);
   const ask = () => { setTrouble(null); setTries((n) => n + 1); };
 
   const book = async () => {
@@ -60,13 +75,16 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
     setBooking(true);
     setNotBooked(null);
     try {
-      await network.book({ pickup: from, dropoff: to, needs, quoteId: quoted.quote.id });
+      await network.book({ pickup: from, dropoff: to, needs, quoteId: quoted.quote.id, pickupMinutes: quoted.pickupMinutes });
       clearDraft(); // the ride has started, and this page gives way to it
     } catch (error) {
+      let code = codeOf(error);
+      if (code === 'pickup_changed') {
+        await network.pickupFor(quoted.quote.id, needs).then((next) => priced({ ...quoted, ...next }), (e) => { code = codeOf(e); });
+      }
       setBooking(false);
-      const gone = codeOf(error) === 'price_gone';
-      setNotBooked(gone ? 'gone' : 'failed');
-      if (gone) priced(null);
+      setNotBooked(code === 'price_gone' ? 'gone' : code === 'pickup_changed' ? 'later' : 'failed');
+      if (code === 'price_gone') priced(null);
     }
   };
 
@@ -109,6 +127,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
         )}
       >
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
+        {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>

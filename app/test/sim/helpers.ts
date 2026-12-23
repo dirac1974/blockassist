@@ -103,8 +103,8 @@ export async function until(done: () => unknown, most = 5 * MINUTE): Promise<num
 
 export async function book(s: SimServices, needs: Needs = NEEDS, to = 'umc'): Promise<Ride> {
   const trip = { pickup: PLACE('home'), dropoff: PLACE(to) };
-  const { quote } = await s.network.quote(trip.pickup, trip.dropoff, needs);
-  return s.network.book({ ...trip, needs, quoteId: quote.id });
+  const { quote, pickupMinutes } = await s.network.quote(trip.pickup, trip.dropoff, needs);
+  return s.network.book({ ...trip, needs, quoteId: quote.id, pickupMinutes });
 }
 
 export const stateOf = (s: SimServices, id: string): RideState | undefined => s.network.ride(id)?.state;
@@ -124,7 +124,7 @@ export async function rideTo(s: SimServices, state: RideState, needs?: Needs, to
 export async function driveTo(s: SimServices, state: RideState): Promise<Ride> {
   if (!s.driver.online()) await s.driver.setOnline(true);
   await until(() => s.driver.currentOffer());
-  const { id } = await s.driver.acceptOffer();
+  const { id } = await s.driver.acceptOffer(s.driver.currentOffer()!.ride.id);
   const at = () => s.network.driverPosition(id)!;
   if (state === 'on_the_way') return s.network.ride(id)!;
   await until(() => at().etaSeconds === 0);

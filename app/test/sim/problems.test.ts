@@ -72,12 +72,14 @@ describe('a problem with a ride', () => {
 
   it('goes to five neighbors, and the middle answer decides', async () => {
     const votes = [0, 2500, 5000, 5000, 10000] as const;
-    const s = await onboarded({ script: { answers: 'silent', neighborSaysYes: true, neighborVotes: (i) => votes[i]! } });
+    const storage = memoryStorage();
+    const s = await onboarded({ storage, script: { answers: 'silent', neighborSaysYes: true, neighborVotes: (i) => votes[i]! } });
     const ride = await rideTo(s, 'ended');
     await report(s, ride);
     await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
     await until(() => s.network.ride(ride.id)!.problem!.panel!.phase === 'voting');
-    const { seats } = s.network.ride(ride.id)!.problem!.panel!;
+    await s.saved();
+    const { seats } = savedWorld(storage).entries.find((e) => e.ride.id === ride.id)!.ride.problem!.panel!; // no screen knows who they are
     expect(seats).toHaveLength(5);
     const roles = seats.map((x) => NEIGHBORS.find((n) => n.id === x.reviewerId)!.role);
     expect(roles.filter((r) => r === 'rider').length).toBeGreaterThanOrEqual(2);

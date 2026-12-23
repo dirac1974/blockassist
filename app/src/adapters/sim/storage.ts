@@ -60,9 +60,11 @@ export async function erase(storage: KeyValueStorage, key: string): Promise<void
 
 /**
  * Writes the newest text, one write at a time, so an older one can never land on top of a newer one. The first write
- * starts at once. A phone that cannot save (full, private window) still works until the app is closed.
+ * starts at once. A phone that cannot save (full, private window) still works until the app is closed; `failing` tells
+ * so, and `changed` is called when that begins and when it ends.
  */
-export function createSaver(storage: KeyValueStorage, key: string) {
+export function createSaver(storage: KeyValueStorage, key: string, changed: () => void) {
+  let failing = false;
   let waiting: string | null = null;
   let writing: Promise<void> | null = null;
 
@@ -70,11 +72,10 @@ export function createSaver(storage: KeyValueStorage, key: string) {
     while (waiting !== null) {
       const text = waiting;
       waiting = null;
-      try {
-        await storage.setItem(key, text);
-      } catch {
-        // Nothing useful to tell the person: practice goes on, and the next change tries again.
-      }
+      const failed = await storage.setItem(key, text).then(() => false, () => true); // the next change tries again
+      if (failed === failing) continue;
+      failing = failed;
+      changed();
     }
     writing = null;
   }
@@ -89,6 +90,7 @@ export function createSaver(storage: KeyValueStorage, key: string) {
       await writing;
       await erase(storage, key);
     },
+    failing: (): boolean => failing,
     settled: (): Promise<void> => writing ?? Promise.resolve(),
   };
 }

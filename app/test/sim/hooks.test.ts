@@ -26,6 +26,7 @@ const calls = (id: string): Record<keyof typeof hooks, () => unknown> => ({
   useDriverPosition: () => hooks.useDriverPosition(id),
   useRiderPin: () => hooks.useRiderPin(id),
   useMe: () => hooks.useMe(),
+  useNotSaved: () => hooks.useNotSaved(),
   useDriverOnline: () => hooks.useDriverOnline(),
   useOffer: () => hooks.useOffer(),
   useLastDrive: () => hooks.useLastDrive(),

@@ -66,6 +66,7 @@ export function createAccount(engine: Engine): Account {
       });
     },
     reset: engine.reset,
+    notSaved: engine.notSaved,
     subscribe: engine.subscribe,
   };
 }

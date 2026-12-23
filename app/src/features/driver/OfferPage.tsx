@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Vibration, View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { miles, minutes, useT } from '@/i18n';
@@ -12,6 +12,7 @@ import { useTry } from './useTry';
 
 type Offer = NonNullable<ReturnType<DriverDesk['currentOffer']>>;
 
+const FIRST_LOOK = 500; // milliseconds. A tap this soon was meant for the page, or the ride, that was here before
 const FULL = 60; // seconds an offer usually stays open: the length of the whole bar
 
 /** The one page that must be understood in a glance: what it pays, how far, where to. */
@@ -22,6 +23,7 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
   const { driver } = useServices();
   const { busy, error, run } = useTry();
   const { ride } = offer;
+  const ready = useReady();
   const area = areaOf(ride.pickup.at);
   const areaName = t(area.key);
   const to = destinationBefore(ride.dropoff, t);
@@ -43,8 +45,10 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
         <>
           <TimeLeft until={offer.expiresAt} />
           <FooterNote error={error} />
-          <Button label={t('offer.accept')} loading={busy} onPress={() => void run(() => driver.acceptOffer())} />
-          <Button kind="secondary" label={t('offer.decline')} onPress={() => { onDecline(); void run(() => driver.declineOffer()); }} />
+          <View style={{ gap: space.md, pointerEvents: ready ? 'auto' : 'none' }}>
+            <Button label={t('offer.accept')} loading={busy} onPress={() => void run(() => driver.acceptOffer(ride.id))} />
+            <Button kind="secondary" label={t('offer.decline')} onPress={() => { onDecline(); void run(() => driver.declineOffer(ride.id)); }} />
+          </View>
           <Text variant="small" align="center">{t('offer.noPenalty')}</Text>
         </>
       )}
@@ -60,6 +64,16 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
       <NeedsList needs={ride.needs} />
     </Screen>
   );
+}
+
+/** The page is new for every offer, so this counts from the moment this ride appeared. */
+function useReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), FIRST_LOOK);
+    return () => clearTimeout(timer);
+  }, []);
+  return ready;
 }
 
 /** The marker has the colour of the same sign on the map. */

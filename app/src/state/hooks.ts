@@ -28,6 +28,8 @@ export const useDriverPosition = (id: string): ReturnType<RideNetwork['driverPos
 export const useRiderPin = (id: string): string | null => useRead((s) => s.network.riderPin(id), id);
 
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
+/** True while this phone fails to keep the latest changes. */
+export const useNotSaved = (): boolean => useRead((s) => s.account.notSaved(), '');
 
 export const useDriverOnline = (): boolean => useRead((s) => s.driver.online(), '');
 export const useOffer = (): ReturnType<DriverDesk['currentOffer']> => useRead((s) => s.driver.currentOffer(), '');

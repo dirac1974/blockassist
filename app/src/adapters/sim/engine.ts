@@ -8,9 +8,10 @@ import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
 import { createSaver, erase, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
+import { readWorld } from './readWorld';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
-import { activeEntry, freshWorld, isNewer, readWorld, stageOf, trim, type Entry } from './world';
+import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry } from './world';
 
 export const STORAGE_KEY = 'blockassist.practice';
 const SECOND = 1000;
@@ -42,8 +43,9 @@ export type Engine = Awaited<ReturnType<typeof openEngine>>;
 export async function openEngine(input: EngineInput) {
   const { storage, realNow, language, places, roads, script } = input;
   const chance = createChance(input.random);
-  const saver = createSaver(storage, STORAGE_KEY);
   const listeners = new Set<() => void>();
+  const tellAll = (): void => { for (const listener of [...listeners]) listener(); };
+  const saver = createSaver(storage, STORAGE_KEY, tellAll);
   const tab = chance.code();
   if (input.startClean) await erase(storage, STORAGE_KEY);
   const saved = input.startClean ? null : await readSaved(storage, STORAGE_KEY);
@@ -278,7 +280,7 @@ export async function openEngine(input: EngineInput) {
 
   function announce(): void {
     arm();
-    for (const listener of [...listeners]) listener();
+    tellAll();
   }
 
   function arm(): void {
@@ -361,5 +363,6 @@ export async function openEngine(input: EngineInput) {
       listeners.clear();
     },
     saved: (): Promise<void> => saver.settled(),
+    notSaved: saver.failing,
   };
 }

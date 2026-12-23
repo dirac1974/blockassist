@@ -102,6 +102,9 @@ export const common = dictionary(
     'saved.eraseBody': 'This erases your name, places, people, needs, rides and receipts, and your neighbor decisions. Only your language stays. It cannot be undone.',
     'saved.eraseYes': 'Yes, erase it all',
     'saved.eraseNo': 'Keep everything',
+
+    'notSaved.title': 'Your changes are not being saved',
+    'notSaved.body': 'The app still works. But if you close it, your latest changes may be lost. Your phone may be full, or this may be a private window.',
   },
   {
     'app.name': 'BlockAssist',
@@ -204,5 +207,8 @@ export const common = dictionary(
     'saved.eraseBody': 'Se borran su nombre, sus lugares, su gente, lo que necesita, sus viajes y recibos y sus decisiones como vecino. Solo se conserva su idioma. No se puede deshacer.',
     'saved.eraseYes': 'Sí, borrar todo',
     'saved.eraseNo': 'Conservar todo',
+
+    'notSaved.title': 'Sus cambios no se están guardando',
+    'notSaved.body': 'La aplicación sigue funcionando. Pero si la cierra, puede perder sus últimos cambios. Quizás su teléfono está lleno o esta es una ventana privada.',
   },
 );

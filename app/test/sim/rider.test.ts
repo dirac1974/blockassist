@@ -10,7 +10,7 @@ describe('taking a ride', () => {
   it('goes from the price to a paid ride, and nobody waits long', async () => {
     const s = await onboarded();
     const { quote, pickupMinutes } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
-    const booked = await s.network.book({ pickup: PLACE('home'), dropoff: PLACE('umc'), needs: NEEDS, quoteId: quote.id });
+    const booked = await s.network.book({ pickup: PLACE('home'), dropoff: PLACE('umc'), needs: NEEDS, quoteId: quote.id, pickupMinutes });
     expect(booked).toMatchObject({ state: 'searching', driver: null, quote });
     expect(s.network.activeRide('rider')?.id).toBe(booked.id);
 
@@ -86,10 +86,50 @@ describe('taking a ride', () => {
     for (let seed = 1; seed <= 15; seed++) {
       const s = await onboarded({ seed });
       const { quote } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
-      const { id } = await s.network.book({ pickup: PLACE('home'), dropoff: PLACE('umc'), needs: { ...NEEDS, wheelchair: true }, quoteId: quote.id });
+      const needs = { ...NEEDS, wheelchair: true };
+      const { pickupMinutes } = await s.network.pickupFor(quote.id, needs);
+      const { id } = await s.network.book({ pickup: PLACE('home'), dropoff: PLACE('umc'), needs, quoteId: quote.id, pickupMinutes });
       await reach(s, id, 'on_the_way');
-      expect(s.network.ride(id)).toMatchObject({ quote, driver: { car: { wheelchairReady: true } } });
+      const ride = s.network.ride(id)!;
+      expect(ride).toMatchObject({ quote, driver: { car: { wheelchairReady: true } } });
+      expect(ride.promisedPickupAt! - ride.acceptedAt!).toBe(pickupMinutes * MINUTE);
     }
+  });
+
+  it('never books with another pickup time than the one that was shown', async () => {
+    let refused = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = await onboarded({ seed });
+      const { quote, pickupMinutes: shown } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
+      const trip = { pickup: PLACE('home'), dropoff: PLACE('umc'), needs: { ...NEEDS, wheelchair: true }, quoteId: quote.id };
+      let seen = shown;
+      const first = await s.network.book({ ...trip, pickupMinutes: shown }).catch((e: { code: string }) => e.code);
+      if (typeof first === 'string') {
+        refused += 1;
+        expect(first).toBe('pickup_changed');
+        expect(s.network.myRides('rider')).toEqual([]);
+        seen = (await s.network.pickupFor(quote.id, trip.needs)).pickupMinutes;
+        expect(seen).not.toBe(shown);
+        await s.network.book({ ...trip, pickupMinutes: seen });
+      }
+      const { id } = s.network.activeRide('rider')!;
+      await reach(s, id, 'on_the_way');
+      const ride = s.network.ride(id)!;
+      expect(ride.quote).toEqual(quote);
+      expect(ride.promisedPickupAt! - ride.acceptedAt!).toBe(seen * MINUTE);
+      s.stop();
+    }
+    expect(refused).toBeGreaterThan(5);
+  });
+
+  it('keeps its answer about the pickup until the needs change, also when nobody can come', async () => {
+    const s = await onboarded({ script: { drivers: CAST_DRIVERS.filter((d) => !d.car.wheelchairReady) } });
+    const { quote } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
+    const needs = { ...NEEDS, wheelchair: true };
+    const { pickupMinutes } = await s.network.pickupFor(quote.id, needs);
+    for (let i = 0; i < 10; i++) expect(await s.network.pickupFor(quote.id, needs)).toEqual({ pickupMinutes });
+    await s.network.book({ pickup: PLACE('home'), dropoff: PLACE('umc'), needs, quoteId: quote.id, pickupMinutes });
+    await expect(s.network.pickupFor(quote.id, needs)).rejects.toMatchObject({ code: 'price_gone' });
   });
 
   it('says so when no wheelchair car is around, and gives everything back', async () => {
@@ -152,7 +192,7 @@ describe('taking a ride', () => {
     await expect(s.network.quote(PLACE('home'), reno, NEEDS)).rejects.toMatchObject({ code: 'outside_area' });
     await expect(s.network.quote(PLACE('home'), PLACE('home'), NEEDS)).rejects.toMatchObject({ code: 'too_close' });
     const { quote } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
-    const longer = { pickup: PLACE('home'), dropoff: PLACE('sams-town'), needs: NEEDS, quoteId: quote.id };
+    const longer = { pickup: PLACE('home'), dropoff: PLACE('sams-town'), needs: NEEDS, quoteId: quote.id, pickupMinutes: 5 };
     await expect(s.network.book(longer)).rejects.toMatchObject({ code: 'price_gone' });
   });
 
@@ -166,7 +206,8 @@ describe('taking a ride', () => {
   it('books once even if the button is tapped twice', async () => {
     const s = await onboarded();
     const { quote } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);
-    const input = { pickup: PLACE('home'), dropoff: PLACE('umc'), needs: { ...NEEDS, wheelchair: true, doorHelp: true }, quoteId: quote.id };
+    const needs = { ...NEEDS, wheelchair: true, doorHelp: true };
+    const input = { pickup: PLACE('home'), dropoff: PLACE('umc'), needs, quoteId: quote.id, ...(await s.network.pickupFor(quote.id, needs)) };
     const both = await Promise.allSettled([s.network.book(input), s.network.book(input)]);
     expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(s.network.myRides('rider')).toHaveLength(1);

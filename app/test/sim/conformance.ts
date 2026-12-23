@@ -14,6 +14,8 @@ export interface Harness {
   until(done: () => unknown): Promise<unknown>;
   /** The digits the rider says to this person, the driver. */
   hearNumber(rideId: string): Promise<string>;
+  /** The driver of this ride reports a safety problem. */
+  otherAsksForSafety(rideId: string): Promise<Services>;
   /** The same person after closing and opening the app. */
   reopen(): Promise<Services>;
   close(): void;
@@ -28,8 +30,8 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
     const begin = async () => (h = await start());
 
     const book = async ({ services: s, trip }: Harness): Promise<Ride> => {
-      const { quote } = await s.network.quote(trip.pickup, trip.dropoff, NEEDS);
-      return s.network.book({ ...trip, needs: NEEDS, quoteId: quote.id });
+      const { quote, pickupMinutes } = await s.network.quote(trip.pickup, trip.dropoff, NEEDS);
+      return s.network.book({ ...trip, needs: NEEDS, quoteId: quote.id, pickupMinutes });
     };
     const reach = (x: Harness, id: string, state: RideState) => x.until(() => x.services.network.ride(id)?.state === state);
     const rideTo = async (x: Harness, state: RideState): Promise<Ride> => {
@@ -47,14 +49,14 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(quote.lines.reduce((sum, l) => sum + l.cents, 0)).toBe(quote.totalCents);
       expect(route.points.length).toBeGreaterThanOrEqual(2);
       expect(pickupMinutes).toBeGreaterThan(0);
-      const ride = await x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: quote.id });
+      const ride = await x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: quote.id, pickupMinutes });
       expect(ride).toMatchObject({ state: 'searching', quote, needs: NEEDS, settlement: null });
       expect(x.services.network.ride(ride.id)).toEqual(ride);
     });
 
     it('refuses an unknown price and a second ride at the same time', async () => {
       const x = await begin();
-      await expect(x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: 'nothing' })).rejects.toMatchObject({ code: 'price_gone' });
+      await expect(x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: 'nothing', pickupMinutes: 5 })).rejects.toMatchObject({ code: 'price_gone' });
       await book(x);
       await expect(book(x)).rejects.toMatchObject({ code: 'already_active' });
     });
@@ -115,10 +117,14 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
     it('takes a driver from the offer to the earnings', async () => {
       const x = await begin();
       const { driver, network } = x.services;
-      await expect(driver.acceptOffer()).rejects.toMatchObject({ code: 'offer_gone' });
+      await expect(driver.acceptOffer('nothing')).rejects.toMatchObject({ code: 'offer_gone' });
       await driver.setOnline(true);
       await x.until(() => driver.currentOffer());
-      const { id, quote } = await driver.acceptOffer();
+      const offered = driver.currentOffer()!.ride.id;
+      await expect(driver.acceptOffer('another')).rejects.toMatchObject({ code: 'offer_gone' });
+      await expect(driver.declineOffer('another')).rejects.toMatchObject({ code: 'offer_gone' });
+      expect(driver.currentOffer()?.ride.id).toBe(offered);
+      const { id, quote } = await driver.acceptOffer(offered);
       expect(network.activeRide('driver')).toMatchObject({ id, driver: { id: x.services.account.me()!.id, car: driver.car() } });
       expect(driver.wayToPickup(id)!.points.length).toBeGreaterThanOrEqual(2);
       expect(driver.currentOffer()).toBeNull();
@@ -142,6 +148,30 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
       expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { panel: null } });
       expect((await book(x)).state).toBe('searching'); // and it does not keep the person from riding
+    });
+
+    it('does not say who asked for safety help', async () => {
+      const x = await begin();
+      const { id } = await rideTo(x, 'on_the_way');
+      const { network } = await x.otherAsksForSafety(id);
+      for (const ride of [network.ride(id)!, network.myRides('rider')[0]!]) {
+        expect(ride.state).toBe('safety_hold');
+        expect(JSON.stringify(ride)).not.toMatch(/reportedBy|unsafe|reportedAt/);
+      }
+    });
+
+    it('does not say who the reviewers are', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const { id } = await rideTo(x, 'ended');
+      await network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 100, statement: null });
+      const shown = [await network.act(id, { type: 'ask_panel', by: 'rider' })];
+      const off = network.subscribe(() => shown.push(network.ride(id)!, network.myRides('rider')[0]!));
+      await x.until(() => network.ride(id)!.state === 'settled');
+      off();
+      const seats = shown.flatMap((r) => r.problem?.panel?.seats ?? []);
+      expect(seats.length).toBeGreaterThan(0);
+      for (const s of seats) expect(s).toMatchObject({ reviewerId: expect.stringMatching(/^seat-\d$/), vote: null, reason: null });
     });
 
     it('lets a neighbor answer a case once, or step aside', async () => {
