@@ -6,7 +6,7 @@
 
 > Keys are created by the owner on the owner's machine, stored outside the repository, and handed to GitHub only as secrets of the `devnet` environment. Claude never creates, sees or handles a private key; Claude only needs the **public** keys (step 6). Nothing in this document or the scripts prints a private key.
 
-> **`rides` is not deployed.** No jury program exists, and rides accepts verdicts from the reserved ID `kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ`: whoever deploys a program there decides every ride dispute. The workflow and `deploy-programs.sh` refuse `rides` on every cluster but a local validator until the owner has decided on the jury (`docs/architecture/rides.md` §7). `all` means the other five.
+> **`rides` is not deployed.** No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less his highest offer. The workflow and `deploy-programs.sh` refuse `rides` on every cluster but a local validator until the owner has decided on the jury (`docs/architecture/rides.md` §7). `all` means the other five.
 
 ---
 
@@ -15,11 +15,11 @@
 | Piece | What it does |
 |---|---|
 | `scripts/devnet/set-program-ids.ts` | Rewrites every place a program ID lives, found by the current value (not by line): `declare_id!`, the hard-coded cross-program constants (`escrow::DISPUTE_PROGRAM_ID`, `collateral::DISPUTE_PROGRAM_ID`, `marketplace::ESCROW_PROGRAM_ID`, in base58 or `Pubkey::new_from_array([..])` byte form), comments, `Anchor.toml` `[programs.localnet]` and `[programs.devnet]`, IDL `address` fields (including nested cross-program accounts) in `contracts/idl/*.json` and `sdk/src/idl/*.ts`. The SDK's `CLUSTERS` / `IDL_PROGRAM_IDS` read the IDL addresses, so the SDK follows. `--check` verifies all of these agree (and match `program-ids.devnet.json` when given), and prints the reserved-ID warning. |
-| `scripts/devnet/cluster-policy.ts` | Which programs may only run on localnet, and which IDs are referenced without a program behind them, each with its reason. An unknown ID that is not listed fails `--check`. |
+| `scripts/devnet/cluster-policy.ts` | Which programs may only run on localnet, and which IDs are referenced without a program behind them, each with its reason. An unknown ID that is not listed, or a `*_PROGRAM_ID` constant that cannot be read, fails `--check`. |
 | `scripts/devnet/program-ids.devnet.json` | The six public program IDs (rides included, because the repository declares it). Written by `set-program-ids.ts`; the workflow refuses to deploy if the repository disagrees with it. |
 | `scripts/devnet/deploy-programs.sh` | `plan`: .so sizes, SHA-256, SOL needed, deployer balance check. `deploy`: `solana program deploy --program-id <keypair> --upgrade-authority <deployer>`, first deploy with `--max-len` = 2 x .so size, buffer resume and retry, buffer closed (rent refunded) on final failure. Both print the jury warning and refuse `rides` unless the RPC is a local validator. |
 | `scripts/devnet/init-configs.ts` | Initialises the escrow, marketplace, collateral and dispute configs with the SDK builders (`escrowInitializeConfigIx` etc.), USDC mint = SDK `DEVNET_USDC_MINT`. Refuses mediator = admin, and the deployer as admin, mediator or treasury. `--admin` becomes the admin of all four. Skips configs that already exist. |
-| `scripts/devnet/verify-deploy.ts` | Read-only: loader state, last deploy slot, allocated length, upgrade authority, config contents, explorer links. Fails if anything is deployed at the rides ID or the reserved jury ID. |
+| `scripts/devnet/verify-deploy.ts` | Read-only: loader state, last deploy slot, allocated length, upgrade authority, config contents, explorer links. Fails if anything is deployed at the rides ID, unless the RPC is a local validator (loopback URL and no public genesis hash). |
 | `.github/workflows/ci-devnet-scripts.yml` | Runs the tests of these scripts and of `scripts/ops` on every pull request that touches them, the programs, the IDLs or the SDK. |
 
 **Decision: one set of program IDs for localnet and devnet.** The programs hard-code each other's IDs, so one build can only carry one set; separate sets would mean a separate build per cluster, and CI's localnet validator would then run different binaries from the ones deployed. `set-program-ids.ts` writes the same IDs to `[programs.localnet]` and `[programs.devnet]`. Localnet tests are unaffected (any ID works locally). Mainnet gets its own keypairs and its own ID-change PR later (SEC-002 runbook §4.1).

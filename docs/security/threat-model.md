@@ -4,7 +4,7 @@
 **Date**: 2026-05-25
 **Status**: Initial draft. Updates required as components are designed and implemented.
 **Revision 2026-12-13 (SEC-002)**: assets A13–A15, §3.10 (resolver PDA, mediator and config-admin keys, collateral-lock griefing, listing link, future jury oracle), CC-11 (no pause), backlog items 16–20. Pre-audit findings SEC-F-001..011 are in `docs/security/audit-scope.md` §7; key handling in `docs/ops/key-management.md`. To be logged in `docs/decisions/DECISIONS.md` by the PM (§7).
-**Revision 2026-12-23 (RIDE-002)**: assets A16–A17, §3.11 (rides program), CC-11 updated for the pause added by CONTRACT-005, CC-12 (reserved program IDs), backlog items 21–23.
+**Revision 2026-12-23 (RIDE-002)**: assets A16–A17, §3.11 (rides program), CC-11 updated for the pause added by CONTRACT-005, CC-12 (reserved program IDs), backlog items 21–23. Same day, after review: the jury seat now belongs to the system program (A17, §3.11).
 **Scope**: All components described in v2.1 architecture, including off-chain mobile/web clients, on-chain Anchor programs, dispute oracles, and operational infrastructure.
 **Method**: STRIDE per component, cross-cutting threats, and an asset-driven supplement (because some threats — e.g., custody loss — are easier to reason about asset-first).
 
@@ -32,7 +32,7 @@
 | A14 | Config admin keys (`DisputeConfig.admin`, `MarketplaceConfig.admin`) | MS-ADMIN | High | Dispute admin appoints the mediator, so effectively A13; marketplace admin redirects forfeited fees. |
 | A15 | Dispute resolver PDA `[b"resolver"]` | Dispute program code | Critical | No key exists; whoever controls dispute-program code (its upgrade authority, A4) controls every disputed escrow and collateral lock. |
 | A16 | USDC in ride vaults | Rider and driver | High | One fixed fare ($7–$250) per ride, held by the rides program. |
-| A17 | The reserved jury program ID (`rides::JURY_PROGRAM_ID`) | Nobody | Critical | Whoever deploys a program there decides every disputed fare. No jury program exists. |
+| A17 | The jury seat (`rides::JURY_PROGRAM_ID`) | Nobody | Critical | Whoever can sign for it decides every disputed fare. No jury program exists; the seat belongs to the system program, which never signs. |
 
 ---
 
@@ -176,16 +176,17 @@ Design: escrow trusts only the dispute program's resolver PDA; the dispute progr
 
 ### 3.11 Rides program (RIDE-002, added 2026-12-23)
 
-Design, states, clocks and the ten attacks tested: `docs/architecture/rides.md`. Refused on every cluster but localnet until the owner decides on the jury.
+Design, states, clocks and the attacks tested: `docs/architecture/rides.md`. Refused on every cluster but localnet until the owner decides on the jury.
 
 | Threat | Description | Impact | Mitigation |
 |---|---|---|---|
-| **E**oP — somebody deploys at the reserved jury ID | A program at `JURY_PROGRAM_ID` can sign as the resolver and divide any fare in `Panel` between the two sides, so a colluding side takes the whole fare. | A16, A17 | Placeholder without a known key; rides refused outside localnet by the deploy script and the workflow; `verify-deploy.ts` fails if an account exists there; the real jury ID replaces the constant before any deployment. **Open** until a jury exists. |
+| **E**oP — somebody takes the jury seat | Whoever can sign as the resolver of `JURY_PROGRAM_ID` divides any fare in `Panel` between the two sides, so a colluding side takes the whole fare. | A16, A17 | The constant is the system program: no key, no deployment and no program can produce that signature (`docs/architecture/rides.md` §7). `contracts/programs/rides/src/verdict_tests.rs` refuses the signed resolver of every other program; CI fails on any other value, also behind a build flag. An upgrade can still change it (A4). Comes back with a jury program. |
+| **D**oS — sponsor's rent locked | A side signs its ATA over to somebody else; nobody could pay it, so the ride could never be closed. | A16 | From 30 days after settling, anyone can pay into any token account that side owns. |
 | **E**oP — upgrade key | Replacing the code moves every fare. | A4, A16 | MS-UPGRADE with a time lock before any real money; freezing the program later. **Open.** |
 | **T**ampering — no verdict possible | A driver ends a started trip at once and offers nothing. The dispute runs 7 days and the driver is owed the whole fare. | A16 | None on-chain. No real money before a verdict is possible; reputation and safety reports are off-chain. **Open.** |
 | **S**poofing — acting for a side, forged verdict | A stranger accepts, cancels, starts, disputes or rules. | A16 | Signer compared with the ride's rider or driver per instruction; resolver seeds with `seeds::program`; tests for each. |
 | **T**ampering — changed between reading and signing | The rider rebooks the same `ride_id` for less while the driver accepts; an offer is lowered before it is accepted. | A16 | `accept_ride` names fare and terms; `accept_offer` names the amount. |
-| **T**ampering — payout redirection, double payout | A stranger names their own account, another ride's vault, or claims twice. | A16 | Destination owned by the side, its own associated account unless it signs; vault pinned to the ride; amount due is zeroed. |
+| **T**ampering — payout redirection, double payout | A stranger names their own account, another ride's vault, or claims twice. | A16 | Destination always owned by the side; its own associated account unless it signs or 30 days have passed; vault pinned to the ride; amount due is zeroed. |
 | **D**oS — fare trapped | A side stays silent, closes its account, is frozen, or the admin pauses. | A16 | Each state has a deadline anyone can use; settling needs no token account; pause blocks bookings only. An issuer freeze of the vault delays payouts until the thaw (CC-3). |
 | **R**epudiation — "we never met" | The driver claims a trip that never began. | A16 | Only the rider can sign the start; without it the fare goes back in full after 2 hours. The start proves the rider signed, not that a trip took place. |
 | **I**nformation disclosure | Rider, driver, amounts and times are public and linkable (CC-6). An unsalted terms hash would reveal an address or name by guessing. | A6 | No location, name or plate on-chain; terms hash salted with 32 random bytes by the app; payer can differ from the rider. |

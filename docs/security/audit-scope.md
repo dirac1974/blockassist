@@ -74,7 +74,7 @@ Test code: `contracts/tests/*.ts`, 3,555 lines, and `contracts/ride-core/tests/*
 - **Resolver PDA**: seeds `[b"resolver"]` under the dispute program ID. Escrow (`resolve_dispute`) and collateral (`lock_for_dispute`, `unlock_for_dispute`) accept it as signer via `seeds::program = DISPUTE_PROGRAM_ID`. Only dispute-program code can produce that signature.
 - **Mediator**: a key stored in `DisputeConfig`. Today it is the only ruling source. The jury will replace it inside the dispute program without an escrow change (DECISIONS 2026-12-13).
 - **Config PDAs**: each of escrow, collateral, dispute, marketplace has one `[b"config"]` PDA created once by `initialize_config`, which requires the program's current upgrade authority as signer (ProgramData check). It pins the USDC mint and, for dispute and marketplace, the admin roles. Registry has no config.
-- **Rides** stands alone: it calls no other BlockAssist program and none calls it. Its vault is the associated token account of the ride PDA `[b"ride", rider, ride_id]`. Settling records what each side is owed; `pay_out` moves it. The only outside authority it accepts is the resolver PDA of `JURY_PROGRAM_ID`, a reserved ID with no program behind it (`docs/architecture/rides.md` §7).
+- **Rides** stands alone: it calls no other BlockAssist program and none calls it. Its vault is the associated token account of the ride PDA `[b"ride", rider, ride_id]`. Settling records what each side is owed; `pay_out` moves it. The only outside authority it accepts is the resolver PDA of `JURY_PROGRAM_ID`, which is the system program until a jury exists, so nobody can sign for it (`docs/architecture/rides.md` §7).
 - **Fees**: rides charges none. Escrow charges 0%. The only fee is the marketplace listing fee ($0.05 placeholder), refunded on accept/cancel and forfeited to the fee treasury on expiry.
 
 ---
@@ -91,9 +91,9 @@ Test code: `contracts/tests/*.ts`, 3,555 lines, and `contracts/ride-core/tests/*
 | **Dispute admin** | Squads vault | `set_mediator` instantly; pause `open_case`; hand over the role in two steps | Rule directly; touch escrow funds directly |
 | **Marketplace admin** | Squads vault | `set_fee_treasury`; pause; hand over the role in two steps | Touch listing fees other than by redirecting future forfeits |
 | **Fee treasury** | Squads vault (owner of a USDC token account) | Receives forfeited listing fees | Anything else |
-| Rider | User wallet | Book, cancel before the start, sign the start, confirm, dispute, offer, accept an offer | Settle a dispute alone; name a payout account for the driver |
+| Rider | User wallet | Book, cancel before the start, sign the start, confirm, dispute, offer, accept an offer, concede | Settle a dispute alone; name a payout account for the driver |
 | Driver | User wallet | Accept, cancel (10 min after arriving), arrive, end, dispute, offer, accept an offer | Start the trip; settle a dispute alone |
-| **Reserved jury ID** | None (placeholder, no program) | Whoever deploys there: divide any fare in `Panel` between the two sides | Pay a third party; touch other states |
+| **Jury seat** | None: resolver PDA of the system program, which never signs | Nothing today. With a jury: divide a fare in `Panel` between the two sides | Pay a third party; touch other states |
 | **Rides admin** | Squads vault | Pause bookings; hand over the role in two steps | Touch a booked ride |
 | **Upgrade authority** (×6) | Squads vault with time lock | Replace any program's code (therefore move every lamport and token the program controls); run `initialize_config` once per program | Nothing is out of reach: this is total control |
 | Circle (USDC issuer) | External | Freeze any USDC account, including vaults | — (accepted risk CC-3; `frozen` flag not settable, see §6) |
@@ -114,7 +114,7 @@ Effective power ranking: **upgrade authority** (all funds, all programs) > **dis
 | marketplace | `initialize_config(admin, fee_treasury)` | Marketplace upgrade authority | Creates `MarketplaceConfig {admin, pending_admin, usdc_mint, fee_treasury, paused}`. Once. | Admin transfer / `set_fee_treasury` |
 | marketplace | `set_fee_treasury(fee_treasury)` | `config.admin` | Redirects future forfeited fees; emits `FeeTreasuryChanged` | Admin sets another |
 | rides | `initialize_config(admin)` | Rides upgrade authority | Creates `RidesConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Admin transfer |
-| rides | `resolve_dispute(rider_bps)` | Resolver PDA of `JURY_PROGRAM_ID` | Panel → Settled; divides the fare between the two sides. No caller exists | None (terminal) |
+| rides | `resolve_dispute(rider_bps, disputed_at)` | Resolver PDA of `JURY_PROGRAM_ID` | Panel → Settled; divides the fare between the two sides. Nobody can sign it today | None (terminal) |
 | all but registry | `propose_admin(new_admin)`, then `accept_admin` | `config.admin`, then the proposed key | Two-step admin transfer; emits `AdminProposed`, `AdminChanged` | Propose again; the default key cancels |
 | all but registry | `set_paused(paused)` | `config.admin` | Blocks new inflows only (`escrow-state-machine.md` §11.1; rides: `book_ride`); emits `PauseChanged` | `set_paused(false)` |
 | escrow | `resolve_dispute(refund_customer)` | Resolver PDA | Disputed → Refunded / Completed; full vault to the ruling's payee | None (terminal) |
@@ -147,8 +147,8 @@ Each invariant lists where it is enforced so auditors can target it. "Test" name
 | I-13 | **Cross-program IDs consistent**: `escrow::DISPUTE_PROGRAM_ID == dispute::ID`, `collateral::DISPUTE_PROGRAM_ID == dispute::ID`, `marketplace::ESCROW_PROGRAM_ID == escrow::ID`. | Rust unit tests `hard_coded_ids_match_this_program`, `marketplace_pins_this_program` | Unit tests (`cargo test`) |
 | I-14 | **Rent goes to the payer of record** on every close (`close = ...`, CC-10). | Close constraints | Partly (`close_settled` test) |
 | I-15 | **Fare conservation**: at settlement `rider_due + driver_due == fare`, in whole cents; each side is paid exactly once, whatever the vault balance is. | rides `finish`, `pay_out`; `ride-core/money.rs` | `random fares and offers: each side gets its exact share`; `properties.rs` |
-| I-16 | **Ride payees**: a stranger can push a payout only to the side's own associated account; the side itself only to an account it owns; the vault is this ride's associated account. | rides `pay_out`, `PayOut` | `a stranger can only push money ...`; `is paid only from its own vault ...` |
-| I-17 | **One division of a disputed fare**: only a mutually accepted offer, the resolver PDA of `JURY_PROGRAM_ID`, or the fallback after 7 days. | `ResolveDispute`, `accept_offer`, `expire_dispute` | `nobody can give a verdict ...`; `without a verdict in 7 days ...` |
+| I-16 | **Ride payees**: every payout goes to an account the side owns; a stranger can push only to its associated account until 30 days after settling; the vault is this ride's associated account. | rides `pay_out`, `PayOut` | `a stranger can only push money ...`; `after 30 days anyone ...`; `is paid only from its own vault ...` |
+| I-17 | **One division of a disputed fare**: only a mutually accepted offer, a concession by the losing side, the resolver PDA of `JURY_PROGRAM_ID`, or the fallback after 7 days. | `ResolveDispute`, `accept_offer`, `concede`, `expire_dispute` | `either side can give up everything ...`; `nobody can give a verdict ...`; `verdict_tests.rs`; `without a verdict in 7 days ...` |
 | I-18 | **No ride is stuck**: every non-final state has a deadline from which anyone can move it on; before it only the two sides act, from it only the clock. | `ride-core/machine.rs` | `properties.rs`; the time tests in `rides.spec.ts` |
 | I-19 | **The shared table is the program**: `ride-core` gives every result in `core/rules/vectors.json`, which the app's TypeScript core also passes. | `ride-core/tests/vectors.rs`, `rules_table.rs` | Same |
 | I-20 | **The admin cannot touch a booked ride**, and a pause blocks `book_ride` only. | rides `AdminOnly`, `BookRide` | `no instruction lets the admin touch a ride`; `pause stops new bookings and nothing else` |
@@ -169,9 +169,10 @@ Auditors should not spend time re-reporting these; they may comment on severity 
 | ADV-D-002 | `AFFIRMATIVE_ACCEPT_THRESHOLD_USDC_BASE` = $50 placeholder. | Open. |
 | B3 / ruling 5 | Expo SDK 51 npm advisories allowlisted in `mobile/audit-ci.jsonc` (mobile only, out of scope). | Accepted until the Expo upgrade. |
 | B3 | `contracts/.cargo/audit.toml` ignores 19 RUSTSEC advisories, all transitive via Solana 1.18 / Anchor 0.30.1 (curve25519-dalek 3.x timing and AVX-512 issues, ed25519-dalek 1.x signing oracle, unmaintained/unsound notices). None is reachable from on-chain code by the rationale in that file. | Accepted until the Solana 2.x / Anchor 0.31+ upgrade; auditors are asked to confirm reachability. |
-| RIDE-R1 | `rides::JURY_PROGRAM_ID` names no program: whoever deploys there decides disputed fares. | Open; owner decision on the jury. Tooling refuses rides outside localnet. |
+| RIDE-R1 | `rides::JURY_PROGRAM_ID` was an unassigned address whose key somebody might have held. | Fixed: it is the system program, so nobody can call `resolve_dispute` (`rides.md` §7). The jury itself is still an owner decision; tooling refuses rides outside localnet. |
 | RIDE-R2 | Without a jury, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. | Open; no real money before a verdict is possible. |
-| RIDE-R3 | `resolve_dispute` has never succeeded on-chain in a test; only its refusals and, in Rust, its split are tested. | Open until a jury program exists. |
+| RIDE-R3 | `resolve_dispute` has never succeeded on a validator; its success is tested natively, with a made-up signature. | Open until a jury program exists. |
+| RIDE-R5 | The app's safety hold has no on-chain counterpart: the program's clocks run on after a safety report (`rides.md` §3). | Open; before any real fare. |
 | RIDE-R4 | The start is the rider's signature. It does not prove that a trip took place, and rider and driver may be one person. | Accepted. |
 | SEC-F-001..011 | Findings raised by SEC-002 (§7). | Status line in §7. |
 

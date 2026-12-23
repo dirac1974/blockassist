@@ -25,7 +25,7 @@
 
 The USDC mint in every config is pinned at initialisation; only a program upgrade can change it. The registry has no config and no admin.
 
-The rides program has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings, hand over the role), but it runs on localnet only. Its verdicts come from the reserved jury ID, which has no program and no key: **whoever deploys there decides every ride dispute** (`docs/architecture/rides.md` §7). Do not create or hand out a key for it before the owner has decided on the jury.
+The rides program has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings, hand over the role), but it runs on localnet only. Its verdicts would come from a jury program. None exists, the seat belongs to the system program, and no key can give a verdict (`docs/architecture/rides.md` §7).
 
 ---
 
@@ -121,7 +121,7 @@ Detailed playbooks are in `docs/ops/multisig-runbook.md` §9.
 
 - Any change to a program's ProgramData (new deployment slot) or upgrade authority.
 - Any `MediatorChanged` event; any `AdminProposed`, `AdminChanged`, `FeeTreasuryChanged` or `PauseChanged` event; any write to a config PDA.
-- Any account at the reserved jury ID or at the rides ID on a public cluster (`scripts/devnet/verify-deploy.ts`).
+- Any account at the rides ID on a public cluster (`scripts/devnet/verify-deploy.ts`).
 - Any new proposal, approval or execution on MS-UPGRADE and MS-ADMIN.
 - Dispute cases older than 7 days without a ruling (SEC-F-005).
 - `scripts/ops/verify-authorities.ts` run daily against mainnet with the expected values; any non-zero exit pages the Security Lead.
