@@ -3,11 +3,11 @@ import { useT } from '@/i18n';
 import { useTheme } from './theme';
 
 /** The rider's number, one plate per digit. Screen readers say "4, 8, 2, 7", never "four thousand". */
-export function NumberPlates({ digits, label }: { digits: string; label?: string }) {
+export function NumberPlates({ digits, label, height }: { digits: string; label?: string; height?: number }) {
   const t = useT('common');
   return (
     <View role="img" aria-label={label ?? t('sign.number', { digits: [...digits].join(', ') })} style={{ flexDirection: 'row', gap: 10, maxWidth: 440 }}>
-      {[...digits].map((digit, i) => <Plate key={i} digit={digit} />)}
+      {[...digits].map((digit, i) => <Plate key={i} digit={digit} height={height} />)}
     </View>
   );
 }

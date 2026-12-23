@@ -5,7 +5,7 @@ import { useDriverPosition, useServices } from '@/state';
 import { Button, ConfirmDialog, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { NEAR_SECONDS } from './OnTheWay';
-import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken } from './parts';
+import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken, useSpokenOnce } from './parts';
 import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 
@@ -23,6 +23,7 @@ export function InTrip({ ride }: { ride: Ride }) {
   const there = seconds === 0;
   const title = there ? t('trip.there') : t('trip.title', { minutes: away });
   useSpoken(title);
+  useSpokenOnce(there, title);
 
   const end = () => {
     setAsking(false);

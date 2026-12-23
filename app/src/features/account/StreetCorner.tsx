@@ -3,9 +3,10 @@ import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT, type Lang } from '@/i18n';
-import { Icon, Text, space, useTheme } from '@/ui';
+import { Icon, PracticeRibbon, Text, space, useTheme, useTitleFocus } from '@/ui';
 import { CarDrawing } from '@/ui/CarDrawing';
 import { SignMark } from '@/ui/Opening';
+import { isWeb } from '@/ui/theme';
 
 const ROAD = 84;
 const POST = 14;
@@ -17,16 +18,18 @@ export function StreetCorner({ onChoose }: { onChoose: (lang: Lang) => void }) {
   const t = useT('account');
   const app = useT('common');
   const side = wide ? 64 : space.page;
+  const title = useTitleFocus();
   return (
     <View role="main" style={{ flex: 1, backgroundColor: c.land, paddingTop: topInset }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
+        <PracticeRibbon inset={insets.top} place="page" />
         <View style={{ flexGrow: 1, flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'stretch', paddingBottom: ROAD + 26 + insets.bottom }}>
           <View style={{ gap: space.md, paddingHorizontal: side, paddingTop: space.lg, paddingBottom: space.xl, flexBasis: wide ? '50%' : 'auto', maxWidth: wide ? 680 : undefined }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.xs }}>
               <SignMark width={44} />
               <Text variant="place">{app('app.name')}</Text>
             </View>
-            <Text variant={wide ? 'hero' : 'sign'} heading={1}>{t('welcome.headline')}</Text>
+            <Text ref={title} tabIndex={isWeb ? -1 : undefined} variant={wide ? 'hero' : 'sign'} heading={1}>{t('welcome.headline')}</Text>
             <Text variant="lead">{t('welcome.lead')}</Text>
           </View>
           <View style={{ flexGrow: 1, alignSelf: 'stretch', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: space.page }}>

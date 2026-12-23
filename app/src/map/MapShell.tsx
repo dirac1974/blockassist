@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNod
 import { Animated, Pressable, View } from 'react-native';
 import { LAS_VEGAS } from '../adapters/geo/area';
 import { distanceMeters } from '../adapters/geo/geometry';
+import { useT } from '@/i18n';
 import { Icon, type IconName } from '../ui/Icon';
 import { isWeb, useTheme } from '../ui/theme';
 import { radius, size, space } from '../ui/tokens';
@@ -14,7 +15,7 @@ import { Labels } from './Labels';
 import { MAP_COLORS } from './palette';
 import { SIGN_ROOM, Signs, type MapSign } from './Signs';
 import type { TileMapProps } from './TileMap.web';
-import { ENGLISH, type Padding, type RideMapProps } from './types';
+import type { MapWords, Padding, RideMapProps } from './types';
 import { useCamera } from './useCamera';
 import { useGlide } from './useGlide';
 import type { ViewElement } from './useWebInput';
@@ -34,7 +35,8 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
   const { reducedMotion } = theme;
   const scheme = props.scheme ?? (theme.dark ? 'dark' : 'light');
   const colors = MAP_COLORS[scheme];
-  const words = { ...ENGLISH, ...props.words };
+  const t = useT('common');
+  const words: MapWords = { you: t('map.you'), pickHere: t('map.pickHere'), wholeRide: t('map.wholeRide'), ...props.words };
   const picking = Boolean(onPickPoint);
   const movable = interactive || picking;
 
@@ -117,9 +119,9 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
       <View
         ref={box}
         role={movable ? 'group' : 'img'}
-        aria-label={movable && isWeb ? `${accessibilityLabel} ${words.moveHint}` : accessibilityLabel}
+        aria-label={movable && isWeb ? `${accessibilityLabel} ${t('map.moveHint')}` : accessibilityLabel}
         accessible
-        {...(isWeb ? { tabIndex: movable ? 0 : -1, dataSet: { focus: 'inside' } } : null)}
+        {...(isWeb ? { tabIndex: movable ? 0 : -1, dataSet: { focus: 'map' } } : null)}
         {...(movable ? handlers : null)}
         style={[fill, isWeb && movable ? ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object) : null]}
       >
@@ -136,11 +138,22 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
       {width > 0 && <Attribution live={live} frame={frame} dark={scheme === 'dark'} />}
       {movable && width > 0 && (
         <View style={{ position: 'absolute', right: frame.padding.right + space.md, top: frame.padding.top + space.md, gap: space.md }}>
-          <MapButton label={words.zoomIn} icon="plus" onPress={() => control.zoom(1)} />
-          <MapButton label={words.zoomOut} icon="minus" onPress={() => control.zoom(-1)} />
+          <MapButton label={t('map.zoomIn')} icon="plus" onPress={() => control.zoom(1)} />
+          <MapButton label={t('map.zoomOut')} icon="minus" onPress={() => control.zoom(-1)} />
           {moved && !picking && <MapButton label={words.wholeRide} icon="locate" onPress={() => { setMoved(false); control.goTo(wholeRide() ?? OVERVIEW, true); }} />}
         </View>
       )}
+      {isWeb && movable ? <FocusRing bottom={Math.max(0, frame.padding.bottom)} /> : null}
+    </View>
+  );
+}
+
+/** The map's layers would cover an outline on the map itself, so its ring lies on top of them. webStyles.ts shows it. */
+function FocusRing({ bottom }: { bottom: number }) {
+  const { c } = useTheme();
+  return (
+    <View aria-hidden {...{ dataSet: { ring: '' } }} style={{ position: 'absolute', top: 0, right: 0, bottom, left: 0, pointerEvents: 'none', borderWidth: 4, borderColor: c.focus }}>
+      <View style={{ flex: 1, borderWidth: 3, borderColor: c.focusGap }} />
     </View>
   );
 }

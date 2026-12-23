@@ -4,7 +4,7 @@ import { clock, minutes, useLanguage, useT } from '@/i18n';
 import { useDriverPosition, useServices } from '@/state';
 import { Button, ConfirmDialog, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
-import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken } from './parts';
+import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken, useSpokenOnce } from './parts';
 import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
 
@@ -25,6 +25,7 @@ export function OnTheWay({ ride }: { ride: Ride }) {
   const there = seconds === 0;
   const title = there ? t('way.there') : t('way.title', { minutes: away, name });
   useSpoken(title);
+  useSpokenOnce(there, title);
 
   const act = (type: 'driver_arrives' | 'cancel') => {
     setAsking(null);

@@ -66,10 +66,6 @@ export const account = dictionary(
     'pin.looking': 'Finding the address',
     'pin.name': 'Spot on the map',
     'pin.detail': 'No address found here',
-    'pin.zoomIn': 'Zoom in',
-    'pin.zoomOut': 'Zoom out',
-    'pin.reset': 'Show the whole map',
-    'pin.keys': 'Use the arrow keys to move the map.',
 
     'me.fallback': 'Me',
     'me.review': 'Your neighbors need a fair decision',
@@ -347,10 +343,6 @@ export const account = dictionary(
     'pin.looking': 'Buscando la dirección',
     'pin.name': 'Punto en el mapa',
     'pin.detail': 'Aquí no encontramos una dirección',
-    'pin.zoomIn': 'Acercar',
-    'pin.zoomOut': 'Alejar',
-    'pin.reset': 'Ver todo el mapa',
-    'pin.keys': 'Use las flechas del teclado para mover el mapa.',
 
     'me.fallback': 'Yo',
     'me.review': 'Sus vecinos necesitan una decisión justa',

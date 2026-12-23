@@ -23,7 +23,7 @@ export const TAB_SETS = {
 export interface TabBarProps { mode: Role; current: string; bottomInset?: number; onHeight?: (height: number) => void }
 
 export function TabBar({ mode, current, bottomInset = 0, onHeight }: TabBarProps) {
-  const { c, wide, textScale, short } = useTheme();
+  const { c, wide, width, textScale, short, low } = useTheme();
   const t = useT('common');
   return (
     <View
@@ -47,12 +47,12 @@ export function TabBar({ mode, current, bottomInset = 0, onHeight }: TabBarProps
             style={({ pressed }) => ({
               // Long words at large text sizes get more of the width than short ones.
               flexGrow: 1, flexShrink: 1, flexBasis: textScale > 1.2 ? 'auto' : 0,
-              minHeight: short ? 64 : 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: space.xs, paddingVertical: short ? space.xs : space.sm,
+              flexDirection: low ? 'row' : 'column', minHeight: low ? size.target : short ? 64 : 72, alignItems: 'center', justifyContent: 'center', gap: low ? space.sm : 3, paddingHorizontal: space.xs, paddingVertical: short ? space.xs : space.sm,
               backgroundColor: pressed ? c.tint : 'transparent',
             })}
           >
             {here ? <View aria-hidden style={{ position: 'absolute', top: -1, left: 16, right: 16, height: 5, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, backgroundColor: c.goText }} /> : null}
-            <Icon name={icon} size={26} color={here ? 'goText' : 'soft'} stroke={here ? 2.8 : 2.2} />
+            {low && width < 480 ? null : <Icon name={icon} size={26} color={here ? 'goText' : 'soft'} stroke={here ? 2.8 : 2.2} />}
             <Text variant={here ? 'smallBold' : 'small'} tone={here ? 'go' : 'soft'} maxScale={1.6} align="center">{t(label)}</Text>
           </PressLink>
         );

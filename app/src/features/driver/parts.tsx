@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
 import type { Needs, Place, Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
@@ -76,6 +76,17 @@ export function useSpoken(text: string, options: { web?: boolean } = {}) {
     // Only when the page appears, not each time the minutes change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+}
+
+/** Says `text` once, when `now` becomes true while the page is open. */
+export function useSpokenOnce(now: boolean, text: string) {
+  const before = useRef(now);
+  useEffect(() => {
+    if (now && !before.current) announce(text);
+    before.current ||= now;
+    // The words at that moment count, not later changes to them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
 }
 
 export function useMapPadding() {

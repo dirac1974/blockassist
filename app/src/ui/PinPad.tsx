@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useT } from '@/i18n';
+import { useUnavailable } from './a11y';
 import { Plate } from './NumberPlates';
 import { Text } from './Text';
 import { isWeb, useTheme } from './theme';
@@ -73,11 +74,12 @@ export function PinPad({ value, onChange, onComplete, length = 4, disabled = fal
 function Key({ name, label, height, disabled, onPress }: { name: string; label: string; height: number; disabled: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const [hover, setHover] = useState(false);
+  const unavailable = useUnavailable(disabled); // the native `disabled` would drop the focus while the number is checked
   return (
     <Pressable
       role="button"
       aria-label={name === 'erase' ? undefined : label}
-      disabled={disabled}
+      {...unavailable}
       onPress={onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}

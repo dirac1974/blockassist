@@ -56,7 +56,7 @@ export const driver = dictionary(
     'offer.noPenalty': '“No thanks” has no penalty.',
     'offer.open': 'Open for about {count} more seconds',
     'offer.closing': 'Open for a few more seconds',
-    'offer.spoken': 'New ride. You earn {amount}. Pickup area: {area}, {minutes} away. Then drive to {place}.',
+    'offer.spoken': 'New ride, open for {count} seconds. You earn {amount}. Pickup area: {area}, {minutes} away. Then drive to {place}.',
     'offer.map': 'Map. Pickup area: {area}. Then drive to: {place}',
     'offer.mapSign': 'Pickup area',
 
@@ -271,7 +271,7 @@ export const driver = dictionary(
     'offer.noPenalty': '“No, gracias” no tiene penalización.',
     'offer.open': 'Disponible unos {count} segundos más',
     'offer.closing': 'Disponible unos segundos más',
-    'offer.spoken': 'Viaje nuevo. Usted gana {amount}. Zona de recogida: {area}, a {minutes}. Después, llevar a {place}.',
+    'offer.spoken': 'Viaje nuevo, disponible {count} segundos. Usted gana {amount}. Zona de recogida: {area}, a {minutes}. Después, llevar a {place}.',
     'offer.map': 'Mapa. Zona de recogida: {area}. Después, llevar a: {place}',
     'offer.mapSign': 'Zona de recogida',
 

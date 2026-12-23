@@ -1,13 +1,15 @@
-import { useIsFocused, type Href } from 'expo-router';
+import type { Href } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pinsFooter } from './footerPin';
 import { BackButton, HelpButton } from './HeaderButtons';
+import { PracticeRibbon } from './PracticeRibbon';
 import { StreetBackdrop } from './StreetBackdrop';
 import { Text } from './Text';
 import { isWeb, useTheme } from './theme';
 import { radius, size, space } from './tokens';
+import { useTitleFocus } from './useTitleFocus';
 
 /** On wide windows the tab bar floats over the bottom of the panel; pages leave it this much room. */
 export const TabBarSpace = createContext(0);
@@ -28,7 +30,7 @@ export interface ScreenProps {
 const MAP_SHARE = { small: 0.24, medium: 0.36, large: 0.5 } as const;
 
 export function Screen({ title, lead, back = false, help = true, footer, map, mapSize = 'medium', children }: ScreenProps) {
-  const { c, wide, width, height, narrow, short, textScale, topInset } = useTheme();
+  const { c, wide, width, height, narrow, short, low, textScale, topInset } = useTheme();
   const insets = useSafeAreaInsets();
   const inTabs = useContext(InTabs);
   const tabBarSpace = useContext(TabBarSpace);
@@ -38,7 +40,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
 
   const mapAbove = Boolean(map) && !wide;
   // Very large text or a phone on its side: let everything scroll instead of pinning parts of the page.
-  const cramped = textScale >= 1.5 || height < 560;
+  const cramped = textScale >= 1.5 || low;
   const bottom = inTabs ? 0 : insets.bottom;
   const pinFooter = Boolean(footer) && pinsFooter({ content: buttonsHeight, inset: bottom, window: height, cramped });
   const titleInRow = Boolean(title) && !back && !mapAbove && textScale < 1.3;
@@ -71,7 +73,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
     </View>
   ) : null;
 
-  const mapHeight = cramped ? 210 : Math.max(180, Math.round(height * MAP_SHARE[mapSize]));
+  const mapHeight = low ? Math.min(210, Math.max(120, Math.round(height * 0.45))) : cramped ? 210 : Math.max(180, Math.round(height * MAP_SHARE[mapSize]));
   const mapSlot = mapAbove ? (
     <View style={{ height: mapHeight, marginBottom: -radius.panel }}>
       {map}
@@ -100,9 +102,11 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
   const page = (
     <>
       {cramped ? null : mapSlot}
-      {mapAbove ? null : header}
+      {mapAbove || low ? null : header}
       <ScrollView ref={scroller.ref} {...scroller.props} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <PracticeRibbon inset={insets.top} place="page" />
         {cramped ? mapSlot : null}
+        {low && !mapAbove ? header : null}
         {!mapAbove && intro ? <View style={{ paddingHorizontal: space.page, paddingTop: titleInRow ? 0 : space.sm, paddingBottom: space.lg }}>{intro}</View> : null}
         <View
           style={{
@@ -157,25 +161,6 @@ function useKeyboardScroll() {
     return () => { resize.disconnect(); change.disconnect(); };
   }, []);
   return { ref, props: needed ? { tabIndex: 0 as const, dataSet: { focus: 'inside' } } : {} };
-}
-
-let firstPageShown = false;
-
-/** After moving to a new page on web, put the reader at its heading. The first page keeps the browser's own start. */
-function useTitleFocus() {
-  const ref = useRef<HostInstance>(null);
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (!isWeb || !focused) return;
-    if (!firstPageShown) { firstPageShown = true; return; }
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement as HTMLElement | null;
-      const stillThere = active && active !== document.body && active.offsetParent !== null; // e.g. the tab just pressed
-      if (!stillThere) (ref.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focused]);
-  return ref;
 }
 
 /** A titled part of a page. */

@@ -5,6 +5,8 @@ export const common = dictionary(
     'app.name': 'BlockAssist',
     'practice.ribbon': 'Practice mode: no real cars or money',
     'practice.region': 'Practice mode',
+    'practice.only': 'Only in practice',
+    'practice.ahead': 'Skip ahead',
 
     'nav.back': 'Back',
     'nav.help': 'Help',
@@ -17,6 +19,7 @@ export const common = dictionary(
     'tab.earnings': 'Earnings',
 
     'page.home': 'Home',
+    'page.lost': 'Page not found',
     'page.welcome': 'Welcome',
     'page.ride': 'Where to?',
     'page.pickup': 'Your pickup place',
@@ -66,6 +69,13 @@ export const common = dictionary(
     'pin.progress': { one: '{count} of {total} numbers entered', other: '{count} of {total} numbers entered' },
     'pin.empty': 'No numbers entered yet',
 
+    'map.you': 'You',
+    'map.pickHere': 'Pick up here',
+    'map.zoomIn': 'Zoom in',
+    'map.zoomOut': 'Zoom out',
+    'map.wholeRide': 'Show the whole ride',
+    'map.moveHint': 'Use the arrow keys to move the map.',
+
     'car.describe': '{color} {make} {model}, license plate {plate}',
     'car.name': '{color} {make} {model}',
     'car.wheelchair': 'Takes a wheelchair or scooter',
@@ -110,6 +120,8 @@ export const common = dictionary(
     'app.name': 'BlockAssist',
     'practice.ribbon': 'Práctica: sin autos ni dinero reales',
     'practice.region': 'Modo de práctica',
+    'practice.only': 'Solo en práctica',
+    'practice.ahead': 'Adelantar',
 
     'nav.back': 'Atrás',
     'nav.help': 'Ayuda',
@@ -122,6 +134,7 @@ export const common = dictionary(
     'tab.earnings': 'Ganancias',
 
     'page.home': 'Inicio',
+    'page.lost': 'Página no encontrada',
     'page.welcome': 'Bienvenida',
     'page.ride': '¿A dónde va?',
     'page.pickup': 'Dónde lo recogen',
@@ -170,6 +183,13 @@ export const common = dictionary(
     'sign.number': 'Su número es {digits}',
     'pin.progress': { one: '{count} de {total} números escritos', other: '{count} de {total} números escritos' },
     'pin.empty': 'Todavía no hay números escritos',
+
+    'map.you': 'Usted',
+    'map.pickHere': 'Pasen aquí',
+    'map.zoomIn': 'Acercar',
+    'map.zoomOut': 'Alejar',
+    'map.wholeRide': 'Mostrar todo el viaje',
+    'map.moveHint': 'Use las flechas del teclado para mover el mapa.',
 
     'car.describe': '{make} {model}, color {color}, placa {plate}',
     'car.name': '{make} {model}, {color}',

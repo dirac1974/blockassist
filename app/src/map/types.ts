@@ -6,20 +6,8 @@ export interface MapCar { at: LngLat; bearing: number; color?: string } // color
 export interface MapWords {
   you: string; // on the pickup sign
   pickHere: string; // on the sign in the middle while choosing a point
-  zoomIn: string;
-  zoomOut: string;
   wholeRide: string; // brings the ride back into view after the map was moved
-  moveHint: string; // added to the label when the map can be moved
 }
-
-export const ENGLISH: MapWords = {
-  you: 'You',
-  pickHere: 'Pick up here',
-  zoomIn: 'Zoom in',
-  zoomOut: 'Zoom out',
-  wholeRide: 'Show the whole ride',
-  moveHint: 'Use the arrow keys to move the map.',
-};
 
 export interface RideMapProps {
   accessibilityLabel: string; // say what the map shows in words: "Your driver is 4 minutes away on Flamingo Rd"
@@ -32,5 +20,5 @@ export interface RideMapProps {
   onPickPoint?: (at: LngLat) => void; // set: the map moves under a sign fixed in the middle. Called when it rests.
   onPickMove?: () => void; // the map started to move, so an address already on screen is out of date
   scheme?: 'light' | 'dark'; // default: the app's
-  words?: Partial<MapWords>;
+  words?: Partial<MapWords>; // where the map's own words, in the reader's language, do not fit
 }

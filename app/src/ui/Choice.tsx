@@ -12,6 +12,7 @@ export interface ChoiceOption<V extends string | number> {
   detail?: string;
   icon?: IconName;
   amount?: string; // set in sign type at the end: "$7.10"
+  lang?: string; // when the label is in another language than the page
 }
 
 export interface ChoiceGroupProps<V extends string | number> {
@@ -89,6 +90,7 @@ function ChoiceRow<V extends string | number>({ option, selected, tabIndex, setR
     >
       <View
         aria-hidden
+        {...{ dataSet: { mark: selected ? 'on' : 'off' } }}
         style={{
           width: ring, height: ring, borderRadius: ring / 2, flexShrink: 0, borderWidth: selected ? 0 : 2.5, borderColor: c.line,
           backgroundColor: selected ? c.goText : c.panel, alignItems: 'center', justifyContent: 'center',
@@ -96,13 +98,14 @@ function ChoiceRow<V extends string | number>({ option, selected, tabIndex, setR
       >
         {selected ? <Icon name="check" color="panel" size={22} stroke={3.4} /> : null}
       </View>
-      <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', gap: stacked ? space.xs : space.md }}>
-        {option.icon && !stacked ? <Icon name={option.icon} color="ink" /> : null}
-        <View style={stacked ? undefined : { flex: 1 }}>
-          <Text variant="button">{option.label}</Text>
-          {option.detail ? <Text variant="small" tone="soft">{option.detail}</Text> : null}
+      {option.icon && !stacked ? <Icon name={option.icon} color="ink" /> : null}
+      {/* In the order it should be heard: the answer, its amount, the explanation. */}
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', columnGap: space.md }}>
+          <Text variant="button" style={stacked ? undefined : { flex: 1 }} {...{ lang: option.lang }}>{option.label}</Text>
+          {option.amount ? <Text variant="amount">{option.amount}</Text> : null}
         </View>
-        {option.amount ? <Text variant="amount">{option.amount}</Text> : null}
+        {option.detail ? <Text variant="small" tone="soft">{option.detail}</Text> : null}
       </View>
     </Pressable>
   );

@@ -57,6 +57,9 @@ Crypto words are allowed only in `account` keys that start with `money.`. Browse
 | Typing | `<TextField label hint error value onChangeText />` |
 | Driver and car | `<CarCard driver={ride.driver} />` (`photo: 'long:2:0'` picks the drawn face) |
 | Dated steps / shares of a fare | `<Timeline label steps />` / `<SplitBar fareCents refundCents viewer />` |
+| On a short window (`useTheme().short`) | `<MatchSign height={88} />`, `<NumberPlates height={80} />`, `<CarAndPlate car compact />` |
+| A view over or instead of a page, without its own address | `useBackCloses(open, close)`: the phone's or browser's Back closes it. `Sheet` and `ConfirmDialog` do it already |
+| Anything only practice has | `<PracticeBox onSkip>text</PracticeBox>`: the button says "Skip ahead"; shows nothing with real rides |
 | Something to know / something that just changed | `<Notice kind="info\|warn\|danger" title>` / add `live`, or call `announce(text)` |
 | Are you sure | `<ConfirmDialog open danger title body confirmLabel cancelLabel onConfirm onClose />` |
 | Waiting / nothing yet | `<Busy label />`, `<Skeleton rows />` / `<EmptyState title body action />` |

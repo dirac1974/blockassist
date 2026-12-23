@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
+import { useBackCloses } from './backCloses';
 import { Button } from './Button';
 import { Text } from './Text';
 import { isWeb, useTheme } from './theme';
@@ -15,6 +16,7 @@ export function Sheet({ open, onClose, title, children, footer, closeLabel }: Sh
   const t = useT('common');
   const insets = useSafeAreaInsets();
   const titleId = useId();
+  useBackCloses(open && isWeb, onClose); // on phones the Modal hears Back itself
   const slide = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!open) return;

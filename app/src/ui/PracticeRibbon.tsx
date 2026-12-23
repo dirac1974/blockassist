@@ -5,11 +5,14 @@ import { Text } from './Text';
 import { useTheme } from './theme';
 import { space } from './tokens';
 
-/** The always-visible practice label. The root layout shows it; pages never need to. */
-export function PracticeRibbon({ inset = 0 }: { inset?: number }) {
-  const { c, font, webScale, narrow } = useTheme();
+interface Props { inset?: number; place: 'frame' | 'page' }
+
+/** The practice label. The root layout holds it above every page; on a very low window it is the top of the page itself (`Screen` does that). */
+export function PracticeRibbon({ inset = 0, place }: Props) {
+  const { c, font, webScale, narrow, low, practice } = useTheme();
   const t = useT('common');
   const k = Math.min(webScale, 1.3);
+  if (!practice || low !== (place === 'page')) return null;
   return (
     <View role="region" aria-label={t('practice.region')} style={{ backgroundColor: c.ribbon, paddingTop: inset }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.md }}>

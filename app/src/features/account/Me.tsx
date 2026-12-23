@@ -65,7 +65,7 @@ export default function Me() {
       </Screen>
       {sheet === 'name' ? <NameSheet onClose={() => setSheet(null)} /> : null}
       <Sheet open={sheet === 'language'} onClose={() => setSheet(null)} title={t('me.language')} closeLabel={common('nav.close')}>
-        <ChoiceGroup label={t('me.language')} showLabel={false} value={lang} onChange={changeLanguage} options={LANGUAGES.map((l) => ({ value: l.id, label: l.name }))} />
+        <ChoiceGroup label={t('me.language')} showLabel={false} value={lang} onChange={changeLanguage} options={LANGUAGES.map((l) => ({ value: l.id, label: l.name, lang: l.id }))} />
       </Sheet>
     </>
   );

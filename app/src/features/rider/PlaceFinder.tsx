@@ -8,6 +8,7 @@ import { announce, Button, List, Notice, PlaceRow, Section, Skeleton, Text, Text
 import { samePlace, usePlaceWords } from './places';
 
 const LETTERS = 3; // fewer say too little to search every address for
+const PAUSE = 900;
 const KINDS = ['medical', 'shop', 'airport', 'food', 'fun', 'worship', 'address'] as const;
 
 type Found = Awaited<ReturnType<Places['search']>> & { text: string };
@@ -38,7 +39,12 @@ export function PlaceFinder({ near, skip, onPick }: Props) {
   const offline = settled !== null && list.length === 0 && !short && settled.source === 'bundled';
 
   const news = !settled ? null : list.length > 0 ? t('find.found', { count: list.length }) : short ? null : offline ? t('find.offline') : t('find.none', { text: wanted });
-  useEffect(() => { if (news) announce(news); }, [news]);
+  // Only once the typing pauses: a count after every letter talks over the letters.
+  useEffect(() => {
+    if (!news) return;
+    const timer = setTimeout(() => announce(news), PAUSE);
+    return () => clearTimeout(timer);
+  }, [news, wanted]);
 
   return (
     <>

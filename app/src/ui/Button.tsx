@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '@/i18n';
 import { announce, useUnavailable } from './a11y';
 import { Icon, type IconName } from './Icon';
+import { Spinner } from './Spinner';
 import { Text, type Tone } from './Text';
 import { useTheme } from './theme';
 import { radius, size, space, type Colors } from './tokens';
@@ -67,7 +68,7 @@ export function Button({ label, onPress, kind = 'primary', icon, loading = false
         })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md, maxWidth: '100%' }}>
-          {loading ? <ActivityIndicator color={c[look.icon]} aria-hidden /> : icon ? <Icon name={icon} color={look.icon} size={26} /> : null}
+          {loading ? <Spinner color={c[look.icon]} /> : icon ? <Icon name={icon} color={look.icon} size={26} /> : null}
           <Text variant="button" tone={look.tone} align="center" style={[{ flexShrink: 1 }, kind === 'quiet' && !off ? { textDecorationLine: 'underline' } : null]}>
             {label}
           </Text>

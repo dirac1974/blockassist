@@ -135,7 +135,7 @@ function PinPicker({ onBack, onPick }: { onBack: () => void; onPick: (place: Pla
           onPickPoint={rest}
           onPickMove={() => { newest.current += 1; setSpot('moving'); }}
           padding={wide ? undefined : { top: 72, bottom: 22 }}
-          words={{ pickHere: t('pin.here'), zoomIn: t('pin.zoomIn'), zoomOut: t('pin.zoomOut'), wholeRide: t('pin.reset'), moveHint: t('pin.keys') }}
+          words={{ pickHere: t('pin.here') }}
         />
       }
       footer={<Button label={t('pin.use')} disabledReason={place ? null : t('pin.wait')} onPress={() => { if (place) onPick(place); }} />}

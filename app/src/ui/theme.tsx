@@ -21,6 +21,7 @@ export interface Theme {
   height: number;
   narrow: boolean; // a small phone: less room for ornament,
   short: boolean; // and for air between things
+  low: boolean; // a phone on its side or a page zoomed to 400%: nothing but the tabs keeps its place, the rest scrolls
   textScale: number; // the reader's own text-size setting. Layouts stack from 1.5 up.
   webScale: number; // what Text multiplies sizes by. 1 on phones, where the system does it.
   reducedMotion: boolean;
@@ -76,6 +77,7 @@ export function ThemeProvider({ fontsLoaded, practice, topInset, children, schem
     height,
     narrow: width < size.narrowBelow,
     short: height < size.shortBelow,
+    low: height < size.lowBelow,
     textScale: isWeb ? webScale : fontScale,
     webScale,
     reducedMotion,

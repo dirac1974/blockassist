@@ -12,5 +12,5 @@ export type PageTitleKey = (typeof TITLES)[keyof typeof TITLES];
 export function pageTitleKey(segments: readonly string[]): PageTitleKey {
   const parts = segments.filter((s) => !s.startsWith('(') && s !== 'index');
   const route = parts.join('/') === 'review/[id]' ? 'review/case' : parts.filter((s) => !s.startsWith('[')).join('/');
-  return TITLES[route as keyof typeof TITLES] ?? 'page.home';
+  return TITLES[route as keyof typeof TITLES] ?? 'page.lost';
 }

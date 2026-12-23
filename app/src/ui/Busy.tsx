@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, View } from 'react-native';
+import { Animated, View } from 'react-native';
 import { useT } from '@/i18n';
+import { Spinner } from './Spinner';
 import { Text } from './Text';
 import { useTheme } from './theme';
 import { radius, space } from './tokens';
@@ -10,7 +11,7 @@ export function Busy({ label, detail }: { label: string; detail?: string }) {
   const { c } = useTheme();
   return (
     <View role="status" aria-live="polite" aria-busy style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 56 }}>
-      <ActivityIndicator size="large" color={c.goText} aria-hidden />
+      <Spinner large color={c.goText} />
       <View style={{ flex: 1 }}>
         <Text variant="bodyBold">{label}</Text>
         {detail ? <Text variant="small" tone="soft">{detail}</Text> : null}

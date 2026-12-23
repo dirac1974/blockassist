@@ -57,6 +57,14 @@ Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry
 ## Accessibility (tested, not aspirational)
 Body 20, never below 18; buttons 22; titles 32+; targets at least 56x56 with 12 between; main button 64 high. Text contrast 7:1, icons and borders 3:1. Colour never alone. Works at 200% text on a 360-wide screen with nothing cut off. Every control has a role and a name; state changes are announced (live regions). Full keyboard use on web with a visible focus ring. Reduced motion respected. axe: 0 violations on every screen and state.
 
+Exceptions to "12 between", with the reason. All of these are at least 56 high (WCAG 2.2 target size asks for 24):
+- Rows of a list touch, with a 1 pixel rule between them. Each row is as wide as the page, so a tap beside the middle still hits the right one, and a gap would be a strip where a tap does nothing.
+- The tabs at the bottom touch each other and the page edge, for the same reason.
+- The keys of the number pad are 8 apart on windows under 800 high, so that the whole pad fits without scrolling.
+- The map credit is a small text link (24 high). The map licence asks for it, nobody needs it to ride, and a larger one would cover the map.
+
+Below 560 of height (a phone on its side, or a page zoomed to 400%) only the tabs keep their place. The practice ribbon and the row with Back and Help scroll with the page.
+
 ## Look: "street signs"
 Road signs: few words, huge type, one meaning per colour.
 - Sign green `#0B5943`: go, primary action, the route. Marigold `#FFC21A` with ink text: you, your word, your number. Red `#A3201A`: help and danger only. Ink `#12211D`. Mist `#EAF1EE` ground, white panels.

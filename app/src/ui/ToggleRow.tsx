@@ -37,9 +37,9 @@ export function ToggleRow({ label, detail, icon, value, onChange, testID }: Togg
         {detail ? <Text variant="small" tone="soft">{detail}</Text> : null}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Text variant="bodyBold" tone={value ? 'go' : 'soft'} align="right" style={{ minWidth: 36 }}>{value ? t('state.on') : t('state.off')}</Text>
+        <Text aria-hidden variant="bodyBold" tone={value ? 'go' : 'soft'} align="right" style={{ minWidth: 36 }}>{value ? t('state.on') : t('state.off')}</Text>
         <View style={{ width: 68, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: value ? c.goEdge : c.line, backgroundColor: value ? c.go : c.panel, justifyContent: 'center' }}>
-          <View style={{ width: 27, height: 27, borderRadius: 14, marginLeft: value ? 32 : 4, backgroundColor: value ? c.onGo : c.line }} />
+          <View {...{ dataSet: { mark: 'thumb' } }} style={{ width: 27, height: 27, borderRadius: 14, marginLeft: value ? 32 : 4, backgroundColor: value ? c.onGo : c.line }} />
         </View>
       </View>
     </Pressable>

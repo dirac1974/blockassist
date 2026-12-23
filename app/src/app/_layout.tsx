@@ -60,7 +60,7 @@ function Pages({ topInset }: { topInset: number }) {
   return (
     <View style={{ flex: 1, backgroundColor: c.ground }}>
       <StatusBar style={practice || dark ? 'light' : 'dark'} />
-      {practice ? <PracticeRibbon inset={topInset} /> : null}
+      <PracticeRibbon inset={topInset} place="frame" />
       <NotSaved />
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'default', contentStyle: { backgroundColor: c.ground } }} />

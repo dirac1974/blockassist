@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useT } from '@/i18n';
+import { announce } from './a11y';
 import { Text } from './Text';
 import { useTheme } from './theme';
 import { radius, space } from './tokens';
@@ -11,7 +12,7 @@ export interface NoticeProps {
   kind?: NoticeKind;
   title: string;
   children?: ReactNode; // a sentence, or a Button under it
-  /** Read out as soon as it appears. For things that just changed. */
+  /** Read out when it appears: the title, and the words below it if they are plain text. For things that just changed. */
   live?: boolean;
 }
 
@@ -20,9 +21,11 @@ export function Notice({ kind = 'info', title, children, live = false }: NoticeP
   const { c, textScale } = useTheme();
   const t = useT('common');
   const danger = kind === 'danger';
+  // Not a live region of its own: browsers do not read one that is born with its words.
+  const news = live ? [title, typeof children === 'string' ? children : null].filter(Boolean).join(/[.!?]$/.test(title) ? ' ' : '. ') : null;
+  useEffect(() => { if (news) announce(news, { urgent: danger }); }, [news, danger]);
   return (
     <View
-      {...(live ? { role: danger ? 'alert' as const : 'status' as const, 'aria-live': danger ? 'assertive' as const : 'polite' as const } : null)}
       style={{
         flexDirection: textScale >= 1.5 ? 'column' : 'row', gap: space.md, padding: space.lg, borderRadius: radius.control,
         backgroundColor: danger ? c.dangerTint : c.panel, borderWidth: 2, borderColor: danger ? c.dangerEdge : c.line,
