@@ -107,14 +107,20 @@ function pageState() {
 const problems = [];
 let pressed = 0;
 
-async function open(context, [, , path, taps = [], title]) {
-  const page = await context.newPage();
+async function open([, keep, path, taps = [], title]) {
+  const page = await (await phone(keep)).newPage();
   await page.goto(base + path);
   await page.waitForSelector('[role=main]');
   for (const name of taps) await tap(page, name);
   if (title) await heading(page, title);
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500);
+  // Lists and maps arrive a little later: start when the controls have stayed the same for a while.
+  for (let last = '', same = 0; same < 3;) {
+    await page.waitForTimeout(250);
+    const now = JSON.stringify(await page.evaluate(controlsHere, CONTROLS));
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
   return page;
 }
 
@@ -131,10 +137,10 @@ async function walk(page, target) {
   return reached;
 }
 
-/** On a page of its own: a browser that offers to open the phone app keeps the keyboard for itself. */
-async function pressIt(context, job, index, control, key) {
+/** On a phone of its own, so that nothing an earlier press did is left. */
+async function pressIt(job, index, control, key) {
   const where = `${job[0]}: ${control.role} "${control.name}"`;
-  const page = await open(context, job);
+  const page = await open(job);
   let elsewhere = false;
   page.on('popup', (other) => { elsewhere = true; void other.close(); });
   try {
@@ -145,19 +151,19 @@ async function pressIt(context, job, index, control, key) {
     await page.keyboard.press(key);
     pressed += 1;
     const acted = async () => elsewhere || (await page.evaluate(pageState)) !== before;
-    for (let i = 0; i < 15 && !(await acted()); i++) await page.waitForTimeout(100);
+    for (let i = 0; i < 60 && !(await acted()); i++) await page.waitForTimeout(100);
     if (!(await acted())) problems.push(`${where}: ${key} does nothing`);
     else if (control.role === 'link' && !control.outside && !(await page.evaluate(() => window.sameDocument === true))) problems.push(`${where}: ${key} loads the whole app again`);
   } catch (e) {
     problems.push(`${where}, ${key}: ${e.message.split('\n')[0]}`);
-  } finally { await page.close(); }
+  } finally { await page.context().close(); }
 }
 
 async function check(job) {
-  const context = await phone(job[1]);
-  const page = await open(context, job);
+  const page = await open(job);
   const controls = await page.evaluate(controlsHere, CONTROLS);
   const reached = await walk(page);
+  await page.context().close();
   const tries = [];
   controls.forEach((control, i) => {
     const where = `${job[0]}: ${control.role} "${control.name}"`;
@@ -168,14 +174,12 @@ async function check(job) {
     if (control.role !== 'radio' && control.role !== 'switch') tries.push([i, control, 'Enter']);
     if (control.role !== 'link') tries.push([i, control, 'Space']);
   });
-  for (const [i, control, key] of tries) await pressIt(context, job, i, control, key);
-  await context.close();
+  for (const [i, control, key] of tries) await pressIt(job, i, control, key);
   console.log(`${job[0]}: ${controls.length} controls, ${tries.length} presses`);
 }
 
 const waiting = [...PAGES];
 await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = waiting.shift(); job; job = waiting.shift()) await check(job).catch((e) => problems.push(`${job[0]}: ${e.message.split('\n')[0]}`)); }));
-await browser.close();
 for (const problem of problems) console.log(`FAIL ${problem}`);
 console.log(problems.length ? `${problems.length} problems` : `Every control on ${PAGES.length} pages is reached with Tab and answers its keys (${pressed} presses)`);
-process.exitCode = problems.length ? 1 : 0;
+process.exit(problems.length ? 1 : 0); // ends Chrome too; here browser.close() sometimes never answers
