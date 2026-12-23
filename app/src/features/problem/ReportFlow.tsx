@@ -12,10 +12,10 @@ import { TroubleNotice } from './TroubleNotice';
 import { useAct } from './useAct';
 import { useWhen } from './when';
 
-const RIDER_KINDS = ['wrong_place', 'very_late', 'wrong_route', 'car_condition', 'behaviour', 'wrong_charge', 'lost_item'] as const satisfies readonly ProblemKind[];
-const DRIVER_KINDS = ['damage_or_mess', 'behaviour', 'very_late', 'wrong_route', 'lost_item'] as const satisfies readonly ProblemKind[];
+const RIDER_KINDS = ['wrong_place', 'very_late', 'wrong_route', 'car_condition', 'behaviour', 'wrong_charge', 'lost_item', 'something_else'] as const satisfies readonly ProblemKind[];
+const DRIVER_KINDS = ['damage_or_mess', 'behaviour', 'very_late', 'wrong_route', 'lost_item', 'something_else'] as const satisfies readonly ProblemKind[];
 const ICONS: Partial<Record<ProblemKind, IconName>> = {
-  wrong_place: 'pin', very_late: 'clock', wrong_route: 'navigate', car_condition: 'car', behaviour: 'user', wrong_charge: 'money', lost_item: 'search', damage_or_mess: 'car',
+  wrong_place: 'pin', very_late: 'clock', wrong_route: 'navigate', car_condition: 'car', behaviour: 'user', wrong_charge: 'money', lost_item: 'search', damage_or_mess: 'car', something_else: 'message',
 };
 
 interface Props {
@@ -27,6 +27,9 @@ interface Props {
   onLeave?: () => void; // back from the first question; without it, the page before
 }
 
+/** The name of these two says too little: without words nobody could answer or judge. */
+const needsWords = (kind: ProblemKind | null) => kind === 'lost_item' || kind === 'something_else';
+
 /** The step a draft can really be on: never past a question that has no answer yet. */
 function stepOf(draft: Draft, hasNote: boolean): Step {
   const { step, kind, back, words } = draft;
@@ -34,6 +37,7 @@ function stepOf(draft: Draft, hasNote: boolean): Step {
   if (step === 'what' || kind === null || (kind === 'lost_item' && hasNote)) return 'what';
   if (kind === 'lost_item') return step === 'check' && words.trim() ? 'check' : 'words';
   if (step === 'fair' || back === null || (back === 0 && hasNote)) return 'fair';
+  if (step === 'check' && needsWords(kind) && !words.trim()) return 'words';
   return step;
 }
 
@@ -48,6 +52,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
   const { kind, back, words } = draft;
   const tell = (k: ProblemKind) => (role === 'rider' ? t(`tell.rider.${k as (typeof RIDER_KINDS)[number]}`) : t(`tell.driver.${k as (typeof DRIVER_KINDS)[number]}`));
   const lost = kind === 'lost_item';
+  const unnamed = kind === 'something_else';
   const isNote = lost || back === 0;
   const fare = ride.quote.totalCents;
   const other = otherSide(role);
@@ -125,12 +130,13 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
     return (
       <Screen
         {...page}
-        title={lost ? t('flow.words.lostTitle') : t('flow.words.title')}
-        footer={<Button label={t('flow.next')} disabledReason={lost && empty ? t('flow.words.lostNeeded') : null} onPress={() => go('check')} />}
+        title={lost ? t('flow.words.lostTitle') : unnamed ? t('flow.words.elseTitle') : t('flow.words.title')}
+        footer={<Button label={t('flow.next')} disabledReason={empty && needsWords(kind) ? t(lost ? 'flow.words.lostNeeded' : 'flow.words.elseNeeded') : null} onPress={() => go('check')} />}
       >
+        {unnamed && !isNote ? <Text>{t('flow.words.elseHint')}</Text> : null}
         <TextField
           multiline
-          label={lost ? t('flow.words.lostLabel') : t('flow.words.label')}
+          label={lost ? t('flow.words.lostLabel') : unnamed ? t('flow.words.elseLabel') : t('flow.words.label')}
           hint={lost ? t('flow.words.lostHint', { name }) : isNote ? t('flow.words.hintNote', { name }) : t('flow.words.hintPanel', { name })}
           value={words}
           onChangeText={(text) => change({ words: text })}
