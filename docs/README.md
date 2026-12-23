@@ -19,6 +19,7 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 |---|---|---|
 | `docs/rides/SPEC.md` | Binding specification of the ride app. | PM |
 | `docs/rides/FEATURES.md` | Features added, kept, removed and missing, with reasons. | PM |
+| `docs/architecture/rides.md` | The `rides` program: states, clocks, money, trust limits, tests. | Lead Smart Contract Engineer |
 | `docs/rides/debate/` | The five analysts' papers behind the ride direction. | PM |
 | `docs/ROADMAP.md` | Canonical roadmap: phases 0–9, exit criteria, open owner decisions. | PM |
 | `docs/status/PROJECT_STATUS.md` | Living status and milestone checklist. | PM |

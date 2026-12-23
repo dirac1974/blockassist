@@ -61,7 +61,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 1. **An on-chain neighbor panel.** The panel works in the app's simulation only. The `rides` program has a seat for it, but no jury program exists. Until it does, a driver could start and end a trip, offer nothing, and be owed the full fare after seven days. The program must not hold real money.
 2. **The app connected to real accounts, drivers and the program.** Today each device simulates its own world.
 3. **Permission and protection.** A Nevada permit, insurance, driver and vehicle checks, and legal advice on holding other people's money.
-4. **A staffed safety line.**
+4. **A staffed safety line**, and a hold on the fare that the program itself enforces. In the app a safety report holds the fare. The program has no such hold yet.
 5. **An outside security audit**, and control of the program's upgrade key given up or shared.
 6. **Tests with older people, on real phones, with real screen readers**, and a native speaker's review of the Spanish.
 

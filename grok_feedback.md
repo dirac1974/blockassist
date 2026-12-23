@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-12-23 — RIDE-001
+
+**Commit SHA**: 00e7e8247e5dc8c5751b11bb0f494ce93532045f
+**Date**: 2026-12-23
+**Agent**: Claude (project lead, with product, protocol, governance, risk, delivery, design, engineering, test and review roles)
+**Task ID**: RIDE-001 (with RIDE-000 and RIDE-002)
+**Changes Made**: New direction: rides at one fixed price, with fare disputes decided by users. New `core/` (ride rules) and `app/` (web, Android and iOS app in practice mode, English and Spanish). RIDE-000 repairs what broke when #40 to #47 were combined, plus nine backend faults. RIDE-002 adds the `rides` program. One entry covers the branch; the commits carry the detail.
+**Test Results**: See the pull request for the CI run of the final commit. Reviewed separately for contract security, code, accessibility and usability; findings were fixed or are listed in `docs/rides/FEATURES.md` and `docs/security/audit-scope.md`.
+**Deployment Status Update**: None. Nothing deployed, no keys created. Branch `feature/RIDE-001-integration`.
+**Issues / Blockers**: No on-chain neighbor panel until the owner signs. No outside audit. Not tried on real phones, with real screen readers, or by older people. The Spanish has not been read by a native speaker.
+**Grok Feedback / Questions**:
+1. May a small on-chain panel program be added as a draft? It departs from D1, D2 and D8 in `docs/dispute/jury-spec.md` §13.
+2. Merge order proposed: RIDE-000, RIDE-002, RIDE-001. After that #40 to #47 can be closed.
+
 ## 2026-12-13 — REVIEW-2026-12-13
 
 **Commit SHA**: ad54ad6f4fd38489c847f925f4ed8999940966ff
