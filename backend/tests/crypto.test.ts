@@ -2,21 +2,24 @@ import { describe, expect, it } from "vitest";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58 } from "@scure/base";
-import { escrowPda, findProgramAddress, listingPda } from "../supabase/functions/_shared/pda.ts";
+import { eventAuthorityPda, findProgramAddress } from "../supabase/functions/_shared/pda.ts";
 import { DEFAULT_PROGRAM_IDS as IDS } from "../supabase/functions/_shared/programs.ts";
 import { buildLinkMessage, isValidWalletAddress, type LinkChallenge, verifyLinkSignature } from "../supabase/functions/_shared/wallet-link.ts";
 import { manifestHash } from "../supabase/functions/_shared/evidence.ts";
 
 describe("PDA derivation matches @solana/web3.js", () => {
-  it("for escrow and listing seeds", () => {
+  it("for multi-seed addresses and event authorities", () => {
     for (let i = 0; i < 20; i++) {
       const id = Buffer.from(Keypair.generate().publicKey.toBytes());
       const owner = Keypair.generate().publicKey;
-      const [e] = PublicKey.findProgramAddressSync([Buffer.from("escrow"), id, owner.toBuffer()], new PublicKey(IDS.escrow));
-      expect(escrowPda(id, owner.toBase58(), IDS.escrow)).toBe(e.toBase58());
-      const [l, bump] = PublicKey.findProgramAddressSync([Buffer.from("listing"), id, owner.toBuffer()], new PublicKey(IDS.marketplace));
-      expect(listingPda(id, owner.toBase58(), IDS.marketplace)).toBe(l.toBase58());
-      expect(findProgramAddress([Buffer.from("listing"), id, owner.toBuffer()], IDS.marketplace)[1]).toBe(bump);
+      const seeds = [Buffer.from("escrow"), id, owner.toBuffer()];
+      const [pda, bump] = PublicKey.findProgramAddressSync(seeds, new PublicKey(IDS.escrow));
+      expect(findProgramAddress(seeds, IDS.escrow)).toEqual([pda.toBase58(), bump]);
+    }
+    for (const id of Object.values(IDS)) {
+      const [pda] = PublicKey.findProgramAddressSync([Buffer.from("__event_authority")], new PublicKey(id));
+      expect(eventAuthorityPda(id)).toBe(pda.toBase58());
+      expect(eventAuthorityPda(id)).toBe(pda.toBase58()); // cached
     }
   });
 });
@@ -58,7 +61,7 @@ describe("wallet link", () => {
   });
   it("treats PDAs (off-curve) as invalid wallets", () => {
     expect(isValidWalletAddress(address)).toBe(true);
-    expect(isValidWalletAddress(escrowPda(new Uint8Array(32), address, IDS.escrow))).toBe(false);
+    expect(isValidWalletAddress(eventAuthorityPda(IDS.escrow))).toBe(false);
     expect(isValidWalletAddress("abc")).toBe(false);
   });
 });

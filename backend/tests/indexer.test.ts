@@ -3,9 +3,8 @@ import { Keypair } from "@solana/web3.js";
 import type { PGlite } from "@electric-sql/pglite";
 import { hintRecent, type IndexerStore, type IngestPayload, syncProgram } from "../supabase/functions/_shared/indexer-core.ts";
 import { MultiRpc, RpcError } from "../supabase/functions/_shared/rpc.ts";
-import { escrowPda } from "../supabase/functions/_shared/pda.ts";
 import { DEFAULT_PROGRAM_IDS as IDS } from "../supabase/functions/_shared/programs.ts";
-import { disc, eventLine, STATE, Writer } from "./helpers.ts";
+import { emitCpi, encodeAccount, type FakeIx, type Values } from "./idl.ts";
 import { FakeChain } from "./fake-chain.ts";
 import { freshDb } from "./db.ts";
 
@@ -14,31 +13,30 @@ const customer = Keypair.generate().publicKey.toBase58();
 const assistant = Keypair.generate().publicKey.toBase58();
 const mint = Keypair.generate().publicKey.toBase58();
 const orderId = Buffer.alloc(32, 0x5a);
-const pda = escrowPda(orderId, customer, IDS.escrow);
+const pda = Keypair.generate().publicKey.toBase58();
+const ZERO_KEY = "11111111111111111111111111111111";
 
-function escrowAccount(): Buffer {
-  return new Writer().raw(disc("account", "Escrow")).key(customer).raw(Buffer.alloc(32)).key(assistant)
-    .raw(orderId).raw(Buffer.alloc(32, 0x11)).raw(Buffer.alloc(32, 2)).raw(Buffer.alloc(32, 3)).raw(Buffer.alloc(32))
-    .key(mint).u64(20_000_000n).u8(STATE.initialized).i64(1n).i64(0n).i64(0n).i64(0n).i64(0n).i64(0n).bool(false).u8(254).build();
-}
+const escrowAccount = (): Buffer =>
+  encodeAccount("escrow", "Escrow", {
+    customer, assistant: ZERO_KEY, expected_assistant: assistant, order_id: orderId, listing_id: Buffer.alloc(32, 0x11),
+    order_hash: Buffer.alloc(32, 2), terms_hash: Buffer.alloc(32, 3), deliverable_hash: Buffer.alloc(32), usdc_mint: mint,
+    amount: 20_000_000n, state: "Initialized", created_at: 1n, funded_at: 0n, accepted_at: 0n, delivered_at: 0n,
+    disputed_at: 0n, resolved_at: 0n, bump: 254n,
+  });
 
-function transition(from: keyof typeof STATE, to: keyof typeof STATE, actor: string, extra: string[] = []): string[] {
-  return [
-    `Program ${IDS.escrow} invoke [1]`,
-    eventLine("EscrowEvent", new Writer().raw(orderId).u8(STATE[from]).u8(STATE[to]).key(actor).u64(1n)),
-    ...extra,
-    `Program ${IDS.escrow} success`,
-  ];
-}
+const transition = (from: string, to: string, actor: string): FakeIx =>
+  emitCpi("escrow", "EscrowEvent", { escrow: pda, order_id: orderId, from, to, actor, slot: 1n });
+const detail = (name: string, values: Values): FakeIx => emitCpi("escrow", name, { escrow: pda, ...values });
 
 function happyChain(): FakeChain {
   const c = new FakeChain();
   c.accounts.set(pda, escrowAccount());
-  const keys = (signer: string) => [signer, pda, IDS.escrow];
-  c.txs.push({ signature: "s1", slot: 10, blockTime: 1_765_000_010, logs: transition("initialized", "initialized", customer), accountKeys: keys(customer) });
-  c.txs.push({ signature: "s2", slot: 11, blockTime: 1_765_000_011, logs: transition("initialized", "funded", customer, [eventLine("EscrowFunded", new Writer().u64(20_000_000n))]), accountKeys: keys(customer) });
-  c.txs.push({ signature: "sFail", slot: 12, blockTime: 1_765_000_012, err: { InstructionError: [0, "Custom"] }, logs: transition("funded", "cancelled", customer), accountKeys: keys(customer) });
-  c.txs.push({ signature: "s3", slot: 13, blockTime: 1_765_000_013, logs: transition("funded", "in_progress", assistant), accountKeys: keys(assistant) });
+  const add = (signature: string, slot: number, inner: FakeIx[], err?: unknown) =>
+    c.txs.push({ signature, slot, blockTime: 1_765_000_000 + slot, programId: IDS.escrow, inner, err });
+  add("s1", 10, [transition("Initialized", "Initialized", customer)]);
+  add("s2", 11, [transition("Initialized", "Funded", customer), detail("EscrowFunded", { amount: 20_000_000n })]);
+  add("sFail", 12, [transition("Funded", "Cancelled", customer)], { InstructionError: [0, "Custom"] });
+  add("s3", 13, [transition("Funded", "InProgress", assistant)]);
   return c;
 }
 
@@ -101,9 +99,9 @@ describe("syncProgram (memory store)", () => {
     const res = await syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow");
     expect(res).toEqual({ transactions: 3, events: 4, remaining: 0 });
     expect(store.ingested.map((p) => `${p.signature}:${p.name}`)).toEqual(["s1:EscrowEvent", "s2:EscrowEvent", "s2:EscrowFunded", "s3:EscrowEvent"]);
-    expect(store.ingested[0].escrow_pda).toBe(pda);
     expect(store.ingested[0].account).toMatchObject({ expected_assistant: assistant, amount: "20000000" });
-    expect(store.ingested[2].data.order_id).toBe("5a".repeat(32));
+    expect(store.ingested.map((p) => p.data.escrow)).toEqual([pda, pda, pda, pda]);
+    expect(store.ingested.map((p) => p.event_index)).toEqual([0, 0, 1, 0]);
     expect(store.cursor.get(IDS.escrow)).toBe("s3");
     const again = await syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow");
     expect(again.transactions).toBe(0);
@@ -115,6 +113,18 @@ describe("syncProgram (memory store)", () => {
     const store = new MemoryStore();
     await expect(syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow")).rejects.toThrow(/finality/);
     expect(store.ingested).toHaveLength(0);
+  });
+
+  it("does not advance past a listed transaction the node cannot return yet", async () => {
+    const c = happyChain();
+    c.missing.add("s2");
+    const store = new MemoryStore();
+    const rpc = new MultiRpc(URLS, c.fetch);
+    await expect(syncProgram(rpc, IDS, store, "escrow")).rejects.toThrow(/s2 not available/);
+    expect(store.cursor.get(IDS.escrow)).toBe("s1");
+    c.missing.clear();
+    await syncProgram(rpc, IDS, store, "escrow");
+    expect(store.ingested.map((p) => p.signature)).toEqual(["s1", "s2", "s2", "s3"]);
   });
 
   it("refuses an incomplete walk back to the cursor (no gaps)", async () => {
@@ -163,9 +173,9 @@ describe("indexer end to end on PGlite", () => {
     const c = happyChain();
     const rpc = new MultiRpc(URLS, c.fetch);
     const store = new PgStore(db);
-    c.txs = c.txs.filter((t) => t.signature !== "s3");
+    const s3 = c.txs.pop()!;
     await syncProgram(rpc, IDS, store, "escrow");
-    c.txs.push({ signature: "s3", slot: 13, blockTime: 1_765_000_013, logs: transition("funded", "in_progress", assistant), accountKeys: [assistant, pda, IDS.escrow] });
+    c.txs.push(s3);
     await hintRecent(rpc, IDS, store);
     const row = (await db.query<{ state: string; state_hint: string }>("select state::text, state_hint::text from orders")).rows[0];
     expect(row).toEqual({ state: "funded", state_hint: "in_progress" });

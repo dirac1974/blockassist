@@ -1,5 +1,5 @@
-// Indexer: polls getSignaturesForAddress for each program (finalized), decodes Anchor events from
-// logs and upserts them idempotently through public.ingest_chain_event; then a confirmed pass for
+// Indexer: polls getSignaturesForAddress for each program (finalized), decodes emit_cpi!
+// events from inner instructions and upserts them idempotently through public.ingest_chain_event; then a confirmed pass for
 // UI hints; then kicks notify. Invoke every 15-30 s from pg_cron / an external scheduler.
 import { hintRecent, type IndexerStore, syncProgram } from "../_shared/indexer-core.ts";
 import { env, json, requireCronSecret, serviceClient } from "../_shared/http.ts";

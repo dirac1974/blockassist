@@ -90,15 +90,13 @@ All tables have RLS on. `anon` has no grants. Clients use `authenticated`; mirro
 Edge function `indexer`, called every 15 s by Supabase Cron (pg_cron + pg_net) with header `x-cron-secret`.
 
 1. **Source**: `getSignaturesForAddress(programId, {until: cursor, commitment: "finalized"})` for marketplace, escrow and dispute, walked back to the cursor, then processed oldest first (at most 200 transactions per run; the rest next run). An incomplete walk back to the cursor is refused rather than leaving a gap. A webhook source (Helius) can be added later as a latency optimisation feeding the same `ingest_chain_event`; polling stays as the backstop.
-2. **Parsing**: `getTransaction` (finalized), failed transactions skipped. Events are read from `Program data:` log lines with an invoke/success stack so events emitted inside CPIs (escrow to marketplace `accept_listing`, dispute `rule` to escrow `resolve_dispute`) are attributed to the emitting program. Discriminator = `sha256("event:<Name>")[0..8]`; layouts derived from the Rust structs in `contracts/programs/*/src/lib.rs` (the IDL branch `feature/SDK-001-idl-client` did not exist yet; switch to IDL-based decoding when `contracts/idl/` lands). A "Log truncated" line aborts the run instead of silently missing events.
-3. **Keys**: escrow detail events (`EscrowFunded`, `EscrowDelivered`, ...) carry no escrow key; they take the `order_id` of the preceding `EscrowEvent` in the same instruction. `order_id` alone is not unique on-chain (the PDA also seeds the customer), so the escrow is resolved as: init event, PDA derived from `order_id` + actor (the customer); later events, the mirrored order with that `order_id` whose PDA appears in the transaction's account keys. On init the indexer also reads the `Escrow` / `Listing` account once for the immutable fields events do not carry (expected assistant, listing id, hashes, title, price).
-4. **Idempotency**: `chain_events` primary key `(signature, event_index)`; a duplicate is a no-op and projection runs only for newly inserted events. Losing the cursor and replaying from genesis changes nothing (tested).
-5. **Ordering**: a transition applies only when its `from` equals the mirrored state; otherwise it waits (`applied = false`) and is retried when the missing event lands. Events seen before their order's init are re-linked when the init arrives.
+2. **Parsing**: `getTransaction` (finalized); a failed transaction has no events. The programs emit with `emit_cpi!`, so events are inner instructions: a self-CPI addressed to the program, data = event tag + `sha256("event:<Name>")[0..8]` + borsh fields. An instruction counts only if its first account is that program's event authority PDA, which only the program can sign for (same rule as `sdk/src/events.ts`). Logs are not read. Layouts live in `EVENT_LAYOUTS` (`_shared/events.ts`); `backend/tests/idl-parity.test.ts` fails when they differ from `contracts/idl/*.json`. An event the build cannot decode, a response without inner instructions, or a listed transaction the node cannot return aborts the run with the cursor unmoved, instead of silently missing events.
+3. **Keys**: every escrow event carries `escrow`, every listing event `listing`, every dispute event `case` and `escrow`; the projection keys on those. Admin, pause, treasury and mediator-change events go to the ledger only. On creation the indexer also reads the `Escrow` / `Listing` account once for the immutable fields events do not carry (expected assistant, listing id, hashes, title, price); if that account is already closed those columns stay null.
+4. **Idempotency**: `chain_events` primary key `(signature, event_index)`, where `event_index` is the instruction's position among all inner instructions of the transaction; a duplicate is a no-op and projection runs only for newly inserted events. Losing the cursor and replaying from genesis changes nothing (tested).
+5. **Ordering**: a transition applies only when its `from` equals the mirrored state; otherwise it waits (`applied = false`) and is retried when the missing event lands. Events seen before their order's init wait the same way.
 6. **Finality / reorgs**: state changes only from `finalized` (no rollback logic needed). A separate `confirmed` pass writes `state_hint` (+ slot) for UI responsiveness only; finalized state at or past the hint slot clears it. A confirmed tx that is later dropped leaves a stale hint that the UI ignores after 2 min.
 7. **Second provider**: before writing, the batch's finality is cross-checked with `getSignatureStatuses` on a different provider; disagreement aborts the run (threat model CC-2). RPC calls fail over across providers on transport errors, 429 and 5xx.
 8. **Latency target**: finalized state in the mirror within 60 s of the transaction (about 13 s finality + up to 15 s poll + processing); confirmed hint within 20 s.
-
-Contract-side follow-ups (CONTRACT-005, not this PR): add the escrow pubkey to `EscrowEvent`, and move to `emit_cpi!` so events survive log truncation and need no log parsing.
 
 ## 7. Notifications
 
@@ -161,7 +159,7 @@ sequenceDiagram
   participant IX as indexer fn
   participant N as notify fn
   A->>Chain: create_listing(price, terms_hash)
-  IX->>Chain: poll finalized signatures + logs
+  IX->>Chain: poll finalized signatures + inner instructions
   IX->>SB: ingest ListingEvent -> listings
   C->>SB: select open listings
   C->>SB: insert order_details (order_hash = sha256(details))
@@ -223,4 +221,3 @@ sequenceDiagram
 3. Mediator identity and console hosting (phase 6) decide who gets `staff_roles.mediator`.
 4. Should `order_details` be readable by the expected assistant before they accept (needed to decide), or only a summary?
 5. Listing titles are on-chain and public: confirm the app keeps them generic (no addresses or names).
-6. Contract follow-ups: escrow key in `EscrowEvent`, `emit_cpi!` (section 6).

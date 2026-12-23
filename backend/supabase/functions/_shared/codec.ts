@@ -30,6 +30,10 @@ export class BorshReader {
   constructor(private buf: Uint8Array) {
     this.view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   }
+  // Every byte consumed? Left-over bytes mean the layout read is older than the data.
+  get done(): boolean {
+    return this.offset === this.buf.length;
+  }
   private need(n: number): void {
     if (this.offset + n > this.buf.length) throw new Error(`borsh: out of range at ${this.offset}+${n}`);
   }

@@ -17,25 +17,25 @@ insert into public.wallets (address, profile_id) values
   ('WaCaro1111111111111111111111111111111111111', '00000000-0000-4000-8000-00000000000c'),
   ('WaDave1111111111111111111111111111111111111', '00000000-0000-4000-8000-00000000000d');
 
-create function pg_temp.ev(p_sig text, p_idx int, p_slot bigint, p_prog text, p_name text, p_data jsonb, p_keys text[], p_extra jsonb default '{}')
+create function pg_temp.ev(p_sig text, p_idx int, p_slot bigint, p_prog text, p_name text, p_data jsonb, p_extra jsonb default '{}')
 returns text language sql as $$
   select public.ingest_chain_event(jsonb_build_object(
     'signature', p_sig, 'event_index', p_idx, 'slot', p_slot, 'block_time', 1765000000 + p_slot,
-    'program', p_prog, 'name', p_name, 'data', p_data, 'account_keys', to_jsonb(p_keys)) || p_extra);
+    'program', p_prog, 'name', p_name, 'data', p_data) || p_extra);
 $$;
 
 -- Order 1: A buys from B. Order 2: C buys from D. Both funded.
 select pg_temp.ev('sigA1', 0, 100, 'escrow', 'EscrowEvent',
-  '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"initialized","actor":"WaA1ice111111111111111111111111111111111111","slot":"100"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111'],
-  '{"escrow_pda":"EscrowPda1111111111111111111111111111111111","account":{"expected_assistant":"WaBob11111111111111111111111111111111111111","listing_id":"1111111111111111111111111111111111111111111111111111111111111111","amount":"20000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
+  '{"escrow":"EscrowPda1111111111111111111111111111111111","order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"initialized","actor":"WaA1ice111111111111111111111111111111111111","slot":"100"}',
+  '{"account":{"expected_assistant":"WaBob11111111111111111111111111111111111111","listing_id":"1111111111111111111111111111111111111111111111111111111111111111","amount":"20000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
 select pg_temp.ev('sigA2', 0, 101, 'escrow', 'EscrowEvent',
-  '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"funded","actor":"WaA1ice111111111111111111111111111111111111","slot":"101"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
-select pg_temp.ev('sigA2', 1, 101, 'escrow', 'EscrowFunded', '{"order_id":"7777777777777777777777777777777777777777777777777777777777777777","amount":"20000000"}', array['WaA1ice111111111111111111111111111111111111', 'EscrowPda1111111111111111111111111111111111']);
+  '{"escrow":"EscrowPda1111111111111111111111111111111111","order_id":"7777777777777777777777777777777777777777777777777777777777777777","from":"initialized","to":"funded","actor":"WaA1ice111111111111111111111111111111111111","slot":"101"}');
+select pg_temp.ev('sigA2', 1, 101, 'escrow', 'EscrowFunded', '{"escrow":"EscrowPda1111111111111111111111111111111111","amount":"20000000"}');
 select pg_temp.ev('sigC1', 0, 102, 'escrow', 'EscrowEvent',
-  '{"order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"initialized","actor":"WaCaro1111111111111111111111111111111111111","slot":"102"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111'],
-  '{"escrow_pda":"EscrowPda2111111111111111111111111111111111","account":{"expected_assistant":"WaDave1111111111111111111111111111111111111","listing_id":"2222222222222222222222222222222222222222222222222222222222222222","amount":"30000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
+  '{"escrow":"EscrowPda2111111111111111111111111111111111","order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"initialized","actor":"WaCaro1111111111111111111111111111111111111","slot":"102"}',
+  '{"account":{"expected_assistant":"WaDave1111111111111111111111111111111111111","listing_id":"2222222222222222222222222222222222222222222222222222222222222222","amount":"30000000","usdc_mint":"UsdcMint11111111111111111111111111111111111","order_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","terms_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
 select pg_temp.ev('sigC2', 0, 103, 'escrow', 'EscrowEvent',
-  '{"order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"funded","actor":"WaCaro1111111111111111111111111111111111111","slot":"103"}', array['WaCaro1111111111111111111111111111111111111', 'EscrowPda2111111111111111111111111111111111']);
+  '{"escrow":"EscrowPda2111111111111111111111111111111111","order_id":"8888888888888888888888888888888888888888888888888888888888888888","from":"initialized","to":"funded","actor":"WaCaro1111111111111111111111111111111111111","slot":"103"}');
 
 select set_config('test.o1', (select id::text from public.orders where escrow_pda = 'EscrowPda1111111111111111111111111111111111'), true);
 select set_config('test.o2', (select id::text from public.orders where escrow_pda = 'EscrowPda2111111111111111111111111111111111'), true);

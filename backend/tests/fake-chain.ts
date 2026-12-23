@@ -1,22 +1,25 @@
 import type { FetchLike } from "../supabase/functions/_shared/rpc.ts";
+import { type FakeIx, txWith } from "./idl.ts";
 
 export interface FakeTx {
   signature: string;
   slot: number;
   blockTime: number;
   err?: unknown;
-  logs: string[];
-  accountKeys: string[];
+  programId: string;
+  inner: FakeIx[];
 }
 
 // In-memory Solana JSON-RPC: enough of getSignaturesForAddress / getTransaction / getAccountInfo /
-// getSignatureStatuses for the indexer. Every tx is listed under every program in its account keys.
+// getSignatureStatuses for the indexer. A tx is one top-level instruction to
+// programId; like on Solana it is listed under every program it invokes.
 export class FakeChain {
   txs: FakeTx[] = [];
   accounts = new Map<string, Buffer>();
   calls: { url: string; method: string }[] = [];
   failUrls = new Set<string>();
   notFinalizedOn = new Set<string>();
+  missing = new Set<string>(); // listed, but getTransaction still answers null
 
   fetch: FetchLike = async (url, init) => {
     const { method, params } = JSON.parse(init.body) as { method: string; params: unknown[] };
@@ -30,7 +33,7 @@ export class FakeChain {
     switch (method) {
       case "getSignaturesForAddress": {
         const [address, opts] = params as [string, { limit: number; until?: string; before?: string }];
-        let list = this.txs.filter((t) => t.accountKeys.includes(address)).slice().reverse();
+        let list = this.txs.filter((t) => t.programId === address || t.inner.some((ix) => ix.programId === address)).slice().reverse();
         if (opts.before) list = list.slice(list.findIndex((t) => t.signature === opts.before) + 1);
         if (opts.until) {
           const i = list.findIndex((t) => t.signature === opts.until);
@@ -40,13 +43,7 @@ export class FakeChain {
       }
       case "getTransaction": {
         const t = this.txs.find((x) => x.signature === params[0]);
-        if (!t) return null;
-        return {
-          slot: t.slot,
-          blockTime: t.blockTime,
-          meta: { err: t.err ?? null, logMessages: t.logs, loadedAddresses: { writable: [], readonly: [] } },
-          transaction: { message: { accountKeys: t.accountKeys } },
-        };
+        return t && !this.missing.has(t.signature) ? txWith([t.inner], t) : null;
       }
       case "getAccountInfo": {
         const data = this.accounts.get(params[0] as string);

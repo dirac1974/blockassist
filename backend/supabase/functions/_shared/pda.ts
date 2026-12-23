@@ -30,10 +30,13 @@ export function findProgramAddress(seeds: Uint8Array[], programId: string): [str
   throw new Error("no viable bump");
 }
 
-export function escrowPda(orderId: Uint8Array, customer: string, escrowProgram: string): string {
-  return findProgramAddress([utf8("escrow"), orderId, fromB58(customer)], escrowProgram)[0];
-}
-
-export function listingPda(listingId: Uint8Array, lister: string, marketplaceProgram: string): string {
-  return findProgramAddress([utf8("listing"), listingId, fromB58(lister)], marketplaceProgram)[0];
+// Anchor's emit_cpi! signer: only the program itself can sign for this address.
+const authorities = new Map<string, string>();
+export function eventAuthorityPda(programId: string): string {
+  let pda = authorities.get(programId);
+  if (!pda) {
+    pda = findProgramAddress([utf8("__event_authority")], programId)[0];
+    authorities.set(programId, pda);
+  }
+  return pda;
 }

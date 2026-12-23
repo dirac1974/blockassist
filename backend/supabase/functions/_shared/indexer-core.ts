@@ -1,7 +1,6 @@
 import { decodeEscrowAccount, decodeListingAccount } from "./accounts.ts";
-import { fromB64, fromHex } from "./codec.ts";
-import { attachKeys, parseLogs, type ParsedEvent } from "./events.ts";
-import { escrowPda, listingPda } from "./pda.ts";
+import { fromB64 } from "./codec.ts";
+import { parseEvents, type ParsedEvent, type TxResult } from "./events.ts";
 import type { ProgramIds, ProgramName } from "./programs.ts";
 import type { MultiRpc } from "./rpc.ts";
 
@@ -13,15 +12,11 @@ export interface IngestPayload {
   program: ProgramName;
   name: string;
   data: Record<string, unknown>;
-  account_keys: string[];
-  escrow_pda?: string;
-  listing_pda?: string;
   account?: Record<string, unknown>;
 }
 
 export interface HintPayload {
-  order_id: string;
-  account_keys: string[];
+  escrow_pda: string;
   state: string;
   slot: number;
   signature: string;
@@ -41,19 +36,6 @@ interface SigInfo {
   blockTime: number | null;
 }
 
-interface TxResult {
-  slot: number;
-  blockTime: number | null;
-  meta: { err: unknown; logMessages: string[] | null; loadedAddresses?: { writable: string[]; readonly: string[] } } | null;
-  transaction: { message: { accountKeys: (string | { pubkey: string })[] } };
-}
-
-export function accountKeysOf(tx: TxResult): string[] {
-  const keys = tx.transaction.message.accountKeys.map((k) => (typeof k === "string" ? k : k.pubkey));
-  const loaded = tx.meta?.loadedAddresses;
-  return loaded ? [...keys, ...loaded.writable, ...loaded.readonly] : keys;
-}
-
 async function fetchAccountData(rpc: MultiRpc, address: string): Promise<Uint8Array | null> {
   const res = await rpc.call<{ value: { data: [string, string] } | null }>("getAccountInfo", [
     address,
@@ -62,19 +44,17 @@ async function fetchAccountData(rpc: MultiRpc, address: string): Promise<Uint8Ar
   return res.value ? fromB64(res.value.data[0]) : null;
 }
 
-async function enrich(rpc: MultiRpc, ids: ProgramIds, e: ParsedEvent, payload: IngestPayload): Promise<void> {
-  if (e.program === "escrow" && e.name === "EscrowEvent" && e.data.from === "initialized" && e.data.to === "initialized") {
-    const pda = escrowPda(fromHex(e.data.order_id as string), e.data.actor as string, ids.escrow);
-    payload.escrow_pda = pda;
-    const data = await fetchAccountData(rpc, pda);
-    if (data) payload.account = { ...decodeEscrowAccount(data) };
+// Creation events lack the immutable account fields the mirror needs; read the account once.
+async function creationAccount(rpc: MultiRpc, e: ParsedEvent): Promise<Record<string, unknown> | undefined> {
+  if (e.name === "EscrowEvent" && e.data.from === "initialized" && e.data.to === "initialized") {
+    const data = await fetchAccountData(rpc, e.data.escrow as string);
+    return data ? { ...decodeEscrowAccount(data) } : undefined;
   }
-  if (e.program === "marketplace" && e.name === "ListingEvent" && e.data.from === "open" && e.data.to === "open") {
-    const pda = listingPda(fromHex(e.data.listing_id as string), e.data.actor as string, ids.marketplace);
-    payload.listing_pda = pda;
-    const data = await fetchAccountData(rpc, pda);
-    if (data) payload.account = { ...decodeListingAccount(data) };
+  if (e.name === "ListingEvent" && e.data.from === "open" && e.data.to === "open") {
+    const data = await fetchAccountData(rpc, e.data.listing as string);
+    return data ? { ...decodeListingAccount(data) } : undefined;
   }
+  return undefined;
 }
 
 export async function processTransaction(
@@ -87,11 +67,10 @@ export async function processTransaction(
     signature,
     { commitment: "finalized", maxSupportedTransactionVersion: 0, encoding: "json" },
   ]);
-  if (!tx || !tx.meta || tx.meta.err !== null) return 0;
-  const keys = accountKeysOf(tx);
-  const events = attachKeys(parseLogs(tx.meta.logMessages ?? [], ids));
+  // The signature was listed as finalized, so a missing transaction is a lagging node, not "no events".
+  if (!tx?.meta) throw new Error(`transaction ${signature} not available yet`);
   let inserted = 0;
-  for (const e of events) {
+  for (const e of parseEvents(tx, ids)) {
     const payload: IngestPayload = {
       signature,
       event_index: e.event_index,
@@ -100,9 +79,9 @@ export async function processTransaction(
       program: e.program,
       name: e.name,
       data: e.data,
-      account_keys: keys,
     };
-    await enrich(rpc, ids, e, payload);
+    const account = await creationAccount(rpc, e);
+    if (account) payload.account = account;
     if ((await store.ingest(payload)) === "inserted") inserted++;
   }
   return inserted;
@@ -166,11 +145,10 @@ export async function hintRecent(rpc: MultiRpc, ids: ProgramIds, store: IndexerS
       s.signature,
       { commitment: "confirmed", maxSupportedTransactionVersion: 0, encoding: "json" },
     ]);
-    if (!tx?.meta || tx.meta.err !== null) continue;
-    const keys = accountKeysOf(tx);
-    for (const e of parseLogs(tx.meta.logMessages ?? [], ids)) {
+    if (!tx) continue;
+    for (const e of parseEvents(tx, ids)) {
       if (e.program !== "escrow" || e.name !== "EscrowEvent") continue;
-      await store.hint({ order_id: e.data.order_id as string, account_keys: keys, state: e.data.to as string, slot: tx.slot, signature: s.signature });
+      await store.hint({ escrow_pda: e.data.escrow as string, state: e.data.to as string, slot: tx.slot, signature: s.signature });
       n++;
     }
   }

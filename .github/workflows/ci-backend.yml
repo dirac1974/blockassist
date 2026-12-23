@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'backend/**'
+      - 'contracts/idl/**'
       - '.github/workflows/ci-backend.yml'
   pull_request:
     paths:
       - 'backend/**'
+      - 'contracts/idl/**'
       - '.github/workflows/ci-backend.yml'
 
 permissions:
