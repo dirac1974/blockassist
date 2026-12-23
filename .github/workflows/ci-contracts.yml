@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'contracts/**'
+      - 'core/rules/**'
       - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
   pull_request:
     paths:
       - 'contracts/**'
+      - 'core/rules/**'
       - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
 
@@ -106,6 +108,10 @@ jobs:
           mkdir -p ~/.config/solana
           solana-keygen new --no-bip39-passphrase --silent --force --outfile ~/.config/solana/id.json
           solana config set --url localhost
+
+      # ride-core against core/rules/*.json, cross-program ID constants, account layouts.
+      - name: Rust tests
+        run: cargo test --workspace --locked
 
       - name: Anchor build
         env:
