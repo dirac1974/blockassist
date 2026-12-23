@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { Driver, Ride, Role } from '@blockassist/core';
+import type { Ride, Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe, useMyRides, useServices } from '@/state';
 import { Button, List, ListRow, Notice, Screen, Section, Text, TextField, size, space, useTheme } from '@/ui';
@@ -9,6 +9,7 @@ import { EMERGENCY, openPhoneApp, smsUrl } from './phoneApps';
 import { linesFor } from './linesFor';
 import { inTheCar, stillGoing } from './rideNow';
 import { inWords } from './savedPlaces';
+import { tellThem } from './tellThem';
 import { Steps } from './Steps';
 
 // A problem can be reported from the moment a driver is on the way until the fare is settled.
@@ -20,12 +21,12 @@ export default function Help() {
   const { practice } = network.capabilities();
   const [called, setCalled] = useState(false);
   const now = useRideNow();
-  const tell = useWhatToTell();
+  const tell = now && !now.driving ? tellThem(now.ride, t) : null;
   return (
     <Screen back help={false} title={t('help.title')}>
       <View style={{ gap: space.md }}>
         <Button kind="danger" icon="phone" label={t('help.call')} onPress={() => { setCalled(true); openPhoneApp(EMERGENCY); }} testID="call-911" />
-        {now && !now.driving && now.ride.driver ? <Text variant="bodyBold">{tell(now.ride, now.ride.driver)}</Text> : null}
+        {tell ? <Text variant="bodyBold">{tell}</Text> : null}
         {now && !now.driving && inTheCar(now.ride) ? <Text>{t('help.getOut')}</Text> : null}
         <Text variant="small">{t('help.callNote')}</Text>
         {practice ? <Text variant="smallBold">{t('help.nobody')}</Text> : null}
@@ -42,13 +43,6 @@ export default function Help() {
 function useNewest(role: Role): Ride | null {
   const [newest] = useMyRides(role);
   return newest && stillGoing(newest) ? newest : null;
-}
-
-/** What 911 asks for first, to read out. */
-function useWhatToTell() {
-  const t = useT('account');
-  return ({ dropoff }: Ride, { firstName, car }: Driver) =>
-    t('help.tell', { color: car.colorName.toLowerCase(), make: car.make, model: car.model, plate: car.plate, name: firstName, place: inWords(dropoff, t).name });
 }
 
 /** The ride going on, on the side this person is using now; if there is none, on the other side. */

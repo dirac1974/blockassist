@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/dictionary';
 import type { dictionaries } from '@/i18n';
 import type { Account } from '@/ports';
 
-type Words = Translate<(typeof dictionaries)['account']['en']>;
+export type Words = Translate<(typeof dictionaries)['account']['en']>;
 
 /** The middle of Las Vegas. Searches start here, so the search service learns nothing about where the person is. */
 export const TOWN: LngLat = [-115.17, 36.13];
@@ -11,11 +11,14 @@ export const TOWN: LngLat = [-115.17, 36.13];
 const PRACTICE_HOME = 'practice-home';
 const PINNED_HOME = 'home-pin'; // pointed to on the map, no address known
 
+export const isPracticeHome = (place: Place): boolean => place.id === PRACTICE_HOME;
+export const isPinnedHome = (place: Place): boolean => place.id === PINNED_HOME;
+
 /** Home is called Home in the language of the app, also after the language changes. */
 export function inWords(place: Place, t: Words): Place {
   if (place.kind !== 'home') return place;
-  if (place.id === PRACTICE_HOME) return { ...place, name: t('places.home'), detail: t('places.practiceHome') };
-  return { ...place, name: t('places.home'), detail: place.id === PINNED_HOME ? t('pin.name') : place.detail };
+  if (isPracticeHome(place)) return { ...place, name: t('places.home'), detail: t('places.practiceHome') };
+  return { ...place, name: t('places.home'), detail: isPinnedHome(place) ? t('pin.name') : place.detail };
 }
 
 /** Nothing is known about a spot without an address, so it gets words of its own. */
