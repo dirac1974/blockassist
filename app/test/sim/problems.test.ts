@@ -70,6 +70,28 @@ describe('a problem with a ride', () => {
     expect([...seen].sort()).toEqual(['less', 'silent', 'yes']);
   });
 
+  it('shows something new each time a wait is skipped', async () => {
+    const page = (s: SimServices, id: string) => {
+      const { state, problem } = s.network.ride(id)!;
+      return JSON.stringify([state, problem?.offers, problem?.panel?.round, problem?.panel?.phase, state === 'ended' && problem?.statement]);
+    };
+    let skips = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = await onboarded({ seed });
+      const ride = await rideTo(s, 'ended');
+      await report(s, ride, seed % 5 === 0 ? null : 400, seed % 2 === 0 ? 'behaviour' : 'wrong_place');
+      while (s.network.ride(ride.id)!.stateDeadlineAt !== null) {
+        const before = page(s, ride.id);
+        skip(s, ride);
+        expect(page(s, ride.id), `seed ${seed}, after ${before}`).not.toBe(before);
+        skips += 1;
+        if (seed % 3 === 0 && s.network.ride(ride.id)!.state === 'agreeing') await s.network.act(ride.id, { type: 'offer', by: 'rider', refundCents: 350 });
+      }
+      s.stop();
+    }
+    expect(skips).toBeGreaterThan(100);
+  });
+
   it('goes to five neighbors, and the middle answer decides', async () => {
     const votes = [0, 2500, 5000, 5000, 10000] as const;
     const storage = memoryStorage();
