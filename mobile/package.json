@@ -65,5 +65,10 @@
     "eslint-config-expo": "^7.1.2",
     "typescript": "~5.3.3",
     "vitest": "^1.6.0"
+  },
+  "overrides": {
+    "css-select": {
+      "domutils": "^4.1.0"
+    }
   }
 }
