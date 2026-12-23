@@ -1,6 +1,123 @@
-import { Text } from 'react-native';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import type { Needs, Place } from '@blockassist/core';
+import { minutes, useT } from '@/i18n';
+import { RideMap } from '@/map/RideMap';
+import { RideError } from '@/ports';
+import { useMe, useServices } from '@/state';
+import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text } from '@/ui';
+import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
+import { useElsewhere } from './gate';
+import { useMapProps } from './mapProps';
+import { NeedsSheet, useNeedsWords } from './NeedsSheet';
+import { usePlaceWords } from './places';
+import { PriceLines } from './PriceLines';
 
-// Placeholder until the feature owner writes it.
-export default function Screen() {
-  return <Text>rider/Price</Text>;
+const NONE: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
+const codeOf = (error: unknown): string => (error instanceof RideError ? error.code : 'unknown');
+
+export default function Price() {
+  const draft = useDraft();
+  const elsewhere = useElsewhere();
+  if (elsewhere) return <Redirect href={elsewhere} />;
+  if (!draft) return <Screen back />;
+  if (!draft.to) return <Redirect href="/ride" />;
+  if (!draft.from) return <Redirect href="/ride/pickup" />;
+  return <PriceOf to={draft.to} from={draft.from} quoted={draft.quoted} />;
+}
+
+function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted | null }) {
+  const t = useT('rider');
+  const common = useT('common');
+  const router = useRouter();
+  const { network, account } = useServices();
+  const needs = useMe()?.needs ?? NONE;
+  const words = usePlaceWords();
+  const needsWords = useNeedsWords();
+  const map = useMapProps();
+  const [trouble, setTrouble] = useState<string | null>(null); // why there is no price
+  const [tries, setTries] = useState(0);
+  const [notBooked, setNotBooked] = useState<'gone' | 'failed' | null>(null);
+  const [booking, setBooking] = useState(false);
+  const [open, setOpen] = useState<'needs' | 'how' | null>(null);
+
+  const missing = quoted === null;
+  useEffect(() => {
+    if (!missing) return;
+    let current = true;
+    network.quote(from, to, needs).then((q) => { if (current) priced(q); }, (error) => { if (current) setTrouble(codeOf(error)); });
+    return () => { current = false; };
+    // Needs never change the price, so changing them asks for no new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network, from, to, missing, tries]);
+  const ask = () => { setTrouble(null); setTries((n) => n + 1); };
+
+  const book = async () => {
+    if (!quoted || booking) return;
+    setBooking(true);
+    setNotBooked(null);
+    try {
+      await network.book({ pickup: from, dropoff: to, needs, quoteId: quoted.quote.id });
+      clearDraft(); // the ride has started, and this page gives way to it
+    } catch (error) {
+      setBooking(false);
+      const gone = codeOf(error) === 'price_gone';
+      setNotBooked(gone ? 'gone' : 'failed');
+      if (gone) priced(null);
+    }
+  };
+
+  const place = words(to).name;
+  const title = t('price.title', { place });
+  const tripMap = (
+    <RideMap {...map} pickup={from} dropoff={words(to)} route={quoted?.route.points} accessibilityLabel={t('map.trip', { from: words(from).name, to: place })} />
+  );
+
+  if (trouble) {
+    const known = trouble === 'too_close' ? 'close' : trouble === 'outside_area' ? 'outside' : null;
+    return (
+      <Screen
+        key="trouble" back title={known ? t(`price.${known}`) : t('price.failed')} map={tripMap}
+        footer={known ? (
+          <>
+            <Button label={t('price.otherPickup')} onPress={() => { choosePickup(); router.dismissTo('/ride/pickup'); }} />
+            <Button kind="secondary" label={t('price.otherPlace')} onPress={() => router.dismissTo('/ride')} />
+          </>
+        ) : <Button label={common('action.tryAgain')} icon="refresh" onPress={ask} />}
+      >
+        <Text>{known === 'close' ? t('price.closeHelp', { place }) : known === 'outside' ? t('price.outsideHelp') : t('price.failedHelp')}</Text>
+      </Screen>
+    );
+  }
+  if (!quoted) {
+    return <Screen key="price" back title={title} map={tripMap}><Busy label={t('price.loading')} /></Screen>;
+  }
+
+  const { quote, pickupMinutes } = quoted;
+  const about = (count: number) => t('price.about', { time: common('time.minutes', { count }) });
+  const chosen = needsWords(needs);
+  return (
+    <>
+      <Screen key="price" back title={title} map={tripMap} footer={<Button label={t('price.book')} loading={booking} onPress={() => void book()} />}>
+        {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
+        {notBooked === 'failed' ? <Notice live kind="warn" title={t('price.notBooked')}>{t('price.notBookedHelp')}</Notice> : null}
+        <View>
+          <Amount variant="hero" cents={quote.totalCents} />
+          <Text variant="bodyBold">{t('price.fixed')}</Text>
+          <Text>{t('price.held')}</Text>
+        </View>
+        <View>
+          <FactRow label={t('price.reach')} value={about(pickupMinutes)} />
+          <FactRow label={t('price.takes')} value={about(minutes(quote.seconds))} />
+        </View>
+        <List>
+          <ListRow role="button" icon="wheelchair" title={chosen ?? t('price.needs')} detail={chosen ? t('price.needsYes') : t('price.needsNone')} onPress={() => setOpen('needs')} />
+          <ListRow role="button" icon="money" title={t('price.how')} onPress={() => setOpen('how')} />
+        </List>
+      </Screen>
+      <NeedsSheet open={open === 'needs'} needs={needs} onChange={(next) => void account.update({ needs: next })} onClose={() => setOpen(null)} />
+      <PriceLines open={open === 'how'} quoted={quoted} onClose={() => setOpen(null)} />
+    </>
+  );
 }

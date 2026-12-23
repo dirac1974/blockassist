@@ -1,0 +1,49 @@
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
+import type { LngLat, Place } from '@blockassist/core';
+import { useT } from '@/i18n';
+import { RideMap } from '@/map/RideMap';
+import { useServices } from '@/state';
+import { Button, Screen, Text } from '@/ui';
+import { useMapProps } from './mapProps';
+import { usePlaceWords } from './places';
+
+/** The map moves under a sign that stands still in the middle. The address follows in words. */
+export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBack: () => void; onPick: (place: Place) => void }) {
+  const t = useT('rider');
+  const { places } = useServices();
+  const words = usePlaceWords();
+  const map = useMapProps();
+  const [place, setPlace] = useState<Place | null>(start);
+  const [looking, setLooking] = useState(false);
+  const question = useRef(0);
+
+  const rested = (at: LngLat) => {
+    const mine = (question.current += 1);
+    void places.describe(at).then((found) => {
+      if (mine !== question.current) return;
+      setPlace(found);
+      setLooking(false);
+    });
+  };
+  const moving = () => { question.current += 1; setLooking(true); };
+
+  const shown = place && !looking ? words(place) : null;
+  return (
+    <Screen
+      key="map" back={{ onPress: onBack }} title={t('pickup.mapTitle')} mapSize="large"
+      map={<RideMap {...map} pickup={place} onPickPoint={rested} onPickMove={moving} accessibilityLabel={t('map.choose')} />}
+      footer={(
+        <Button
+          label={t('pickup.mapUse')} loading={looking} onPress={() => { if (place) onPick(place); }}
+          disabledReason={place || looking ? null : t('pickup.mapFirst')}
+        />
+      )}
+    >
+      <View role="status" aria-live="polite" style={{ minHeight: 62 }}>
+        {shown ? <><Text variant="place">{shown.name}</Text><Text variant="small" tone="soft">{shown.detail}</Text></>
+          : looking ? <Text tone="soft">{t('pickup.mapLooking')}</Text> : null}
+      </View>
+    </Screen>
+  );
+}
