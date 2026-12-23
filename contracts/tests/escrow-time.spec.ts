@@ -49,6 +49,7 @@ const escrowIdl = require('../target/idl/escrow.json');
 const marketplaceIdl = require('../target/idl/marketplace.json');
 const disputeIdl = require('../target/idl/dispute.json');
 const collateralIdl = require('../target/idl/collateral.json');
+const ridesIdl = require('../target/idl/rides.json');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 describe('escrow (time-gated, bankrun)', () => {
@@ -79,6 +80,7 @@ describe('escrow (time-gated, bankrun)', () => {
       marketplace: new Program(marketplaceIdl, provider),
       dispute: new Program(disputeIdl, provider),
       collateral: new Program(collateralIdl, provider),
+      rides: new Program(ridesIdl, provider),
     };
     banks = context.banksClient;
 
@@ -187,17 +189,17 @@ describe('escrow (time-gated, bankrun)', () => {
       };
     }
 
-    async function openCase(o: OrderRef) {
+    async function openCase(o: OrderRef, opener: Keypair = customer, openerUsdc: PublicKey = customerUsdc) {
       const c = caseRefs(o);
       await p.dispute.methods
         .openCase(new BN(MIN_BOND))
         .accountsPartial({
-          opener: customer.publicKey,
+          opener: opener.publicKey,
           config: pda.config(p.dispute.programId),
           escrow: o.escrow,
           case: c.caseKey,
           usdcMint,
-          openerUsdc: customerUsdc,
+          openerUsdc,
           bondVaultUsdc: c.bondVault,
           resolver: pda.resolver(p.dispute.programId),
           assistantCollateral: c.collateral,
@@ -208,19 +210,25 @@ describe('escrow (time-gated, bankrun)', () => {
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .signers([customer])
+        .signers([opener])
         .rpc();
       return c;
     }
 
-    function rule(o: OrderRef, c: ReturnType<typeof caseRefs>, refund: boolean, winnerUsdc: PublicKey) {
+    function rule(
+      o: OrderRef,
+      c: ReturnType<typeof caseRefs>,
+      refund: boolean,
+      winnerUsdc: PublicKey,
+      opener: PublicKey = customer.publicKey,
+    ) {
       return p.dispute.methods
         .rule(refund)
         .accountsPartial({
           mediator: mediator.publicKey,
           config: pda.config(p.dispute.programId),
           case: c.caseKey,
-          opener: customer.publicKey,
+          opener,
           escrow: o.escrow,
           escrowVaultUsdc: o.vault,
           winnerUsdc,
@@ -252,6 +260,41 @@ describe('escrow (time-gated, bankrun)', () => {
       await rule(o, c, true, customerUsdc);
       expect((await balance(customerUsdc)) - before).to.equal(5_000_000 + MIN_BOND);
       expect(await exists(c.caseKey)).to.equal(false);
+    });
+
+    // The evidence deadline used to be capped at the ruling deadline. A case opened in the last 48
+    // hours could then never be ruled while one side stayed silent, and the customer was refunded.
+    describe('cases opened late', () => {
+      const LAST_OPENING_SECS = DISPUTE_RESPONSE_WINDOW_SECS - 48 * 60 * 60;
+
+      it('a case opened at the last possible moment can still be ruled when the customer stays silent', async () => {
+        const amount = 6_000_000;
+        const o = await order(amount);
+        await disputeEscrow(p, customer, o);
+        await warpBySeconds(LAST_OPENING_SECS - 60);
+        const c = await openCase(o, assistant, assistantUsdc);
+        await p.dispute.methods
+          .submitEvidence([...randomBytes(32)])
+          .accountsPartial({ submitter: assistant.publicKey, case: c.caseKey })
+          .signers([assistant])
+          .rpc();
+        await expectError(rule(o, c, false, assistantUsdc, assistant.publicKey), 'EvidenceWindowOpen', 6006);
+
+        // Both sides had a day for evidence; the mediator has the day that is left.
+        await warpBySeconds(24 * 60 * 60 + 60);
+        const before = await balance(assistantUsdc);
+        await rule(o, c, false, assistantUsdc, assistant.publicKey);
+        expect((await balance(assistantUsdc)) - before).to.equal(amount + MIN_BOND);
+      });
+
+      it('a case that would leave no time for evidence and a ruling is refused before a bond is taken', async () => {
+        const o = await order(6_000_000);
+        await disputeEscrow(p, customer, o);
+        await warpBySeconds(LAST_OPENING_SECS + 60);
+        const before = await balance(assistantUsdc);
+        await expectError(openCase(o, assistant, assistantUsdc), 'CaseTooLate', 6015);
+        expect(await balance(assistantUsdc)).to.equal(before);
+      });
     });
 
     it('no ruling within the response window: ruling refused, expire_dispute refunds, close_expired_case returns the bond', async () => {

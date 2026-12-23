@@ -8,6 +8,7 @@
 #   longer fits extends the programdata first. Each deploy writes through a fresh buffer keypair and
 #   retries up to 3 times on the same buffer (the CLI resumes it); a buffer left after the last
 #   failure is closed so its rent returns to the deployer.
+#   rides is refused, in plan and in deploy, on every cluster but a local validator (see below).
 set -euo pipefail
 
 mode=${1:?plan|deploy}
@@ -17,13 +18,42 @@ rpc=${4:?rpc_url}
 shift 4
 [ "$#" -gt 0 ] || { echo "::error::no programs given"; exit 2; }
 
+summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi; }
+
+# Keep equal to LOCALNET_ONLY and PUBLIC_GENESIS in cluster-policy.ts (a test compares them).
+localnet_only='rides'
+
+warning="No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered."
+policy="rides is refused on every cluster but localnet until the owner decides on the jury (docs/architecture/rides.md)."
+echo "::warning::$warning $policy"
+summary "> **WARNING** $warning $policy"
+summary ""
+
+# A loopback URL can be a tunnel to a public cluster, so the genesis hash is checked too.
+is_localnet() {
+  [[ "$rpc" =~ ^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?/?$ ]] || return 1
+  local genesis
+  genesis=$(solana genesis-hash --url "$rpc") || return 1
+  case "$genesis" in
+    '' | 5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d | EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG | 4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpTk2NsNY) return 1 ;;
+  esac
+}
+for p in "$@"; do
+  case " $localnet_only " in
+    *" $p "*)
+      is_localnet || {
+        echo "::error::$p refused: this is not a local validator. $policy"
+        exit 1
+      }
+      ;;
+  esac
+done
+
 deployer="$keys/deployer.json"
 deployer_pk=$(solana-keygen pubkey "$deployer")
 sol() { awk -v l="$1" 'BEGIN { printf "%.4f", l / 1e9 }'; }
 rent() { solana rent "$1" --lamports --url "$rpc" | awk '/Rent-exempt minimum/ { print $3 }'; }
 data_len() { solana program show "$1" --url "$rpc" 2>/dev/null | awk -F': *' '/^Data Length/ { print $2 + 0 }'; }
-
-summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi; }
 
 if [ "$mode" = plan ]; then
   program_rent=$(rent 36)

@@ -2,6 +2,7 @@
 //   - pause blocks entry / forward actions only: init_escrow, fund_escrow, accept_listing
 //     (escrow and marketplace), create_listing, deposit, open_case;
 //   - pause never blocks an exit, refund, delivery, dispute or settlement.
+// The rides program's own pause test is in rides.spec.ts.
 // Time-gated exits (reclaim_expired, expire_dispute, close_expired_case, finalize_optimistic,
 // expire_listing) are checked under a full pause in escrow-time.spec.ts (bankrun).
 

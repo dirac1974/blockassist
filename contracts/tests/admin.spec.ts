@@ -73,6 +73,13 @@ before(async () => {
   initOutcomes['dispute:adminIsMediator'] = initIx(p.dispute, 'dispute', wallet.publicKey, mint, [wallet.publicKey, wallet.publicKey])
     .rpc()
     .then(() => undefined);
+  // rides counts whole cents, which only works with the 6 decimals of USDC.
+  for (const decimals of [2, 9]) {
+    const wrong = await createMint(provider.connection, wallet, wallet.publicKey, null, decimals);
+    initOutcomes[`rides:${decimals}decimals`] = initIx(p.rides, 'rides', wallet.publicKey, wrong, [wallet.publicKey])
+      .rpc()
+      .then(() => undefined);
+  }
   // Settle every attempt before any suite runs (each promise is asserted below).
   await Promise.all(Object.values(initOutcomes).map((o) => o.catch(() => undefined)));
 });
@@ -82,6 +89,7 @@ const ERR: Record<ConfigProgram, { unauthorized: number; invalidKey: number }> =
   marketplace: { unauthorized: 6004, invalidKey: 6010 },
   collateral: { unauthorized: 6001, invalidKey: 6009 },
   dispute: { unauthorized: 6002, invalidKey: 6010 },
+  rides: { unauthorized: 6001, invalidKey: 6011 },
 };
 
 describe('admin model', () => {
@@ -111,6 +119,9 @@ describe('admin model', () => {
     }
     it('dispute: refused when admin == mediator (SEC-F-003)', async () => {
       await expectError(initOutcomes['dispute:adminIsMediator'], 'AdminIsMediator', 6014);
+    });
+    it('rides: refused with a mint that does not have 6 decimals', async () => {
+      for (const decimals of [2, 9]) await expectError(initOutcomes[`rides:${decimals}decimals`], 'WrongDecimals', 6016);
     });
     it('every config was then initialised by the upgrade authority with the wallet as admin, unpaused', async () => {
       for (const program of CONFIG_PROGRAMS) {

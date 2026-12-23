@@ -10,6 +10,7 @@ export const SEEDS = {
   collateral: 'collateral',
   lock: 'lock',
   assistant: 'assistant',
+  ride: 'ride',
 } as const;
 
 // Anchor's emit_cpi! event authority seed (anchor-lang, not a program constant); one PDA per program.
@@ -28,3 +29,7 @@ export const MAX_TITLE_LEN = 80;
 // dispute
 export const MIN_BOND_USDC_BASE = 10_000_000n;
 export const EVIDENCE_WINDOW_SECS = 48 * 60 * 60;
+export const MIN_EVIDENCE_WINDOW_SECS = 24 * 60 * 60;
+export const RULING_RESERVE_SECS = 24 * 60 * 60;
+// rides: every amount is a whole number of cents. Clocks and fares are in core/rules/ride-rules.json.
+export const BASE_UNITS_PER_CENT = 10_000n;

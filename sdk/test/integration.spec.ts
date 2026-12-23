@@ -1,4 +1,4 @@
-// End-to-end against a local validator with the five programs deployed upgradeable, the wallet
+// End-to-end against a local validator with the programs deployed upgradeable, the wallet
 // as upgrade authority (see .github/workflows/ci-contracts.yml). Skipped unless
 // BLOCKASSIST_RPC_URL is set:
 //   BLOCKASSIST_RPC_URL=http://127.0.0.1:8899 ANCHOR_WALLET=~/.config/solana/id.json npm run test:integration
@@ -71,6 +71,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     if (!(await sdk.fetchMarketplaceConfig(connection, ids)))
       init.push(sdk.marketplaceInitializeConfigIx(ids, { ...admin, feeTreasury: wallet.publicKey }));
     if (!(await sdk.fetchCollateralConfig(connection, ids))) init.push(sdk.collateralInitializeConfigIx(ids, admin));
+    if (!(await sdk.fetchRidesConfig(connection, ids))) init.push(sdk.ridesInitializeConfigIx(ids, admin));
     if (!(await sdk.fetchDisputeConfig(connection, ids)))
       init.push(sdk.disputeInitializeConfigIx(ids, { ...admin, mediator: mediator.publicKey }));
     else init.push(sdk.setMediatorIx(ids, { admin: wallet.publicKey, mediator: mediator.publicKey }));
@@ -210,6 +211,65 @@ describe.runIf(!!RPC)('localnet integration', () => {
     expect(await exists(o.escrow)).toBe(false);
   }, T);
 
+  it('ride: sponsor pays the rent, rider and driver own no SOL; confirm pays the driver', async () => {
+    const [rider, driver, sponsor] = [Keypair.generate(), Keypair.generate(), cranker];
+    const riderAta = await getOrCreateAssociatedTokenAccount(connection, wallet, usdcMint, rider.publicKey);
+    await mintTo(connection, wallet, usdcMint, riderAta.address, wallet, sdk.usdToBase('30'));
+    const fare = sdk.usdToBase('14.20');
+    const termsHash = sha('32 random bytes and the terms');
+
+    const o = await client.bookRide({ payer: sponsor.publicKey, rider: rider.publicKey, driver: driver.publicKey, fare, termsHash });
+    const booked = await events(await send(o.instructions, sponsor, rider));
+    expect(booked.map((e) => e.name)).toEqual(['rideBooked']);
+    expect(await balance(rider.publicKey)).toBe(sdk.usdToBase('15.80'));
+    expect((await client.getRide(o.ride)).status).toBe(sdk.RideStatus.Booked);
+
+    const step = (kp: Keypair, i: TransactionInstruction) => send([i], sponsor, kp);
+    const by = (kp: Keypair) => ({ signer: kp.publicKey, ride: o.ride });
+    await step(driver, sdk.acceptRideIx(ids, { driver: driver.publicKey, ride: o.ride, fare, termsHash }));
+    await step(driver, sdk.markArrivedIx(ids, by(driver)));
+    await step(rider, sdk.startTripIx(ids, by(rider)));
+    await step(driver, sdk.endTripIx(ids, by(driver)));
+    expect((await client.getRide(o.ride)).status).toBe(sdk.RideStatus.Ended);
+
+    const paid = await client.confirmAndPay({ rider: rider.publicKey, ride: o.ride, feePayer: sponsor.publicKey });
+    const ev = await events(await send(paid.instructions, sponsor, rider));
+    expect(ev.map((e) => e.name)).toEqual(['rideMoved', 'rideSettled', 'ridePaid']);
+    expect(ev[1].data).toEqual({ ride: o.ride, by: sdk.RideSettledBy.Rider, riderAmount: 0n, driverAmount: fare });
+    expect(await balance(driver.publicKey)).toBe(fare);
+
+    await send((await client.closeRide({ signer: sponsor.publicKey, ride: o.ride })).instructions, sponsor);
+    expect(await exists(o.ride)).toBe(false);
+    expect(await exists(o.vault)).toBe(false);
+    for (const kp of [rider, driver]) expect(await connection.getBalance(kp.publicKey)).toBe(0);
+  }, T);
+
+  it('ride: a signed offer divides the fare and pays both sides', async () => {
+    const [rider, driver] = [customer, assistant];
+    const start = [await balance(rider.publicKey), await balance(driver.publicKey)];
+    const [fare, refund] = [sdk.usdToBase('20'), sdk.usdToBase('3.33')];
+    const termsHash = sha('other terms');
+    const o = await client.bookRide({ payer: rider.publicKey, rider: rider.publicKey, driver: driver.publicKey, fare, termsHash });
+    await send(o.instructions, rider);
+    const by = (kp: Keypair) => ({ signer: kp.publicKey, ride: o.ride });
+    await send([sdk.acceptRideIx(ids, { driver: driver.publicKey, ride: o.ride, fare, termsHash }), sdk.markArrivedIx(ids, by(driver))], driver);
+    await send([sdk.startTripIx(ids, by(rider)), sdk.endTripIx(ids, by(rider))], rider);
+    const opened = await events(await send([sdk.openRideDisputeIx(ids, { ...by(rider), asked: refund * 2n })], rider));
+    expect(opened.map((e) => e.name)).toEqual(['rideMoved', 'disputeOpened']);
+    await send([sdk.makeOfferIx(ids, { ...by(driver), refund })], driver);
+    expect((await client.getRide(o.ride)).driverOffer).toBe(refund);
+    await expect(send([sdk.acceptOfferIx(ids, { ...by(rider), refund: refund * 2n })], rider)).rejects.toThrow(/0x1777/);
+    await send([sdk.acceptOfferIx(ids, { ...by(rider), refund })], rider);
+
+    const payouts = await client.payOutRide({ signer: cranker.publicKey, ride: o.ride });
+    expect(payouts.map((p) => p.to)).toEqual([sdk.RideParty.Rider, sdk.RideParty.Driver]);
+    for (const p of payouts) await send(p.instructions, cranker);
+    expect(await client.payOutRide({ signer: cranker.publicKey, ride: o.ride })).toEqual([]);
+    await send((await client.closeRide({ signer: cranker.publicKey, ride: o.ride })).instructions, cranker);
+    expect((await balance(rider.publicKey)) - start[0]).toBe(refund - fare);
+    expect((await balance(driver.publicKey)) - start[1]).toBe(fare - refund);
+  }, T);
+
   it('pause: entry refused, exits still work, admin-only, PauseChanged emitted', async () => {
     const setPaused = async (program: sdk.AdminProgram, paused: boolean) =>
       send((await client.setPaused({ program, admin: wallet.publicKey, paused })).instructions, wallet);
@@ -223,7 +283,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     const sig = await setPaused('escrow', true);
     await setPaused('collateral', true);
     try {
-      expect(await client.pauseStatus()).toEqual({ escrow: true, marketplace: false, collateral: true, dispute: false });
+      expect(await client.pauseStatus()).toEqual({ escrow: true, marketplace: false, collateral: true, dispute: false, rides: false });
       const ev = await events(sig);
       expect(ev.map((e) => `${e.program}.${e.name}`)).toEqual(['escrow.pauseChanged']);
 
@@ -254,7 +314,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
       await setPaused('escrow', false);
       await setPaused('collateral', false);
     }
-    expect(await client.pauseStatus()).toEqual({ escrow: false, marketplace: false, collateral: false, dispute: false });
+    expect(await client.pauseStatus()).toEqual({ escrow: false, marketplace: false, collateral: false, dispute: false, rides: false });
   }, T);
 
   it('two-step admin: propose, accept, hand back', async () => {

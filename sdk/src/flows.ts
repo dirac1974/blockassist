@@ -10,6 +10,7 @@ import {
 } from '@solana/web3.js';
 import {
   EscrowStatus,
+  RideParty,
   fetchCase,
   fetchCollateral,
   fetchCollateralConfig,
@@ -18,14 +19,17 @@ import {
   fetchEscrowConfig,
   fetchListing,
   fetchMarketplaceConfig,
+  fetchRide,
+  fetchRidesConfig,
   type CaseAccount,
   type EscrowAccount,
+  type RideAccount,
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
 import { DEFAULT_LISTING_DURATION_SECS, MIN_BOND_USDC_BASE } from './constants.js';
 import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
-import { casePda, collateralPda, escrowPda, escrowVault, listingPda, usdcAta, type Bytes32 } from './pda.js';
+import { casePda, collateralPda, escrowPda, escrowVault, listingPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
 
 export type FlowResult<T = object> = T & { instructions: TransactionInstruction[] };
 
@@ -328,22 +332,96 @@ export class BlockAssistClient {
     };
   }
 
-  // ------------------------------------------------------------ admin (escrow, marketplace, collateral, dispute)
+  // ------------------------------------------------------------ rides
+  // The other steps need nothing from the chain; use their instruction builders directly.
+
+  async getRide(ride: PublicKey): Promise<RideAccount> {
+    const r = await fetchRide(this.connection, this.ids, ride, this.commitment);
+    if (!r) throw new Error(`ride ${ride.toBase58()} not found`);
+    return r;
+  }
+
+  // payer (rent only) and rider (fare) both sign; they may be the same key.
+  async bookRide(p: {
+    payer: PublicKey;
+    rider: PublicKey;
+    driver: PublicKey;
+    fare: bigint;
+    termsHash: Bytes32;
+    rideId?: Bytes32;
+  }): Promise<FlowResult<{ rideId: Uint8Array; ride: PublicKey; vault: PublicKey }>> {
+    const usdcMint = await this.getUsdcMint();
+    const rideId = p.rideId ?? randomBytes32();
+    const ride = ridePda(this.ids, p.rider, rideId);
+    return {
+      rideId,
+      ride,
+      vault: rideVault(usdcMint, ride),
+      instructions: [ix.bookRideIx(this.ids, { ...p, usdcMint, rideId })],
+    };
+  }
+
+  // The rider confirms and the driver is paid in the same transaction. feePayer pays for the
+  // driver's token account if there is none. If the driver's account is frozen this fails as a
+  // whole; send confirmRideIx alone then, and the payout waits.
+  async confirmAndPay(p: { rider: PublicKey; ride: PublicKey; feePayer: PublicKey }): Promise<FlowResult> {
+    const r = await this.getRide(p.ride);
+    return {
+      instructions: [ix.confirmRideIx(this.ids, { signer: p.rider, ride: p.ride }), ...this.payRide(r, p.ride, RideParty.Driver, p.feePayer)],
+    };
+  }
+
+  // Sends a settled ride's money to the token accounts of whoever is still owed, one transaction
+  // per side so that one side's frozen account cannot hold up the other's.
+  async payOutRide(p: { signer: PublicKey; ride: PublicKey }): Promise<{ to: RideParty; instructions: TransactionInstruction[] }[]> {
+    const r = await this.getRide(p.ride);
+    const owed = [
+      { to: RideParty.Rider, due: r.riderDue },
+      { to: RideParty.Driver, due: r.driverDue },
+    ];
+    return owed.filter((o) => o.due > 0n).map(({ to }) => ({ to, instructions: this.payRide(r, p.ride, to, p.signer) }));
+  }
+
+  private payRide(r: RideAccount, ride: PublicKey, to: RideParty, signer: PublicKey): TransactionInstruction[] {
+    const payee = to === RideParty.Rider ? r.rider : r.driver;
+    return [
+      createUsdcAtaIx(signer, payee, r.usdcMint),
+      ix.payOutRideIx(this.ids, { signer, ride, usdcMint: r.usdcMint, to, payee }),
+    ];
+  }
+
+  // Rent, and any tokens somebody sent to the vault by hand, go to whoever paid for the booking.
+  async closeRide(p: { signer: PublicKey; ride: PublicKey }): Promise<FlowResult> {
+    const r = await this.getRide(p.ride);
+    const extra = await this.connection.getTokenAccountBalance(rideVault(r.usdcMint, p.ride), this.commitment);
+    const base = { ...p, usdcMint: r.usdcMint, payer: r.payer };
+    if (extra.value.amount === '0') return { instructions: [ix.closeRideIx(this.ids, base)] };
+    return {
+      instructions: [
+        createUsdcAtaIx(p.signer, r.payer, r.usdcMint),
+        ix.closeRideIx(this.ids, { ...base, payerUsdc: usdcAta(r.usdcMint, r.payer) }),
+      ],
+    };
+  }
+
+  // ------------------------------------------------------------ admin (every program but registry)
 
   // Paused flag per program (null when that config is not initialised). A paused program refuses
   // only entry actions; every exit, refund and settlement keeps working.
   async pauseStatus(): Promise<Record<ix.AdminProgram, boolean | null>> {
-    const [escrow, marketplace, collateral, dispute] = await Promise.all([
+    const [escrow, marketplace, collateral, dispute, rides] = await Promise.all([
       fetchEscrowConfig(this.connection, this.ids, this.commitment),
       fetchMarketplaceConfig(this.connection, this.ids, this.commitment),
       fetchCollateralConfig(this.connection, this.ids, this.commitment),
       fetchDisputeConfig(this.connection, this.ids, this.commitment),
+      fetchRidesConfig(this.connection, this.ids, this.commitment),
     ]);
     return {
       escrow: escrow?.paused ?? null,
       marketplace: marketplace?.paused ?? null,
       collateral: collateral?.paused ?? null,
       dispute: dispute?.paused ?? null,
+      rides: rides?.paused ?? null,
     };
   }
 

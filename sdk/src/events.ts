@@ -1,6 +1,6 @@
 import { BN, utils, type IdlEvents } from '@coral-xyz/anchor';
 import { PublicKey } from '@solana/web3.js';
-import type { EscrowStatus, FinalizeMode, ListingStatus } from './accounts.js';
+import type { EscrowStatus, FinalizeMode, ListingStatus, RideParty, RideSettledBy, RideStatus } from './accounts.js';
 import type { ProgramIds } from './config.js';
 import { eventAuthorityPda } from './pda.js';
 import { compiledIdl, type IdlByProgram, type ProgramName } from './programs.js';
@@ -20,7 +20,13 @@ export type Normalized<T> = [T] extends [BN]
             ? FinalizeMode
             : 'expired' extends keyof T
               ? ListingStatus
-              : { [K in keyof T]: Normalized<T[K]> };
+              : 'onTheWay' extends keyof T
+                ? RideStatus
+                : 'fallback' extends keyof T
+                  ? RideSettledBy
+                  : [keyof T] extends ['rider' | 'driver']
+                    ? RideParty
+                    : { [K in keyof T]: Normalized<T[K]> };
 
 export function normalize(value: unknown): unknown {
   if (BN.isBN(value)) return BigInt((value as BN).toString());
@@ -50,8 +56,9 @@ export type MarketplaceEventName = ProgramEvent<'marketplace'>['name'];
 export type CollateralEventName = ProgramEvent<'collateral'>['name'];
 export type DisputeEventName = ProgramEvent<'dispute'>['name'];
 export type RegistryEventName = ProgramEvent<'registry'>['name'];
+export type RidesEventName = ProgramEvent<'rides'>['name'];
 
-const ALL: ProgramName[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry'];
+const ALL: ProgramName[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides'];
 const INVOKE = /^Program (\S+) invoke \[\d+\]$/;
 const EXIT = /^Program (\S+) (success|failed)/;
 const DATA = 'Program data: ';

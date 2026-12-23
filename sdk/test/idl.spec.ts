@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { collateralIdl, disputeIdl, escrowIdl, IDL_PROGRAM_IDS, marketplaceIdl, registryIdl } from '../src/index.js';
+import { collateralIdl, disputeIdl, escrowIdl, IDL_PROGRAM_IDS, marketplaceIdl, registryIdl, ridesIdl } from '../src/index.js';
 
 const contracts = join(__dirname, '..', '..', 'contracts');
-const raw = { escrow: escrowIdl, marketplace: marketplaceIdl, collateral: collateralIdl, dispute: disputeIdl, registry: registryIdl };
+const raw = { escrow: escrowIdl, marketplace: marketplaceIdl, collateral: collateralIdl, dispute: disputeIdl, registry: registryIdl, rides: ridesIdl };
 
 describe('committed IDLs', () => {
   it.each(Object.keys(raw))('src/idl/raw.ts matches contracts/idl/%s.json (run scripts/sync-idl.mjs)', (name) => {

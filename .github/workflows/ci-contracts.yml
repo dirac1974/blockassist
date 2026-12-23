@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'contracts/**'
+      - 'core/rules/**'
       - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
   pull_request:
     paths:
       - 'contracts/**'
+      - 'core/rules/**'
       - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
 
@@ -107,6 +109,10 @@ jobs:
           solana-keygen new --no-bip39-passphrase --silent --force --outfile ~/.config/solana/id.json
           solana config set --url localhost
 
+      # ride-core against core/rules/*.json, cross-program ID constants, account layouts.
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
       - name: Anchor build
         env:
           RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
@@ -170,7 +176,7 @@ jobs:
           pkill -f solana-test-validator || true
           authority=$(solana address)
           args=()
-          for p in escrow marketplace collateral dispute registry; do
+          for p in escrow marketplace collateral dispute registry rides; do
             id=$(awk -F'"' -v p="$p" '/^\[programs\.localnet\]/{f=1; next} /^\[/{f=0} f && $1 ~ "^"p" = " {print $2}' Anchor.toml)
             if [ -z "$id" ]; then echo "::error::no [programs.localnet] id for $p in Anchor.toml"; exit 1; fi
             args+=(--upgradeable-program "$id" "target/deploy/$p.so" "$authority")

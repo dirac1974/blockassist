@@ -1624,6 +1624,11 @@ export type Dispute = {
       "code": 6014,
       "name": "adminIsMediator",
       "msg": "The admin and the mediator must be different keys"
+    },
+    {
+      "code": 6015,
+      "name": "caseTooLate",
+      "msg": "Too little time is left for evidence and a ruling"
     }
   ],
   "types": [

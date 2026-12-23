@@ -29,6 +29,9 @@ const RUST = {
   collateralVault: '2hXKkdo26HcYG2CncxdQZCBwac9tMk5cCDxQBenqJjrx',
   lock: 'Hp8kfAjEJusKxrtSaiUXu5XcttCkR6E9jByLuLRp5KJz',
   profile: 'HdsuTHpwvdTywGeCHr4s2yL7t48QVVTb2evcV7wykRHd',
+  ridesConfig: 'HhP6oUCGR57o9Bt3pmN7ZNhLmKxB8Wgg57M5ocWr5WMz',
+  ride: 'EAkESzEwgKMF5YvANgcvDHemcdxi1gVNd7D1cqWphFFj',
+  rideVault: '3V3JyxfRkcK3CkQnwQGeanEu6b5bDdTSnFghsNYk8qeG',
   escrowProgramData: 'FcSvQF4a863JCekVtd71QmnpL8uBPGe342L6vBRp8g2m',
 };
 
@@ -38,6 +41,7 @@ describe('PDA helpers', () => {
     const listing = sdk.listingPda(ids, listingId, assistant);
     const caseKey = sdk.casePda(ids, escrow);
     const collateral = sdk.collateralPda(ids, assistant);
+    const ride = sdk.ridePda(ids, customer, orderId);
     const got = {
       escrowConfig: sdk.escrowConfigPda(ids),
       marketplaceConfig: sdk.marketplaceConfigPda(ids),
@@ -54,6 +58,9 @@ describe('PDA helpers', () => {
       collateralVault: sdk.collateralVault(mint, collateral),
       lock: sdk.collateralLockPda(ids, collateral, caseKey),
       profile: sdk.registryProfilePda(ids, assistant),
+      ridesConfig: sdk.configPda(ids.rides),
+      ride,
+      rideVault: sdk.rideVault(mint, ride),
       escrowProgramData: sdk.programDataPda(ids.escrow),
     };
     expect(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.toBase58()]))).toEqual(RUST);
@@ -61,7 +68,7 @@ describe('PDA helpers', () => {
 
   it('seed strings match the constants in the Rust sources', () => {
     const programs = join(__dirname, '..', '..', 'contracts', 'programs');
-    const src = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry']
+    const src = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides']
       .map((p) => readFileSync(join(programs, p, 'src', 'lib.rs'), 'utf8'))
       .join('\n');
     const rustSeeds = new Set([...src.matchAll(/_SEED: &\[u8\] = b"(\w+)"/g)].map((m) => m[1]));
@@ -91,6 +98,9 @@ describe('PDA helpers', () => {
     expect(constant(marketplace, 'MAX_TITLE_LEN')).toBe(BigInt(sdk.MAX_TITLE_LEN));
     expect(constant(dispute, 'MIN_BOND_USDC_BASE')).toBe(sdk.MIN_BOND_USDC_BASE);
     expect(constant(dispute, 'EVIDENCE_WINDOW_SECS')).toBe(BigInt(sdk.EVIDENCE_WINDOW_SECS));
+    expect(constant(dispute, 'MIN_EVIDENCE_WINDOW_SECS')).toBe(BigInt(sdk.MIN_EVIDENCE_WINDOW_SECS));
+    expect(constant(dispute, 'RULING_RESERVE_SECS')).toBe(BigInt(sdk.RULING_RESERVE_SECS));
+    expect(constant(read('rides'), 'BASE_UNITS_PER_CENT')).toBe(sdk.BASE_UNITS_PER_CENT);
   });
 
   it('rejects ids that are not 32 bytes', () => {

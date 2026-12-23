@@ -1,7 +1,8 @@
 // DEVNET-001: initialise the escrow, marketplace, collateral and dispute configs on devnet with the
 // SDK builders. initialize_config must be signed by each program's current upgrade authority (the
 // deployer). The deployer only signs and pays: it is never admin, mediator or fee treasury.
-// Configs that already exist are left alone and printed. Registry has no config.
+// Configs that already exist are left alone and printed. Registry has no config; rides is localnet-only
+// (cluster-policy.ts) and is not initialised here.
 //
 // Usage (from scripts/devnet, after `npm ci` here and in sdk/):
 //   npx tsx init-configs.ts --keypair <DEPLOYER_KEYPAIR_FILE> --admin <PK> --mediator <PK> \
@@ -149,11 +150,11 @@ async function main(): Promise<void> {
       .join(' ');
 
   if (existing.escrow) console.log(`escrow config exists: ${show(existing.escrow)}`);
-  else ixs.push({ name: 'escrow', ix: escrowInitializeConfigIx(ids, { authority, usdcMint }) });
+  else ixs.push({ name: 'escrow', ix: escrowInitializeConfigIx(ids, { authority, usdcMint, admin: args.admin }) });
   if (existing.marketplace) console.log(`marketplace config exists: ${show(existing.marketplace)}`);
   else ixs.push({ name: 'marketplace', ix: marketplaceInitializeConfigIx(ids, { authority, usdcMint, admin: args.admin, feeTreasury: args.feeTreasury }) });
   if (existing.collateral) console.log(`collateral config exists: ${show(existing.collateral)}`);
-  else ixs.push({ name: 'collateral', ix: collateralInitializeConfigIx(ids, { authority, usdcMint }) });
+  else ixs.push({ name: 'collateral', ix: collateralInitializeConfigIx(ids, { authority, usdcMint, admin: args.admin }) });
   if (existing.dispute) console.log(`dispute config exists: ${show(existing.dispute)}`);
   else ixs.push({ name: 'dispute', ix: disputeInitializeConfigIx(ids, { authority, usdcMint, admin: args.admin, mediator: args.mediator }) });
 

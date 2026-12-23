@@ -1,6 +1,7 @@
 // DEVNET-001: read-only post-deploy check. For each program prints the loader state, last deploy
-// slot, data length and upgrade authority; for each config PDA prints its contents. Never reads a
-// key file, never signs, never sends.
+// slot, data length and upgrade authority; for each config PDA prints its contents. On any cluster but localnet
+// (loopback URL and no public genesis hash) it fails if rides is deployed (cluster-policy.ts). Never reads a key
+// file, never signs, never sends.
 //
 // Usage (from scripts/devnet, after `npm ci` here and in sdk/):
 //   npx tsx verify-deploy.ts [--rpc <URL>] [--programs escrow,marketplace,...] \
@@ -19,6 +20,7 @@ import {
   fetchMarketplaceConfig,
   type ProgramIds,
 } from '../../sdk/src/index.js';
+import { LOCALNET_ONLY, isLocalnet } from './cluster-policy.js';
 import { web3 } from './web3.js';
 
 const LOADER = new web3.PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
@@ -45,7 +47,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { rpc: 'https://api.devnet.solana.com', programs: ALL, expect: {}, requireConfigs: false };
+  const args: Args = { rpc: 'https://api.devnet.solana.com', programs: ALL.filter((p) => !LOCALNET_ONLY.includes(p)), expect: {}, requireConfigs: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const v = (): string => argv[++i] ?? usage(`${a} needs a value`);
@@ -94,12 +96,21 @@ async function checkProgram(conn: InstanceType<typeof web3.Connection>, name: st
   compare('upgrade authority', new web3.PublicKey(pd.data.subarray(13, 45)), args.expect.upgrade);
 }
 
+async function checkAbsent(conn: InstanceType<typeof web3.Connection>, name: string, id: PublicKey): Promise<void> {
+  console.log(`\n${name} ${id.toBase58()} (must not be deployed here)`);
+  if (await conn.getAccountInfo(id)) fail('an account exists at this ID; this program must not run on this cluster');
+  else ok('nothing deployed');
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const conn = new web3.Connection(args.rpc, 'confirmed');
   const ids = IDL_PROGRAM_IDS;
   console.log(`BlockAssist devnet deploy check — ${args.rpc} — ${new Date().toISOString()}`);
   for (const p of args.programs) await checkProgram(conn, p, ids[p], args);
+  if (!isLocalnet(args.rpc, await conn.getGenesisHash())) {
+    for (const p of ALL.filter((x) => LOCALNET_ONLY.includes(x))) await checkAbsent(conn, `${p} program`, ids[p]);
+  }
 
   const mints: PublicKey[] = [];
   type AnyConfig = { usdcMint: PublicKey; admin?: PublicKey; mediator?: PublicKey; feeTreasury?: PublicKey };

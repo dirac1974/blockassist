@@ -120,9 +120,9 @@ Vault: the escrow PDA's associated token account for `usdc_mint`.
 ## 8. Dispute resolution path
 
 1. A party calls escrow `dispute_delivery` → Disputed, `disputed_at` set.
-2. A party opens a case in the dispute program (`open_case`, case PDA `[b"dispute", escrow]`, bond in pinned USDC). Only the escrow's customer or assistant can open it, only while the escrow is Disputed, and not while the dispute program is paused. If the assistant has a collateral account, a lock for the escrow amount (capped at the collateral vault balance) is recorded until the case settles; the assistant can withdraw collateral only down to the sum of open locks (SEC-F-004).
-3. Each party may submit an evidence hash before the evidence deadline (48 h after opening, capped at the response-window end).
-4. The mediator (admin-set, never a party) rules — not before the evidence deadline unless both parties submitted, not after the response window. The dispute program CPIs escrow `resolve_dispute` signed by the resolver PDA; the bond goes to the ruling's winner; collateral is unlocked; the case and bond vault close.
+2. A party opens a case in the dispute program (`open_case`, case PDA `[b"dispute", escrow]`, bond in pinned USDC). Only the escrow's customer or assistant can open it, only while the escrow is Disputed, not while the dispute program is paused, and not in the last 48 h of the response window (`CaseTooLate`): evidence needs at least 24 h (`MIN_EVIDENCE_WINDOW_SECS`) and the ruling another 24 h (`RULING_RESERVE_SECS`). A case can be opened while the current mediator is a party to it; the admin must then appoint another in time. If the assistant has a collateral account, a lock for the escrow amount (capped at the collateral vault balance) is recorded until the case settles; the assistant can withdraw collateral only down to the sum of open locks (SEC-F-004).
+3. Each party may submit an evidence hash before the evidence deadline (48 h after opening, but at least 24 h before the response window ends).
+4. The mediator (admin-set; a mediator who is a party is refused) rules — not before the evidence deadline unless both parties submitted, not after the response window. The dispute program CPIs escrow `resolve_dispute` signed by the resolver PDA; the bond goes to the ruling's winner; collateral is unlocked; the case and bond vault close.
 5. With no ruling by the window end: anyone calls escrow `expire_dispute` (customer refund) and dispute `close_expired_case` (bond back to the opener, collateral unlocked).
 
 ## 9. Events

@@ -15,7 +15,8 @@ import type { Dispute } from './idl/dispute.js';
 import type { Escrow } from './idl/escrow.js';
 import type { Marketplace } from './idl/marketplace.js';
 import type { Registry } from './idl/registry.js';
-import { collateralIdl, disputeIdl, escrowIdl, marketplaceIdl, registryIdl } from './idl/raw.js';
+import type { Rides } from './idl/rides.js';
+import { collateralIdl, disputeIdl, escrowIdl, marketplaceIdl, registryIdl, ridesIdl } from './idl/raw.js';
 
 export interface IdlByProgram {
   escrow: Escrow;
@@ -23,6 +24,7 @@ export interface IdlByProgram {
   collateral: Collateral;
   dispute: Dispute;
   registry: Registry;
+  rides: Rides;
 }
 export type ProgramName = keyof IdlByProgram;
 
@@ -32,6 +34,7 @@ const RAW_IDLS: { [K in ProgramName]: IdlByProgram[K] } = {
   collateral: collateralIdl,
   dispute: disputeIdl,
   registry: registryIdl,
+  rides: ridesIdl,
 };
 
 export type BlockAssistPrograms = { [K in ProgramName]: Program<IdlByProgram[K]> };
@@ -48,6 +51,7 @@ export function createPrograms(ids: ProgramIds, providerOrConnection: Provider |
     collateral: make('collateral'),
     dispute: make('dispute'),
     registry: make('registry'),
+    rides: make('rides'),
   };
 }
 

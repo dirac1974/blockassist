@@ -18,7 +18,7 @@ function find(seeds: Uint8Array[], programId: PublicKey): PublicKey {
   return PublicKey.findProgramAddressSync(seeds, programId)[0];
 }
 
-// `[b"config"]` in each of escrow, marketplace, collateral and dispute.
+// `[b"config"]` in every program except registry.
 export function configPda(programId: PublicKey): PublicKey {
   return find([s(SEEDS.config)], programId);
 }
@@ -88,6 +88,16 @@ export function collateralLockPda(ids: ProgramIds, collateral: PublicKey, caseKe
 // `[b"assistant", assistant]` (registry program).
 export function registryProfilePda(ids: ProgramIds, assistant: PublicKey): PublicKey {
   return find([s(SEEDS.assistant), assistant.toBytes()], ids.registry);
+}
+
+// `[b"ride", rider, ride_id]` (rides program).
+export function ridePda(ids: ProgramIds, rider: PublicKey, rideId: Bytes32): PublicKey {
+  return find([s(SEEDS.ride), rider.toBytes(), assertBytes32(rideId, 'rideId')], ids.rides);
+}
+
+// The ride PDA's USDC ATA holding the fare.
+export function rideVault(usdcMint: PublicKey, ride: PublicKey): PublicKey {
+  return getAssociatedTokenAddressSync(usdcMint, ride, true);
 }
 
 // `[b"__event_authority"]` (any program): signs the emit_cpi! self-invocation that carries an event.

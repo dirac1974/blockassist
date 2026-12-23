@@ -1618,6 +1618,11 @@
       "code": 6014,
       "name": "AdminIsMediator",
       "msg": "The admin and the mediator must be different keys"
+    },
+    {
+      "code": 6015,
+      "name": "CaseTooLate",
+      "msg": "Too little time is left for evidence and a ruling"
     }
   ],
   "types": [

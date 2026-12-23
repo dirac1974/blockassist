@@ -6,13 +6,14 @@
 //     (seeds [b"resolver"]); escrow verifies that PDA. No per-escrow arbiter.
 //   - DisputeConfig {admin, mediator, usdc_mint}: initialize_config is
 //     restricted to this program's upgrade authority; set_mediator/set_admin
-//     to config.admin. The mediator can never be a party to the case.
+//     to config.admin. The mediator can never rule on their own case.
 //   - Cases are keyed by the escrow account: seeds [b"dispute", escrow]. Only
 //     the escrow's customer or assistant can open one, and only while the
 //     escrow is Disputed, so a case PDA cannot be squatted.
 //
 // Flow:
-//   open_case          a party opens the case for a Disputed escrow and posts a
+//   open_case          a party opens the case for a Disputed escrow, at the
+//                      latest 48 h before the response window ends, and posts a
 //                      USDC bond (pinned mint). If the assistant has a
 //                      collateral account it is locked (collateral CPI).
 //   submit_evidence    each party may attach an evidence hash before the
@@ -58,6 +59,10 @@ declare_id!("kCLGnAmRLzKuESNXy59dmA5ry3c2ZKwP7RSfv5bj5LZ");
 
 pub const MIN_BOND_USDC_BASE: u64 = 10_000_000; // $10 at 6 decimals
 pub const EVIDENCE_WINDOW_SECS: i64 = 48 * 60 * 60;
+// A case opened late gets a shorter evidence window, never less than this...
+pub const MIN_EVIDENCE_WINDOW_SECS: i64 = 24 * 60 * 60;
+// ...so that the mediator always has this long to rule after it, even if one side stays silent.
+pub const RULING_RESERVE_SECS: i64 = 24 * 60 * 60;
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const CASE_SEED: &[u8] = b"dispute";
 pub const RESOLVER_SEED: &[u8] = b"resolver";
@@ -132,9 +137,8 @@ pub mod dispute {
             opener == escrow.customer || opener == escrow.assistant,
             DisputeError::Unauthorized
         );
-        let mediator = ctx.accounts.config.mediator;
-        require_keys_neq!(mediator, escrow.customer, DisputeError::MediatorIsParty);
-        require_keys_neq!(mediator, escrow.assistant, DisputeError::MediatorIsParty);
+        // The current mediator may be a party: `rule` refuses them, and the admin can appoint
+        // another. Refusing the case here would leave only the default refund to the customer.
         require!(bond_amount >= MIN_BOND_USDC_BASE, DisputeError::BondTooLow);
 
         let now = Clock::get()?.unix_timestamp;
@@ -143,10 +147,12 @@ pub mod dispute {
             .checked_add(DISPUTE_RESPONSE_WINDOW_SECS)
             .ok_or(DisputeError::MathOverflow)?;
         require!(now < ruling_deadline, DisputeError::RulingWindowElapsed);
-        let evidence_deadline = now
-            .checked_add(EVIDENCE_WINDOW_SECS)
-            .ok_or(DisputeError::MathOverflow)?
-            .min(ruling_deadline);
+        let last_evidence = ruling_deadline
+            .checked_sub(RULING_RESERVE_SECS)
+            .ok_or(DisputeError::MathOverflow)?;
+        let after = |window: i64| now.checked_add(window).ok_or(DisputeError::MathOverflow);
+        require!(after(MIN_EVIDENCE_WINDOW_SECS)? <= last_evidence, DisputeError::CaseTooLate);
+        let evidence_deadline = after(EVIDENCE_WINDOW_SECS)?.min(last_evidence);
 
         token::transfer(
             CpiContext::new(
@@ -762,6 +768,8 @@ pub enum DisputeError {
     Paused,
     #[msg("The admin and the mediator must be different keys")]
     AdminIsMediator,
+    #[msg("Too little time is left for evidence and a ruling")]
+    CaseTooLate,
 }
 
 #[cfg(test)]

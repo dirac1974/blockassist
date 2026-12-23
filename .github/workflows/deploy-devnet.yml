@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       programs:
-        description: 'Programs to deploy: all, or a comma list of escrow,marketplace,collateral,dispute,registry'
+        description: 'Programs to deploy: all, or a comma list of escrow,marketplace,collateral,dispute,registry (rides is refused)'
         required: true
         default: 'all'
         type: string
@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
       admin:
-        description: 'Dispute + marketplace admin public key'
+        description: 'Admin public key of all four configs'
         required: false
         default: ''
         type: string
@@ -45,6 +45,8 @@ env:
   # Same toolchain as ci-contracts.yml (see the notes there).
   RUST_TOOLCHAIN: '1.79.0'
   IDL_TOOLCHAIN: 'nightly-2025-04-01'
+  # rides is left out on purpose: no jury program exists, so nobody can decide a ride dispute that the
+  # two sides do not end themselves. deploy-programs.sh refuses it as well (docs/architecture/rides.md).
   ALL_PROGRAMS: 'escrow marketplace collateral dispute registry'
 
 jobs:
@@ -69,6 +71,9 @@ jobs:
           if [ "$list" = all ]; then list=$ALL_PROGRAMS; fi
           [ -n "$list" ] || { echo "::error::programs is empty"; exit 1; }
           for p in $list; do
+            case "$p" in
+              rides) echo "::error::rides is refused on devnet until the owner decides on the jury (docs/architecture/rides.md)"; exit 1 ;;
+            esac
             case " $ALL_PROGRAMS " in *" $p "*) ;; *) echo "::error::unknown program '$p'"; exit 1 ;; esac
           done
           for v in ADMIN MEDIATOR FEE_TREASURY; do
@@ -98,7 +103,7 @@ jobs:
           npm ci --prefix scripts/devnet
           npm ci --prefix sdk
 
-      - name: Unit-test the ID tool
+      - name: Unit-test the ID tool and the deploy rules
         working-directory: scripts/devnet
         run: npm test
 
@@ -108,7 +113,7 @@ jobs:
         working-directory: scripts/devnet
         run: |
           if [ ! -f program-ids.devnet.json ]; then
-            echo "::error::scripts/devnet/program-ids.devnet.json missing: run set-program-ids.ts with the five public keys and merge that PR first (docs/ops/devnet-deploy.md, step 6)"
+            echo "::error::scripts/devnet/program-ids.devnet.json missing: run set-program-ids.ts with the six public keys and merge that PR first (docs/ops/devnet-deploy.md, step 6)"
             exit 1
           fi
           npx tsx set-program-ids.ts --check --ids program-ids.devnet.json
@@ -290,7 +295,7 @@ jobs:
             --programs "$(echo "$PROGRAMS" | tr ' ' ',')" --expect-upgrade "$DEPLOYER" \
             --expect-admin "$ADMIN" --expect-mediator "$MEDIATOR" --expect-treasury "$FEE_TREASURY" "${require[@]}"
 
-      # SEC-002's verifier, once merged. Informational on devnet: authorities are still single-key
+      # SEC-002's verifier. Informational on devnet: authorities are still single-key
       # wallets here (the hand-over to Squads vaults is a separate runbook step).
       - name: SEC-002 authority verifier (if present)
         if: always() && steps.keys.outcome == 'success' && hashFiles('scripts/ops/verify-authorities.ts') != ''
@@ -307,5 +312,5 @@ jobs:
             --dispute "$(jq -r .dispute ../devnet/program-ids.devnet.json)" \
             --registry "$(jq -r .registry ../devnet/program-ids.devnet.json)" \
             --expect-upgrade "$DEPLOYER" --expect-mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU \
-            --allow-wallet upgrade --allow-wallet dispute-admin --allow-wallet marketplace-admin \
-            --allow-wallet mediator --allow-wallet treasury
+            --allow-wallet upgrade --allow-wallet escrow-admin --allow-wallet marketplace-admin \
+            --allow-wallet collateral-admin --allow-wallet dispute-admin --allow-wallet mediator --allow-wallet treasury

@@ -6,9 +6,11 @@
 //
 // Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
 // rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
-// lock_for_dispute / unlock_for_dispute (resolver PDA CPI) and collateral slash (halted, ADV-F-005).
+// lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
+// rides resolve_dispute (nobody can call it until a jury program exists).
 
 import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
+import { RideParty } from './accounts.js';
 import type { ProgramIds } from './config.js';
 import { assertU64 } from './money.js';
 import {
@@ -27,12 +29,14 @@ import {
   programDataPda,
   registryProfilePda,
   resolverPda,
+  ridePda,
+  rideVault,
   usdcAta,
   type Bytes32,
 } from './pda.js';
 import { buildInstruction, type ProgramName } from './programs.js';
 
-// ---------------------------------------------------------------- admin (escrow, marketplace, collateral, dispute)
+// ---------------------------------------------------------------- admin (every program but registry)
 
 // Programs with an admin-controlled config (registry has none).
 export type AdminProgram = Exclude<ProgramName, 'registry'>;
@@ -57,7 +61,7 @@ export function acceptAdminIx(program: AdminProgram, ids: ProgramIds, p: { newAd
 
 // Pause blocks only entry actions of that program (see docs/architecture/escrow-state-machine.md
 // section 11): escrow init/fund/accept, marketplace create/accept, collateral deposit, dispute
-// open_case. Exits, refunds, delivery, disputes and settlement are never paused.
+// open_case, rides book_ride. Exits, refunds, delivery, disputes and settlement are never paused.
 export function setPausedIx(
   program: AdminProgram,
   ids: ProgramIds,
@@ -519,4 +523,163 @@ export function updateProfileIx(
     { metadataHash: assertBytes32(p.metadataHash, 'metadataHash'), active: p.active },
     { assistant: p.assistant, profile: registryProfilePda(ids, p.assistant) },
   );
+}
+
+// ---------------------------------------------------------------- rides
+
+export function ridesInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; usdcMint: PublicKey; admin: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('rides', ids, 'initializeConfig', { admin: p.admin }, {
+    authority: p.authority,
+    config: configPda(ids.rides),
+    usdcMint: p.usdcMint,
+    program: ids.rides,
+    programData: programDataPda(ids.rides),
+  });
+}
+
+// payer: pays the rent and gets it back from close_ride; the rider signs but needs no SOL.
+// termsHash: sha256(32 random bytes || the agreed terms). Without the random bytes, an address or
+// a time could be guessed from it.
+export interface BookRideParams {
+  payer: PublicKey;
+  rider: PublicKey;
+  driver: PublicKey;
+  usdcMint: PublicKey;
+  rideId: Bytes32;
+  fare: bigint;
+  termsHash: Bytes32;
+  riderUsdc?: PublicKey;
+}
+
+export function bookRideIx(ids: ProgramIds, p: BookRideParams): TransactionInstruction {
+  const ride = ridePda(ids, p.rider, p.rideId);
+  return buildInstruction(
+    'rides',
+    ids,
+    'bookRide',
+    {
+      rideId: assertBytes32(p.rideId, 'rideId'),
+      driver: p.driver,
+      fare: assertU64(p.fare, 'fare'),
+      termsHash: assertBytes32(p.termsHash, 'termsHash'),
+    },
+    {
+      payer: p.payer,
+      rider: p.rider,
+      config: configPda(ids.rides),
+      ride,
+      usdcMint: p.usdcMint,
+      riderUsdc: p.riderUsdc ?? usdcAta(p.usdcMint, p.rider),
+      vaultUsdc: rideVault(p.usdcMint, ride),
+    },
+  );
+}
+
+// fare and termsHash: what the driver was shown, not what the ride account says now. The program
+// compares the two.
+export function acceptRideIx(
+  ids: ProgramIds,
+  p: { driver: PublicKey; ride: PublicKey; fare: bigint; termsHash: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction(
+    'rides',
+    ids,
+    'acceptRide',
+    { fare: assertU64(p.fare, 'fare'), termsHash: assertBytes32(p.termsHash, 'termsHash') },
+    { signer: p.driver, ride: p.ride },
+  );
+}
+
+export type RideSigner = { signer: PublicKey; ride: PublicKey };
+
+// Rider, or the driver once he has accepted, before the trip starts: full refund. A driver who has
+// arrived must wait 10 minutes first.
+export function cancelRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'cancelRide', {}, p);
+}
+// Anyone, once a ride that never started has run out of time: full refund.
+export function expireRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'expireRide', {}, p);
+}
+// Driver.
+export function markArrivedIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'markArrived', {}, p);
+}
+// Rider.
+export function startTripIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'startTrip', {}, p);
+}
+// Rider or driver; anyone 12 hours after the start. The trip then counts as ended at that time,
+// however late this is sent; to object, send openRideDisputeIx in the same transaction.
+export function endTripIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'endTrip', {}, p);
+}
+// Rider: the driver is owed the whole fare.
+export function confirmRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'confirm', {}, p);
+}
+// Anyone, when nobody objected in time.
+export function finalizeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'finalize', {}, p);
+}
+// Rider or driver. asked: how much the signer wants the rider to get back, more than 0. A report
+// that asks for nothing is a note for the app and is refused here.
+export function openRideDisputeIx(ids: ProgramIds, p: RideSigner & { asked: bigint }): TransactionInstruction {
+  return buildInstruction('rides', ids, 'openDispute', { asked: assertU64(p.asked, 'asked') }, { signer: p.signer, ride: p.ride });
+}
+// Rider or driver. refund: how much goes back to the rider.
+export function makeOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint }): TransactionInstruction {
+  return buildInstruction('rides', ids, 'makeOffer', { refund: assertU64(p.refund, 'refund') }, { signer: p.signer, ride: p.ride });
+}
+// The other side. refund: the offer the signer was shown; refused if it has changed since.
+export function acceptOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint }): TransactionInstruction {
+  return buildInstruction('rides', ids, 'acceptOffer', { refund: assertU64(p.refund, 'refund') }, { signer: p.signer, ride: p.ride });
+}
+// Rider or driver, until the dispute is settled: the other side gets the whole fare.
+export function concedeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'concede', {}, p);
+}
+// Rider or driver; anyone after 24 hours without agreement. Ends the offers. There is no jury
+// program yet, so the ride then waits for the 7-day fallback (expireRideDisputeIx).
+export function askPanelIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'askPanel', {}, p);
+}
+// Anyone, 7 days after the dispute was opened: the rider gets the highest refund the driver ever
+// offered (nothing if there was none), the driver the rest.
+export function expireRideDisputeIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'expireDispute', {}, p);
+}
+
+// Pays one side what it is owed. Anyone may send it to that side's ATA (payee); the side itself, as
+// signer, may name another of its own token accounts. 30 days after the ride was settled anyone may
+// do that, for a side that signed its ATA over to somebody else. If it owns no other token account,
+// create one with the payee as owner in the same transaction.
+export function payOutRideIx(
+  ids: ProgramIds,
+  p: RideSigner & { usdcMint: PublicKey; to: RideParty; payee: PublicKey; destination?: PublicKey },
+): TransactionInstruction {
+  const to = p.to === RideParty.Rider ? { rider: {} } : { driver: {} };
+  return buildInstruction('rides', ids, 'payOut', { to }, {
+    signer: p.signer,
+    ride: p.ride,
+    vaultUsdc: rideVault(p.usdcMint, p.ride),
+    destination: p.destination ?? usdcAta(p.usdcMint, p.payee),
+  });
+}
+
+// Anyone, once both sides are paid. payerUsdc is needed only if somebody sent tokens to the vault.
+export function closeRideIx(
+  ids: ProgramIds,
+  p: RideSigner & { usdcMint: PublicKey; payer: PublicKey; payerUsdc?: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('rides', ids, 'closeRide', {}, {
+    signer: p.signer,
+    ride: p.ride,
+    payer: p.payer,
+    vaultUsdc: rideVault(p.usdcMint, p.ride),
+    payerUsdc: p.payerUsdc ?? null,
+  });
 }

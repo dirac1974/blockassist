@@ -1,11 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
+    "ride-core",
     "programs/escrow",
     "programs/marketplace",
     "programs/collateral",
     "programs/dispute",
     "programs/registry",
+    "programs/rides",
 ]
 
 [profile.release]
