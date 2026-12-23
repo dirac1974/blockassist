@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import vectors from '../rules/vectors.json';
+import { RULES, availableActions, nextDeadline, refundFor, splitFare, step, tally, toBaseUnits } from '../src';
+import type { ProblemKind, Ride, RideEvent, RideState, Role, VoteChoice } from '../src';
+import { SECOND, accepts, errorOf, must, reports, rideIn, seats } from './helpers';
+
+const T = 1_000_000;
+const PEOPLE: Role[] = ['rider', 'driver'];
+
+describe('vectors: money', () => {
+  it.each(vectors.refunds)('$fare_cents at $refund_bps', (v) => {
+    expect(splitFare(v.fare_cents, refundFor(v.fare_cents, v.refund_bps))).toEqual({ refundCents: v.refund_cents, driverCents: v.driver_cents });
+    expect(toBaseUnits(v.refund_cents) + toBaseUnits(v.driver_cents)).toBe(toBaseUnits(v.fare_cents));
+  });
+  it.each(vectors.medians)('$name', (v) => {
+    const all: VoteChoice[] = [...v.votes_bps as VoteChoice[], ...Array<VoteChoice>(v.cannot_tell).fill('cannot_tell')];
+    const result = tally(all);
+    expect(result.ok ? result.bps : null).toBe(v.result_bps);
+    expect(result.counted).toBe(v.votes_bps.length);
+  });
+  it.each(vectors.fallbacks)('fallback: $name', (v) => {
+    let ride = rideIn('agreeing', T * SECOND, v.fare_cents);
+    for (const [by, list] of [['rider', v.rider_offers_cents], ['driver', v.driver_offers_cents]] as const) {
+      for (const refundCents of list) ride = must(ride, { type: 'offer', by, refundCents }, T * SECOND);
+    }
+    if (!v.trip_started) ride = { ...ride, startedAt: null }; // no event can lead here today, but the rule exists
+    ride = must(must(ride, { type: 'ask_panel', by: 'rider' }, T * SECOND), seats(0), T * SECOND);
+    expect(ride.settlement).toMatchObject({ how: 'fallback', refundCents: v.refund_cents, driverCents: v.driver_cents });
+  });
+});
+
+describe('vectors: clocks', () => {
+  it.each(vectors.clocks)('$name', (v) => {
+    const at = v.entered_at * SECOND;
+    let ride = rideIn(v.from as RideState, at);
+    if (v.ended_by === 'timeout') ride = must(rideIn('in_trip', at - RULES.clocks.tripTimeout * SECOND), { type: 'tick' }, at);
+    if (v.panel_round === 1) ride = must(ride, seats(1), at); // one person is not enough: redraw
+    if (v.panel_phase === 'voting') ride = must(ride, seats(5), at);
+    expect(ride.problem?.panel?.round ?? null).toBe(v.panel_round);
+
+    expect(nextDeadline(ride)).toBe(v.deadline_at * SECOND);
+    expect(must(ride, { type: 'tick' }, v.deadline_at * SECOND - 1)).toBe(ride);
+    const after = must(ride, { type: 'tick' }, v.deadline_at * SECOND);
+    expect(after).not.toBe(ride);
+    expect(after.state).toBe(v.to);
+    expect(after.settlement?.refundBps ?? null).toBe(v.refund_bps);
+  });
+
+  it('worst case ends inside the dispute deadline', () => {
+    const w = vectors.worst_case;
+    const at = (s: number) => (T + s) * SECOND;
+    let ride = rideIn('agreeing', at(0));
+    expect(ride.problem!.deadlineAt).toBe(at(w.dispute_deadline));
+    expect(nextDeadline(ride)).toBe(at(w.agree_closed));
+    for (const round of [0, 1]) {
+      const [seating, voting] = round === 0
+        ? [w.round_0_seating_closed, w.round_0_voting_closed] : [w.round_1_seating_closed, w.round_1_voting_closed];
+      ride = must(ride, { type: 'tick' }, nextDeadline(ride)!);
+      expect(ride.problem!.panel).toMatchObject({ round, phase: 'seating', phaseEndsAt: at(seating) });
+      ride = must(ride, seats(5, round * 5), at(seating) - 1);
+      expect(nextDeadline(ride)).toBe(at(voting) - 1);
+      ride = { ...ride, stateDeadlineAt: at(voting) }; // drop the one millisecond, to compare whole seconds
+    }
+    ride = must(ride, { type: 'tick' }, nextDeadline(ride)!);
+    expect(ride.settlement).toMatchObject({ how: 'fallback', at: at(w.round_1_voting_closed) });
+    expect(w.round_1_closed_with_opening).toBe(w.round_1_voting_closed + 2 * RULES.clocks.panelOpening);
+    expect(w.round_1_closed_with_opening).toBeLessThan(w.dispute_deadline);
+  });
+});
+
+describe('vectors: who may do what', () => {
+  const { states, events, people, legal } = vectors.transitions;
+  const eventFor = (name: string, by: Role): RideEvent => {
+    switch (name) {
+      case 'driver_accepts': return { ...accepts(T * SECOND), by } as RideEvent;
+      case 'start': return { type: 'pin_tried', by: by === 'rider' ? 'driver' : 'rider', matches: true } as RideEvent;
+      case 'end': return { type: 'end', by, metersFromDropoff: null };
+      case 'report': return reports(by);
+      case 'offer': return { type: 'offer', by, refundCents: 100 };
+      default: return { type: name, by } as RideEvent;
+    }
+  };
+  const cases = states.flatMap((from) => events.flatMap((event) => people.map((by) => ({ from, event, by: by as Role }))));
+
+  it('covers the full product', () => expect(cases).toHaveLength(10 * 11 * 2));
+
+  it.each(cases)('$from, $event by $by', ({ from, event, by }) => {
+    let ride = rideIn(from as RideState, T * SECOND);
+    if (from === 'agreeing') for (const who of PEOPLE) ride = must(ride, { type: 'offer', by: who, refundCents: 355 }, T * SECOND);
+    const now = (T + RULES.clocks.driverMayLeaveAfter) * SECOND; // searching ends after 300 s, so it gets no wait
+    const when = from === 'arrived' ? now : T * SECOND;
+    const expected = legal.find((l) => l.from === from && l.event === event && l.by === by);
+    const result = step(ride, eventFor(event, by), when);
+    if (!expected) {
+      const known = legal.some((l) => l.from === from && l.event === event);
+      expect(result).toEqual({ ok: false, error: known ? 'wrong_person' : 'not_allowed_now' });
+      return;
+    }
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.ride.state).toBe(expected.to);
+    if (expected.refund_bps !== null) expect(result.ride.settlement?.refundBps).toBe(expected.refund_bps);
+    if (event === 'accept_offer') expect(result.ride.settlement).toMatchObject({ how: 'agreed', refundCents: 355, refundBps: null });
+  });
+
+  it('lists exactly the rows of ride-rules.json', () => {
+    const bySomeone = (by: string): string[] => (by === 'other side' ? PEOPLE : by.split('|').filter((p) => (PEOPLE as string[]).includes(p)));
+    const fromTable = RULES.transitions.flatMap((t) => t.from.split('|').flatMap((from) => bySomeone(t.by).map((by) => `${from} ${t.event} ${by} ${t.to}`)));
+    expect(legal.map((l) => `${l.from} ${l.event} ${l.by} ${l.to}`).sort()).toEqual(fromTable.sort());
+    expect(states).toEqual(RULES.states);
+  });
+
+  it('availableActions agrees with step, for both people in every state', () => {
+    for (const { from, event, by } of cases) {
+      const ride = rideIn(from as RideState, T * SECOND);
+      const real = eventFor(event, by);
+      const actor = (real as { by: Role }).by;
+      const offered = availableActions(ride, actor, T * SECOND) as string[];
+      expect([from, real.type, actor, offered.includes(real.type)]).toEqual([from, real.type, actor, errorOf(ride, real, T * SECOND) === null]);
+    }
+  });
+});
+
+describe('vectors: guards', () => {
+  const g = vectors.guards;
+  it('driver waits before leaving', () => {
+    const v = g.driver_leaves_after_arriving;
+    const ride = rideIn('arrived', v.arrived_at * SECOND);
+    const leave: RideEvent = { type: 'cancel', by: 'driver' };
+    expect(errorOf(ride, leave, v.refused_until * SECOND)).toBe(v.error);
+    expect(availableActions(ride, 'driver', v.refused_until * SECOND)).not.toContain('cancel');
+    expect(must(ride, leave, v.allowed_from * SECOND)).toMatchObject({ state: 'cancelled', cancelledBy: 'driver' });
+  });
+  it('wrong PINs lock the start, and the rider still leaves free', () => {
+    const at = T * SECOND;
+    let ride: Ride = rideIn('arrived', at);
+    for (let i = 1; i <= g.wrong_pins.allowed; i++) {
+      ride = must(ride, { type: 'pin_tried', by: 'driver', matches: false }, at);
+      expect(ride).toMatchObject({ state: 'arrived', pinAttempts: i });
+    }
+    for (const matches of [true, false]) expect(errorOf(ride, { type: 'pin_tried', by: 'driver', matches }, at)).toBe(g.wrong_pins.error_after);
+    expect(must(ride, { type: 'cancel', by: 'rider' }, at).settlement).toMatchObject({ refundCents: 1420, driverCents: 0 });
+  });
+  it('offers are whole cents within the fare, and only the other side accepts', () => {
+    const ride = rideIn('agreeing', T * SECOND, g.offers.fare_cents);
+    for (const by of PEOPLE) {
+      for (const refundCents of g.offers.accepted_cents) expect(errorOf(ride, { type: 'offer', by, refundCents }, T * SECOND)).toBeNull();
+      for (const refundCents of [...g.offers.refused_cents, 1.5, NaN]) expect(errorOf(ride, { type: 'offer', by, refundCents }, T * SECOND)).toBe(g.offers.error);
+      expect(errorOf(ride, { type: 'accept_offer', by }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
+      const offered = must(ride, { type: 'offer', by, refundCents: 100 }, T * SECOND);
+      expect(errorOf(offered, { type: 'accept_offer', by }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
+    }
+  });
+  it.each(g.report_kinds)('report $kind', ({ kind, to }) => {
+    const ride = rideIn('ended', T * SECOND);
+    const result = step(ride, reports('rider', { kind: kind as ProblemKind, askedCents: null }), T * SECOND);
+    expect(result.ok ? result.ride.state : null).toBe(to);
+  });
+});
