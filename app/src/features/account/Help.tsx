@@ -6,6 +6,7 @@ import { useActiveRide, useMe, useMyRides, useServices } from '@/state';
 import { Button, List, ListRow, Notice, Screen, Section, Text, TextField, size, space, useTheme } from '@/ui';
 import { isWeb } from '@/ui/theme';
 import { EMERGENCY, openPhoneApp, smsUrl } from './phoneApps';
+import { linesFor } from './linesFor';
 import { Steps } from './Steps';
 
 // A problem can be reported from the moment a driver is on the way until the fare is settled.
@@ -66,8 +67,8 @@ function TextPeople({ practice }: { practice: boolean }) {
   const [edited, setEdited] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
   const message = edited ?? suggested;
-  // Browsers do not grow a text box with its words, and a cut-off message cannot be checked before sending.
-  const lines = Math.ceil(message.length / Math.max(8, (Math.min(width, size.dock) - 90) / (10.5 * webScale))) + 1;
+  // Newer browsers grow a text box with its words (ui/webStyles.ts). For the others, count the lines: a cut-off message cannot be checked before sending.
+  const lines = linesFor(message, (Math.min(width, size.dock) - 90) / (11.5 * webScale)) + 1;
   const send = (phone: string | null) => { setOpened(true); openPhoneApp(smsUrl(phone, message)); };
   return (
     <Section title={t('help.text')}>

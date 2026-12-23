@@ -18,6 +18,7 @@ export function useWebStyles() {
       [role=heading]:focus-visible, main:focus-visible, [data-focus=none]:focus-visible { outline: none !important; box-shadow: none; }
       [data-focus=inside]:focus-visible { outline-offset: -4px; box-shadow: none; }
       input::placeholder, textarea::placeholder { color: ${c.soft}; opacity: 1; }
+      textarea { field-sizing: content; }
       ::selection { background: ${c.you}; color: ${c.onYou}; }
     `;
   }, [c, dark]);
