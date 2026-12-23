@@ -91,7 +91,8 @@ export function wordsOnScreen() {
   }
   for (const el of document.querySelectorAll('[aria-label], [placeholder], [alt], [title]')) {
     if (!seen(el)) continue;
-    for (const name of ['aria-label', 'placeholder', 'alt', 'title']) if (el.getAttribute(name)?.trim()) said.add(el.getAttribute(name).trim());
+    const names = el.closest('[aria-hidden=true]') ? ['placeholder', 'title'] : ['aria-label', 'placeholder', 'alt', 'title']; // nobody hears the others
+    for (const name of names) if (el.getAttribute(name)?.trim()) said.add(el.getAttribute(name).trim());
   }
   for (const el of document.querySelectorAll('input, textarea')) if (seen(el) && el.value.trim()) said.add(el.value.trim());
   return [...said];
