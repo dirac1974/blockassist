@@ -48,13 +48,13 @@ export default [
       await p.page.getByRole('group', { name: /^Map for choosing/ }).focus();
       await p.page.keyboard.press('ArrowRight');
       await p.tap('Pick me up here');
-      await p.heading('To Sunrise Hospital').waitFor();
+      await p.heading('Your ride to Sunrise Hospital').waitFor();
       await p.tap(/^Back$/);
       await p.tap('Choose another place');
       await p.tap(/^Home/);
       await p.heading('Pick you up here?').waitFor();
       await p.tap('Yes, pick me up here');
-      await p.heading('To Sunrise Hospital').waitFor();
+      await p.heading('Your ride to Sunrise Hospital').waitFor();
       await p.reads('This price will not change.');
       const [price] = await p.amounts();
       await p.tap(/^Do you need help/);

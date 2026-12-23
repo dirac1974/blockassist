@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { HERE, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { DECIDED, HERE, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
 
 export default [
   {
@@ -21,7 +21,7 @@ export default [
       await p.heading('Pick you up here?').waitFor();
       await p.reloadsTheSame('pickup');
       await p.tap('Yes, pick me up here');
-      await p.heading('To Home').waitFor();
+      await p.heading('Your ride home').waitFor();
       await p.reads('This price will not change.');
       await p.reloadsTheSame('price');
       await p.tap('Book this ride');
@@ -34,7 +34,7 @@ export default [
       await p.at(live);
       await skipTo(p, HERE);
       await p.reloadsTheSame('driver is here');
-      await skipTo(p, 'On the way to Home');
+      await skipTo(p, 'On the way home');
       await p.reloadsTheSame('in the car');
       await skipTo(p, 'Your ride has ended.');
       await p.reloadsTheSame('ended');
@@ -59,7 +59,7 @@ export default [
       await p.reloadsTheSame('finding neighbors');
       await skipTo(p, /Your neighbors are deciding|Too few/);
       await p.reloadsTheSame('neighbors deciding');
-      if (await p.has('Skip the wait')) await skipTo(p, /Your neighbors decided|Too few/);
+      if (await p.has('Skip ahead')) await skipTo(p, DECIDED);
       await p.reloadsTheSame('decided');
       await p.tap('See the receipt');
       await p.heading('Receipt').waitFor();

@@ -6,7 +6,7 @@ export default [
     name: 'Addresses and rides that do not exist',
     async go(run) {
       const p = await run.person();
-      for (const path of ['/ride', '/me', '/rides', '/ride/price', '/drive', '/drive/earnings']) { // before the first visit is over
+      for (const path of ['/ride', '/me', '/rides', '/ride/price', '/drive', '/drive/earnings', '/review', '/review/nope', '/community']) { // before the first visit is over
         await p.open(path);
         await p.at('/welcome');
         await p.heading('A ride at one fixed price.').waitFor();

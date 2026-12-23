@@ -1,6 +1,6 @@
 // Somebody using the app in one tab: finds things by what they say, as a person does, and looks at every screen.
 import assert from 'node:assert/strict';
-import { look, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
+import { look, outOfSight, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
 import { bannedWords, englishLeftovers } from './words.mjs';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -127,6 +127,22 @@ export class Person {
   /** Movement starts a moment after a page opens, so where there is any, watch a little longer. */
   still() { return this.page.evaluate(still, this.motion === 'reduce' ? 4 : 16); }
 
+  /** Where a control is, in whole pixels. */
+  async box(name) {
+    const { x, y, width, height } = await this.control(name).first().boundingBox();
+    return [x, y, width, height].map(Math.round);
+  }
+
+  /** Fails unless each of these is completely on the screen, with nothing over it and without scrolling. */
+  async inSight(things) {
+    for (const [what, where] of Object.entries(things)) {
+      this.run.step(`in sight: ${what} on ${this.path()}`);
+      const why = await where.filter({ visible: true }).first().evaluate(outOfSight);
+      const { width, height } = this.page.viewportSize();
+      assert.equal(why, null, `${what} is not in sight at ${width}x${height}: ${why}`);
+    }
+  }
+
   /** Waits for the screen with this heading, then looks at it closely. */
   async see(name, heading, options = {}) {
     this.run.step(`see ${name}`);
@@ -155,7 +171,7 @@ export class Person {
     const { page, run } = this;
     if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(run.axeSource);
     const found = await page.evaluate(async (tags) => {
-      const { violations } = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], rules: { 'target-size': { enabled: true } } });
+      const { violations } = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], rules: { 'target-size': { enabled: true }, 'label-content-name-mismatch': { enabled: false } } });
       return violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => n.html.replace(/ class="[^"]*"| style="[^"]*"/g, '').slice(0, 110)) }));
     }, AXE_TAGS);
     return found.map((v) => `axe ${v.id} (${v.help}) x${v.nodes.length}: ${v.nodes[0]}`);

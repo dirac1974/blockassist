@@ -14,6 +14,19 @@ const { FAMILIAR_PLACES, LANDMARKS } = await load('adapters/geo/places.data.ts')
 /** Names and addresses of places are the same in every language. Longest first, so a name inside another one is not cut out of it. */
 export const places = [...FAMILIAR_PLACES.flatMap((p) => [p.name, p.detail]), ...LANDMARKS.map((p) => p.name), 'Oakey Blvd', 'Decatur Blvd'].sort((a, b) => b.length - a.length);
 
+const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const placeWords = [...places, 'Pancakes'].map(plain); // the last one is a name a journey gives to a place
+
+/** What an address must not tell whoever sees the browser's history: a phone number, a spot on the map or a place. */
+export function privateIn(url) {
+  const { pathname, search, hash } = new URL(url);
+  const said = decodeURIComponent((pathname + search + hash).replaceAll('+', ' '));
+  if (/\d{3}\D{0,3}\d{3}\D?\d{4}/.test(said)) return 'a phone number';
+  if (/-?\d{1,3}\.\d{3,}/.test(said)) return 'coordinates';
+  const place = placeWords.find((name) => ` ${plain(said)} `.includes(` ${name} `));
+  return place ? `the place "${place}"` : null;
+}
+
 // docs/rides/SPEC.md, "Never". The page about money is the one exception.
 const NEVER_SHOW = ['usdc', 'tokens?', 'wallets?', 'escrow', 'blockchains?', 'gas', 'transactions?', 'signatures?', 'hash(es)?', 'smart contracts?', 'jurors?', 'mediators?', 'disputes?', 'bonds?', 'governance', 'devnet',
   'billeteras?', 'cadena de bloques', 'transacci[oó]n(es)?', 'firma digital', 'contratos? inteligentes?', 'jurados?', 'mediador(es)?', 'disputas?', 'gobernanza'];

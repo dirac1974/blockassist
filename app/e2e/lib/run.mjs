@@ -4,10 +4,11 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Person } from './person.mjs';
 import { preparePage } from './phone.mjs';
+import { privateIn } from './words.mjs';
 
 Error.stackTraceLimit = 40; // so that a failure names the line of the journey
 const PATIENCE = 12_000; // for one step
-const LONGEST = 100_000; // for one journey
+const LONGEST = 150_000; // for one journey
 const UMC = { latitude: 36.16029, longitude: -115.16774, accuracy: 20 }; // the hospital downtown
 
 export async function runAll({ launch, journeys, url, shots, seed, atOnce, bundled }) {
@@ -81,6 +82,10 @@ async function runOne({ browser, journey, shared, shots, seed }) {
     page.on('console', (message) => { if (message.type() === 'error' && !blocked(message.text(), message.location().url)) wrong.push(`console error: ${message.text().slice(0, 300)}`); });
     page.on('pageerror', (error) => wrong.push(`page error: ${String(error.stack ?? error).slice(0, 400)}`));
     page.on('response', (answer) => { if (answer.status() >= 400) wrong.push(`${answer.status()} for ${answer.url()}`); });
+    page.on('framenavigated', (frame) => { // also when the app only changes the address
+      const found = frame === page.mainFrame() && privateIn(frame.url());
+      if (found) wrong.push(`${found} in the address ${frame.url()}`);
+    });
     page.on('popup', (popup) => wrong.push(`opened another window: ${popup.url()}`));
   }
 

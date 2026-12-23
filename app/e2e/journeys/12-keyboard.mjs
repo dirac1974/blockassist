@@ -19,8 +19,8 @@ export default [
       await p.pressOn('Yes, pick me up here');
       await p.pressOn('Book this ride');
       await p.heading('Looking for a driver').waitFor();
-      for (const heading of [ON_THE_WAY, HERE, 'On the way to Home', 'You have arrived.']) {
-        await p.pressOn('Skip the wait');
+      for (const heading of [ON_THE_WAY, HERE, 'On the way home', 'You have arrived.']) {
+        await p.pressOn('Skip ahead');
         await p.heading(heading).waitFor();
       }
       await p.pressOn('All good, pay the driver');

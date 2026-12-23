@@ -12,6 +12,13 @@ export function look({ small, large }) {
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const alpha = (color) => { const n = color.match(/[\d.]+/g) ?? []; return color === 'transparent' ? 0 : n.length > 3 ? Number(n[3]) : 1; };
   const width = document.documentElement.clientWidth;
+  const onlyLetters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const lettersOf = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let all = '';
+    while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[aria-hidden=true], svg')) all += walker.currentNode.data;
+    return onlyLetters(all);
+  };
 
   // --- Nothing scrolls sideways ---
   for (const el of document.querySelectorAll('*')) {
@@ -27,6 +34,9 @@ export function look({ small, large }) {
     const box = el.getBoundingClientRect();
     const name = short(el.getAttribute('aria-label') || el.textContent || el.tagName);
     if (box.left < -1 || box.right > width + 1) say('control off the side', `"${name}" from ${Math.round(box.left)} to ${Math.round(box.right)} of ${width}`);
+    // Instead of axe's own rule, which trips over a missing space: who says what they see has to reach the control.
+    const seenWords = el.matches('input, textarea') ? '' : lettersOf(el); // what is typed into a box is not its name
+    if (el.hasAttribute('aria-label') && !onlyLetters(el.getAttribute('aria-label')).includes(seenWords)) say('name without the words on it', `"${name}" shows "${short(el.textContent)}"`);
     if (small.some((s) => el.matches(s))) continue;
     if (box.width < 55.5 || box.height < 55.5) say('small control', `"${name}" is ${box.width.toFixed(0)}x${box.height.toFixed(0)}`);
   }
@@ -79,6 +89,25 @@ export function look({ small, large }) {
 
   if (!document.title.trim()) say('page title', 'is empty');
   return large ? wrong.map((w) => `at 360 wide with 200% text, ${w}`) : wrong;
+}
+
+/** Why this element cannot be seen completely right now, or null. */
+export function outOfSight(el) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const alone = el.childElementCount === 0 && el.textContent.trim(); // words: measured by their lines, not by a box that may be wider
+  const rects = alone ? [...range.getClientRects()] : [el.getBoundingClientRect()];
+  if (!rects.some((r) => r.width && r.height)) return 'it has no size';
+  for (const r of rects) {
+    if (r.top < -1 || r.left < -1 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1) return `it reaches from ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`;
+    for (const x of [0.05, 0.5, 0.95]) {
+      for (const y of [0.15, 0.85]) {
+        const top = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y);
+        if (top && !el.contains(top) && !top.contains(el)) return `something lies over it at ${Math.round(r.top + r.height * y)} of ${innerHeight}: "${(top.getAttribute('aria-label') ?? top.textContent).slice(0, 40)}"`;
+      }
+    }
+  }
+  return null;
 }
 
 /** Every word a person sees or hears on this screen: text, names of controls, pictures and boxes, and the page title. */

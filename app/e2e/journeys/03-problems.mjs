@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { DAY, moveIn, nextRide, rideHome } from '../lib/ways.mjs';
+import { DAY, DECIDED, moveIn, nextRide, rideHome } from '../lib/ways.mjs';
 
 const WAITING = /^Waiting for/;
 const OFFERS = /offers \$[\d.]+ back$/;
 const AGREED = /^You and \w+ agreed$/;
-const DECIDED = /^Your neighbors decided$|^Too few neighbors answered$/;
+const SAID_NO = / does not agree$/;
 
 /** Reports a ride that ended too early and asks for what the app suggests. `closely`: looks at every page. */
 async function reportShortRide(p, { closely, words = 'The driver stopped too early.' }) {
@@ -58,14 +58,15 @@ async function agree(p) {
     await nextRide(p, 'Dropped off too early');
     await rideHome(p, 'Your ride has ended.');
     const fare = await reportShortRide(p, { closely: ride === 1 });
-    await p.changes(() => p.tap('Skip the wait'));
-    if (await p.heading(WAITING).count()) { // words, but no amount yet: ask for the least there is
+    await p.changes(() => p.tap('Skip ahead'));
+    if (await p.heading(WAITING).or(p.heading(SAID_NO)).count()) { // words, but no amount yet: ask for the least there is
+      if (await p.heading(SAID_NO).count()) await p.see('problem-said-no', SAID_NO);
       await p.tap('Change what I ask for');
       await p.see('problem-other-amount', 'How much back would be fair?');
       await p.page.getByRole('radio', { name: /\$/ }).filter({ hasNotText: '$0.00' }).first().click();
       await p.tap(/^Send to/);
       await p.heading('How much back would be fair?').waitFor({ state: 'hidden' });
-      await p.changes(() => p.tap('Skip the wait'));
+      await p.changes(() => p.tap('Skip ahead'));
     }
     if (await p.heading(OFFERS).count()) {
       await p.see('problem-their-offer', OFFERS);
@@ -107,7 +108,7 @@ export default [
       await p.see('problem-finding-neighbors', 'Finding five neighbors');
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) {
         if (await p.heading('Your neighbors are deciding').count()) await p.see('problem-neighbors-deciding', 'Your neighbors are deciding');
-        await p.changes(() => p.tap('Skip the wait'));
+        await p.changes(() => p.tap('Skip ahead'));
       }
       await p.see('problem-decided', DECIDED);
       const result = await shares(p);

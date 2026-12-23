@@ -23,7 +23,7 @@ export default [
       await cancel(p, 'cancelled');
       await p.reloadsTheSame('cancelled');
       await p.tap('Book this ride again');
-      await p.heading('To Home').waitFor();
+      await p.heading('Your ride home').waitFor();
       await p.tap('Book this ride');
       await skipTo(p, ON_THE_WAY);
       await cancel(p, 'cancelled-on-the-way');
@@ -33,7 +33,7 @@ export default [
       await cancel(p, 'cancelled-at-the-car');
       await p.tap('Back to the start');
       await bookHome(p);
-      await skipTo(p, 'On the way to Home');
+      await skipTo(p, 'On the way home');
       assert.equal(await p.has('Cancel this ride'), false, 'a ride can be cancelled on the road');
       await p.open('/rides');
       await p.see('my-rides-cancelled', 'My rides');
@@ -47,11 +47,11 @@ export default [
       await moveIn(p);
       await nextRide(p, 'No driver is found');
       await bookHome(p);
-      await p.tap('Skip the wait');
+      await p.tap('Skip ahead');
       await p.see('nobody-available', 'No driver could come');
       await p.reads('Nothing was charged.');
       await p.tap('Book this ride again');
-      await p.heading('To Home').waitFor();
+      await p.heading('Your ride home').waitFor();
       await p.tap('Book this ride');
       await skipTo(p, ON_THE_WAY);
     },
@@ -80,7 +80,7 @@ export default [
       await mistype(5);
       await p.see('live-locked', 'This ride cannot start');
       await p.reads(/Do not get in/);
-      assert.equal(await p.has('Skip the wait'), false);
+      assert.equal(await p.has('Skip ahead'), false);
       await p.tap('Cancel this ride');
       await p.tap('Yes, cancel the ride');
       await p.heading('You cancelled this ride').waitFor();

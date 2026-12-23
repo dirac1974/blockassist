@@ -24,11 +24,10 @@ export default [
       await b.tap(/^How fast time goes/);
       await b.tap('60 times faster', 'radio');
       await b.tap('Close');
+      await b.tab('Ride');
+      await b.heading('Where to?').waitFor();
       await a.tap('Book this ride again');
       await a.tap('Book this ride');
-      await a.at(/^\/ride\/live\//);
-      await b.open('/');
-      await b.at(a.path());
       await Promise.all([a, b].map((tab) => tab.heading('You have arrived.').waitFor({ timeout: 45_000 })));
       assert.equal(a.path(), b.path());
       await b.tap('All good, pay the driver');

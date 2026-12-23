@@ -40,13 +40,18 @@ export default [
       assert.ok(!/The middle|Rider gets back/.test(await p.allText()), 'other answers show before voting ends');
       await p.reloadsTheSame('answer sent');
 
-      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) await p.changes(() => p.tap('Skip the wait'));
+      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) await p.changes(() => p.tap('Skip ahead'));
       await p.see('review-result', DECIDED);
       const text = await p.allText();
       const [, back, driver] = text.match(/Rider gets back \| (\$[\d.]+).*?Driver gets \| (\$[\d.]+)/) ?? assert.fail(`no split in: ${text}`);
       assert.equal(cents(back) + cents(driver), fare, 'the two parts are not the fare');
 
-      await p.tap('See other reviews');
+      await p.tap(/^Back$/); // to the list, not to the question that is already answered
+      await p.at('/review');
+      await p.open(first);
+      await p.tap('Done');
+      await p.heading('Where to?').waitFor();
+      await p.tap(/^Your neighbors need a fair decision/);
       await p.heading('Your neighbors need a fair decision').waitFor();
       await p.reads('Your ride credit so far');
       await waiting.first().click();
