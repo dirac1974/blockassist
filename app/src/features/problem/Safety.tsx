@@ -1,6 +1,71 @@
-import { Text } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Platform, View } from 'react-native';
+import { availableActions, formatUsd } from '@blockassist/core';
+import { useT } from '@/i18n';
+import { useMe, useNow, useRide, useServices } from '@/state';
+import { Button, ConfirmDialog, Notice, Screen, Section, Text, space } from '@/ui';
+import { CALL_911, textLink } from './callLinks';
+import { LinkButton } from './LinkButton';
+import { nameOf, otherSide, sideOf } from './sides';
+import { TroubleNotice } from './TroubleNotice';
+import { useAct } from './useAct';
 
-// Placeholder until the feature owner writes it.
-export default function Screen() {
-  return <Text>problem/Safety</Text>;
+/** A mouse and no touch screen: probably a computer that cannot call. The link stays anyway, because this is only a guess. */
+const looksLikeComputer = (): boolean => Platform.OS === 'web' && typeof matchMedia !== 'undefined' && !matchMedia('(any-pointer: coarse)').matches;
+const isApple = (): boolean => Platform.OS === 'ios' || (Platform.OS === 'web' && typeof navigator !== 'undefined' && /iPhone|iPad|Macintosh/.test(navigator.userAgent));
+
+/** Words and order are fixed in docs/rides/SPEC.md. It works without a ride too: calling comes first. */
+export default function Safety() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const t = useT('problem');
+  const ride = useRide(id);
+  const me = useMe();
+  const now = useNow();
+  const { safetyTeam } = useServices().network.capabilities();
+  const { act, busy, trouble } = useAct(id);
+  const [asking, setAsking] = useState(false);
+  const [computer] = useState(looksLikeComputer);
+
+  const role = ride ? sideOf(ride, me?.id) : 'rider';
+  const held = ride?.state === 'safety_hold';
+  const mayReport = ride !== null && availableActions(ride, role, now).includes('safety_report');
+  const amount = formatUsd(ride?.quote.totalCents ?? 0);
+  const goBack = () => (held || !router.canGoBack() ? router.replace('/') : router.back());
+
+  return (
+    <Screen key={held ? 'held' : 'open'} back help={false} title={t('danger.title')} footer={<Button kind="secondary" label={t('danger.back')} onPress={goBack} />}>
+      <View style={{ gap: space.sm }}>
+        <LinkButton kind="danger" icon="phone" href={CALL_911} label={t('danger.call')} testID="call-911" />
+        <Text variant="small">{t('danger.callNote')}</Text>
+        {computer ? <Text variant="smallBold">{t('danger.computer')}</Text> : null}
+      </View>
+      {held ? <Notice kind="danger" live title={t('danger.held')}>{t('danger.heldBody', { amount })}</Notice> : null}
+      <View style={{ gap: space.sm }}>
+        <LinkButton kind="secondary" icon="message" href={textLink((me?.people ?? []).map((p) => p.phone), t('danger.textWords'), isApple())} label={t('danger.text')} testID="text-people" />
+        <Text variant="small">{t('danger.textNote')}</Text>
+      </View>
+      {safetyTeam ? null : <Notice kind="warn" title={t('danger.practice')}>{t('danger.practiceBody')}</Notice>}
+      <TroubleNotice trouble={trouble} name="" />
+      {mayReport ? (
+        <Section>
+          <Button kind="secondary" label={t('danger.report')} onPress={() => setAsking(true)} />
+          <Text variant="small">{t('danger.reportBody', { amount })}</Text>
+        </Section>
+      ) : null}
+      {ride ? (
+        <ConfirmDialog
+          open={asking}
+          title={t('danger.confirmTitle')}
+          body={t('danger.confirmBody', { amount, name: nameOf(ride, otherSide(role)) })}
+          confirmLabel={t('danger.confirmYes')}
+          cancelLabel={t('danger.confirmNo')}
+          loading={busy}
+          onConfirm={() => void act({ type: 'safety_report', by: role }).then(() => setAsking(false))}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
+    </Screen>
+  );
 }

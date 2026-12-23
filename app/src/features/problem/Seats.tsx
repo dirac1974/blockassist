@@ -1,0 +1,33 @@
+import { View } from 'react-native';
+import { RULES, type Panel } from '@blockassist/core';
+import { useT } from '@/i18n';
+import { Icon, Text, radius, space, useTheme } from '@/ui';
+
+/** Five places. A green sign is a neighbor who said yes; a dashed one is still being asked. Never anything about answers. */
+export function Seats({ panel }: { panel: Panel }) {
+  const { c } = useTheme();
+  const t = useT('problem');
+  const total = RULES.panel.seats;
+  const count = panel.seats.length;
+  return (
+    <View style={{ gap: space.md }}>
+      <View aria-hidden style={{ flexDirection: 'row', gap: space.sm }}>
+        {Array.from({ length: total }, (_, i) => {
+          const taken = i < count;
+          return (
+            <View
+              key={i}
+              style={{
+                flex: 1, height: 60, borderRadius: radius.plate, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: taken ? c.sign : c.panel, borderWidth: 2, borderStyle: taken ? 'solid' : 'dashed', borderColor: taken ? c.goEdge : c.line,
+              }}
+            >
+              <Icon name="user" color={taken ? 'onSign' : 'line'} size={30} />
+            </View>
+          );
+        })}
+      </View>
+      <Text variant="bodyBold">{count === 0 ? t('panel.asking') : t('panel.seats', { count, total })}</Text>
+    </View>
+  );
+}
