@@ -39,7 +39,7 @@ async function people() {
   await tap(rider, /^Home/);
   await tap(rider, 'Yes, pick me up here');
   await tap(rider, 'Book this ride');
-  for (const next of [/away$|almost here$/, /is here$/, /^On the way/, 'You have arrived.']) { await tap(rider, 'Skip the wait'); await heading(rider, next); }
+  for (const next of [/away$|almost here$/, /is here$/, /^On the way/, 'You have arrived.']) { await tap(rider, 'Skip ahead'); await heading(rider, next); }
   const id = new URL(rider.url()).pathname.split('/').pop();
   const arrived = await saved(rider);
   await tap(rider, 'All good, pay the driver');

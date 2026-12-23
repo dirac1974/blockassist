@@ -7,9 +7,9 @@ export const isWeb = Platform.OS === 'web';
 const LOADED: Record<Family, string> = {
   sign: 'Overpass_800ExtraBold',
   signBold: 'Overpass_700Bold',
-  text: 'AtkinsonHyperlegibleNext_400Regular',
-  textBold: 'AtkinsonHyperlegibleNext_700Bold',
-  textHeavy: 'AtkinsonHyperlegibleNext_800ExtraBold',
+  text: 'AtkinsonPlainZero_400Regular',
+  textBold: 'AtkinsonPlainZero_700Bold',
+  textHeavy: 'AtkinsonPlainZero_800ExtraBold',
 };
 const SYSTEM_WEIGHT: Record<Family, TextStyle['fontWeight']> = { sign: '800', signBold: '700', text: '400', textBold: '700', textHeavy: '800' };
 

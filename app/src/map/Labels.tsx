@@ -2,7 +2,6 @@ import type { LngLat } from '@blockassist/core';
 import { useEffect, useMemo, useState } from 'react';
 import Svg, { G, Text as SvgText } from 'react-native-svg';
 import { lengthMeters, positionAtMeters } from '../adapters/geo/geometry';
-import { CREDIT_HEIGHT } from './Attribution';
 import { middle, toWorld, type Camera, type Frame } from './camera';
 import { chooseLabels, LANDMARK_TEXT, ROAD_TEXT, type Blocked } from './chooseLabels';
 import type { MapColors } from './palette';
@@ -13,10 +12,10 @@ import { guessWidth, type MapSign } from './Signs';
 const CELL = 160; // px
 const REST = 140; // ms
 
-interface Props { camera: Camera; frame: Frame; route: readonly LngLat[]; signs: readonly MapSign[]; colors: MapColors; roadFont: string; placeFont: string }
+interface Props { camera: Camera; frame: Frame; route: readonly LngLat[]; signs: readonly MapSign[]; colors: MapColors; floor: number; roadFont: string; placeFont: string }
 
 // Main road names and landmarks, the same over the drawn map and the tiles.
-export function Labels({ camera, frame, route, signs, colors, roadFont, placeFont }: Props) {
+export function Labels({ camera, frame, floor, route, signs, colors, roadFont, placeFont }: Props) {
   const { center, zoom } = camera;
   const { width, height, padding } = frame;
   const scale = 2 ** (zoom - DRAWN_ZOOM);
@@ -49,12 +48,12 @@ export function Labels({ camera, frame, route, signs, colors, roadFont, placeFon
     return chooseLabels(
       {
         left: (padding.left + 8 - left) / scale, top: (padding.top + 8 - top) / scale,
-        right: (width - padding.right - 8 - left) / scale, bottom: (height - padding.bottom - CREDIT_HEIGHT - top) / scale,
+        right: (width - padding.right - 8 - left) / scale, bottom: (height - floor - top) / scale,
       },
       zoom, scale, blocked,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Math.round(cell.x / CELL), Math.round(cell.y / CELL), Math.round(zoom * 2), rested, frame, route, signKey]);
+  }, [Math.round(cell.x / CELL), Math.round(cell.y / CELL), Math.round(zoom * 2), rested, frame, floor, route, signKey]);
 
   return (
     <Svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }} aria-hidden>

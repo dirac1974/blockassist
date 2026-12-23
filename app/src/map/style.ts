@@ -29,6 +29,8 @@ function signName(): ExpressionSpecification {
   return ['let', 'bare', bare, short] as unknown as ExpressionSpecification;
 }
 
+export const TILES_URL = 'https://tiles.openfreemap.org/planet';
+
 // Our own map: quiet land and white roads. No glyph or sprite server is
 // named, so MapLibre draws the letters with the app's own fonts and tells no further host anything.
 export function mapStyle(colors: MapColors, roadFont: string): StyleSpecification {
@@ -62,7 +64,7 @@ export function mapStyle(colors: MapColors, roadFont: string): StyleSpecificatio
   return {
     version: 8,
     sources: {
-      tiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      tiles: { type: 'vector', url: TILES_URL },
       route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [

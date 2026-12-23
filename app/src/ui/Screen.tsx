@@ -9,7 +9,7 @@ import { StreetBackdrop } from './StreetBackdrop';
 import { Text } from './Text';
 import { isWeb, useTheme } from './theme';
 import { radius, size, space } from './tokens';
-import { useTitleFocus } from './useTitleFocus';
+import { pageSubject, useTitleFocus } from './useTitleFocus';
 
 /** On wide windows the tab bar floats over the bottom of the panel; pages leave it this much room. */
 export const TabBarSpace = createContext(0);
@@ -37,6 +37,8 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
   const [buttonsHeight, setButtonsHeight] = useState(0);
   const titleRef = useTitleFocus();
   const scroller = useKeyboardScroll();
+  const subject = title && pageSubject(title);
+  useEffect(() => { scroller.ref.current?.scrollTo({ y: 0, animated: false }); }, [subject, scroller.ref]); // a live page that moved on starts at its top
 
   const mapAbove = Boolean(map) && !wide;
   // Very large text or a phone on its side: let everything scroll instead of pinning parts of the page.

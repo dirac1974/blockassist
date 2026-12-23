@@ -7,10 +7,10 @@ import { chromium } from 'playwright-core';
 const [base = 'http://localhost:8201', out] = process.argv.slice(2);
 if (out) mkdirSync(out, { recursive: true });
 const WORDS = {
-  en: { hello: 'Continue in English', name: 'First name', next: 'Continue', role: 'I drive', start: 'Start practicing', online: 'Go online', accept: 'Accept this ride', skip: 'Skip to the pickup', here: 'I’m here', isHere: /is here$/, wrong: /^No match/, erase: 'Erase' },
-  es: { hello: 'Seguir en español', name: 'Nombre', next: 'Continuar', role: 'Yo manejo', start: 'Empezar a practicar', online: 'Conectarme', accept: 'Aceptar este viaje', skip: 'Saltar hasta la recogida', here: 'Ya llegué', isHere: /ya está aquí$/, wrong: /^No coincide/, erase: 'Borrar' },
+  en: { hello: 'Continue in English', name: 'First name', next: 'Continue', role: 'I drive', start: 'Start practicing', online: 'Go online', accept: 'Accept this ride', skip: 'Skip ahead', here: 'I’m here', isHere: /is here$/, wrong: /did not match/, erase: 'Erase' },
+  es: { hello: 'Seguir en español', name: 'Nombre', next: 'Continuar', role: 'Yo manejo', start: 'Empezar a practicar', online: 'Conectarme', accept: 'Aceptar este viaje', skip: 'Adelantar', here: 'Ya llegué', isHere: /ya está aquí$/, wrong: /^No coincidió/, erase: 'Borrar' },
 };
-const SIZES = [[390, 844], [360, 740]];
+const SIZES = [[390, 844], [360, 740], [390, 700], [360, 640]];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 

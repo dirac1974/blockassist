@@ -82,6 +82,6 @@ for (const view of VIEWS) {
   }
   await context.close();
 }
-await browser.close();
+
 console.log(problems ? `${problems} problems` : 'No console messages, no axe violations, nothing cut off, all targets 56 or more');
-process.exitCode = problems ? 1 : 0;
+process.exit(problems ? 1 : 0); // ends Chrome too; browser.close() sometimes never answers

@@ -61,6 +61,7 @@ export function MatchSign({ word, size = 'hero', height: wanted, flipId, label }
               numberOfLines={1}
               style={[font('sign'), {
                 color: c.onSign, fontSize, lineHeight: fontSize * 1.2, letterSpacing: fontSize * SIGN_TRACK, includeFontPadding: false,
+                flexShrink: 0, // on a low plate the line is taller than the room; the letters are not
                 marginTop: fontSize * signShift * 2, marginRight: -fontSize * SIGN_TRACK,
               }]}
             >

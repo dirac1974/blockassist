@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import {
-  Avatar, BackButton, Busy, Button, CarCard, CarDrawing, ChoiceGroup, ConfirmDialog, EmptyState, FactRow, HelpButton, LicensePlate, List, ListRow, MatchSign, Notice, NumberPlates, PinPad, PlaceRow, Price,
+  Avatar, BackButton, Busy, Button, CarAndPlate, CarCard, CarDrawing, ChoiceGroup, ConfirmDialog, EmptyState, FactRow, HelpButton, LicensePlate, List, ListRow, MatchSign, Notice, NumberPlates, PinPad, PlaceRow, PracticeBox, Price,
   Section, Sheet, Skeleton, SplitBar, Text, TextField, Timeline, ToggleRow, useTheme,
 } from '..';
 import { TabBar } from '../TabBar';
@@ -46,9 +46,10 @@ function Everything() {
       <Block name="Match sign">
         <MatchSign word="Heron" />
         <MatchSign word="Hummingbird" />
+        {['Kite', 'Waffle', 'Bicycle'].map((word) => <MatchSign key={word} word={word} height={88} />)}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.lg }}><MatchSign size="inline" word="Heron" /><MatchSign size="inline" word="Saxophone" /></View>
       </Block>
-      <Block name="Number plates"><NumberPlates digits="4827" /></Block>
+      <Block name="Number plates"><NumberPlates digits="4827" /><NumberPlates digits="4027" height={80} /></Block>
       <Block name="Price">
         <Price variant="hero" cents={1420} />
         <Price cents={800} />
@@ -108,6 +109,7 @@ function Everything() {
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>{['rosa', 'henry', 'mei', 'andre', 'lupe', 'joan', 'sam', 'olga'].map((id) => <Avatar key={id} id={id} />)}</View>
         <LicensePlate plate="LV 7204X" />
+        <CarAndPlate car={MARISOL.car} compact />
       </Block>
       <Block name="Timeline">
         <Timeline
@@ -125,6 +127,7 @@ function Everything() {
         <SplitBar fareCents={1420} refundCents={0} viewer={null} />
       </Block>
       <Block name="Notices">
+        <PracticeBox onSkip={none}>The car on the map does not really move.</PracticeBox>
         <Notice title="Paid automatically">Nobody reported a problem within 24 hours.</Notice>
         <Notice kind="warn" title="We could not find you">Choose your pickup place from the list.</Notice>
         <Notice kind="danger" title="Your ride is on hold">Your fare stays set aside.</Notice>

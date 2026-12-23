@@ -1,7 +1,6 @@
 import { Linking, Text, View } from 'react-native';
 import { isWeb, useTheme } from '../ui/theme';
 import * as tokens from '../ui/tokens';
-import type { Frame } from './camera';
 
 const LINKS = {
   osm: ['© OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
@@ -9,18 +8,18 @@ const LINKS = {
   ofm: ['OpenFreeMap', 'https://openfreemap.org'],
 } as const;
 
-export const CREDIT_HEIGHT = 38; // with its margin, so no name is written under it
+export const CREDIT_HEIGHT = 32; // with a margin above, so no name is written under it
+export const CREDIT_GAP = 6; // to the edge of the map, or of the panel over it
 
-// Required by the data and tile licenses. It must stay visible above any panel.
-export function Attribution({ live, frame, dark }: { live: boolean; frame: Frame; dark: boolean }) {
+// Required by the data and tile licenses. It must stay visible above any panel: `bottom` is the edge of what covers the map.
+export function Attribution({ live, bottom, width, dark }: { live: boolean; bottom: number; width: number; dark: boolean }) {
   const { font } = useTheme();
   const c = dark ? tokens.dark : tokens.light;
-  const { padding, width } = frame;
   const shown = live ? [LINKS.ofm, LINKS.omt, LINKS.osm] : [LINKS.osm];
   return (
     <View
       style={{
-        position: 'absolute', left: padding.left + 6, bottom: padding.bottom + 6, maxWidth: Math.min(width - padding.left - padding.right - 12, 480),
+        position: 'absolute', left: CREDIT_GAP, bottom, maxWidth: Math.min(width - CREDIT_GAP * 2, 480),
         flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: c.panel,
       }}
     >

@@ -7,7 +7,7 @@ import { useT } from '@/i18n';
 import { Icon, type IconName } from '../ui/Icon';
 import { isWeb, useTheme } from '../ui/theme';
 import { radius, size, space } from '../ui/tokens';
-import { Attribution } from './Attribution';
+import { Attribution, CREDIT_GAP, CREDIT_HEIGHT } from './Attribution';
 import { fitTo, toScreen, usable, type Camera, type Frame } from './camera';
 import { Car } from './Car';
 import { DrawnMap } from './DrawnMap';
@@ -45,6 +45,9 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
   const { width, height } = measured;
   const { top = 0, right = 0, bottom = 0, left = 0 } = props.padding ?? {};
   const frame = useMemo<Frame>(() => ({ width, height, padding: usable(width, height, { top, right, bottom, left }) }), [width, height, top, right, bottom, left]);
+
+  // From the page's own number: `usable` shrinks it on a low map, and the credit would slip under the panel. Nothing covers a wide map.
+  const creditBottom = (theme.wide ? 0 : bottom) + CREDIT_GAP;
 
   const [moved, setMoved] = useState(false);
   const { camera, control, handlers } = useCamera(pickup && picking ? { center: pickup.at, zoom: PICK_ZOOM } : OVERVIEW, {
@@ -129,13 +132,13 @@ export function MapShell({ Tiles, ...props }: RideMapProps & { Tiles?: Component
           <View aria-hidden style={fill}>
             {drawn && <View style={fill}><DrawnMap {...layer} /></View>}
             {Tiles && <Animated.View style={[fill, { opacity: fade }]}><Tiles {...layer} roadFont={roadFont} onReady={onReady} /></Animated.View>}
-            <Labels {...layer} signs={signs} roadFont={roadFont} placeFont={theme.fontsLoaded ? 'AtkinsonHyperlegibleNext_700Bold' : 'sans-serif'} />
+            <Labels {...layer} floor={creditBottom + CREDIT_HEIGHT} signs={signs} roadFont={roadFont} placeFont={theme.fontsLoaded ? 'AtkinsonPlainZero_700Bold' : 'sans-serif'} />
             {pose && <Car at={toScreen(camera, frame, pose.at)} bearing={pose.bearing} color={car?.color ?? '#FFFFFF'} edge={colors.carEdge} ring={colors.routeEdge} />}
             <Signs signs={signs} camera={camera} frame={frame} pole={colors.pole} ring={colors.halo} />
           </View>
         )}
       </View>
-      {width > 0 && <Attribution live={live} frame={frame} dark={scheme === 'dark'} />}
+      {width > 0 && <Attribution live={live} bottom={creditBottom} width={width} dark={scheme === 'dark'} />}
       {movable && width > 0 && (
         <View style={{ position: 'absolute', right: frame.padding.right + space.md, top: frame.padding.top + space.md, gap: space.md }}>
           <MapButton label={t('map.zoomIn')} icon="plus" onPress={() => control.zoom(1)} />
