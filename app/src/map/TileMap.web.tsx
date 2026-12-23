@@ -4,17 +4,12 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Camera, Frame } from './camera';
 import { middle } from './camera';
 import type { MapColors } from './palette';
-import { mapStyle, TILES_URL } from './style';
+import { mapStyle } from './style';
 import { isEstimate } from './widths';
 
 // Metro does not bundle the worker file, so it is served from public/ (copied from maplibre-gl/dist;
-// it must be the same version as the package). MapLibre fetches it again for every new map, and one that
-// fails leaves that map dead for good. So it is fetched once, before the first map, and kept.
-export async function loadWorker() {
-  const answer = await fetch('/maplibre-gl-worker.mjs');
-  if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-  maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([await answer.text()], { type: 'text/javascript' })));
-}
+// it must be the same version as the package).
+maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
 
 const FAILURES = 3;
 
@@ -85,11 +80,7 @@ export default function TileMap({ camera, frame, route, colors, roadFont, onRead
     });
     m.on('idle', () => { if (arrived && failures < FAILURES && m.areTilesLoaded()) show(true); });
     m.getCanvas().addEventListener('webglcontextlost', () => show(false));
-    const online = () => {
-      failures = 0;
-      if (arrived) m.refreshTiles('tiles');
-      else m.getSource<maplibregl.VectorTileSource>('tiles')?.setUrl(TILES_URL); // the list of tiles may be missing too
-    };
+    const online = () => { failures = 0; m.refreshTiles('tiles'); };
     window.addEventListener('online', online);
     place();
     return () => {
