@@ -46,6 +46,20 @@ describe('vectors: clocks', () => {
     expect(after.settlement?.refundBps ?? null).toBe(v.refund_bps);
   });
 
+  it.each(vectors.trip_nobody_ended)('$name', (v) => {
+    const trip = rideIn('in_trip', v.trip_started_at * SECOND);
+    const by = v.by as Role;
+    const event = v.event === 'report' ? reports(by) : { type: v.event, by, metersFromDropoff: null } as RideEvent;
+    const result = step(trip, event, v.at * SECOND);
+    expect(result.ok ? null : result.error).toBe(v.error);
+    const ride = result.ok ? result.ride : must(trip, { type: 'tick' }, v.at * SECOND);
+    const seconds = (ms: number | null | undefined): number | null => (ms == null ? null : ms / SECOND);
+    expect({
+      state: ride.state, ended_at: seconds(ride.endedAt), ended_by: ride.endedBy, deadline_at: seconds(nextDeadline(ride)),
+      settled_at: seconds(ride.settlement?.at), refund_bps: ride.settlement?.refundBps ?? null,
+    }).toEqual({ state: v.state, ended_at: v.ended_at, ended_by: v.ended_by, deadline_at: v.deadline_at, settled_at: v.settled_at, refund_bps: v.refund_bps });
+  });
+
   it('worst case ends inside the dispute deadline', () => {
     const w = vectors.worst_case;
     const at = (s: number) => (T + s) * SECOND;
@@ -83,7 +97,7 @@ describe('vectors: who may do what', () => {
   };
   const cases = states.flatMap((from) => events.flatMap((event) => people.map((by) => ({ from, event, by: by as Role }))));
 
-  it('covers the full product', () => expect(cases).toHaveLength(10 * 11 * 2));
+  it('covers the full product', () => expect(cases).toHaveLength(10 * 12 * 2));
 
   it.each(cases)('$from, $event by $by', ({ from, event, by }) => {
     let ride = rideIn(from as RideState, T * SECOND);

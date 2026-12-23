@@ -6,6 +6,7 @@
     "medians": "votes_bps are the votes that could tell, in the order they were cast; cannot_tell is how many could not. result_bps null = below quorum.",
     "fallbacks": "Offers in the order they were made. Only the highest offer the DRIVER signed counts.",
     "clocks": "A ride enters `from` at entered_at. One second before deadline_at nothing has changed; at deadline_at it is in `to`. `to` for panel phases is what happens with no reviewers at all.",
+    "trip_nobody_ended": "A trip starts at trip_started_at and nothing happens until one event arrives at `at`. A trip nobody ended counts as ended AT start + 43200, however late that event is. error null = the event is allowed. The other fields are the ride afterwards; after an error, that is what the clock alone has done. deadline_at null = no clock is running.",
     "worst_case": "Seconds after the report when nobody ever answers. voting_open/closed assume a panel is seated in the last possible second and then does not reach quorum. Without on-chain opening of sealed votes; with it, add panelOpening once per round.",
     "transitions": "`legal` lists every (from, event, by) that is allowed. `report` here asks for an amount, and `accept_offer` names the other side's latest offer. Every other combination of states, events and people is refused: with not_allowed_now if no row has that (from, event), else with wrong_person. `start` is the rider's phone confirming the number the driver typed: by is rider in the rules, and the app's event is pin_tried by driver.",
     "guards": "Rows of `legal` that can still be refused, with the error expected on each side of the limit. accept_changed_offer: one side made offers_cents in that order; accepting names an amount, which must be the latest offer. report_kinds: the result when an amount is asked for (lost_item never has one); report_without_amount: any kind except unsafe with no amount is only a note."
@@ -100,6 +101,17 @@
     { "name": "second seating fails: fallback", "from": "panel", "ended_by": "person", "panel_phase": "seating", "panel_round": 1, "entered_at": 1000000, "deadline_at": 1043200, "to": "settled", "refund_bps": 0 },
     { "name": "second vote fails: fallback", "from": "panel", "ended_by": "person", "panel_phase": "voting", "panel_round": 1, "entered_at": 1000000, "deadline_at": 1172800, "to": "settled", "refund_bps": 0 }
   ],
+  "trip_nobody_ended": [
+    { "name": "end 1 s before the 12 h deadline: a person ended it", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 1043199, "error": null, "state": "ended", "ended_at": 1043199, "ended_by": "person", "deadline_at": 1129599, "settled_at": null, "refund_bps": null },
+    { "name": "end at the deadline: too late, the clock ended it", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 1043200, "error": "not_allowed_now", "state": "ended", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1302400, "settled_at": null, "refund_bps": null },
+    { "name": "end long after the deadline: the payout clock is not restarted", "trip_started_at": 1000000, "event": "end", "by": "rider", "at": 1100000, "error": "not_allowed_now", "state": "ended", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1302400, "settled_at": null, "refund_bps": null },
+    { "name": "end after the payout: nothing left to do", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 2000000, "error": "not_allowed_now", "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1302400, "refund_bps": 0 },
+    { "name": "report as the first event, at the 12 h deadline", "trip_started_at": 1000000, "event": "report", "by": "rider", "at": 1043200, "error": null, "state": "agreeing", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1129600, "settled_at": null, "refund_bps": null },
+    { "name": "report 1 s before the payout, 12 h + 72 h after the start", "trip_started_at": 1000000, "event": "report", "by": "rider", "at": 1302399, "error": null, "state": "agreeing", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1388799, "settled_at": null, "refund_bps": null },
+    { "name": "report at the payout: too late", "trip_started_at": 1000000, "event": "report", "by": "rider", "at": 1302400, "error": "not_allowed_now", "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1302400, "refund_bps": 0 },
+    { "name": "report long after the payout: too late, and paid at the deadline", "trip_started_at": 1000000, "event": "report", "by": "rider", "at": 9000000, "error": "not_allowed_now", "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1302400, "refund_bps": 0 },
+    { "name": "all good as the first event, long after the deadline", "trip_started_at": 1000000, "event": "all_good", "by": "rider", "at": 1100000, "error": null, "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1100000, "refund_bps": 0 }
+  ],
   "worst_case": {
     "reported": 0,
     "agree_closed": 86400,
@@ -112,7 +124,7 @@
   },
   "transitions": {
     "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "safety_hold", "settled", "cancelled"],
-    "events": ["driver_accepts", "driver_arrives", "start", "end", "cancel", "all_good", "report", "offer", "accept_offer", "ask_panel", "safety_report"],
+    "events": ["driver_accepts", "driver_arrives", "start", "end", "cancel", "all_good", "report", "offer", "accept_offer", "ask_panel", "concede", "safety_report"],
     "people": ["rider", "driver"],
     "legal": [
       { "from": "searching", "event": "driver_accepts", "by": "driver", "to": "on_the_way", "refund_bps": null },
@@ -140,10 +152,14 @@
       { "from": "agreeing", "event": "offer", "by": "driver", "to": "agreeing", "refund_bps": null },
       { "from": "agreeing", "event": "accept_offer", "by": "rider", "to": "settled", "refund_bps": null },
       { "from": "agreeing", "event": "accept_offer", "by": "driver", "to": "settled", "refund_bps": null },
+      { "from": "agreeing", "event": "concede", "by": "rider", "to": "settled", "refund_bps": 0 },
+      { "from": "agreeing", "event": "concede", "by": "driver", "to": "settled", "refund_bps": 10000 },
       { "from": "agreeing", "event": "ask_panel", "by": "rider", "to": "panel", "refund_bps": null },
       { "from": "agreeing", "event": "ask_panel", "by": "driver", "to": "panel", "refund_bps": null },
       { "from": "agreeing", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
       { "from": "agreeing", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
+      { "from": "panel", "event": "concede", "by": "rider", "to": "settled", "refund_bps": 0 },
+      { "from": "panel", "event": "concede", "by": "driver", "to": "settled", "refund_bps": 10000 },
       { "from": "panel", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
       { "from": "panel", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null }
     ]
@@ -164,6 +180,7 @@
       { "kind": "car_condition", "to": "agreeing" },
       { "kind": "behaviour", "to": "agreeing" },
       { "kind": "damage_or_mess", "to": "agreeing" },
+      { "kind": "something_else", "to": "agreeing" },
       { "kind": "lost_item", "to": "ended" },
       { "kind": "unsafe", "to": null }
     ]

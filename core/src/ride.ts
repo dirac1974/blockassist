@@ -1,6 +1,6 @@
 import { isCents } from './money';
 import { RULES, clockMs } from './rules';
-import { closePanel, closePanelIfDecided, openSeating, openVoting, pay, panelFellShort, payFallback } from './settle';
+import { closePanel, closePanelIfDecided, openSeating, openVoting, pay, panelFellShort, payConceded, payFallback } from './settle';
 import { suggestRefund } from './suggest';
 import type { EpochMs, ErrorCode, Offer, Problem, Ride, RideEvent, RideState, Role, StepResult } from './types';
 
@@ -24,6 +24,7 @@ const MAY: Record<PersonAction, Partial<Record<RideState, readonly Role[]>>> = {
   statement: { ended: EITHER, agreeing: EITHER, panel: EITHER },
   offer: { agreeing: EITHER },
   accept_offer: { agreeing: EITHER },
+  concede: { agreeing: EITHER, panel: EITHER },
   ask_panel: { agreeing: EITHER },
   safety_report: { on_the_way: EITHER, arrived: EITHER, in_trip: EITHER, ended: EITHER, agreeing: EITHER, panel: EITHER },
 };
@@ -154,6 +155,7 @@ function act(ride: Ride, event: PersonEvent, now: EpochMs): StepResult {
       const { refundCents } = latestOfferFromOther(ride, event.by)!;
       return event.refundCents === refundCents ? done(pay(ride, 'agreed', now, { cents: refundCents })) : refuse('offer_changed');
     }
+    case 'concede': return done(payConceded(ride, event.by, now));
     case 'ask_panel': return done(openSeating(ride, 0, now));
     case 'safety_report': return done(holdForSafety(ride, event.by, now));
   }

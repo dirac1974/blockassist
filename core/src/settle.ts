@@ -1,7 +1,7 @@
 import { refundFor, splitFare } from './money';
 import { tally } from './panel';
 import { RULES, clockMs } from './rules';
-import type { Bps, Cents, EpochMs, Offer, PanelSeat, Ride, Settlement, VoteChoice } from './types';
+import type { Bps, Cents, EpochMs, Offer, PanelSeat, Ride, Role, Settlement, VoteChoice } from './types';
 
 /** Ends the ride and splits the fare. `refundBps` is null when the amount came from an offer in dollars. */
 export function pay(
@@ -58,6 +58,12 @@ export function panelFellShort(ride: Ride, at: EpochMs): Ride {
 
 export const payFallback = (ride: Ride, at: EpochMs): Ride =>
   pay(withClosedPanel(ride, at), 'fallback', at, fallbackRefund({ started: ride.startedAt !== null, offers: ride.problem!.offers }));
+
+/** Gives the other person everything. A panel that was at work stops, and its votes decide nothing. */
+export function payConceded(ride: Ride, by: Role, at: EpochMs): Ride {
+  const paid = pay(ride.state === 'panel' ? withClosedPanel(ride, at) : ride, 'conceded', at, { bps: by === 'driver' ? 10_000 : 0 });
+  return { ...paid, settlement: { ...paid.settlement!, concededBy: by } };
+}
 
 function withClosedPanel(ride: Ride, at: EpochMs): Ride {
   const problem = ride.problem!;

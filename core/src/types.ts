@@ -55,7 +55,7 @@ export type RideState =
 
 export type ProblemKind =
   | 'wrong_charge' | 'wrong_place' | 'wrong_route' | 'very_late' | 'no_show' // panel may decide
-  | 'car_condition' | 'behaviour' | 'damage_or_mess'
+  | 'car_condition' | 'behaviour' | 'damage_or_mess' | 'something_else' // panel may decide
   | 'lost_item' // goes to the driver, never a panel
   | 'unsafe'; // never a panel: safety_hold
 
@@ -91,12 +91,13 @@ export interface Problem {
 }
 
 export interface Settlement {
-  how: 'all_good' | 'auto' | 'agreed' | 'panel' | 'fallback' | 'cancelled';
+  how: 'all_good' | 'auto' | 'agreed' | 'conceded' | 'panel' | 'fallback' | 'cancelled';
   refundBps: Bps | null;
   refundCents: Cents;
   driverCents: Cents;
   at: EpochMs;
   votes?: VoteChoice[]; // totals only, order removed
+  concededBy?: Role; // only with 'conceded': this person gave the other one everything
 }
 
 export interface Ride {
@@ -136,6 +137,7 @@ export type RideEvent =
   | { type: 'statement'; by: Role; text: string }
   | { type: 'offer'; by: Role; refundCents: Cents }
   | { type: 'accept_offer'; by: Role; refundCents: Cents } // the amount this person saw and agreed to
+  | { type: 'concede'; by: Role } // the other person gets the whole fare; possible until the ride is settled
   | { type: 'ask_panel'; by: Role }
   | { type: 'panel_seated'; seats: { reviewerId: string; simulated: boolean }[] } // [] = pool too small
   | { type: 'vote'; reviewerId: string; choice: VoteChoice; reason: string | null }
