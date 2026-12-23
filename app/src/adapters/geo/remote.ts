@@ -21,11 +21,12 @@ export const getJson: GetJson = async (url, timeoutMs, signal) => {
 };
 
 // After three failures in a row, stop asking for a minute so nobody waits for a timeout again and again.
+// Without a connection, do not ask at all: it cannot work, and it must not count as a failure.
 export function createBreaker(now: () => number = Date.now) {
   let failures = 0;
   let closedUntil = 0;
   return {
-    open: () => now() >= closedUntil,
+    open: () => globalThis.navigator?.onLine !== false && now() >= closedUntil,
     worked: () => { failures = 0; },
     failed: () => {
       failures += 1;

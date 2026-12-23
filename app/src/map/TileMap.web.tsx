@@ -1,6 +1,6 @@
 import type { LngLat } from '@blockassist/core';
 import * as maplibregl from 'maplibre-gl';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Camera, Frame } from './camera';
 import { middle } from './camera';
 import type { MapColors } from './palette';
@@ -8,8 +8,13 @@ import { mapStyle } from './style';
 import { isEstimate } from './widths';
 
 // Metro does not bundle the worker file, so it is served from public/ (copied from maplibre-gl/dist;
-// it must be the same version as the package).
-maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+// it must be the same version as the package). MapLibre fetches it again for every new map, and one that
+// fails leaves that map dead for good. So it is fetched once, before the first map, and kept.
+export async function loadWorker() {
+  const answer = await fetch('/maplibre-gl-worker.mjs');
+  if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+  maplibregl.setWorkerUrl(URL.createObjectURL(new Blob([await answer.text()], { type: 'text/javascript' })));
+}
 
 const FAILURES = 3;
 
@@ -33,6 +38,7 @@ export default function TileMap({ camera, frame, route, colors, roadFont, onRead
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const loaded = useRef(false);
+  const [build, setBuild] = useState(0);
   const latest = useRef({ camera, frame, route, onReady });
   latest.current = { camera, frame, route, onReady };
 
@@ -61,13 +67,19 @@ export default function TileMap({ camera, frame, route, colors, roadFont, onRead
     }
     map.current = m;
     let failures = 0;
+    let broken = false; // something did not arrive
     let shown = false;
     let arrived = false; // at least one street tile. Without it the map is "idle" and empty.
     const show = (on: boolean) => {
       if (shown !== on) latest.current.onReady(on);
       shown = on;
     };
-    m.on('error', () => { if (++failures >= FAILURES) show(false); });
+    // Without a connection the tile will not come, and the drawn map has no hole where it would be.
+    m.on('error', () => {
+      broken = true;
+      failures = navigator.onLine ? failures + 1 : FAILURES;
+      if (failures >= FAILURES) show(false);
+    });
     m.on('sourcedata', (e) => {
       if (e.sourceId !== 'tiles' || e.tile?.state !== 'loaded') return;
       arrived = true;
@@ -80,7 +92,8 @@ export default function TileMap({ camera, frame, route, colors, roadFont, onRead
     });
     m.on('idle', () => { if (arrived && failures < FAILURES && m.areTilesLoaded()) show(true); });
     m.getCanvas().addEventListener('webglcontextlost', () => show(false));
-    const online = () => { failures = 0; m.refreshTiles('tiles'); };
+    // A new map, because MapLibre 6.23 never finishes a tile that failed once and is refreshed.
+    const online = () => { if (broken) { show(false); setBuild((n) => n + 1); } };
     window.addEventListener('online', online);
     place();
     return () => {
@@ -89,9 +102,9 @@ export default function TileMap({ camera, frame, route, colors, roadFont, onRead
       map.current = null;
       m.remove();
     };
-    // A new colour scheme or font builds a new map; everything else is updated below.
+    // A new colour scheme or font, or a connection that is back, builds a new map; everything else is updated below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colors, roadFont]);
+  }, [colors, roadFont, build]);
 
   useEffect(() => {
     if (loaded.current) (map.current?.getSource('route') as maplibregl.GeoJSONSource | undefined)?.setData(routeData(route));
