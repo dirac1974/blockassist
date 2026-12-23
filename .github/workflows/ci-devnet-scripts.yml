@@ -1,0 +1,58 @@
+name: CI - Devnet and Ops Scripts
+
+# The deploy scripts follow the programs: a new program, constant or config field must fail here, in
+# the pull request, and not in the manual deploy workflow. Nothing is deployed and no key is used.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/devnet/**'
+      - 'scripts/ops/**'
+      - 'contracts/programs/**'
+      - 'contracts/idl/**'
+      - 'contracts/Anchor.toml'
+      - 'sdk/**'
+      - '.github/workflows/deploy-devnet.yml'
+      - '.github/workflows/ci-devnet-scripts.yml'
+  pull_request:
+    paths:
+      - 'scripts/devnet/**'
+      - 'scripts/ops/**'
+      - 'contracts/programs/**'
+      - 'contracts/idl/**'
+      - 'contracts/Anchor.toml'
+      - 'sdk/**'
+      - '.github/workflows/deploy-devnet.yml'
+      - '.github/workflows/ci-devnet-scripts.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-devnet-scripts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Same Node as deploy-devnet.yml.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install
+        run: |
+          npm ci --prefix scripts/devnet
+          npm ci --prefix sdk
+          npm ci --prefix scripts/ops
+      - name: Devnet scripts typecheck
+        run: npm run typecheck --prefix scripts/devnet
+      - name: Devnet scripts tests
+        run: npm test --prefix scripts/devnet
+      - name: Ops scripts build and tests
+        working-directory: scripts/ops
+        run: |
+          npm run build
+          node --test dist/ops.test.js
