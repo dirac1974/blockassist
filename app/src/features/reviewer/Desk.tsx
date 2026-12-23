@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
@@ -11,7 +10,6 @@ const CREDIT = formatUsd(RULES.panel.reviewerCreditCents, { short: true });
 
 /** The cases a neighbor was asked about, what became of the ones they answered, and thanks. No pressure, no counters. */
 export default function Desk() {
-  const router = useRouter();
   const t = useT('reviewer');
   const cases = useReviewCases();
   const credits = useReviewCredits();
@@ -33,13 +31,12 @@ export default function Desk() {
           <Text variant="small" tone="soft">{t('desk.practiceCredit')}</Text>
         </Section>
       ) : null}
-      <ListRow role="button" icon="community" title={t('desk.how')} onPress={() => router.push('/community')} />
+      <ListRow icon="community" title={t('desk.how')} to="/community" />
     </Screen>
   );
 }
 
 function CaseList({ cases }: { cases: readonly ReviewCase[] }) {
-  const router = useRouter();
   const t = useT('reviewer');
   const kindName = useKindName();
   const when = useWhen();
@@ -47,13 +44,12 @@ function CaseList({ cases }: { cases: readonly ReviewCase[] }) {
     <List>
       {cases.map((x) => (
         <ListRow
-        role="button"
           key={x.id}
           icon="decide"
           title={kindName(x.kind)}
           detail={x.result ? t('desk.back', { amount: formatUsd(x.result.refundCents) }) : `${x.when}. ${t('desk.until', { when: when(x.closesAt) })}`}
           value={formatUsd(x.fareCents)}
-          onPress={() => router.push({ pathname: '/review/[id]', params: { id: x.id } })}
+          to={{ pathname: '/review/[id]', params: { id: x.id } }}
         />
       ))}
     </List>

@@ -1,5 +1,4 @@
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useEarnings, useNow, useServices } from '@/state';
@@ -11,7 +10,6 @@ import { useTry } from './useTry';
 
 export function Offline() {
   const t = useT('driver');
-  const router = useRouter();
   const { driver, practice } = useServices();
   const { rides } = useEarnings();
   const { cents, count } = today(rides, useNow());
@@ -40,7 +38,7 @@ export function Offline() {
         </Section>
       )}
       {practice ? <PracticeBox><Text variant="small">{t('offline.practice')}</Text></PracticeBox> : null}
-      <ListRow icon="car" title={t('offline.setup')} onPress={() => router.push('/drive-setup')} />
+      <ListRow icon="car" title={t('offline.setup')} to="/drive-setup" />
     </Screen>
   );
 }

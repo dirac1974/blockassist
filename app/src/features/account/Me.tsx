@@ -39,24 +39,24 @@ export default function Me() {
       <Screen title={me.firstName || t('me.fallback')}>
         {waiting > 0 ? (
           <View style={{ borderWidth: 2, borderColor: c.goEdge, borderRadius: radius.control, paddingHorizontal: space.lg, paddingVertical: space.xs }}>
-            <ListRow icon="decide" title={t('me.review')} detail={t('me.reviewDetail', { count: waiting })} onPress={() => router.push('/review')} />
+            <ListRow icon="decide" title={t('me.review')} detail={t('me.reviewDetail', { count: waiting })} to="/review" />
           </View>
         ) : null}
         <Section title={t('me.about')} gap={0}>
           <List>
-            <ListRow icon="user" title={t('me.name')} value={me.firstName} role="button" onPress={() => setSheet('name')} />
-            <ListRow icon="language" title={t('me.language')} value={LANGUAGES.find((l) => l.id === lang)!.name} role="button" onPress={() => setSheet('language')} />
+            <ListRow icon="user" title={t('me.name')} value={me.firstName} onPress={() => setSheet('name')} />
+            <ListRow icon="language" title={t('me.language')} value={LANGUAGES.find((l) => l.id === lang)!.name} onPress={() => setSheet('language')} />
             {driver
-              ? <ListRow icon="car" title={t('me.car')} detail={me.car?.summary} onPress={() => router.push('/drive-setup')} />
-              : <ListRow icon="home" title={t('me.places')} detail={placesInShort(me.savedPlaces, t)} onPress={() => router.push('/me/places')} />}
-            <ListRow icon="people" title={t('me.people')} detail={me.people.map((p) => p.name).join(', ') || t('me.peopleNone')} onPress={() => router.push('/me/people')} />
-            {driver ? null : <ListRow icon="wheelchair" title={t('me.needs')} detail={needsInShort(me.needs, t)} onPress={() => router.push('/me/needs')} />}
+              ? <ListRow icon="car" title={t('me.car')} detail={me.car?.summary} to="/drive-setup" />
+              : <ListRow icon="home" title={t('me.places')} detail={placesInShort(me.savedPlaces, t)} to="/me/places" />}
+            <ListRow icon="people" title={t('me.people')} detail={me.people.map((p) => p.name).join(', ') || t('me.peopleNone')} to="/me/people" />
+            {driver ? null : <ListRow icon="wheelchair" title={t('me.needs')} detail={needsInShort(me.needs, t)} to="/me/needs" />}
           </List>
         </Section>
         <Section title={t('me.app')} gap={0}>
           <List>
-            <ListRow icon="money" title={t('me.money')} detail={practice ? t('me.moneyDetail') : undefined} onPress={() => router.push('/me/money')} />
-            <ListRow icon="community" title={t('me.community')} detail={t('me.communityDetail')} onPress={() => router.push('/community')} />
+            <ListRow icon="money" title={t('me.money')} detail={practice ? t('me.moneyDetail') : undefined} to="/me/money" />
+            <ListRow icon="community" title={t('me.community')} detail={t('me.communityDetail')} to="/community" />
           </List>
         </Section>
         <Button kind="secondary" icon={driver ? 'user' : 'car'} label={t(driver ? 'me.toRiding' : 'me.toDriving')} onPress={() => void switchSide()} />

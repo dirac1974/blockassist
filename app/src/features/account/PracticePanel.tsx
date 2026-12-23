@@ -40,9 +40,9 @@ export function PracticePanel() {
           <Text variant="small" tone="soft">{t('practice.lead')}</Text>
         </Section>
         <List>
-          <ListRow icon="skip" title={t('practice.speed')} detail={t(`practice.speed${speed.speed}`)} role="button" onPress={() => setOpen('speed')} />
-          <ListRow icon="flag" title={t('practice.next')} detail={trips.find((trip) => trip.value === next.nextTrip)!.label} role="button" onPress={() => setOpen('next')} />
-          <ListRow icon="refresh" title={t('practice.reset')} role="button" onPress={() => setOpen('reset')} />
+          <ListRow icon="skip" title={t('practice.speed')} detail={t(`practice.speed${speed.speed}`)} onPress={() => setOpen('speed')} />
+          <ListRow icon="flag" title={t('practice.next')} detail={trips.find((trip) => trip.value === next.nextTrip)!.label} onPress={() => setOpen('next')} />
+          <ListRow icon="refresh" title={t('practice.reset')} onPress={() => setOpen('reset')} />
         </List>
       </View>
       <Sheet open={open === 'speed'} onClose={() => setOpen(null)} title={t('practice.speed')}>

@@ -49,8 +49,10 @@ Crypto words are allowed only in `account` keys that start with `money.`. Browse
 |---|---|
 | The word both phones show | `<MatchSign word="HERON" flipId={ride.id} />`, `size="inline"` on receipts |
 | The rider's four digits / the driver typing them | `<NumberPlates digits={pin} />` / `<PinPad value onChange onComplete error />` |
-| Where to go | `<PlaceRow place minutes onPress />` in a `<List>`; `sign` for Home only |
-| Pages and settings | `<ListRow icon title detail value onPress />`, `<ToggleRow label value onChange />` |
+| Where to go | `<PlaceRow place minutes onPress />` (or `to`) in a `<List>`; `sign` for Home only |
+| Open a page | `<ListRow icon title detail value to="/me/places" />`: `to` makes a real link |
+| Do something here | `<ListRow icon title detail value onPress />`: `onPress` makes a button; `<ToggleRow label value onChange />` |
+| Your own card that opens a page | `<PressLink to style>`; never `role="link"` by hand, Enter does nothing on it |
 | One answer of several | `<ChoiceGroup label options value onChange />`, dollars in `amount` |
 | Typing | `<TextField label hint error value onChangeText />` |
 | Driver and car | `<CarCard driver={ride.driver} />` (`photo: 'long:2:0'` picks the drawn face) |

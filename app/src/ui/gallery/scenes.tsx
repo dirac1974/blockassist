@@ -18,7 +18,7 @@ function WithTabs({ mode, current, children }: { mode: 'rider' | 'driver'; curre
     <InTabs value>
       <TabBarSpace value={wide ? height : 0}>
         <View style={{ flex: 1 }}>{children}</View>
-        <TabBar mode={mode} current={current} onGo={none} onHeight={setHeight} />
+        <TabBar mode={mode} current={current} onHeight={setHeight} />
       </TabBarSpace>
     </InTabs>
   );
@@ -94,7 +94,7 @@ const Done = () => (
 );
 
 const Pin = () => {
-  const [value, setValue] = useState('48');
+  const [value, setValue] = useState('');
   return (
     <Screen back title="Type the rider’s number" lead="Rosa will read you four numbers.">
       <PinPad value={value} onChange={setValue} error="That number did not match. 3 tries left." />
@@ -157,9 +157,9 @@ const Me = () => {
       <Screen title="Rosa">
         <List>
           <ListRow icon="language" title="Language" value="English" onPress={none} />
-          <ListRow icon="star" title="My places" detail="Home and 2 more" onPress={none} />
-          <ListRow icon="people" title="My people" onPress={none} />
-          <ListRow icon="money" title="How your money is held" onPress={none} />
+          <ListRow icon="star" title="My places" detail="Home and 2 more" to="/me/places" />
+          <ListRow icon="people" title="My people" to="/me/people" />
+          <ListRow icon="money" title="How your money is held" to="/me/money" />
           <ToggleRow icon="walker" label="I use a walker" value={on} onChange={setOn} />
         </List>
         <Button kind="quiet" label="Start over" onPress={none} />

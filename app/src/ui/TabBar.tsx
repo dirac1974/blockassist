@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Icon, type IconName } from './Icon';
+import { PressLink } from './PressLink';
 import { Text } from './Text';
 import { useTheme } from './theme';
 import { size, space } from './tokens';
@@ -18,11 +19,10 @@ export const TAB_SETS = {
     { route: 'me/index', path: '/me', label: 'tab.me', icon: 'user' },
   ],
 } as const satisfies Record<Role, { route: string; path: string; label: string; icon: IconName }[]>;
-export type TabPath = (typeof TAB_SETS)[Role][number]['path'];
 
-export interface TabBarProps { mode: Role; current: string; onGo: (path: TabPath) => void; bottomInset?: number; onHeight?: (height: number) => void }
+export interface TabBarProps { mode: Role; current: string; bottomInset?: number; onHeight?: (height: number) => void }
 
-export function TabBar({ mode, current, onGo, bottomInset = 0, onHeight }: TabBarProps) {
+export function TabBar({ mode, current, bottomInset = 0, onHeight }: TabBarProps) {
   const { c, wide, textScale } = useTheme();
   const t = useT('common');
   return (
@@ -38,12 +38,12 @@ export function TabBar({ mode, current, onGo, bottomInset = 0, onHeight }: TabBa
       {TAB_SETS[mode].map(({ route, path, label, icon }) => {
         const here = route === current;
         return (
-          <Pressable
+          <PressLink
             key={route}
-            role="link"
+            to={path}
+            how="navigate"
             {...{ 'aria-current': here ? 'page' : undefined, dataSet: { focus: 'inside' } }}
             accessibilityState={{ selected: here }}
-            onPress={() => onGo(path)}
             style={({ pressed }) => ({
               // Long words at large text sizes get more of the width than short ones.
               flexGrow: 1, flexShrink: 1, flexBasis: textScale > 1.2 ? 'auto' : 0,
@@ -54,7 +54,7 @@ export function TabBar({ mode, current, onGo, bottomInset = 0, onHeight }: TabBa
             {here ? <View aria-hidden style={{ position: 'absolute', top: -1, left: 16, right: 16, height: 5, borderBottomLeftRadius: 4, borderBottomRightRadius: 4, backgroundColor: c.goText }} /> : null}
             <Icon name={icon} size={26} color={here ? 'goText' : 'soft'} stroke={here ? 2.8 : 2.2} />
             <Text variant={here ? 'smallBold' : 'small'} tone={here ? 'go' : 'soft'} maxScale={1.6} align="center">{t(label)}</Text>
-          </Pressable>
+          </PressLink>
         );
       })}
     </View>

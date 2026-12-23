@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { clock, longDay, miles, useLanguage, useT } from '@/i18n';
@@ -25,7 +25,6 @@ export default function Receipt() {
 function ReceiptOf({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const { lang } = useLanguage();
-  const router = useRouter();
   const words = usePlaceWords();
   const map = useMapProps();
   const roomy = useMapRoom();
@@ -35,7 +34,6 @@ function ReceiptOf({ ride }: { ride: Ride }) {
   const { settlement } = ride;
   const [from, dropoff] = [words(ride.pickup), words(ride.dropoff)];
   const refund = settlement && settlement.how !== 'cancelled' ? settlement.refundCents : 0;
-  const problem = () => router.push(problemPath(ride.id));
   return (
     <Screen
       back={{ to: '/rides' }} title={t('receipt.title')} lead={capital(longDay(ride.bookedAt, lang))}
@@ -51,8 +49,8 @@ function ReceiptOf({ ride }: { ride: Ride }) {
           <View><FactRow label={t('receipt.paid')} value={formatUsd(settlement.driverCents)} money strong /></View>
         </Section>
       ) : null}
-      {ride.problem ? <ListRow icon="message" title={t('receipt.follow')} onPress={problem} />
-        : ride.state === 'ended' ? <ListRow icon="flag" title={t('receipt.report')} onPress={problem} />
+      {ride.problem ? <ListRow icon="message" title={t('receipt.follow')} to={problemPath(ride.id)} />
+        : ride.state === 'ended' ? <ListRow icon="flag" title={t('receipt.report')} to={problemPath(ride.id)} />
           : settlement?.how === 'cancelled' ? null : <Text variant="small" tone="soft">{t('receipt.closed')}</Text>}
     </Screen>
   );

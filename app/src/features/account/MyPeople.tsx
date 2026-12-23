@@ -41,7 +41,7 @@ function PeopleList({ people }: { people: Contact[] }) {
       {people.length === 0 ? <EmptyState title={t('people.none')} body={t('people.noneBody')} /> : (
         <List>
           {people.map((person) => (
-            <ListRow key={keyOf(person)} icon="user" title={person.name} detail={person.phone} onPress={() => router.push({ pathname: '/me/people', params: { edit: keyOf(person).slice(1) } })} />
+            <ListRow key={keyOf(person)} icon="user" title={person.name} detail={person.phone} to={{ pathname: '/me/people', params: { edit: keyOf(person).slice(1) } }} />
           ))}
         </List>
       )}

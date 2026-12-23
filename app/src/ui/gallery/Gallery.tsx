@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import {
@@ -33,7 +33,6 @@ const SWATCHES: (keyof Colors)[] = ['ground', 'panel', 'tint', 'ink', 'soft', 'l
 
 function Everything() {
   const { c } = useTheme();
-  const router = useRouter();
   const [choice, setChoice] = useState<string | null>('half');
   const [on, setOn] = useState(true);
   const [off, setOff] = useState(false);
@@ -73,8 +72,8 @@ function Everything() {
       <Block name="Rows">
         <List>
           <ListRow icon="language" title="Language" value="English" onPress={none} />
-          <ListRow icon="user" title="My name" value="Rosa" role="button" onPress={none} />
-          <ListRow icon="people" title="My people" detail="Ana and one more" onPress={none} />
+          <ListRow icon="user" title="My name" value="Rosa" onPress={none} />
+          <ListRow icon="people" title="My people" detail="Ana and one more" to="/me/people" />
           <ListRow title="Only a fact, not a link" value="Yes" />
         </List>
         <View>
@@ -155,10 +154,10 @@ function Everything() {
         </View>
       </Block>
       <Block name="Tab bars">
-        <View style={{ height: 90 }}><TabBar mode="rider" current="ride" onGo={none} /></View>
+        <View style={{ height: 90 }}><TabBar mode="rider" current="ride" /></View>
       </Block>
       <Section title="Sample pages">
-        <List>{Object.keys(SCENES).map((id) => <ListRow key={id} title={id} onPress={() => router.push({ pathname: '/ui-gallery', params: { scene: id } })} />)}</List>
+        <List>{Object.keys(SCENES).map((id) => <ListRow key={id} title={id} to={{ pathname: '/ui-gallery', params: { scene: id } }} />)}</List>
       </Section>
     </ScrollView>
   );

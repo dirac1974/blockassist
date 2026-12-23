@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router/js-tabs';
-import { router, useSegments } from 'expo-router';
+import { useSegments } from 'expo-router';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Role } from '@blockassist/core';
@@ -34,7 +34,6 @@ export default function TabsLayout() {
             <TabBar
               mode={mode}
               current={state.routes[state.index]?.name ?? ''}
-              onGo={(path) => router.navigate(path)}
               bottomInset={insets.bottom}
               onHeight={setBarHeight}
             />

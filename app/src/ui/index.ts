@@ -14,6 +14,7 @@ export { MatchSign, type MatchSignProps } from './MatchSign';
 export { Notice, type NoticeKind, type NoticeProps } from './Notice';
 export { NumberPlates } from './NumberPlates';
 export { PinPad, type PinPadProps } from './PinPad';
+export { PressLink, type PressLinkProps } from './PressLink';
 export { PracticeRibbon } from './PracticeRibbon';
 export { Price } from './Price';
 export { Screen, Section, type ScreenProps } from './Screen';

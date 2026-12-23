@@ -21,14 +21,13 @@ function PlaceList({ places }: { places: Place[] }) {
   const t = useT('account');
   const router = useRouter();
   const [home, others] = [places.find((p) => p.kind === 'home'), places.filter((p) => p.kind !== 'home')];
-  const open = (place: Place) => router.push({ pathname: '/me/places', params: { edit: place.id } });
-  const add = (what: 'home' | 'place') => router.push({ pathname: '/me/places', params: { add: what } });
+  const editing = (place: Place) => ({ pathname: '/me/places', params: { edit: place.id } }) as const;
   return (
-    <Screen back={{ to: '/me' }} title={t('places.title')} lead={places.length > 0 ? t('places.leadEdit') : undefined} footer={<Button icon="plus" label={t('places.add')} onPress={() => add('place')} />}>
+    <Screen back={{ to: '/me' }} title={t('places.title')} lead={places.length > 0 ? t('places.leadEdit') : undefined} footer={<Button icon="plus" label={t('places.add')} onPress={() => router.push('/me/places?add=place')} />}>
       {home
-        ? <PlaceRow sign place={home} onPress={() => open(home)} />
-        : <ListRow icon="home" title={t('places.addHome')} detail={t('places.addHomeDetail')} onPress={() => add('home')} />}
-      {others.length > 0 ? <List>{others.map((place) => <PlaceRow key={place.id} place={place} onPress={() => open(place)} />)}</List> : null}
+        ? <PlaceRow sign place={home} to={editing(home)} />
+        : <ListRow icon="home" title={t('places.addHome')} detail={t('places.addHomeDetail')} to="/me/places?add=home" />}
+      {others.length > 0 ? <List>{others.map((place) => <PlaceRow key={place.id} place={place} to={editing(place)} />)}</List> : null}
     </Screen>
   );
 }

@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { Ride } from '@blockassist/core';
@@ -61,7 +60,6 @@ function useRideMessage(practice: boolean): string {
 
 function TextPeople({ practice }: { practice: boolean }) {
   const t = useT('account');
-  const router = useRouter();
   const me = useMe();
   const { width, webScale } = useTheme();
   const suggested = useRideMessage(practice);
@@ -78,7 +76,7 @@ function TextPeople({ practice }: { practice: boolean }) {
       {me?.people.length ? null : (
         <>
           <Button kind="secondary" icon="message" label={t('help.textAnyone')} onPress={() => send(null)} />
-          {me?.onboarded ? <ListRow icon="people" title={t('help.addPeople')} detail={t('help.addPeopleDetail')} onPress={() => router.push('/me/people?add=1')} /> : null}
+          {me?.onboarded ? <ListRow icon="people" title={t('help.addPeople')} detail={t('help.addPeopleDetail')} to="/me/people?add=1" /> : null}
         </>
       )}
       {opened ? <Notice live title={t('help.textDone')} /> : null}
@@ -89,7 +87,6 @@ function TextPeople({ practice }: { practice: boolean }) {
 
 function Problems() {
   const t = useT('account');
-  const router = useRouter();
   const driving = useMe()?.mode === 'driver';
   const rides = useMyRides(driving ? 'driver' : 'rider');
   const open = rides.find((ride) => OPEN.includes(ride.state));
@@ -100,10 +97,10 @@ function Problems() {
           {open ? (
             <ListRow
               icon="flag" title={t(driving ? 'help.problemDrive' : 'help.problemRide', { place: open.dropoff.name })} detail={t('help.problemRideDetail')}
-              onPress={() => router.push({ pathname: '/problem/[id]', params: { id: open.id } })}
+              to={{ pathname: '/problem/[id]', params: { id: open.id } }}
             />
           ) : null}
-          <ListRow icon="list" title={t('help.problemOther')} detail={t('help.problemOtherDetail')} onPress={() => router.push(driving ? '/drive/earnings' : '/rides')} />
+          <ListRow icon="list" title={t('help.problemOther')} detail={t('help.problemOtherDetail')} to={driving ? '/drive/earnings' : '/rides'} />
         </List>
       )}
     </Section>

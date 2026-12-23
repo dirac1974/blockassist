@@ -61,7 +61,6 @@ function useOverMap(ride: Ride) {
 
 function Earned({ ride, onLeave }: Props) {
   const t = useT('driver');
-  const router = useRouter();
   const when = useWhen();
   const now = useNow();
   const { practice } = useServices();
@@ -79,7 +78,7 @@ function Earned({ ride, onLeave }: Props) {
       <NextOffer />
       <FromTo ride={ride} />
       {ride.state === 'ended' ? (
-        <ListRow icon="flag" title={t('done.report')} detail={t('done.reportDetail')} onPress={() => router.push({ pathname: '/problem/[id]', params: { id: ride.id } })} />
+        <ListRow icon="flag" title={t('done.report')} detail={t('done.reportDetail')} to={{ pathname: '/problem/[id]', params: { id: ride.id } }} />
       ) : null}
       {practice && ride.state === 'ended' ? (
         <PracticeBox>
