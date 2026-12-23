@@ -54,7 +54,8 @@ export interface ReviewCase {
   planned: { miles: number; minutes: number };
   actual: { miles: number; minutes: number };
   pickupLateMinutes: number | null; // after the time shown at booking; 0 = on time, null = not known
-  sketch: { x: number; y: number }[]; // 0..1, street-free, both ends trimmed
+  sketch: { x: number; y: number }[]; // the way the car went: 0..1, street-free, both ends trimmed
+  plannedSketch: { x: number; y: number }[]; // the way that was planned, in the same frame; [] if it is too short to draw
   statements: { rider: string | null; driver: string | null };
   askedCents: number | null;
   offeredCents: number | null;

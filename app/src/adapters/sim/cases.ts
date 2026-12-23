@@ -4,7 +4,7 @@ import { RideError, type Places, type ReviewCase } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
 import { lengthMeters, positionAlong } from '../geo/geometry';
 import { PRACTICE_HOME } from '../geo/places.data';
-import { sketchRoute } from '../geo/sketch';
+import { sketchRoutes } from '../geo/sketch';
 import { CAST_DRIVERS, chooseDriver } from './cast';
 import { STORIES, type Story } from './cases.data';
 import { invite } from './panels';
@@ -28,7 +28,7 @@ export function nextStory(world: World): Story {
   return STORIES.find((s) => !told.includes(s.id)) ?? STORIES.reduce((a, b) => (told.lastIndexOf(a.id) <= told.lastIndexOf(b.id) ? a : b));
 }
 
-export interface StoryRoute { pickup: Place; dropoff: Place; route: RouteInfo; actual: CaseFile['actual']; sketch: CaseFile['sketch'] }
+export interface StoryRoute { pickup: Place; dropoff: Place; route: RouteInfo; actual: CaseFile['actual']; sketch: CaseFile['sketch']; plannedSketch: CaseFile['sketch'] }
 
 /** Works out what was planned and what was driven, and keeps only a drawing nobody can place on a map. */
 export async function storyRoute(story: Story, places: Places, roads: Roads, seed: string): Promise<StoryRoute> {
@@ -44,10 +44,10 @@ export async function storyRoute(story: Story, places: Places, roads: Roads, see
     driven = { points: [...a.points, ...b.points], meters: a.meters + b.meters, seconds: a.seconds + b.seconds };
   }
   const share = 1 - Math.min(0.5, (story.shortBy ?? 0) / driven.meters);
+  const [sketch, plannedSketch] = sketchRoutes([share < 1 ? cutAfter(driven.points, share) : driven.points, route.points], seed);
   return {
-    pickup, dropoff, route,
+    pickup, dropoff, route, sketch: sketch!, plannedSketch: plannedSketch!,
     actual: { meters: Math.round(driven.meters * share), seconds: Math.round(driven.seconds * share) + (story.slowBy ?? 0) * 60 },
-    sketch: sketchRoute(share < 1 ? cutAfter(driven.points, share) : driven.points, seed),
   };
 }
 
@@ -104,7 +104,7 @@ export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null
     [now, { type: 'ask_panel', by: story.by }],
   ];
   entry.ride = events.reduce((ride, [at, event]) => follow(ride, event, Math.round(at)), entry.ride);
-  entry.file = { story: story.id, sketch: trip.sketch, actual: trip.actual, mine: 'invited' };
+  entry.file = { story: story.id, sketch: trip.sketch, plannedSketch: trip.plannedSketch, actual: trip.actual, mine: 'invited' };
   if (!invite(sim, entry, 0) || entry.accepted.length < RULES.panel.quorum) return null;
   entry.tasks = [{ at: entry.ride.problem!.panel!.phaseEndsAt - 10 * MINUTE, do: 'seat' }];
   return entry;
@@ -137,6 +137,7 @@ export function reviewCase(entry: Entry, me: string, lang: Lang): ReviewCase {
     actual: { miles: miles(file!.actual.meters), minutes: minutesOf(file!.actual.seconds) },
     pickupLateMinutes: lateMinutes(ride),
     sketch: file!.sketch,
+    plannedSketch: file!.plannedSketch ?? [],
     statements: {
       rider: story?.rider?.[lang] ?? problem.statement.rider,
       driver: story?.driver?.[lang] ?? problem.statement.driver,

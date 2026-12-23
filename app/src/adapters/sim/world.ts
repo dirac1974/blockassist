@@ -22,6 +22,7 @@ export interface Leg {
 export interface CaseFile {
   story: string; // id in cases.data.ts
   sketch: { x: number; y: number }[];
+  plannedSketch?: { x: number; y: number }[]; // missing in cases saved before it was drawn
   actual: { meters: number; seconds: number };
   mine: 'invited' | 'voted' | 'gone';
 }

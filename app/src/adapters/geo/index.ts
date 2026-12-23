@@ -8,7 +8,7 @@ import { createRouter } from './router';
 export { inServiceArea, LAS_VEGAS } from './area';
 export { bearing, distanceMeters, lengthMeters, positionAlong, shortestTurn } from './geometry';
 export { PRACTICE_HOME } from './places.data';
-export { sketchRoute } from './sketch';
+export { sketchRoute, sketchRoutes } from './sketch';
 
 export function createGeo(): { places: Places; router: Router; locator: Locator } {
   const net = { getJson, remote: REMOTE_GEO };

@@ -95,11 +95,12 @@ const NEEDED: Record<RideState, string[]> = {
 const isRide: Check = (x) => rideFields(x) && isObject(x) && NEEDED[x.state as RideState].every((field) => x[field] !== null)
   && (x.state !== 'panel' || (x.problem as Loose).panel !== null);
 
+const isSketch: Check = (x) => isList(x, has({ x: isNumber, y: isNumber }));
 const entryFields = has({
   side: (x) => isRole(x) || x === 'reviewer', ride: isRide, number: isText, driver: orNull(isDriver), approach: isRoute, pickupMinutes: isTime,
   leg: orNull(has({ startAt: isTime, driveMs: isTime, holdShare: isNumber, holdMs: isTime, stopShare: isNumber })),
   tasks: (x) => isList(x, has({ at: isTime, do: isOneOf(TASKS) })), invited: (x) => isList(x, isText), accepted: (x) => isList(x, isText), answers: isTime,
-  file: orNull(has({ story: isText, sketch: (x) => isList(x, has({ x: isNumber, y: isNumber })), actual: has({ meters: isTime, seconds: isTime }), mine: isText })),
+  file: orNull(has({ story: isText, sketch: isSketch, plannedSketch: orMissing(isSketch), actual: has({ meters: isTime, seconds: isTime }), mine: isText })),
 });
 const isEntry: Check = (x) => entryFields(x) && isObject(x) && (x.side === 'reviewer') === (x.file !== null);
 

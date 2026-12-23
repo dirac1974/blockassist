@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LngLat } from '@blockassist/core';
 import { bearing, decodePolyline, distanceMeters, lengthMeters, nearestOnLine, positionAlong, shortestTurn, simplify } from '../../src/adapters/geo/geometry';
-import { sketchRoute } from '../../src/adapters/geo/sketch';
+import { sketchRoute, sketchRoutes } from '../../src/adapters/geo/sketch';
 
 const A: LngLat = [-115.2, 36.1];
 const EAST: LngLat = [-115.1, 36.1];
@@ -86,6 +86,26 @@ describe('sketch for reviewers', () => {
     const [a, b, c] = sketch as [typeof sketch[0], typeof sketch[0], typeof sketch[0]];
     const dot = (a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y);
     expect(Math.abs(dot / (Math.hypot(a.x - b.x, a.y - b.y) * Math.hypot(c.x - b.x, c.y - b.y)))).toBeLessThan(0.03);
+  });
+
+  it('draws two lines in one frame, each without its own ends', () => {
+    const straight: LngLat[] = [[-115.2, 36.1], [-115.1, 36.1]];
+    const detour: LngLat[] = [[-115.2, 36.1], [-115.17, 36.1], [-115.17, 36.13], [-115.13, 36.13], [-115.13, 36.1], [-115.1, 36.1]];
+    const [driven, planned] = sketchRoutes([detour, straight], 'ride-1') as [typeof sketch, typeof sketch];
+    expect(sketchRoutes([straight, straight], 'x')).toEqual([sketchRoute(straight, 'x'), sketchRoute(straight, 'x')]);
+    for (const p of [...driven, ...planned]) expect(Math.min(p.x, p.y) >= 0 && Math.max(p.x, p.y) <= 1).toBe(true);
+    // Where the detour leaves the straight way, its corner lies on the planned line.
+    const [a, b] = [planned[0]!, planned.at(-1)!];
+    const off = (p: typeof a) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / Math.hypot(b.x - a.x, b.y - a.y);
+    expect(off(driven[1]!)).toBeLessThan(0.005);
+    expect(off(driven[2]!)).toBeGreaterThan(0.2);
+    // 70% of the straight way is left, so neither end of it can be seen.
+    const ninth = Math.hypot(driven[1]!.x - driven[4]!.x, driven[1]!.y - driven[4]!.y); // 40% of the straight way
+    expect(Math.hypot(b.x - a.x, b.y - a.y) / ninth).toBeCloseTo(0.7 / 0.4, 1);
+  });
+
+  it('draws one line alone if the other is too short', () => {
+    expect(sketchRoutes([L, [[-115.2, 36.1], [-115.195, 36.1]]], 'ride-1')).toEqual([sketch, []]);
   });
 
   it('draws nothing for a ride too short to hide its ends', () => {

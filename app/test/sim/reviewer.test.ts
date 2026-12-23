@@ -105,14 +105,18 @@ describe('the reviewer desk', () => {
 
   it('gives away nothing about the people: no names, places or exact times', async () => {
     const s = await onboarded();
+    let detours = 0;
     const names = [...CAST_DRIVERS, ...CAST_RIDERS].map((p) => p.firstName);
     const places = s.places.suggestions().flatMap((p) => [p.name, p.detail]);
     for (let i = 0; i < STORIES.length; i++) {
       const c = await next(s);
       const text = JSON.stringify(c);
       for (const secret of [...names, ...places, 'Practice home', '-115.', 'neighbor-', 'rider-', 'driver-']) expect(text).not.toContain(secret);
+      expect(c.plannedSketch.length).toBeGreaterThan(1);
+      if (c.kind === 'wrong_route' && JSON.stringify(c.plannedSketch) !== JSON.stringify(c.sketch)) detours += 1;
       await s.review.recuse(c.id);
     }
+    expect(detours).toBe(STORIES.filter((story) => story.via).length);
   });
 
   it('speaks Spanish to somebody who chose Spanish', async () => {

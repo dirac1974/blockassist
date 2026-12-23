@@ -180,8 +180,8 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       const waiting = () => review.cases().filter((c) => c.myVote === null && !c.result);
       await x.until(() => waiting().length > 0);
       const [first] = waiting();
-      expect(Object.keys(first!).sort()).toEqual(['actual', 'askedCents', 'closesAt', 'fareCents', 'id', 'kind', 'myVote', 'offeredCents', 'pickupLateMinutes', 'planned', 'result', 'sketch', 'statements', 'when']);
-      for (const { x: across, y: down } of first!.sketch) expect(Math.min(across, down) >= 0 && Math.max(across, down) <= 1).toBe(true);
+      expect(Object.keys(first!).sort()).toEqual(['actual', 'askedCents', 'closesAt', 'fareCents', 'id', 'kind', 'myVote', 'offeredCents', 'pickupLateMinutes', 'planned', 'plannedSketch', 'result', 'sketch', 'statements', 'when']);
+      for (const { x: across, y: down } of [...first!.sketch, ...first!.plannedSketch]) expect(Math.min(across, down) >= 0 && Math.max(across, down) <= 1).toBe(true);
       await review.vote(first!.id, 2500, null);
       expect(review.credits()).toBe(100);
       await expect(review.vote(first!.id, 2500, null)).rejects.toMatchObject({ code: 'already_voted' });
