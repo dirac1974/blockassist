@@ -51,7 +51,7 @@ export default function WhereTo() {
       {newHere ? null : <ReviewWaiting />}
       {home
         ? <PlaceRow sign place={words(home)} onPress={() => go(home)} />
-        : <PlaceRow sign place={{ kind: 'home', name: t('where.addHome'), detail: t('where.addHomeDetail') }} to="/me/places" />}
+        : <PlaceRow sign place={{ kind: 'home', name: t('where.addHome'), detail: t('where.addHomeDetail') }} onPress={() => router.push('/me/places')} />}
       <SearchButton label={t('where.search')} onPress={() => setSearching(true)} />
       <View style={{ marginTop: -space.sm }}><Rows places={list} onPick={go} /></View>
       {newHere ? <ReviewWaiting /> : null}

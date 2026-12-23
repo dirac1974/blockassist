@@ -77,7 +77,7 @@ function Answer({ ride }: { ride: Ride }) {
         <Price variant="hero" cents={ride.quote.totalCents} />
       </View>
       {ride.stateDeadlineAt ? <Text>{oneStop(t('done.auto', { name, time: when(ride.stateDeadlineAt, now) }))}</Text> : null}
-      {ride.problem ? <ListRow icon="message" title={t('done.note', { name })} detail={t('done.noteSee')} to={problemPath(ride.id)} /> : null}
+      {ride.problem ? <ListRow icon="message" title={t('done.note', { name })} detail={t('done.noteSee')} onPress={() => router.push(problemPath(ride.id))} /> : null}
       <WordAndDriver ride={ride} words={t('done.with', { name })} />
     </Screen>
   );
