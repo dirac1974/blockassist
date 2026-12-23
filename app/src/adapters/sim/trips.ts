@@ -12,6 +12,7 @@ const NEAR = [1200, 6000] as const; // meters from a waiting car to the pickup
 const TRIP = [2500, 14000] as const;
 
 export interface Roads {
+  serves(at: LngLat): boolean;
   /** Always answers, and soon: a straight estimate if the router fails or hangs. */
   between(from: LngLat, to: LngLat): Promise<RouteInfo>;
   placesAround(at: LngLat, range: readonly [number, number]): Place[];
@@ -44,6 +45,7 @@ export function createRoads(places: Places, router: Router, chance: Chance): Roa
   }
 
   return {
+    serves: (at) => places.inServiceArea(at),
     between,
     placesAround,
     async toPickup(pickup) {

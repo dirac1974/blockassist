@@ -2,6 +2,8 @@ import type { Ride } from '@blockassist/core';
 import { describe, expect, it, vi } from 'vitest';
 import { createSimServices, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
+import { SavedDataUnreadable, backupKey } from '../../src/adapters/sim/storage';
+import { createOpener } from '../../src/state/opener';
 import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
@@ -109,6 +111,16 @@ describe('closing and opening the app', () => {
   });
 });
 
+async function savedRide() {
+  const storage = memoryStorage();
+  const s = await onboarded({ storage });
+  await s.account.update({ people: [{ name: 'Quentin', phone: '555 0100' }] });
+  await rideTo(s, 'in_trip');
+  await s.saved();
+  s.stop();
+  return { storage, good: storage.data.get(STORAGE_KEY)! };
+}
+
 describe('storage', () => {
   const damage: Record<string, (good: string) => string> = {
     'not JSON': () => '{"version":1,',
@@ -133,18 +145,84 @@ describe('storage', () => {
       await rideTo(s, 'in_trip');
       await s.saved();
       s.stop();
-      storage.data.set(STORAGE_KEY, break_(storage.data.get(STORAGE_KEY)!));
+      const good = storage.data.get(STORAGE_KEY)!;
+      storage.data.set(STORAGE_KEY, break_(good));
       const again = await open({ storage });
       expect(again.account.me()).toBeNull();
       expect(again.network.myRides('rider')).toEqual([]);
+      const damaged = break_(good);
+      expect(storage.data.get(backupKey(STORAGE_KEY))).toBe(damaged || undefined); // kept, not lost
       await again.account.update({ firstName: 'Ana', onboarded: true });
       await rideTo(again, 'on_the_way');
     });
   }
 
-  it('still works when nothing can be read or written', async () => {
+  it('never writes over data it could not read, and opens it as soon as it can', async () => {
+    const { storage, good } = await savedRide();
+    let broken = true;
+    const written: string[] = [];
+    const shaky = {
+      getItem: (k: string) => (broken ? Promise.reject(new Error('busy')) : storage.getItem(k)),
+      setItem: (k: string, v: string) => { written.push(k); return storage.setItem(k, v); },
+      removeItem: (k: string) => { written.push(k); return storage.removeItem(k); },
+    };
+    const opener = createOpener((startClean) => open({ storage: shaky, startClean }));
+    const failed = expect(opener.open()).rejects.toBeInstanceOf(SavedDataUnreadable);
+    await pass(MINUTE);
+    await failed;
+    expect(written).toEqual([]);
+    expect(storage.data.get(STORAGE_KEY)).toBe(good);
+    broken = false;
+    const s = await opener.open(); // "Try again"
+    expect(s.account.me()).toMatchObject({ firstName: 'Ana', people: [{ name: 'Quentin' }] });
+    expect(await opener.open()).toBe(s);
+  });
+
+  it('gets over a short hiccup without bothering anybody', async () => {
+    const { storage } = await savedRide();
+    let failures = 2;
+    const opening = open({ storage: { ...storage, getItem: (k) => (failures-- > 0 ? Promise.reject(new Error('busy')) : storage.getItem(k)) } });
+    await pass(2 * SECOND);
+    expect((await opening).account.me()!.firstName).toBe('Ana');
+  });
+
+  it('does not wait forever for storage that never answers', async () => {
+    const failed = expect(open({ storage: { ...memoryStorage(), getItem: () => new Promise(() => {}) } })).rejects.toBeInstanceOf(SavedDataUnreadable);
+    await pass(20 * SECOND);
+    await failed;
+  });
+
+  it('leaves damaged data where it is if it cannot be put aside', async () => {
+    for (const break_ of [damage['half a file']!, damage['no driver where there must be one']!]) {
+      const { storage, good } = await savedRide();
+      const damaged = break_(good);
+      storage.data.set(STORAGE_KEY, damaged);
+      const full = { ...storage, setItem: (k: string, v: string) => (k === STORAGE_KEY ? storage.setItem(k, v) : Promise.reject(new Error('quota'))) };
+      await expect(open({ storage: full })).rejects.toBeInstanceOf(SavedDataUnreadable);
+      await pass(MINUTE);
+      expect(storage.data.get(STORAGE_KEY)).toBe(damaged);
+    }
+  });
+
+  it('erases everything, also the damaged copy, when the person chooses to start over', async () => {
+    const { storage, good } = await savedRide();
+    storage.data.set(backupKey(STORAGE_KEY), good);
+    const unreadable = { ...storage, getItem: () => Promise.reject(new Error('busy')) };
+    const s = await open({ storage: unreadable, startClean: true });
+    expect(s.account.me()).toBeNull();
+    await s.saved();
+    expect([...storage.data.values()].join()).not.toContain('Quentin');
+    await s.account.update({ firstName: 'Bea' });
+    expect((await reload(s, { storage })).account.me()!.firstName).toBe('Bea');
+    storage.data.set(backupKey(STORAGE_KEY), good);
+    const again = await open({ storage });
+    await again.account.reset();
+    expect([...storage.data.values()].join()).not.toContain('Quentin');
+  });
+
+  it('still works after starting over when nothing can be read or written', async () => {
     const fail = () => Promise.reject(new Error('quota'));
-    const s = await onboarded({ storage: { getItem: fail, setItem: fail, removeItem: fail } });
+    const s = await onboarded({ storage: { getItem: fail, setItem: fail, removeItem: fail }, startClean: true });
     await rideTo(s, 'ended');
     await s.account.reset();
     expect(s.account.me()).toBeNull();

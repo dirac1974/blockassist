@@ -1,7 +1,6 @@
 import { RULES, pinMatches, quoteFare, signWordFor } from '@blockassist/core';
 import type { Cents, Driver, Needs, Person, Place, Ride } from '@blockassist/core';
 import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
-import { inServiceArea } from '../geo/area';
 import { distanceMeters } from '../geo/geometry';
 import { CAST_DRIVERS, canTake, chooseDriver, myPracticeCar } from './cast';
 import type { Engine } from './engine';
@@ -56,7 +55,7 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
     capabilities: () => ({ practice: true, safetyTeam: false, onChain: false }),
 
     async quote(pickup, dropoff, needs) {
-      if (!inServiceArea(pickup.at) || !inServiceArea(dropoff.at)) throw new RideError('outside_area');
+      if (!roads.serves(pickup.at) || !roads.serves(dropoff.at)) throw new RideError('outside_area');
       if (distanceMeters(pickup.at, dropoff.at) < TOO_CLOSE) throw new RideError('too_close');
       const era = engine.era();
       const [route, car] = await Promise.all([roads.between(pickup.at, dropoff.at), findCar(pickup, needs)]);

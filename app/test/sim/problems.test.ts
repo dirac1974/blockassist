@@ -65,6 +65,7 @@ describe('a problem with a ride', () => {
       const [offer] = s.network.ride(ride.id)!.problem!.offers;
       if (offer) expect(offer.refundCents).toBeLessThanOrEqual(400);
       seen.add(!offer ? 'silent' : offer.refundCents === 400 ? 'yes' : 'less');
+      s.stop();
     }
     expect([...seen].sort()).toEqual(['less', 'silent', 'yes']);
   });
@@ -104,6 +105,7 @@ describe('a problem with a ride', () => {
       await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
       await reach(s, ride.id, 'settled');
       results.push(s.network.ride(ride.id)!.settlement!.refundBps!);
+      s.stop();
     }
     expect(results.filter((bps) => bps === 2500).length).toBeGreaterThan(results.length / 2);
   });

@@ -67,6 +67,7 @@ export interface Places {
   suggestions(): Place[]; // bundled, familiar places
   search(text: string, near: LngLat): Promise<{ places: Place[]; source: 'live' | 'bundled' }>;
   describe(at: LngLat): Promise<Place>; // reverse lookup
+  inServiceArea(at: LngLat): boolean; // false: rides cannot start or end here
 }
 
 export interface Router { route(from: LngLat, to: LngLat): Promise<RouteInfo> }

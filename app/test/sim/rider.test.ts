@@ -156,6 +156,13 @@ describe('taking a ride', () => {
     await expect(s.network.book(longer)).rejects.toMatchObject({ code: 'price_gone' });
   });
 
+  it('asks the places port where rides are possible', async () => {
+    const s = await onboarded();
+    expect(s.places.inServiceArea(PLACE('umc').at)).toBe(true);
+    s.places.inServiceArea = () => false;
+    await expect(s.network.quote(PLACE('home'), PLACE('umc'), NEEDS)).rejects.toMatchObject({ code: 'outside_area' });
+  });
+
   it('books once even if the button is tapped twice', async () => {
     const s = await onboarded();
     const { quote } = await s.network.quote(PLACE('home'), PLACE('umc'), NEEDS);

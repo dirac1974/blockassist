@@ -8,9 +8,6 @@ type Words = Translate<(typeof dictionaries)['account']['en']>;
 /** The middle of Las Vegas. Searches start here, so the search service learns nothing about where the person is. */
 export const TOWN: LngLat = [-115.17, 36.13];
 
-/** Roughly the area BlockAssist covers. Only decides whether starting the map at somebody's position makes sense. */
-export const nearTown = ([lng, lat]: LngLat): boolean => Math.abs(lng - TOWN[0]) < 0.25 && Math.abs(lat - TOWN[1]) < 0.21;
-
 const PRACTICE_HOME = 'practice-home';
 const PINNED_HOME = 'home-pin'; // pointed to on the map, no address known
 

@@ -59,6 +59,16 @@ describe('two tabs at once', () => {
     expect(savedWorld(memory).stamp.revision).toBe(revision);
   });
 
+  it('starts over from the page that could not open anything, and another tab does not undo it', async () => {
+    const { memory, tab } = sharedStorage();
+    const a = await onboarded({ ...tab(), seed: 1 });
+    await rideTo(a, 'in_trip');
+    const b = await open({ ...tab(), seed: 2, startClean: true });
+    await pass(MINUTE);
+    for (const s of [a, b]) expect(s.account.me()).toBeNull();
+    expect(savedWorld(memory).me).toBeNull();
+  });
+
   it('starts over in both, and the old state never comes back', async () => {
     const { a, b, memory } = await twoTabs();
     a.practice!.setSpeed(60);

@@ -6,7 +6,7 @@ import { RideMap } from '@/map/RideMap';
 import { useServices } from '@/state';
 import { Busy, Button, Icon, Screen, Text, TextField, space, useTheme } from '@/ui';
 import { PlaceSearch } from './PlaceSearch';
-import { describeSpot, nearTown } from './savedPlaces';
+import { describeSpot } from './savedPlaces';
 
 export interface PlacePickerProps {
   title: string;
@@ -116,7 +116,7 @@ function PinPicker({ onBack, onPick }: { onBack: () => void; onPick: (place: Pla
     const here = await locator.current();
     if (mine !== newest.current) return; // the map was moved by hand meanwhile
     if (here.status !== 'ok') { setSpot('no'); return; }
-    if (!nearTown(here.at)) { setSpot('far'); return; }
+    if (!places.inServiceArea(here.at)) { setSpot('far'); return; }
     setStart(here.at);
     rest(here.at);
   };

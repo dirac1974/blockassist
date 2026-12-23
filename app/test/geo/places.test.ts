@@ -24,6 +24,14 @@ describe('bundled places', () => {
   });
 });
 
+describe('the service area', () => {
+  it('is the exact one behind the port, up to its edges', () => {
+    const { inServiceArea: covers } = createPlaces({ getJson: () => Promise.reject(new Error('unused')), remote: false });
+    for (const at of [[-115.399, 36.13], [-114.921, 36.13], [-115.17, 35.941], [-115.17, 36.339]] as const) expect(covers(at), String(at)).toBe(true);
+    for (const at of [[-115.401, 36.13], [-114.919, 36.13], [-115.17, 35.939], [-115.17, 36.341], [-119.8, 39.5]] as const) expect(covers(at), String(at)).toBe(false);
+  });
+});
+
 describe('bundled search', () => {
   it.each([
     ['sunrise', 'Sunrise Hospital'], ['sunrize hospitl', 'Sunrise Hospital'], ['súnrise', 'Sunrise Hospital'], ['UMC', 'University Medical Center'],

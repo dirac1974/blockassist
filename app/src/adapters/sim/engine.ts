@@ -7,7 +7,7 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, type KeyValueStorage, type WatchStorage } from './storage';
+import { createSaver, erase, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
 import { activeEntry, freshWorld, isNewer, readWorld, stageOf, trim, type Entry } from './world';
@@ -26,6 +26,7 @@ export interface EngineInput {
   roads: Roads;
   script: Script;
   watch?: WatchStorage;
+  startClean: boolean; // the person chose to erase everything, whatever is saved
 }
 
 interface Due { at: number; run: () => void }
@@ -35,14 +36,23 @@ export type Engine = Awaited<ReturnType<typeof openEngine>>;
 /**
  * Practice time and everything that happens in it. Each change goes through `change`: first the clock catches up and
  * every passed deadline and planned action is carried out in order, then the change is made, saved and announced.
+ * Rejects with SavedDataUnreadable, and writes nothing, if there may be saved data that cannot be read.
  */
 export async function openEngine(input: EngineInput) {
   const { storage, realNow, language, places, roads, script } = input;
   const chance = createChance(input.random);
   const saver = createSaver(storage, STORAGE_KEY);
   const listeners = new Set<() => void>();
-  let world = readWorld(await storage.getItem(STORAGE_KEY).catch(() => null)) ?? freshWorld(realNow(), { revision: 0, by: '', life: chance.code() });
   const tab = chance.code();
+  if (input.startClean) await erase(storage, STORAGE_KEY);
+  const saved = input.startClean ? null : await readSaved(storage, STORAGE_KEY);
+  const known = readWorld(saved);
+  if (saved && !known) await setAside(storage, STORAGE_KEY, saved);
+  let world = known ?? freshWorld(realNow(), {
+    // After erasing, higher than any count of changes can be, so that no other tab brings the old state back.
+    revision: input.startClean ? Math.floor(realNow() / SECOND) : 0, by: tab, life: chance.code(),
+  });
+  let opened = false; // nothing is saved until the saved data has proved to work
   let shown = 0; // the latest time anybody was told
   let lastReal = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -259,7 +269,7 @@ export async function openEngine(input: EngineInput) {
   }
 
   function publish(): void {
-    if (stopped) return;
+    if (stopped || !opened) return;
     world.stamp = { ...world.stamp, revision: world.stamp.revision + 1, by: tab };
     saver.save(JSON.stringify(world));
     announce();
@@ -312,8 +322,10 @@ export async function openEngine(input: EngineInput) {
     change(() => {});
   } catch {
     startOver();
-    change(() => {});
+    if (saved) await setAside(storage, STORAGE_KEY, saved);
   }
+  opened = true;
+  change(() => {});
 
   const unwatch = input.watch?.(STORAGE_KEY, adopt);
 

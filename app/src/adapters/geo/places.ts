@@ -28,6 +28,7 @@ export function createPlaces({ getJson, remote }: { getJson: GetJson; remote: bo
 
   return {
     suggestions: () => [...FAMILIAR_PLACES],
+    inServiceArea,
 
     // A newer search cancels an older one. The older promise still resolves, with bundled places only,
     // so a screen must ignore answers to text it no longer shows.

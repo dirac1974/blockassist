@@ -8,6 +8,50 @@ export interface KeyValueStorage {
 /** Calls back when something else, such as a second tab, has saved under this key. */
 export type WatchStorage = (key: string, changed: (text: string | null) => void) => () => void;
 
+/** Something may be saved but it could not be read, or could not be put aside. Nothing has been written over it. */
+export class SavedDataUnreadable extends Error {
+  constructor(cause: unknown) { super('Saved data could not be read', { cause }); }
+}
+
+export const backupKey = (key: string): string => `${key}.damaged`;
+
+const TRIES = [0, 300, 1000]; // milliseconds to wait before each one
+const PATIENCE = 5000;
+
+/** Null means that really nothing is saved. A failure is never mistaken for that. */
+export async function readSaved(storage: KeyValueStorage, key: string): Promise<string | null> {
+  let reason: unknown;
+  for (const pause of TRIES) {
+    if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause));
+    try {
+      return await inTime(storage.getItem(key));
+    } catch (error) {
+      reason = error;
+    }
+  }
+  throw new SavedDataUnreadable(reason);
+}
+
+function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Storage does not answer')), PATIENCE); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** Keeps a copy of damaged data before anything new is saved in its place. */
+export async function setAside(storage: KeyValueStorage, key: string, text: string): Promise<void> {
+  try {
+    await inTime(storage.setItem(backupKey(key), text));
+  } catch (error) {
+    throw new SavedDataUnreadable(error);
+  }
+}
+
+/** Erases the saved data and any damaged copy of it. */
+export async function erase(storage: KeyValueStorage, key: string): Promise<void> {
+  await Promise.all([key, backupKey(key)].map((k) => inTime(storage.removeItem(k)).catch(() => {})));
+}
+
 /**
  * Writes the newest text, one write at a time, so an older one can never land on top of a newer one. The first write
  * starts at once. A phone that cannot save (full, private window) still works until the app is closed.
@@ -37,7 +81,7 @@ export function createSaver(storage: KeyValueStorage, key: string) {
     async clear(): Promise<void> {
       waiting = null;
       await writing;
-      await storage.removeItem(key).catch(() => {});
+      await erase(storage, key);
     },
     settled: (): Promise<void> => writing ?? Promise.resolve(),
   };

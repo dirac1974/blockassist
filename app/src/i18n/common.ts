@@ -93,6 +93,15 @@ export const common = dictionary(
 
     'error.title': 'This page stopped working',
     'error.body': 'Your ride is not affected. Try again. If it happens twice, close the app and open it once more.',
+
+    'saved.title': 'We could not open your saved information',
+    'saved.body': 'Nothing was erased. Try again. If that does not help, close the app and open it once more.',
+    'saved.still': 'It still does not open. Nothing was erased.',
+    'saved.startOver': 'Start over',
+    'saved.eraseTitle': 'Erase everything and start over?',
+    'saved.eraseBody': 'This erases your name, places, people, needs, rides and receipts, and your neighbor decisions. Only your language stays. It cannot be undone.',
+    'saved.eraseYes': 'Yes, erase it all',
+    'saved.eraseNo': 'Keep everything',
   },
   {
     'app.name': 'BlockAssist',
@@ -186,5 +195,14 @@ export const common = dictionary(
 
     'error.title': 'Esta página dejó de funcionar',
     'error.body': 'Su viaje sigue igual. Intente de nuevo. Si vuelve a pasar, cierre la aplicación y ábrala otra vez.',
+
+    'saved.title': 'No pudimos abrir su información guardada',
+    'saved.body': 'No se borró nada. Intente de nuevo. Si no funciona, cierre la aplicación y ábrala otra vez.',
+    'saved.still': 'Todavía no se abre. No se borró nada.',
+    'saved.startOver': 'Empezar de cero',
+    'saved.eraseTitle': '¿Borrar todo y empezar de cero?',
+    'saved.eraseBody': 'Se borran su nombre, sus lugares, su gente, lo que necesita, sus viajes y recibos y sus decisiones como vecino. Solo se conserva su idioma. No se puede deshacer.',
+    'saved.eraseYes': 'Sí, borrar todo',
+    'saved.eraseNo': 'Conservar todo',
   },
 );

@@ -4,6 +4,7 @@ import { createGeo } from '../adapters/geo';
 import { createSimServices, type WatchStorage } from '../adapters/sim';
 import type { Lang } from '../i18n';
 import type { Services } from '../ports';
+import { createOpener } from './opener';
 
 let language: Lang = 'en';
 /** The language simulated people write in from now on. */
@@ -17,8 +18,7 @@ const watchTabs: WatchStorage = (key, changed) => {
   return () => window.removeEventListener('storage', listener);
 };
 
-let opened: Promise<Services> | null = null;
-
 /** Opens the services once for the whole app. */
-export const openServices = (): Promise<Services> =>
-  (opened ??= createSimServices({ storage: AsyncStorage, random: Math.random, realNow: Date.now, language: () => language, watch: watchTabs, ...createGeo() }));
+export const opener = createOpener((startClean): Promise<Services> => createSimServices({
+  storage: AsyncStorage, random: Math.random, realNow: Date.now, language: () => language, watch: watchTabs, startClean, ...createGeo(),
+}));
