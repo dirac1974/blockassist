@@ -76,6 +76,7 @@ export enum RideSettledBy {
   Agreement = 'Agreement',
   Panel = 'Panel',
   Fallback = 'Fallback',
+  Concession = 'Concession',
 }
 
 export enum RideParty {
@@ -174,6 +175,8 @@ export interface AssistantProfileAccount {
 }
 
 export interface RideAccount {
+  // Layout of the account, 1 today.
+  version: number;
   rider: PublicKey;
   driver: PublicKey;
   // Paid the rent and gets it back from close_ride.
@@ -356,6 +359,7 @@ export function decodeAssistantProfile(data: Uint8Array): AssistantProfileAccoun
 export function decodeRide(data: Uint8Array): RideAccount {
   const r = decodeRaw('rides', 'ride', data);
   return {
+    version: r.version,
     rider: r.rider,
     driver: r.driver,
     payer: r.payer,

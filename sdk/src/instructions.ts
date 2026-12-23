@@ -7,7 +7,7 @@
 // Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
 // rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
-// rides resolve_dispute (reserved for a jury program that does not exist yet).
+// rides resolve_dispute (nobody can call it until a jury program exists).
 
 import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
 import { RideParty } from './accounts.js';
@@ -595,7 +595,8 @@ export function acceptRideIx(
 
 export type RideSigner = { signer: PublicKey; ride: PublicKey };
 
-// Rider or driver, before the trip starts: full refund.
+// Rider, or the driver once he has accepted, before the trip starts: full refund. A driver who has
+// arrived must wait 10 minutes first.
 export function cancelRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'cancelRide', {}, p);
 }
@@ -611,7 +612,8 @@ export function markArrivedIx(ids: ProgramIds, p: RideSigner): TransactionInstru
 export function startTripIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'startTrip', {}, p);
 }
-// Rider or driver; anyone 12 hours after the start.
+// Rider or driver; anyone 12 hours after the start. The trip then counts as ended at that time,
+// however late this is sent; to object, send openRideDisputeIx in the same transaction.
 export function endTripIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'endTrip', {}, p);
 }
@@ -623,7 +625,8 @@ export function confirmRideIx(ids: ProgramIds, p: RideSigner): TransactionInstru
 export function finalizeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'finalize', {}, p);
 }
-// Rider or driver. asked: how much the signer wants the rider to get back.
+// Rider or driver. asked: how much the signer wants the rider to get back, more than 0. A report
+// that asks for nothing is a note for the app and is refused here.
 export function openRideDisputeIx(ids: ProgramIds, p: RideSigner & { asked: bigint }): TransactionInstruction {
   return buildInstruction('rides', ids, 'openDispute', { asked: assertU64(p.asked, 'asked') }, { signer: p.signer, ride: p.ride });
 }
@@ -634,6 +637,10 @@ export function makeOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint })
 // The other side. refund: the offer the signer was shown; refused if it has changed since.
 export function acceptOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint }): TransactionInstruction {
   return buildInstruction('rides', ids, 'acceptOffer', { refund: assertU64(p.refund, 'refund') }, { signer: p.signer, ride: p.ride });
+}
+// Rider or driver, until the dispute is settled: the other side gets the whole fare.
+export function concedeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
+  return buildInstruction('rides', ids, 'concede', {}, p);
 }
 // Rider or driver; anyone after 24 hours without agreement. Ends the offers. There is no jury
 // program yet, so the ride then waits for the 7-day fallback (expireRideDisputeIx).
@@ -646,8 +653,10 @@ export function expireRideDisputeIx(ids: ProgramIds, p: RideSigner): Transaction
   return buildInstruction('rides', ids, 'expireDispute', {}, p);
 }
 
-// Pays one side what it is owed. Anyone may send it to that side's ATA (payee); only the side
-// itself, as signer, may name another of its own token accounts.
+// Pays one side what it is owed. Anyone may send it to that side's ATA (payee); the side itself, as
+// signer, may name another of its own token accounts. 30 days after the ride was settled anyone may
+// do that, for a side that signed its ATA over to somebody else. If it owns no other token account,
+// create one with the payee as owner in the same transaction.
 export function payOutRideIx(
   ids: ProgramIds,
   p: RideSigner & { usdcMint: PublicKey; to: RideParty; payee: PublicKey; destination?: PublicKey },

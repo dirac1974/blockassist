@@ -91,6 +91,7 @@ describe('account decoders (hand-built Borsh buffers)', () => {
     const ride = (state: number, offers: Buffer[]) =>
       Buffer.concat([
         disc('Ride'),
+        Buffer.from([1]),
         ...[rider, driver, payer].map((k) => k.toBuffer()),
         fill(1),
         fill(2),
@@ -105,12 +106,14 @@ describe('account decoders (hand-built Borsh buffers)', () => {
         u64(3_550_000n),
         u64(10_650_000n),
         Buffer.from([253]),
+        Buffer.alloc(64),
       ]);
     const none = Buffer.from([0]);
     const some = (v: bigint) => Buffer.concat([Buffer.from([1]), u64(v)]);
     expect(RIDE_STATUS_ORDER).toHaveLength(9);
     RIDE_STATUS_ORDER.forEach((status, i) => {
       expect(decodeRide(ride(i, [none, some(3_550_000n), some(4_000_000n)]))).toEqual({
+        version: 1,
         rider,
         driver,
         payer,

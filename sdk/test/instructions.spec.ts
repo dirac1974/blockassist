@@ -147,6 +147,7 @@ const cases: Case[] = [
   { program: 'rides', name: 'openDispute', build: () => sdk.openRideDisputeIx(ids, { signer: customer, ride, asked: 20_000n }), args: { asked: 20_000n } },
   { program: 'rides', name: 'makeOffer', build: () => sdk.makeOfferIx(ids, { signer: assistant, ride, refund: 10_000n }), args: { refund: 10_000n } },
   { program: 'rides', name: 'acceptOffer', build: () => sdk.acceptOfferIx(ids, { signer: customer, ride, refund: 10_000n }), args: { refund: 10_000n } },
+  { program: 'rides', name: 'concede', build: () => sdk.concedeRideIx(ids, { signer: assistant, ride }), args: {} },
   { program: 'rides', name: 'askPanel', build: () => sdk.askPanelIx(ids, { signer: customer, ride }), args: {} },
   { program: 'rides', name: 'expireDispute', build: () => sdk.expireRideDisputeIx(ids, { signer: cranker, ride }), args: {} },
   {
