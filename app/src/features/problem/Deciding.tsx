@@ -3,6 +3,7 @@ import { useT } from '@/i18n';
 import { Screen, Text } from '@/ui';
 import { BothSides } from './BothSides';
 import { DangerRow } from './DangerRow';
+import { GiveIn } from './GiveIn';
 import { Seats } from './Seats';
 import { SkipWait } from './SkipWait';
 import { Story } from './Story';
@@ -29,6 +30,7 @@ export function Deciding({ ride, role }: { ride: Ride; role: Role }) {
       <SkipWait rideId={ride.id} />
       <Story ride={ride} role={role} />
       <BothSides ride={ride} role={role} />
+      <GiveIn ride={ride} role={role} />
       <DangerRow rideId={ride.id} />
     </Screen>
   );

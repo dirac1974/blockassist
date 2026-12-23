@@ -5,6 +5,7 @@ import { Button, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides } from './BothSides';
 import { nameOf, otherSide } from './sides';
 import { Story } from './Story';
+import { whoGaveIn } from './storyOf';
 import { useRideBackground } from './useRideBackground';
 import { Votes } from './Votes';
 
@@ -16,9 +17,10 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
   const amount = formatUsd(refundCents);
   const offered = ride.problem!.offers.some((o) => o.by === 'driver');
   const map = useRideBackground(ride, role);
-  const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
+  const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : driverCents === 0 ? t('result.nothingDriver', { name: nameOf(ride, 'rider') }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
   const words = {
     agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role)) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },
+    conceded: { title: whoGaveIn(ride, role, t), lead: yours },
     panel: { title: t('result.panel'), lead: yours },
     fallback: { title: t('result.fallback'), lead: `${t('result.fallbackLead')} ${yours}` },
   }[how as string] ?? { title: t('result.closed'), lead: yours };

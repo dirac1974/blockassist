@@ -4,6 +4,7 @@ import { translator } from '../../i18n/dictionary';
 import { problem } from '../../i18n/problem';
 import { textLink } from './callLinks';
 import { amountsToOffer, canAccept, sideOf, turnOf, wants } from './sides';
+import { newsOf } from './news';
 import { storyOf } from './storyOf';
 
 const MINUTE = 60_000;
@@ -77,6 +78,39 @@ describe('story', () => {
     expect(story(play(...asked), 'rider').slice(-3)).toEqual(['done: 3 neighbors said yes', 'now: They read both sides and decide', 'next: You both see the decision here']);
     const votes = seats.map(({ reviewerId }): RideEvent => ({ type: 'vote', reviewerId, choice: 0, reason: null }));
     expect(story(play(...asked, ...votes), 'rider').at(-1)).toBe('done: They decided on $0.00 back');
+  });
+  it('says who gave in, and that only the person who reported can drop a problem', () => {
+    const last = (reportedBy: 'rider' | 'driver', by: 'rider' | 'driver', role: 'rider' | 'driver') =>
+      story(play({ type: 'report', by: reportedBy, kind: 'behaviour', askedCents: 800, statement: null }, { type: 'concede', by }), role).at(-1);
+    expect(last('rider', 'rider', 'rider')).toBe('done: You dropped the problem');
+    expect(last('rider', 'rider', 'driver')).toBe('done: Rosa dropped the problem');
+    expect(last('driver', 'rider', 'rider')).toBe('done: You paid the whole fare');
+    expect(last('driver', 'rider', 'driver')).toBe('done: Rosa paid the whole fare');
+    expect(last('driver', 'driver', 'driver')).toBe('done: You gave the whole fare back');
+    expect(last('rider', 'driver', 'rider')).toBe('done: Marisol gave the whole fare back');
+  });
+});
+
+describe('spoken news', () => {
+  const t = translator(problem, 'en') as never;
+  const asked = play(report, { type: 'offer', by: 'rider', refundCents: 800 });
+  const offered = play(report, { type: 'offer', by: 'rider', refundCents: 800 }, { type: 'offer', by: 'driver', refundCents: 200 });
+  const both = play(report, { type: 'offer', by: 'rider', refundCents: 800 }, { type: 'offer', by: 'driver', refundCents: 200 }, { type: 'statement', by: 'driver', text: 'A road was closed.' });
+  it('tells an offer and new words, on every device', () => {
+    for (const web of [true, false]) {
+      expect(newsOf(asked, offered, 'rider', t, web)).toBe('Marisol offers $2.00 back');
+      expect(newsOf(offered, both, 'rider', t, web)).toBe('Marisol wrote: A road was closed.');
+      expect(newsOf(asked, both, 'rider', t, web)).toBe('Marisol offers $2.00 back. Marisol wrote: A road was closed.');
+    }
+  });
+  it('says nothing about what you did yourself, or when nothing changed', () => {
+    expect(newsOf(asked, both, 'driver', t, false)).toBe('');
+    expect(newsOf(both, both, 'rider', t, false)).toBe('');
+  });
+  it('leaves a new page to its heading where the heading is read anyway', () => {
+    const panel = play(report, { type: 'ask_panel', by: 'driver' });
+    expect(newsOf(asked, panel, 'rider', t, false)).toBe('Finding five neighbors');
+    expect(newsOf(asked, panel, 'rider', t, true)).toBe('');
   });
 });
 

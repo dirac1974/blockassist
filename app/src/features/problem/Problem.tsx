@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { Ride, Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe, useRide } from '@/state';
@@ -8,10 +8,11 @@ import { Button, EmptyState, Screen, Text, announce } from '@/ui';
 import { Agreeing } from './Agreeing';
 import { Deciding } from './Deciding';
 import { useDraft } from './draft';
+import { newsOf } from './news';
 import { NotePage } from './NotePage';
 import { ReportFlow } from './ReportFlow';
 import { Settled } from './Settled';
-import { nameOf, otherSide, sideOf, turnOf } from './sides';
+import { sideOf } from './sides';
 import { useWhen } from './when';
 
 /** Everything about one problem, from the first question to the result. The same page serves both people on the ride. */
@@ -45,19 +46,15 @@ function Page({ ride, role }: { ride: Ride; role: Role }) {
   return <StillRiding ride={ride} role={role} />;
 }
 
-/** Says out loud when the page moves on by itself: an answer came, the neighbors decided. */
+/** Says out loud what changed by itself: an answer came, words came, the neighbors decided. */
 function useNews(ride: Ride, role: Role): void {
   const t = useT('problem');
-  const { problem, state, settlement } = ride;
-  const name = nameOf(ride, otherSide(role));
-  const news = state === 'agreeing' ? (turnOf(problem!) === role ? t('story.yourTurn') : null)
-    : state === 'panel' ? (problem!.panel!.phase === 'seating' ? t('panel.finding') : t('panel.deciding'))
-      : settlement?.how === 'panel' ? t('result.panel') : settlement?.how === 'agreed' ? t('result.agreed', { name }) : settlement?.how === 'fallback' ? t('result.fallback') : null;
-  const before = useRef(news);
+  const before = useRef(ride);
   useEffect(() => {
-    if (news && news !== before.current) announce(news);
-    before.current = news;
-  }, [news]);
+    const news = newsOf(before.current, ride, role, t, Platform.OS === 'web');
+    before.current = ride;
+    if (news) announce(news);
+  }, [ride, role, t]);
 }
 
 function StillRiding({ ride, role }: { ride: Ride; role: Role }) {

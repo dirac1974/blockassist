@@ -5,6 +5,15 @@ import { nameOf, otherSide, turnOf } from './sides';
 
 type T = ReturnType<typeof useT<'problem'>>;
 
+/** Who gave in, in one sentence. Only the person who reported can have dropped the problem. */
+export function whoGaveIn(ride: Ride, role: Role, t: T): string {
+  const by = ride.settlement?.concededBy;
+  const name = nameOf(ride, otherSide(role));
+  if (by === 'driver') return role === 'driver' ? t('gaveIn.backMe') : t('gaveIn.backOther', { name });
+  if (ride.problem?.reportedBy === 'rider') return role === 'rider' ? t('gaveIn.dropMe') : t('gaveIn.dropOther', { name });
+  return role === 'rider' ? t('gaveIn.payMe') : t('gaveIn.payOther', { name });
+}
+
 /** What happened with a problem about money, and what comes next, seen by one of the two people on the ride. */
 export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: number) => string; inside: (ms: number) => string }): TimelineStep[] {
   const problem = ride.problem!;
@@ -50,6 +59,7 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
     const { how, refundCents, at } = ride.settlement;
     const amount = formatUsd(refundCents);
     if (how === 'agreed') done(t('story.agreed', { amount }), at);
+    if (how === 'conceded') done(whoGaveIn(ride, role, t), at);
     if (how === 'panel') done(t('story.decided', { amount }), at);
     if (how === 'fallback') done(t('story.fallback', { amount }), at);
   }

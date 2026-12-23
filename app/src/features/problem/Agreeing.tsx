@@ -5,6 +5,7 @@ import { useT } from '@/i18n';
 import { Button, ConfirmDialog, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides } from './BothSides';
 import { DangerRow } from './DangerRow';
+import { GiveIn } from './GiveIn';
 import { OfferSheet } from './OfferSheet';
 import { canAccept, nameOf, otherSide, turnOf, wants } from './sides';
 import { SkipWait } from './SkipWait';
@@ -54,7 +55,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const lead = myTurn ? t('turn.by', { when: until })
     : role === 'rider' ? t('turn.youAsked', { amount, name, when: until }) : t('turn.youOffered', { amount, name, when: until });
   // Said before anything else: asking the neighbors ends every offer.
-  const closes = !myTurn ? t('ask.closes', { name }) : role === 'rider' ? t('ask.closesOffer', { name, amount }) : t('ask.closesAsk', { name, amount });
+  const closes = !myTurn || cents === fare ? t('ask.closes', { name }) : role === 'rider' ? t('ask.closesOffer', { name, amount }) : t('ask.closesAsk', { name, amount });
   const otherAmount = myTurn ? (role === 'rider' ? t('turn.askOther') : t('turn.other')) : role === 'rider' ? t('turn.changeAsk') : t('turn.changeOffer');
 
   return (
@@ -84,6 +85,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
         ) : null}
         <BothSides ride={ride} role={role} />
         <Story ride={ride} role={role} />
+        <GiveIn ride={ride} role={role} />
         <DangerRow rideId={ride.id} />
       </Screen>
       <OfferSheet

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { RULES, formatUsd, refundFor, type VoteChoice } from '@blockassist/core';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
@@ -28,7 +28,7 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
   const lead = !result ? t('sent.lead') : decided ? t('result.lead', { amount }) : t('result.undecidedLead', { amount });
   const before = useRef(title);
   useEffect(() => {
-    if (before.current !== title) announce(`${title}. ${lead}`);
+    if (before.current !== title) announce(Platform.OS === 'web' ? lead : `${title}. ${lead}`);
     before.current = title;
   }, [title, lead]);
 
