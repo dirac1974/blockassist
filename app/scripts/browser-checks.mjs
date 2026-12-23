@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const port = '8217';
 const url = `http://localhost:${port}`;
-const checks = [['keyboard-check.mjs', url], ['pinpad-check.mjs', url], ['footer-check.mjs', url], ['gallery-shots.mjs', url, 'gallery-shots']];
+const checks = [['keyboard-check.mjs', url], ['focus-check.mjs', url], ['pinpad-check.mjs', url], ['footer-check.mjs', url], ['gallery-shots.mjs', url, 'gallery-shots']];
 
 const server = spawn(process.execPath, [join(here, 'serve.mjs'), port, process.argv[2] ?? 'dist-gallery'], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((done, failed) => { server.stdout.once('data', done); server.once('exit', () => failed(new Error(`Is port ${port} in use?`))); });

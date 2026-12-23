@@ -67,5 +67,5 @@ jobs:
       - name: Build with the component gallery and offline maps
         env: { EXPO_PUBLIC_GEO: bundled, EXPO_PUBLIC_UI_GALLERY: '1' }
         run: npx expo export --platform web --output-dir dist-gallery
-      - name: Keyboard, number pad, footer and gallery
+      - name: Keyboard, focus, number pad, footer and gallery
         run: npm run check:browser
