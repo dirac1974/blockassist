@@ -1,4 +1,5 @@
 // Serves an exported web build. Usage: node scripts/serve.mjs [port] [folder]
+// This computer only, unless HOST=0.0.0.0 opens it to your network (to try it on a phone).
 // Unknown paths without a file extension get index.html, because the app does its own routing.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -25,4 +26,4 @@ createServer((req, res) => {
   const hashed = path.startsWith('/_expo/static/') || path.startsWith('/assets/');
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' });
   if (req.method === 'HEAD') res.end(); else createReadStream(file).pipe(res);
-}).listen(port, () => console.log(`http://localhost:${port} serving ${root}`));
+}).listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`http://localhost:${port} serving ${root}`));

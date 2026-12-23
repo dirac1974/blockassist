@@ -40,6 +40,10 @@ export const common = dictionary(
     'page.money': 'How your money is held',
     'page.help': 'Help',
 
+    'lost.title': 'This page does not exist',
+    'lost.body': 'The link may be old. Nothing is wrong with your rides.',
+    'lost.home': 'Go to the start page',
+
     'action.continue': 'Continue',
     'action.save': 'Save',
     'action.cancel': 'Cancel',
@@ -128,6 +132,10 @@ export const common = dictionary(
     'page.needs': 'Lo que necesito',
     'page.money': 'Cómo se guarda su dinero',
     'page.help': 'Ayuda',
+
+    'lost.title': 'Esta página no existe',
+    'lost.body': 'Quizás el enlace es antiguo. Sus viajes están bien.',
+    'lost.home': 'Ir a la página de inicio',
 
     'action.continue': 'Continuar',
     'action.save': 'Guardar',

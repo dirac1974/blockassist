@@ -1,0 +1,56 @@
+name: CI - App
+
+on:
+  push:
+    paths: ['app/**', 'core/**', '.github/workflows/ci-app.yml']
+  pull_request:
+    paths: ['app/**', 'core/**', '.github/workflows/ci-app.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: core } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: core/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run coverage
+
+  app:
+    runs-on: ubuntu-latest
+    env: { EXPO_NO_TYPESCRIPT_SETUP: '1', EXPO_NO_TELEMETRY: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
+      - run: npm ci
+        working-directory: core
+      - run: npm ci
+        working-directory: app
+      - run: npm run typecheck
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - name: Audit (production, high and above)
+        working-directory: app
+        run: npx --yes audit-ci@7 --high --skip-dev --report-type summary
+      - name: Build the web app with offline maps
+        working-directory: app
+        env: { EXPO_PUBLIC_GEO: bundled }
+        run: npm run build:web
+      - name: Browser journeys and accessibility
+        working-directory: app
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-screenshots, path: app/e2e/shots, if-no-files-found: ignore }
