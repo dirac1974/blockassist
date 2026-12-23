@@ -3,7 +3,7 @@ import type { Needs, Place, Ride, RideState, Role } from '@blockassist/core';
 import { createPlaces } from '../../src/adapters/geo/places';
 import { createRouter } from '../../src/adapters/geo/router';
 import { PRACTICE_HOME } from '../../src/adapters/geo/places.data';
-import { createSimServices, type KeyValueStorage, type Script, type SimServices } from '../../src/adapters/sim';
+import { createSimServices, type KeyValueStorage, type WatchStorage, type Script, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import type { World } from '../../src/adapters/sim/world';
 
@@ -20,6 +20,29 @@ export function memoryStorage(): KeyValueStorage & { data: Map<string, string> }
     setItem: async (key, value) => { data.set(key, value); },
     removeItem: async (key) => { data.delete(key); },
   };
+}
+
+/** One storage seen by several tabs: each hears what the others save, a moment later, as in a browser. */
+export function sharedStorage() {
+  const memory = memoryStorage();
+  const tabs: { key: string; changed: (text: string | null) => void }[] = [];
+  const tab = (): { storage: KeyValueStorage; watch: WatchStorage } => {
+    let mine: (typeof tabs)[number] | null = null;
+    const tell = (key: string, text: string | null) => setTimeout(() => { for (const t of tabs) if (t !== mine && t.key === key) t.changed(text); }, 1);
+    return {
+      storage: {
+        getItem: memory.getItem,
+        setItem: async (key, text) => { await memory.setItem(key, text); tell(key, text); },
+        removeItem: async (key) => { await memory.removeItem(key); tell(key, null); },
+      },
+      watch(key, changed) {
+        const t = (mine = { key, changed });
+        tabs.push(t);
+        return () => { tabs.splice(tabs.indexOf(t), 1); };
+      },
+    };
+  };
+  return { memory, tab };
 }
 
 /** mulberry32: small, and the same numbers on every computer. */
@@ -48,11 +71,11 @@ export function useFakeTime(): void {
   });
 }
 
-export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es' }
+export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es'; watch?: WatchStorage }
 
-export async function open({ storage = memoryStorage(), seed = 1, script, language }: Options = {}): Promise<SimServices> {
+export async function open({ storage = memoryStorage(), seed = 1, script, language, watch }: Options = {}): Promise<SimServices> {
   const services = await createSimServices({
-    storage, script, language, random: seeded(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
+    storage, script, language, watch, random: seeded(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
     locator: { current: async () => ({ status: 'unavailable' }) },
   });
   running.push(services);

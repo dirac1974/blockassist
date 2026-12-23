@@ -4,11 +4,11 @@ import { createAccount, createPractice, createReviewDesk } from './desks';
 import { openEngine } from './engine';
 import { createDriverDesk, createNetwork } from './network';
 import type { Script } from './sim';
-import type { KeyValueStorage } from './storage';
+import type { KeyValueStorage, WatchStorage } from './storage';
 import { createRoads } from './trips';
 import { createChance } from './chance';
 
-export type { KeyValueStorage } from './storage';
+export type { KeyValueStorage, WatchStorage } from './storage';
 export type { Script } from './sim';
 
 export interface SimOptions {
@@ -19,6 +19,7 @@ export interface SimOptions {
   router: Router;
   locator: Locator;
   language?: () => Lang; // for what the simulated people say
+  watch?: WatchStorage; // where a second copy of the app can be open
   script?: Script; // tests only
 }
 
@@ -29,9 +30,9 @@ export type SimServices = Services & {
 
 /** Practice mode: the whole ride network, played on this phone. No real cars, people or money. */
 export async function createSimServices(options: SimOptions): Promise<SimServices> {
-  const { storage, random, realNow, places, router, locator, language = () => 'en', script = {} } = options;
+  const { storage, random, realNow, places, router, locator, language = () => 'en', watch, script = {} } = options;
   const roads = createRoads(places, router, createChance(random));
-  const engine = await openEngine({ storage, random, realNow, language, places, roads, script });
+  const engine = await openEngine({ storage, random, realNow, language, places, roads, script, watch });
   return {
     network: createNetwork(engine, roads),
     driver: createDriverDesk(engine),

@@ -119,6 +119,10 @@ function follow(ride: Ride, event: RideEvent, at: number): Ride {
 const miles = (meters: number): number => Math.round((meters / METERS_PER_MILE) * 10) / 10;
 const minutesOf = (seconds: number): number => Math.max(1, Math.round(seconds / 60));
 
+function lateMinutes({ arrivedAt, promisedPickupAt }: Ride): number | null {
+  return arrivedAt === null || promisedPickupAt === null ? null : Math.max(0, Math.round((arrivedAt - promisedPickupAt) / MINUTE));
+}
+
 export function reviewCase(entry: Entry, lang: Lang): ReviewCase {
   const { ride, file } = entry;
   const problem = ride.problem!;
@@ -131,6 +135,7 @@ export function reviewCase(entry: Entry, lang: Lang): ReviewCase {
     when: roughTime(ride.startedAt!, lang),
     planned: { miles: miles(ride.quote.meters), minutes: minutesOf(ride.quote.seconds) },
     actual: { miles: miles(file!.actual.meters), minutes: minutesOf(file!.actual.seconds) },
+    pickupLateMinutes: lateMinutes(ride),
     sketch: file!.sketch,
     statements: {
       rider: story?.rider?.[lang] ?? problem.statement.rider,

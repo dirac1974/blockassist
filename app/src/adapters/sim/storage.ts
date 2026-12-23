@@ -5,6 +5,9 @@ export interface KeyValueStorage {
   removeItem(key: string): Promise<void>;
 }
 
+/** Calls back when something else, such as a second tab, has saved under this key. */
+export type WatchStorage = (key: string, changed: (text: string | null) => void) => () => void;
+
 /**
  * Writes the newest text, one write at a time, so an older one can never land on top of a newer one. The first write
  * starts at once. A phone that cannot save (full, private window) still works until the app is closed.

@@ -57,7 +57,7 @@ describe('a problem with a ride', () => {
 
   it('gets different answers from different drivers', async () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 80; seed++) {
       const s = await onboarded({ seed });
       const ride = await rideTo(s, 'ended');
       await report(s, ride);

@@ -91,6 +91,18 @@ describe('the reviewer desk', () => {
     expect(s.review.credits()).toBe(100);
   });
 
+  it('says how late the car came, on every case', async () => {
+    const s = await onboarded();
+    const late = new Map<string, number | null>();
+    for (let i = 0; i < STORIES.length; i++) {
+      const c = await next(s);
+      late.set(c.statements.rider!, c.pickupLateMinutes);
+      await s.review.recuse(c.id);
+    }
+    expect(late.size).toBe(STORIES.length);
+    for (const story of STORIES) expect(late.get(story.rider!.en)).toBe(story.lateBy ?? 0);
+  });
+
   it('gives away nothing about the people: no names, places or exact times', async () => {
     const s = await onboarded();
     const names = [...CAST_DRIVERS, ...CAST_RIDERS].map((p) => p.firstName);

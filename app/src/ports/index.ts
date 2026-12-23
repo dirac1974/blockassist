@@ -45,6 +45,7 @@ export interface ReviewCase {
   when: string; // "Tuesday evening"
   planned: { miles: number; minutes: number };
   actual: { miles: number; minutes: number };
+  pickupLateMinutes: number | null; // after the time shown at booking; 0 = on time, null = not known
   sketch: { x: number; y: number }[]; // 0..1, street-free, both ends trimmed
   statements: { rider: string | null; driver: string | null };
   askedCents: number | null;

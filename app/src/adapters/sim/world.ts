@@ -67,8 +67,18 @@ export interface Profile {
 
 export interface Resolved { how: 'agreed' | 'panel' | 'fallback'; hours: number; bps: Bps }
 
+/** Tells two open tabs which saved state is the newer one. */
+export interface Stamp {
+  revision: number; // one more with every change
+  by: string; // the tab that saved it
+  life: string; // new after starting over
+}
+
+export const isNewer = (a: Stamp, b: Stamp): boolean => a.revision > b.revision || (a.revision === b.revision && a.by > b.by);
+
 export interface World {
   version: 1;
+  stamp: Stamp;
   clock: { at: number; realAt: number; speed: 1 | 10 | 60 };
   serial: number;
   nextTrip: PracticeTrip;
@@ -87,8 +97,9 @@ export const freshProfile = (): Profile => ({
   firstName: '', savedPlaces: [PRACTICE_HOME], people: [], needs: NO_NEEDS, onboarded: false, mode: 'rider',
 });
 
-export const freshWorld = (realNow: number): World => ({
+export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   version: 1,
+  stamp,
   clock: { at: realNow, realAt: realNow, speed: 1 },
   serial: 0,
   nextTrip: 'smooth',
@@ -169,8 +180,8 @@ function isProfile(x: unknown): boolean {
 }
 
 function isWorld(x: unknown): x is World {
-  if (!isObject(x) || x.version !== 1 || !isObject(x.clock) || !isObject(x.desk) || !isObject(x.cases) || !isObject(x.seatLog)) return false;
-  return isTime(x.clock.at) && isTime(x.clock.realAt) && [1, 10, 60].includes(x.clock.speed as number) && isTime(x.serial)
+  if (!isObject(x) || x.version !== 1 || !isObject(x.stamp) || !isObject(x.clock) || !isObject(x.desk) || !isObject(x.cases) || !isObject(x.seatLog)) return false;
+  return isTime(x.stamp.revision) && isText(x.stamp.by) && isText(x.stamp.life) && isTime(x.clock.at) && isTime(x.clock.realAt) && [1, 10, 60].includes(x.clock.speed as number) && isTime(x.serial)
     && ['smooth', 'short', 'late', 'no_driver'].includes(x.nextTrip as string)
     && (x.me === null || isProfile(x.me)) && isList(x.entries, isEntry)
     && isList(x.quotes, (q) => isObject(q) && isQuote(q.quote) && isRoute(q.route) && isRoute(q.approach) && isPlace(q.pickup) && isPlace(q.dropoff))

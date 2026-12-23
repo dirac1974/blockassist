@@ -193,6 +193,15 @@ describe('starting over', () => {
     empty(await reload(s, { storage }));
   });
 
+  it('leaves the chosen language alone', async () => {
+    const storage = memoryStorage();
+    storage.data.set('blockassist.language', 'es');
+    const s = await onboarded({ storage });
+    await s.account.reset();
+    await s.saved();
+    expect(storage.data.get('blockassist.language')).toBe('es');
+  });
+
   it('ignores answers that belong to the time before', async () => {
     const waiting: (() => void)[] = [];
     const slowRouter = { route: () => new Promise<never>((_, reject) => { waiting.push(() => reject(new Error('late'))); }) };

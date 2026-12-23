@@ -7,10 +7,10 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, type KeyValueStorage } from './storage';
+import { createSaver, type KeyValueStorage, type WatchStorage } from './storage';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
-import { activeEntry, freshWorld, readWorld, stageOf, trim, type Entry } from './world';
+import { activeEntry, freshWorld, isNewer, readWorld, stageOf, trim, type Entry } from './world';
 
 export const STORAGE_KEY = 'blockassist.practice';
 const SECOND = 1000;
@@ -25,6 +25,7 @@ export interface EngineInput {
   places: Places;
   roads: Roads;
   script: Script;
+  watch?: WatchStorage;
 }
 
 interface Due { at: number; run: () => void }
@@ -40,7 +41,8 @@ export async function openEngine(input: EngineInput) {
   const chance = createChance(input.random);
   const saver = createSaver(storage, STORAGE_KEY);
   const listeners = new Set<() => void>();
-  let world = readWorld(await storage.getItem(STORAGE_KEY).catch(() => null)) ?? freshWorld(realNow());
+  let world = readWorld(await storage.getItem(STORAGE_KEY).catch(() => null)) ?? freshWorld(realNow(), { revision: 0, by: '', life: chance.code() });
+  const tab = chance.code();
   let shown = 0; // the latest time anybody was told
   let lastReal = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -258,7 +260,12 @@ export async function openEngine(input: EngineInput) {
 
   function publish(): void {
     if (stopped) return;
+    world.stamp = { ...world.stamp, revision: world.stamp.revision + 1, by: tab };
     saver.save(JSON.stringify(world));
+    announce();
+  }
+
+  function announce(): void {
     arm();
     for (const listener of [...listeners]) listener();
   }
@@ -278,8 +285,24 @@ export async function openEngine(input: EngineInput) {
     publish();
   }
 
+  /**
+   * Another tab has saved. The newer state wins in both tabs; with two changes at the same moment, one of them is
+   * lost, but both tabs and the storage end up with the same one.
+   */
+  function adopt(text: string | null): void {
+    const other = readWorld(text);
+    if (stopped || !other) return;
+    if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
+    if (!isNewer(other.stamp, world.stamp)) return;
+    if (other.stamp.life !== world.stamp.life) shown = 0;
+    world = other;
+    looking = { offer: false, story: false };
+    announce();
+  }
+
   function startOver(): void {
-    world = freshWorld(realNow());
+    // Far ahead, so that no tab with the old state can bring it back.
+    world = freshWorld(realNow(), { revision: world.stamp.revision + 1000, by: tab, life: chance.code() });
     shown = 0;
     looking = { offer: false, story: false }; // answers to earlier questions are for a world that is gone
   }
@@ -291,6 +314,8 @@ export async function openEngine(input: EngineInput) {
     startOver();
     change(() => {});
   }
+
+  const unwatch = input.watch?.(STORAGE_KEY, adopt);
 
   return {
     sim,
@@ -304,7 +329,7 @@ export async function openEngine(input: EngineInput) {
       return () => { listeners.delete(listener); };
     },
     /** Lets a slow answer from before `startOver` be recognized. */
-    era: (): object => looking,
+    era: (): string => world.stamp.life,
     dropOffer,
     async reset(): Promise<void> {
       clearTimeout(timer);
@@ -314,6 +339,7 @@ export async function openEngine(input: EngineInput) {
     },
     stop(): void {
       stopped = true;
+      unwatch?.();
       clearTimeout(timer);
       listeners.clear();
     },
