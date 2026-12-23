@@ -23,6 +23,7 @@ export default [
       await p.tap('Help');
       await p.see('help-during-ride', 'Help');
       await p.reads('Text Luz');
+      await p.showsWholeMessage('Your message');
       await p.tap(/^My ride to/);
       await p.see('problem-during-ride', 'Is anyone hurt or in danger?');
       await p.tap('Yes, or I felt in danger');

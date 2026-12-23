@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { HERE, moveIn, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { HERE, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
 
 export default [
   {

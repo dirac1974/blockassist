@@ -177,6 +177,16 @@ export class Person {
     return wrong;
   }
 
+  /** How long the message is depends on the driver, and only some lengths were cut off. So try several, not the one the dice gave. */
+  async showsWholeMessage(label) {
+    const message = await this.page.getByLabel(label, { exact: true }).inputValue();
+    for (const more of ['', ' Please.', ' Please call me.', ' Please call me when you can.', ' Please call me when you can, or come to the door.']) {
+      await this.write(label, message + more);
+      const wrong = await this.inLargeText('help-message', SMALL_ON_PURPOSE.map((s) => s.selector));
+      assert.deepEqual(wrong, [], `with ${message.length + more.length} letters in "${label}"`);
+    }
+  }
+
   // --- Keyboard ---
 
   /** Presses Tab until the control with these words has the focus. Every stop on the way must show where it is. */

@@ -23,7 +23,7 @@ export async function runAll({ launch, journeys, url, shots, seed, atOnce, bundl
       results.push(result);
       report(result);
     }
-    await browser.close();
+    // Not closed here: Chrome can take half a minute to leave. Playwright ends it when this script exits.
   };
   await Promise.all(Array.from({ length: Math.min(atOnce, journeys.length) }, worker));
   return { results, screens: shared.pictures.size };
