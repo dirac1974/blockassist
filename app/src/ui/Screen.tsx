@@ -2,6 +2,7 @@ import { useIsFocused, type Href } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { pinsFooter } from './footerPin';
 import { BackButton, HelpButton } from './HeaderButtons';
 import { StreetBackdrop } from './StreetBackdrop';
 import { Text } from './Text';
@@ -27,19 +28,19 @@ export interface ScreenProps {
 const MAP_SHARE = { small: 0.24, medium: 0.36, large: 0.5 } as const;
 
 export function Screen({ title, lead, back = false, help = true, footer, map, mapSize = 'medium', children }: ScreenProps) {
-  const { c, wide, height, textScale, topInset } = useTheme();
+  const { c, wide, width, height, textScale, topInset } = useTheme();
   const insets = useSafeAreaInsets();
   const inTabs = useContext(InTabs);
   const tabBarSpace = useContext(TabBarSpace);
-  const [footerHeight, setFooterHeight] = useState(0);
+  const [buttonsHeight, setButtonsHeight] = useState(0);
   const titleRef = useTitleFocus();
   const scroller = useKeyboardScroll();
 
   const mapAbove = Boolean(map) && !wide;
   // Very large text or a phone on its side: let everything scroll instead of pinning parts of the page.
   const cramped = textScale >= 1.5 || height < 560;
-  const pinFooter = Boolean(footer) && footerHeight <= height * (cramped ? 0.3 : 0.45);
   const bottom = inTabs ? 0 : insets.bottom;
+  const pinFooter = Boolean(footer) && pinsFooter({ content: buttonsHeight, inset: bottom, window: height, cramped });
   const titleInRow = Boolean(title) && !back && !mapAbove && textScale < 1.3;
 
   const heading = title ? (
@@ -80,9 +81,7 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
 
   const actions = footer ? (
     <View
-      onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
       style={{
-        gap: space.md,
         paddingHorizontal: space.page,
         paddingTop: pinFooter ? space.lg : 0,
         paddingBottom: space.lg + (pinFooter ? bottom : 0),
@@ -91,7 +90,10 @@ export function Screen({ title, lead, back = false, help = true, footer, map, ma
         borderTopColor: c.line,
       }}
     >
-      {footer}
+      {/* Fixed width: a scroll bar beside an unpinned footer must not rewrap the buttons and change their height. */}
+      <View onLayout={(e) => setButtonsHeight(e.nativeEvent.layout.height)} style={{ gap: space.md, width: (wide ? size.dock - 1 : width) - space.page * 2 }}>
+        {footer}
+      </View>
     </View>
   ) : null;
 
