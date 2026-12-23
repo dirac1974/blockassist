@@ -2,18 +2,17 @@ import { isCents } from './money';
 import { RULES, clockMs } from './rules';
 import { closePanel, closePanelIfDecided, openSeating, openVoting, pay, panelFellShort, payFallback } from './settle';
 import { suggestRefund } from './suggest';
-import type { EpochMs, Offer, Problem, Ride, RideEvent, RideState, Role, StepResult } from './types';
+import type { EpochMs, ErrorCode, Offer, Problem, Ride, RideEvent, RideState, Role, StepResult } from './types';
 
 /** Things the rider or the driver does. The rest is sent by the network: ticks, seats and reviewers' answers. */
 export type PersonAction = Exclude<RideEvent['type'], 'tick' | 'panel_seated' | 'vote' | 'recuse'>;
 type PersonEvent = Extract<RideEvent, { type: PersonAction }>;
-type StepError = Extract<StepResult, { ok: false }>['error'];
 
 const RIDER: readonly Role[] = ['rider'];
 const DRIVER: readonly Role[] = ['driver'];
 const EITHER: readonly Role[] = ['rider', 'driver'];
 
-// Who may do what, and when. `statement` and the lost-item report are not in ride-rules.json: they move no money.
+// Who may do what, and when. `statement` is not in ride-rules.json: it moves no money.
 const MAY: Record<PersonAction, Partial<Record<RideState, readonly Role[]>>> = {
   driver_accepts: { searching: DRIVER },
   driver_arrives: { on_the_way: DRIVER },
@@ -74,7 +73,7 @@ export function availableActions(ride: Ride, role: Role, now: EpochMs): PersonAc
 }
 
 const done = (ride: Ride): StepResult => ({ ok: true, ride });
-const refuse = (error: StepError): StepResult => ({ ok: false, error });
+const refuse = (error: ErrorCode): StepResult => ({ ok: false, error });
 
 function applyDeadlines(ride: Ride, now: EpochMs): Ride {
   let current = ride;
@@ -104,7 +103,7 @@ const latestOfferFromOther = (ride: Ride, role: Role): Offer | undefined =>
   ride.problem?.offers.filter((o) => o.by !== role).at(-1);
 
 /** Nothing about the event's own content: that is why `availableActions` can use it too. */
-function whyNot(ride: Ride, action: PersonAction, role: Role, now: EpochMs): StepError | null {
+function whyNot(ride: Ride, action: PersonAction, role: Role, now: EpochMs): ErrorCode | null {
   const roles = MAY[action][ride.state];
   if (!roles) return 'not_allowed_now';
   if (!roles.includes(role)) return 'wrong_person';
@@ -151,8 +150,10 @@ function act(ride: Ride, event: PersonEvent, now: EpochMs): StepResult {
       const offers = [...problem.offers, { by: event.by, refundCents: event.refundCents, at: now }];
       return done({ ...ride, problem: { ...problem, offers } });
     }
-    case 'accept_offer':
-      return done(pay(ride, 'agreed', now, { cents: latestOfferFromOther(ride, event.by)!.refundCents }));
+    case 'accept_offer': {
+      const { refundCents } = latestOfferFromOther(ride, event.by)!;
+      return event.refundCents === refundCents ? done(pay(ride, 'agreed', now, { cents: refundCents })) : refuse('offer_changed');
+    }
     case 'ask_panel': return done(openSeating(ride, 0, now));
     case 'safety_report': return done(holdForSafety(ride, event.by, now));
   }
@@ -165,22 +166,24 @@ const knownDistance = (meters: number | null): number | null =>
 type Report = Extract<RideEvent, { type: 'report' }>;
 
 /**
- * A lost item is a message between the two people: the ride stays `ended`, its payment clock keeps running, and
- * either of them can still report a real problem, which then takes its place. `unsafe` only comes from safety_report.
+ * A lost item, or a report that asks for no amount, is a note between the two people: the ride stays `ended`, its
+ * payment clock keeps running, and either of them can still ask for an amount, which then takes the note's place.
+ * `unsafe` only comes from safety_report.
  */
 function report(ride: Ride, event: Report, now: EpochMs): StepResult {
   const lostItem = event.kind === 'lost_item';
-  if (event.kind === 'unsafe' || (lostItem && ride.problem)) return refuse('not_allowed_now');
+  const isNote = lostItem || event.askedCents === null;
+  if (event.kind === 'unsafe' || (isNote && ride.problem)) return refuse('not_allowed_now');
   if (event.askedCents !== null && (lostItem || !isCents(event.askedCents, ride.quote.totalCents))) return refuse('invalid_amount');
 
   const problem: Problem = {
     kind: event.kind, reportedBy: event.by, reportedAt: now, askedCents: event.askedCents,
     statement: { rider: null, driver: null, [event.by]: words(event.statement) },
-    suggestion: lostItem ? null : suggestRefund(ride),
+    suggestion: isNote ? null : suggestRefund(ride),
     offers: [], panel: null,
-    deadlineAt: lostItem ? ride.stateDeadlineAt! : now + clockMs('disputeDeadline'),
+    deadlineAt: isNote ? ride.stateDeadlineAt! : now + clockMs('disputeDeadline'),
   };
-  if (lostItem) return done({ ...ride, problem });
+  if (isNote) return done({ ...ride, problem });
   return done({ ...ride, state: 'agreeing', problem, stateDeadlineAt: now + clockMs('agreeWindow') });
 }
 
@@ -214,7 +217,7 @@ function seat(ride: Ride, seats: Seats, now: EpochMs): StepResult {
 }
 
 /** The seat this reviewer can still use, or why there is none. */
-function openSeat(ride: Ride, reviewerId: string): StepError | null {
+function openSeat(ride: Ride, reviewerId: string): ErrorCode | null {
   if (ride.state !== 'panel' || ride.problem!.panel!.phase !== 'voting') return 'not_allowed_now';
   const mine = ride.problem!.panel!.seats.find((s) => s.reviewerId === reviewerId);
   if (!mine) return 'not_on_panel';

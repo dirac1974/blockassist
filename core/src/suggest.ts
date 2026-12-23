@@ -2,9 +2,7 @@ import { refundFor } from './money';
 import { RULES } from './rules';
 import type { Bps, Cents, Ride } from './types';
 
-// The rules table states these two limits in words only.
-const SHORT_DROPOFF_METERS = 500;
-const VERY_LATE_MS = 15 * 60 * 1000;
+const { shortDropoffMeters, veryLateSeconds } = RULES.suggestions;
 const VERY_LATE_BPS = 2500;
 
 export type SuggestionRule = 'never_started' | 'ended_short' | 'very_late';
@@ -24,9 +22,9 @@ export function suggestRefund(facts: TripFacts): Suggestion | null {
   if (facts.startedAt === null && facts.endedAt !== null) return suggest('never_started', 10_000);
 
   const missing = facts.endedMetersFromDropoff;
-  if (missing !== null && missing > SHORT_DROPOFF_METERS) return suggest('ended_short', shareRoundedUp(missing, facts.route.meters));
+  if (missing !== null && missing > shortDropoffMeters) return suggest('ended_short', shareRoundedUp(missing, facts.route.meters));
 
-  if (facts.arrivedAt !== null && facts.promisedPickupAt !== null && facts.arrivedAt - facts.promisedPickupAt > VERY_LATE_MS) {
+  if (facts.arrivedAt !== null && facts.promisedPickupAt !== null && facts.arrivedAt - facts.promisedPickupAt > veryLateSeconds * 1000) {
     return suggest('very_late', VERY_LATE_BPS);
   }
   return null;

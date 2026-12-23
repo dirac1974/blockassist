@@ -11,10 +11,7 @@ function wholeMeasure(value: number, name: string): number {
   return Math.round(value);
 }
 
-/**
- * The lines always add up to the total. A fare above the maximum is capped, and the amount taken off is part of the
- * "rounding" line, because FareQuote has no line of its own for it.
- */
+/** The lines always add up to the total. "rounding" can be negative; "maximum" always is. */
 export function quoteFare(input: { id: string; meters: number; seconds: number }): FareQuote {
   const rules = RULES.fare;
   const meters = wholeMeasure(input.meters, 'distance');
@@ -26,7 +23,7 @@ export function quoteFare(input: { id: string; meters: number; seconds: number }
   const minimum = Math.max(0, rules.minimumCents - metered);
   const rounded = divideRounded(metered + minimum, rules.roundToCents) * rules.roundToCents;
   const totalCents = Math.min(rounded, rules.maximumCents);
-  const rounding = totalCents - metered - minimum;
+  const rounding = rounded - metered - minimum;
 
   const lines: FareQuote['lines'] = [
     { kind: 'base', cents: rules.baseCents },
@@ -35,5 +32,6 @@ export function quoteFare(input: { id: string; meters: number; seconds: number }
   ];
   if (minimum > 0) lines.push({ kind: 'minimum', cents: minimum });
   if (rounding !== 0) lines.push({ kind: 'rounding', cents: rounding });
+  if (totalCents < rounded) lines.push({ kind: 'maximum', cents: totalCents - rounded });
   return { id: input.id, formulaVersion: rules.formulaVersion, totalCents, lines, meters, seconds };
 }

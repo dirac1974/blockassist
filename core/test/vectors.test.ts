@@ -77,6 +77,7 @@ describe('vectors: who may do what', () => {
       case 'end': return { type: 'end', by, metersFromDropoff: null };
       case 'report': return reports(by);
       case 'offer': return { type: 'offer', by, refundCents: 100 };
+      case 'accept_offer': return { type: 'accept_offer', by, refundCents: 355 };
       default: return { type: name, by } as RideEvent;
     }
   };
@@ -146,14 +147,33 @@ describe('vectors: guards', () => {
     for (const by of PEOPLE) {
       for (const refundCents of g.offers.accepted_cents) expect(errorOf(ride, { type: 'offer', by, refundCents }, T * SECOND)).toBeNull();
       for (const refundCents of [...g.offers.refused_cents, 1.5, NaN]) expect(errorOf(ride, { type: 'offer', by, refundCents }, T * SECOND)).toBe(g.offers.error);
-      expect(errorOf(ride, { type: 'accept_offer', by }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
+      expect(errorOf(ride, { type: 'accept_offer', by, refundCents: 100 }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
       const offered = must(ride, { type: 'offer', by, refundCents: 100 }, T * SECOND);
-      expect(errorOf(offered, { type: 'accept_offer', by }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
+      expect(errorOf(offered, { type: 'accept_offer', by, refundCents: 100 }, T * SECOND)).toBe(g.accept_own_or_missing_offer_error);
     }
   });
   it.each(g.report_kinds)('report $kind', ({ kind, to }) => {
     const ride = rideIn('ended', T * SECOND);
-    const result = step(ride, reports('rider', { kind: kind as ProblemKind, askedCents: null }), T * SECOND);
+    const result = step(ride, reports('rider', { kind: kind as ProblemKind, askedCents: kind === 'lost_item' ? null : 0 }), T * SECOND);
     expect(result.ok ? result.ride.state : null).toBe(to);
+  });
+  it('accepting names the amount, so an offer cannot change under someone\'s thumb', () => {
+    const v = g.accept_changed_offer;
+    for (const [by, other] of [['rider', 'driver'], ['driver', 'rider']] as const) {
+      let ride = rideIn('agreeing', T * SECOND, v.fare_cents);
+      for (const refundCents of v.offers_cents) ride = must(ride, { type: 'offer', by: other, refundCents }, T * SECOND);
+      for (const refundCents of [...v.refused_cents, NaN]) expect(errorOf(ride, { type: 'accept_offer', by, refundCents }, T * SECOND)).toBe(v.error);
+      expect(must(ride, { type: 'accept_offer', by, refundCents: v.accepted_cents }, T * SECOND).settlement!.refundCents).toBe(v.accepted_cents);
+    }
+  });
+  it.each(g.report_kinds.filter((k) => k.to !== null))('report $kind with no amount is a note', ({ kind }) => {
+    const v = g.report_without_amount;
+    const before = rideIn('ended', T * SECOND);
+    const note = reports('rider', { kind: kind as ProblemKind, askedCents: null });
+    const ride = must(before, note, T * SECOND + 1);
+    expect(ride.state).toBe(v.to);
+    expect(nextDeadline(ride) !== nextDeadline(before)).toBe(v.payout_clock_changes);
+    expect(errorOf(ride, note, T * SECOND + 1)).toBe(v.second_note_error);
+    expect(must(ride, reports('driver', { askedCents: 1 }), T * SECOND + 1).state).toBe(v.later_report_with_amount_to);
   });
 });

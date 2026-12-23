@@ -45,6 +45,7 @@ export interface RideRules {
     conflictLookbackDays: number;
     reviewerCreditCents: Cents;
   };
+  suggestions: { shortDropoffMeters: number; veryLateSeconds: number };
   states: readonly string[];
   transitions: readonly RuleTransition[];
 }

@@ -6,7 +6,8 @@ import { HOUR, SECOND, STATES, T0, accepts, rideIn, seats } from './helpers';
 
 const TERMINAL = ['settled', 'cancelled', 'safety_hold'];
 const role = fc.constantFrom('rider', 'driver');
-const cents = fc.oneof(fc.integer({ min: 0, max: 1420 }), fc.constantFrom(-1, 1421, 0.5));
+// Mostly from a short list, so that an accepted amount often is the one offered.
+const cents = fc.oneof(fc.constantFrom(0, 355, 710), fc.integer({ min: 0, max: 1420 }), fc.constantFrom(-1, 1421, 0.5));
 const kind = fc.constantFrom<ProblemKind>('wrong_place', 'very_late', 'behaviour', 'lost_item', 'unsafe');
 const choice = fc.constantFrom<VoteChoice>(0, 2500, 5000, 7500, 10000, 'cannot_tell');
 const text = fc.option(fc.string({ maxLength: 20 }), { nil: null });
@@ -23,7 +24,7 @@ const anyEvent = fc.oneof(
   often(3, fc.record({ type: fc.constant('report'), by: role, kind, askedCents: fc.option(cents, { nil: null }), statement: text })),
   often(2, fc.record({ type: fc.constant('statement'), by: role, text: fc.string({ maxLength: 20 }) })),
   often(3, fc.record({ type: fc.constant('offer'), by: role, refundCents: cents })),
-  often(1, role.map((by) => ({ type: 'accept_offer', by }))),
+  often(3, fc.record({ type: fc.constant('accept_offer'), by: role, refundCents: cents })),
   often(3, role.map((by) => ({ type: 'ask_panel', by }))),
   often(4, fc.record({ n: fc.constantFrom(5, 5, 5, 4, 3, 2, 0, 6), from: fc.constantFrom(0, 5) }).map(({ n, from }) => seats(n, from))),
   often(12, fc.record({ type: fc.constant('vote'), reviewerId: fc.integer({ min: 0, max: 9 }).map((i) => `n${i}`), choice, reason: text })),
@@ -79,6 +80,7 @@ describe('any sequence of events', () => {
         if (after.problem?.panel) {
           expect(['agreeing', 'panel', 'settled']).toContain(after.state);
           expect(['lost_item', 'unsafe']).not.toContain(after.problem.kind);
+          expect(after.problem.askedCents).not.toBeNull();
           expect(after.problem.panel.round).toBeLessThanOrEqual(RULES.panel.maxRedraws);
         }
       };

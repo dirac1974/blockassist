@@ -87,7 +87,12 @@ describe('quoteFare', () => {
     expect(quote.totalCents).toBe(700);
     expect(quote.lines.at(-1)).toEqual({ kind: 'minimum', cents: 400 });
   });
-  it('has a maximum', () => expect(quoteFare({ id: 'q', meters: 900_000, seconds: 30_000 }).totalCents).toBe(25_000));
+  it('has a maximum, on a line of its own after rounding', () => {
+    // 200 miles = 321869 m -> 32000; 14404 s -> 7202; 300 + 32000 + 7202 = 39502 -> 39500 -> 25000
+    const quote = quoteFare({ id: 'q', meters: 321_869, seconds: 14_404 });
+    expect(quote.totalCents).toBe(25_000);
+    expect(quote.lines.slice(-2)).toEqual([{ kind: 'rounding', cents: -2 }, { kind: 'maximum', cents: -14_500 }]);
+  });
   it('always adds up, stays in range and never gets cheaper with distance', () => {
     fc.assert(fc.property(fc.double({ min: 0, max: 2e6, noNaN: true }), fc.double({ min: 0, max: 1e5, noNaN: true }), fc.nat(5000), (meters, seconds, more) => {
       const quote = quoteFare({ id: 'q', meters, seconds });

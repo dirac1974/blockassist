@@ -57,7 +57,7 @@ describe('the clock', () => {
     expect(availableActions(ended, 'rider', due)).toEqual([]);
     // Too late to accept a trip-ending offer: the ride is already with the panel.
     const offered = must(rideIn('agreeing'), { type: 'offer', by: 'driver', refundCents: 100 }, T0);
-    expect(errorOf(offered, { type: 'accept_offer', by: 'rider' }, T0 + 24 * HOUR)).toBe('not_allowed_now');
+    expect(errorOf(offered, { type: 'accept_offer', by: 'rider', refundCents: 100 }, T0 + 24 * HOUR)).toBe('not_allowed_now');
   });
   it('lets a late event act on what the ride has become', () => {
     const ride = must(rideIn('in_trip'), { type: 'all_good', by: 'rider' }, T0 + 13 * HOUR);
@@ -82,14 +82,14 @@ describe('agreeing', () => {
   });
   it('does not treat what someone asked for as a signed offer', () => {
     const ride = must(rideIn('ended'), reports('driver', { askedCents: 700 }), T0);
-    expect(errorOf(ride, { type: 'accept_offer', by: 'rider' }, T0)).toBe('not_allowed_now');
+    expect(errorOf(ride, { type: 'accept_offer', by: 'rider', refundCents: 700 }, T0)).toBe('not_allowed_now');
     expect(must(must(ride, { type: 'ask_panel', by: 'rider' }, T0), seats(0), T0).settlement!.refundCents).toBe(0);
   });
   it('accepts the latest offer of the other side', () => {
     let ride = rideIn('agreeing');
     for (const [by, refundCents] of [['driver', 300], ['driver', 200], ['rider', 900]] as const) ride = must(ride, { type: 'offer', by, refundCents }, T0);
-    expect(must(ride, { type: 'accept_offer', by: 'rider' }, T0 + 5).settlement).toStrictEqual({ how: 'agreed', refundBps: null, refundCents: 200, driverCents: 1220, at: T0 + 5 });
-    expect(must(ride, { type: 'accept_offer', by: 'driver' }, T0).settlement).toMatchObject({ refundCents: 900, driverCents: 520 });
+    expect(must(ride, { type: 'accept_offer', by: 'rider', refundCents: 200 }, T0 + 5).settlement).toStrictEqual({ how: 'agreed', refundBps: null, refundCents: 200, driverCents: 1220, at: T0 + 5 });
+    expect(must(ride, { type: 'accept_offer', by: 'driver', refundCents: 900 }, T0).settlement).toMatchObject({ refundCents: 900, driverCents: 520 });
   });
   it('lets both sides use their own words until voting starts', () => {
     let ride = must(rideIn('agreeing'), { type: 'statement', by: 'driver', text: 'The road was closed' }, T0);
@@ -102,8 +102,8 @@ describe('agreeing', () => {
   });
 });
 
-describe('a lost item', () => {
-  const lost = (): Ride => must(rideIn('ended'), reports('rider', { kind: 'lost_item', askedCents: null, statement: 'Blue umbrella' }), T0 + HOUR);
+describe.each(['lost_item', 'car_condition', 'damage_or_mess'] as const)('a note: %s with no amount', (kind) => {
+  const lost = (): Ride => must(rideIn('ended'), reports('rider', { kind, askedCents: null, statement: 'Blue umbrella' }), T0 + HOUR);
   it('is a message that does not hold up the payment', () => {
     let ride = lost();
     expect(ride.state).toBe('ended');
@@ -114,12 +114,17 @@ describe('a lost item', () => {
     expect(must(ride, { type: 'all_good', by: 'rider' }, T0 + 3 * HOUR).state).toBe('settled');
   });
   it('never reaches offers or a panel', () => {
-    for (const type of ['ask_panel', 'accept_offer'] as const) expect(errorOf(lost(), { type, by: 'rider' }, T0 + HOUR)).toBe('not_allowed_now');
+    expect(errorOf(lost(), { type: 'ask_panel', by: 'rider' }, T0 + HOUR)).toBe('not_allowed_now');
+    expect(errorOf(lost(), { type: 'accept_offer', by: 'rider', refundCents: 0 }, T0 + HOUR)).toBe('not_allowed_now');
     expect(errorOf(lost(), { type: 'offer', by: 'driver', refundCents: 1 }, T0 + HOUR)).toBe('not_allowed_now');
   });
-  it('has no amount and is reported once', () => {
-    expect(errorOf(rideIn('ended'), reports('rider', { kind: 'lost_item', askedCents: 0 }), T0)).toBe('invalid_amount');
-    expect(errorOf(lost(), reports('driver', { kind: 'lost_item', askedCents: null }), T0 + HOUR)).toBe('not_allowed_now');
+  it('is left once: after that, both use statements', () => {
+    expect(errorOf(lost(), reports('driver', { kind, askedCents: null }), T0 + HOUR)).toBe('not_allowed_now');
+  });
+  it('carries no suggestion about money', () => {
+    const short: Ride = { ...rideIn('ended'), endedMetersFromDropoff: 5000 };
+    expect(must(short, reports('rider', { kind, askedCents: null }), T0).problem!.suggestion).toBeNull();
+    expect(errorOf(short, reports('rider', { kind: 'lost_item', askedCents: 0 }), T0)).toBe('invalid_amount');
   });
   it('does not stop a real problem from being reported', () => {
     expect(must(lost(), reports(), T0 + 2 * HOUR)).toMatchObject({ state: 'agreeing', problem: { kind: 'wrong_place', deadlineAt: T0 + 170 * HOUR } });
