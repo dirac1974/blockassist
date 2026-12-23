@@ -76,8 +76,7 @@ export function createPractice(engine: Engine): PracticeControls {
   const news = (entry: Entry): string => {
     const { ride, leg, numberRead } = entry;
     const offers = ride.problem?.offers.length ?? 0;
-    // While an amount is open, words alone leave the page as it was. For a note they are the answer.
-    const said = ride.state === 'ended' && Object.values(ride.problem?.statement ?? {}).filter(Boolean).length;
+    const said = Object.values(ride.problem?.statementAt ?? {}).join(); // words without an amount are an answer too
     return [stageOf(ride), entry.side === 'driver' && leg?.done, numberRead, ride.pinAttempts, offers, said].join('|');
   };
 

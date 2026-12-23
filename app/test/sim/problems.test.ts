@@ -73,9 +73,11 @@ describe('a problem with a ride', () => {
   it('shows something new each time a wait is skipped', async () => {
     const page = (s: SimServices, id: string) => {
       const { state, problem } = s.network.ride(id)!;
-      return JSON.stringify([state, problem?.offers, problem?.panel?.round, problem?.panel?.phase, state === 'ended' && problem?.statement]);
+      const refused = !!problem && (problem.statementAt.driver ?? 0) > (problem.offers.at(-1)?.at ?? problem.reportedAt); // words, but no amount
+      return JSON.stringify([state, problem?.offers, problem?.panel?.round, problem?.panel?.phase, refused]);
     };
     let skips = 0;
+    let refusals = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const s = await onboarded({ seed });
       const ride = await rideTo(s, 'ended');
@@ -85,11 +87,13 @@ describe('a problem with a ride', () => {
         skip(s, ride);
         expect(page(s, ride.id), `seed ${seed}, after ${before}`).not.toBe(before);
         skips += 1;
+        if (s.network.ride(ride.id)!.state === 'agreeing' && page(s, ride.id).endsWith('true]')) refusals += 1;
         if (seed % 3 === 0 && s.network.ride(ride.id)!.state === 'agreeing') await s.network.act(ride.id, { type: 'offer', by: 'rider', refundCents: 350 });
       }
       s.stop();
     }
     expect(skips).toBeGreaterThan(100);
+    expect(refusals).toBeGreaterThan(5); // it stops there, and does not run on to the neighbors
   });
 
   it('goes to five neighbors, and the middle answer decides', async () => {
