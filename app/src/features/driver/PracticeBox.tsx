@@ -30,7 +30,7 @@ export function RiderSpeech({ name, photo, digits }: { name: string; photo: stri
           {spoken ? (
             <View role="img" aria-label={spoken} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md }}>
               <View style={{ position: 'absolute', left: -6, top: 19, width: 16, height: 16, backgroundColor: c.tint, transform: [{ rotate: '45deg' }] }} />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md, backgroundColor: c.tint, borderRadius: radius.control, paddingHorizontal: space.md, minHeight: 54, flexGrow: 1 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md, backgroundColor: c.tint, borderRadius: radius.control, paddingHorizontal: space.md, minHeight: 54, flexGrow: 1, maxWidth: '100%' }}>
                 <Text variant="small" aria-hidden>{t('practice.number')}</Text>
                 <Text variant="sign" aria-hidden maxScale={1} style={{ letterSpacing: 5, fontSize: 32 }}>{digits}</Text>
               </View>

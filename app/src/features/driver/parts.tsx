@@ -79,6 +79,8 @@ export function useSpoken(text: string, options: { web?: boolean } = {}) {
 }
 
 export function useMapPadding() {
-  const { wide } = useTheme();
-  return wide ? { top: 40, right: 40, bottom: 40, left: 40 } : { top: 76, right: 12, bottom: 30, left: 12 }; // clear of Help and of the panel's round corners
+  const { wide, textScale } = useTheme();
+  if (wide) return { top: 40, right: 40, bottom: 40, left: 40 };
+  // Clear of the panel's round corners and of Help: below it, or beside it once large text makes it tall.
+  return textScale >= 1.5 ? { top: 12, right: 165, bottom: 30, left: 12 } : { top: 76, right: 12, bottom: 30, left: 12 };
 }

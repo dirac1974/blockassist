@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import type { Ride } from '@blockassist/core';
-import { minutes, useLanguage, useT } from '@/i18n';
+import { clock, minutes, useLanguage, useT } from '@/i18n';
 import { useDriverPosition, useServices } from '@/state';
-import { Button, ConfirmDialog, Screen, Text } from '@/ui';
+import { Button, ConfirmDialog, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken } from './parts';
 import { PracticeBox } from './PracticeBox';
 import { useTry } from './useTry';
-import { atTime } from './when';
 
 /** Closer than this the map may simply be wrong, so nobody is asked "are you sure". */
 export const NEAR_SECONDS = 30;
@@ -18,6 +17,7 @@ export function OnTheWay({ ride }: { ride: Ride }) {
   const { lang } = useLanguage();
   const { network, practice } = useServices();
   const { busy, error, run } = useTry();
+  const largeText = useTheme().textScale >= 1.5; // then the note would push the main button off the bottom of the page
   const [asking, setAsking] = useState<'far' | 'cancel' | null>(null);
   const seconds = useDriverPosition(ride.id)?.etaSeconds ?? null;
   const away = words('time.minutes', { count: minutes(seconds ?? 0) });
@@ -37,13 +37,14 @@ export function OnTheWay({ ride }: { ride: Ride }) {
       footer={(
         <>
           <Button label={t('way.here')} loading={busy} onPress={() => ((seconds ?? 0) > NEAR_SECONDS ? setAsking('far') : act('driver_arrives'))} />
-          <FooterNote error={error}>{t('way.park')}</FooterNote>
+          <FooterNote error={error}>{largeText ? undefined : t('way.park')}</FooterNote>
         </>
       )}
     >
       <Destination place={ride.pickup} />
+      {largeText ? <Text>{t('way.park')}</Text> : null}
       <OpenMapButton place={ride.pickup} />
-      <RiderLine ride={ride} label={ride.promisedPickupAt ? t('way.told', { name, time: atTime(ride.promisedPickupAt, lang) }) : undefined} />
+      <RiderLine ride={ride} label={ride.promisedPickupAt ? t('way.told', { name, time: clock(ride.promisedPickupAt, lang) }) : undefined} />
       <NeedsList needs={ride.needs} />
       {practice && !there ? (
         <PracticeBox>

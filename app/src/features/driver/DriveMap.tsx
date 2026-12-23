@@ -24,7 +24,7 @@ function useApproach(ride: Ride, from: LngLat | null, wanted: boolean): readonly
 
 export function DriveMap({ ride, label }: { ride: Ride; label: string }) {
   const t = useT('driver');
-  const { wide } = useTheme();
+  const { wide, textScale } = useTheme();
   const padding = useMapPadding();
   const position = useDriverPosition(ride.id);
   const onTheWay = ride.state === 'on_the_way';
@@ -34,8 +34,8 @@ export function DriveMap({ ride, label }: { ride: Ride; label: string }) {
     <RideMap
       accessibilityLabel={label}
       pickup={toPickup ? ride.pickup : null}
-      dropoff={toPickup ? null : ride.dropoff}
-      route={onTheWay ? approach : ride.route.points}
+      dropoff={toPickup ? null : textScale >= 1.5 ? { at: ride.dropoff.at, name: t('trip.mapSign') } : ride.dropoff} // a long name has no room beside Help
+      route={onTheWay ? approach : toPickup ? null : ride.route.points}
       car={position ? { at: position.at, bearing: position.bearing, color: ride.driver?.car.colorHex } : null}
       interactive={wide}
       padding={padding}

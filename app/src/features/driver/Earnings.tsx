@@ -73,8 +73,8 @@ function useRow(ride: Ride) {
 function ArrivingRow({ ride }: { ride: Ride }) {
   const { t, title, open } = useRow(ride);
   const when = useWhen()(ride.stateDeadlineAt!, useNow());
-  const note = ride.problem ? `. ${t(ride.problem.kind === 'lost_item' ? 'earnings.noteLost' : 'earnings.note')}` : '';
-  return <ListRow title={title} detail={t('earnings.by', { when }) + note} value={formatUsd(ride.quote.totalCents)} onPress={open} />;
+  const note = ride.problem ? `${t(ride.problem.kind === 'lost_item' ? 'earnings.noteLost' : 'earnings.note')}. ` : '';
+  return <ListRow title={title} detail={note + t('earnings.by', { when })} value={formatUsd(ride.quote.totalCents)} onPress={open} />;
 }
 
 function HeldRow({ ride }: { ride: Ride }) {
@@ -94,6 +94,6 @@ function PastRow({ ride }: { ride: Ride }) {
   const { refundCents, driverCents } = ride.settlement!;
   const outcome = ride.state === 'cancelled' ? t('earnings.cancelled')
     : refundCents > 0 ? t('earnings.refunded', { name: ride.rider.firstName, amount: formatUsd(refundCents) }) : null;
-  const detail = [day.charAt(0).toUpperCase() + day.slice(1), outcome].filter(Boolean).join('. ');
+  const detail = [outcome, day.charAt(0).toUpperCase() + day.slice(1)].filter(Boolean).join('. ');
   return <ListRow title={title} detail={detail} value={formatUsd(driverCents)} onPress={ride.problem ? open : undefined} />;
 }

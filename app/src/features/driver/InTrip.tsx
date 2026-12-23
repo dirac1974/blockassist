@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Ride } from '@blockassist/core';
 import { minutes, useT } from '@/i18n';
 import { useDriverPosition, useServices } from '@/state';
-import { Button, ConfirmDialog, Screen, Text } from '@/ui';
+import { Button, ConfirmDialog, Screen, Text, useTheme } from '@/ui';
 import { DriveMap } from './DriveMap';
 import { NEAR_SECONDS } from './OnTheWay';
 import { Destination, FooterNote, NeedsList, OpenMapButton, RiderLine, useSpoken } from './parts';
@@ -14,6 +14,7 @@ export function InTrip({ ride }: { ride: Ride }) {
   const words = useT('common');
   const { network, practice } = useServices();
   const { busy, error, run } = useTry();
+  const largeText = useTheme().textScale >= 1.5; // then the note would push the main button off the bottom of the page
   const [asking, setAsking] = useState(false);
   const seconds = useDriverPosition(ride.id)?.etaSeconds ?? null;
   const away = words('time.minutes', { count: minutes(seconds ?? 0) });
@@ -34,11 +35,12 @@ export function InTrip({ ride }: { ride: Ride }) {
       footer={(
         <>
           <Button label={t('trip.arrived')} loading={busy} onPress={() => ((seconds ?? 0) > NEAR_SECONDS ? setAsking(true) : end())} />
-          <FooterNote error={error}>{t('trip.stop')}</FooterNote>
+          <FooterNote error={error}>{largeText ? undefined : t('trip.stop')}</FooterNote>
         </>
       )}
     >
       <Destination place={ride.dropoff} />
+      {largeText ? <Text>{t('trip.stop')}</Text> : null}
       <OpenMapButton place={ride.dropoff} />
       <RiderLine ride={ride} label={t('trip.with', { name })} />
       <NeedsList needs={ride.needs} />
