@@ -30,6 +30,7 @@ export default function Safety() {
 
   const role = ride ? sideOf(ride, me?.id) : 'rider';
   const held = ride?.state === 'safety_hold';
+  // A driver can report too. Once a ride is on hold both people read the same words, so the page hints at nobody.
   const mayReport = ride !== null && availableActions(ride, role, now).includes('safety_report');
   const amount = formatUsd(ride?.quote.totalCents ?? 0);
   const goBack = () => (held || !router.canGoBack() ? router.replace('/') : router.back());
@@ -46,7 +47,7 @@ export default function Safety() {
         <LinkButton kind="secondary" icon="message" href={textLink((me?.people ?? []).map((p) => p.phone), t('danger.textWords'), isApple())} label={t('danger.text')} testID="text-people" />
         <Text variant="small">{t('danger.textNote')}</Text>
       </View>
-      {safetyTeam ? null : <Notice kind="warn" title={t('danger.practice')}>{t('danger.practiceBody')}</Notice>}
+      {safetyTeam ? null : <Notice kind="warn" title={t('danger.practice')}>{t(held || role === 'driver' ? 'danger.practiceBoth' : 'danger.practiceBody')}</Notice>}
       <TroubleNotice trouble={trouble} name="" />
       {mayReport ? (
         <Section>

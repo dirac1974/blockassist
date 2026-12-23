@@ -3,9 +3,7 @@ import { choiceAmounts, formatUsd, type VoteChoice } from '@blockassist/core';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
 import { useServices } from '@/state';
-import { Button, ChoiceGroup, ConfirmDialog, Notice, Screen, Section, Text, TextField, type ChoiceOption } from '@/ui';
-
-const LONGEST = 140;
+import { Button, ChoiceGroup, ConfirmDialog, Notice, Screen, Section, Text, type ChoiceOption } from '@/ui';
 
 /** Five amounts from nothing to all, always in that order, and "I can't tell". Nothing is chosen beforehand. */
 export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => void }) {
@@ -13,7 +11,6 @@ export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => v
   const shares = useT('problem');
   const services = useServices();
   const [choice, setChoice] = useState<VoteChoice | null>(null);
-  const [reason, setReason] = useState('');
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -31,7 +28,7 @@ export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => v
   async function send() {
     setBusy(true);
     try {
-      await services.review.vote(item.id, choice!, reason.trim() || null); // on success this page gives way to the next one
+      await services.review.vote(item.id, choice!, null); // on success this page gives way to the next one
     } catch {
       setFailed(true);
       setSure(false);
@@ -49,7 +46,6 @@ export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => v
       >
         {failed ? <Notice live kind="warn" title={t('vote.error')}>{t('vote.errorBody')}</Notice> : null}
         <ChoiceGroup label={t('vote.title')} showLabel={false} options={options} value={choice} onChange={setChoice} />
-        <TextField label={t('vote.reason')} hint={t('vote.reasonHint')} value={reason} onChangeText={setReason} maxLength={LONGEST} />
         <Section title={t('vote.seen')}>
           <Text>{t('vote.sealed')}</Text>
           <Text>{t('vote.after')}</Text>

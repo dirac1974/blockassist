@@ -53,6 +53,8 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const title = !myTurn ? t('turn.waiting', { name }) : role === 'rider' ? t('turn.offers', { name, amount }) : t('turn.asks', { name, amount });
   const lead = myTurn ? t('turn.by', { when: until })
     : role === 'rider' ? t('turn.youAsked', { amount, name, when: until }) : t('turn.youOffered', { amount, name, when: until });
+  // Said before anything else: asking the neighbors ends every offer.
+  const closes = !myTurn ? t('ask.closes', { name }) : role === 'rider' ? t('ask.closesOffer', { name, amount }) : t('ask.closesAsk', { name, amount });
   const otherAmount = myTurn ? (role === 'rider' ? t('turn.askOther') : t('turn.other')) : role === 'rider' ? t('turn.changeAsk') : t('turn.changeOffer');
 
   return (
@@ -101,7 +103,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
       <ConfirmDialog
         open={asking}
         title={t('ask.title')}
-        body={`${t('ask.body', { hours: PANEL_HOURS, name })} ${t('ask.final')}`}
+        body={`${closes} ${t('ask.body', { hours: PANEL_HOURS })} ${t('ask.final')}`}
         confirmLabel={t('ask.yes')}
         cancelLabel={t('ask.no')}
         loading={busy}
