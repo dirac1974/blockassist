@@ -3,11 +3,12 @@
 //
 //   Booked -> OnTheWay -> Arrived -> InTrip -> Ended -> Settled
 //   Booked | OnTheWay | Arrived -> Cancelled            (cancel_ride, expire_ride: full refund)
-//   Ended -> Agreeing -> Panel -> Settled               (an offer, a verdict or the fallback)
+//   Ended -> Agreeing -> Panel -> Settled               (an offer, a concession or the fallback)
 //
 // There is no jury program yet. resolve_dispute is the seat reserved for it, and nobody can call
-// it: until a jury exists, a dispute ends only by an offer both sides signed (within 24 hours) or
-// by the fallback 7 days after it was opened. Users do not decide anything on-chain today.
+// it: until a jury exists, a dispute ends only by an offer both sides signed (within 24 hours), by
+// one side giving up everything, or by the fallback 7 days after it was opened. Users do not decide
+// anything on-chain today.
 //
 // Money
 //   - book_ride moves the whole fare from the rider to the vault, the USDC ATA of the Ride PDA.
@@ -16,15 +17,18 @@
 //     no token account, so a rider who closes their account, or whose account the USDC issuer
 //     froze, cannot stop the driver from being paid, nor the other way round.
 //   - pay_out pays one side. Anyone may push a side's money to that side's own ATA; the side
-//     itself may name any token account it owns.
+//     itself may name any token account it owns. 30 days after settling anyone may name such an
+//     account, because a side can lose its ATA for good (by signing it over to somebody else) and
+//     the ride, with the payer's rent, could then never be closed.
 //   - close_ride returns the rent to `payer` (who need not be the rider) once nothing is owed.
 //
 // Authority
 //   - The admin can stop new bookings (pause) and hand over the admin role. It has no instruction
 //     that touches a booked ride. Whoever holds the upgrade key can replace this code: until that
 //     key is frozen or behind a timelock, "nobody can move the fare" is a promise, not a fact.
-//   - A disputed fare is divided by an offer both sides signed, after 7 days by the fallback, or
-//     (once it exists) by the jury program's resolver PDA. No other key can do it.
+//   - A disputed fare is divided by an offer both sides signed, goes to one side if the other gives
+//     up, or is divided after 7 days by the fallback. The jury seat is the only other way, and no
+//     key and no program can take it.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
 //   - Not covered while there is no jury: after the rider has signed the start, a driver who ends
@@ -35,9 +39,12 @@
 // address, name, plate, start code or message on-chain; an unsalted hash of any of them can be
 // guessed.
 //
-// declare_id! is a placeholder (ADV-F-014), and so is JURY_PROGRAM_ID.
+// A closed ride's address can be booked again by the same rider with the same ride_id. Off-chain
+// records are keyed by (ride, booked_at), never by the address alone.
+//
+// declare_id! is a placeholder (ADV-F-014).
 
-use anchor_lang::prelude::*;
+use anchor_lang::{prelude::*, system_program};
 // Imported by alias: Anchor 0.30.1 IDL build resolves Program<'info, T> by T's last path segment.
 use crate::program::Rides as ThisProgram;
 use anchor_spl::{
@@ -52,15 +59,17 @@ pub const CONFIG_SEED: &[u8] = b"config";
 pub const RIDE_SEED: &[u8] = b"ride";
 pub const RESOLVER_SEED: &[u8] = b"resolver";
 // ride-core counts cents; USDC has 6 decimals. Every amount in this program is whole cents.
+pub const USDC_DECIMALS: u8 = 6;
 pub const BASE_UNITS_PER_CENT: u64 = 10_000;
+pub const RIDE_VERSION: u8 = 1;
+// How long after settling only the side itself may choose a token account other than its ATA.
+pub const ANY_ACCOUNT_AFTER: i64 = 30 * 24 * 60 * 60;
 
-// The future jury program (placeholder kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ). Hard-coded, so
-// that no admin can appoint another resolver. Before any deployment it must be the ID of a jury
-// program that exists: whoever deploys a program at this address decides disputed fares.
-pub const JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
-    11, 16, 152, 231, 68, 17, 253, 65, 166, 120, 230, 243, 109, 186, 98, 35, 95, 124, 113, 51, 224,
-    196, 159, 136, 127, 36, 152, 255, 70, 150, 104, 162,
-]);
+// The program whose resolver PDA can give a verdict. There is no jury program, so the seat belongs
+// to the system program: it never signs for one of its own PDAs, and nobody can replace it. Nobody
+// can therefore call resolve_dispute. A jury needs a new release with its real ID here; it stays a
+// constant, so that no admin can appoint a resolver.
+pub const JURY_PROGRAM_ID: Pubkey = system_program::ID;
 
 #[program]
 pub mod rides {
@@ -68,6 +77,7 @@ pub mod rides {
 
     pub fn initialize_config(ctx: Context<InitializeConfig>, admin: Pubkey) -> Result<()> {
         require_keys_neq!(admin, Pubkey::default(), RidesError::InvalidKey);
+        require!(ctx.accounts.usdc_mint.decimals == USDC_DECIMALS, RidesError::WrongDecimals);
         let config = &mut ctx.accounts.config;
         config.admin = admin;
         config.pending_admin = Pubkey::default();
@@ -131,6 +141,7 @@ pub mod rides {
 
         let now = Clock::get()?.unix_timestamp;
         let ride = &mut ctx.accounts.ride;
+        ride.version = RIDE_VERSION;
         ride.rider = ctx.accounts.rider.key();
         ride.driver = driver;
         ride.payer = ctx.accounts.payer.key();
@@ -165,8 +176,9 @@ pub mod rides {
         Ok(())
     }
 
-    // Either side, before the trip starts: full refund, no fee. A driver who has arrived must
-    // wait 10 minutes first.
+    // Before the trip starts: full refund, no fee. Until the driver accepts only the rider can
+    // cancel (a driver who does not want the ride lets the 3 minutes pass), then either side. A
+    // driver who has arrived must wait 10 minutes first.
     pub fn cancel_ride(ctx: Context<RideAction>) -> Result<()> {
         let actor = ctx.accounts.party()?;
         let (moved, settled) = ctx.accounts.ride.finish(Rule::Cancel, actor, ctx.accounts.signer.key(), SettledBy::Cancel)?;
@@ -204,8 +216,9 @@ pub mod rides {
         Ok(())
     }
 
-    // Either side; from 12 hours after the start, anyone. An ending by the clock leaves 72
-    // instead of 24 hours to object, whoever reports it.
+    // Either side; from 12 hours after the start, anyone. The trip then counts as ended at that
+    // deadline, whoever reports it and however late, and leaves 72 instead of 24 hours to object.
+    // To object to a trip nobody ended, send end_trip and open_dispute in one transaction.
     pub fn end_trip(ctx: Context<RideAction>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let ride = &ctx.accounts.ride;
@@ -238,8 +251,8 @@ pub mod rides {
     }
 
     // Stops the automatic payment. `asked` is how much the signer wants the rider to get back; it
-    // is a claim, not an offer the other side can accept. A problem without an amount is a note
-    // that stays in the app and does not belong here.
+    // is a claim, not an offer the other side can accept. A report that asks for nothing is a note
+    // that stays in the app: here it is refused, and the payout clock keeps running.
     pub fn open_dispute(ctx: Context<RideAction>, asked: u64) -> Result<()> {
         let actor = ctx.accounts.party()?;
         let by = ctx.accounts.signer.key();
@@ -273,6 +286,17 @@ pub mod rides {
         Ok(())
     }
 
+    // The signer gives up everything: a rider pays the whole fare, a driver returns it. Possible
+    // until the dispute is settled, also when nobody reported the end of the 24 hours to agree.
+    pub fn concede(ctx: Context<RideAction>) -> Result<()> {
+        let actor = ctx.accounts.party()?;
+        let by = ctx.accounts.signer.key();
+        let (moved, settled) = ctx.accounts.ride.finish_dispute(Rule::Concede, actor, by, SettledBy::Concession)?;
+        emit_cpi!(moved);
+        emit_cpi!(settled);
+        Ok(())
+    }
+
     // Either side at any time; anyone once the 24 hours to agree are over. Closes the offers, so
     // nobody can take one after seeing which way the opened votes lean.
     pub fn ask_panel(ctx: Context<RideAction>) -> Result<()> {
@@ -288,9 +312,11 @@ pub mod rides {
         Ok(())
     }
 
-    // Only a program at JURY_PROGRAM_ID can produce the resolver's signature. None exists yet.
-    pub fn resolve_dispute(ctx: Context<ResolveDispute>, rider_bps: u16) -> Result<()> {
+    // Nobody can call this yet, see JURY_PROGRAM_ID. disputed_at names the dispute that was judged:
+    // the same address can hold a later ride once this one is closed.
+    pub fn resolve_dispute(ctx: Context<ResolveDispute>, rider_bps: u16, disputed_at: i64) -> Result<()> {
         let by = ctx.accounts.resolver.key();
+        require!(ctx.accounts.ride.disputed_at == disputed_at, RidesError::WrongDispute);
         let verdict = Rule::Verdict { refund_bps: rider_bps };
         let (moved, settled) = ctx.accounts.ride.finish(verdict, Actor::Panel, by, SettledBy::Panel)?;
         emit_cpi!(moved);
@@ -303,16 +329,10 @@ pub mod rides {
         let now = Clock::get()?.unix_timestamp;
         let by = ctx.accounts.signer.key();
         let ride = &mut ctx.accounts.ride;
-        let from = ride.state;
-        require!(matches!(from, RideState::Agreeing | RideState::Panel), RidesError::InvalidState);
+        require!(matches!(ride.state, RideState::Agreeing | RideState::Panel), RidesError::InvalidState);
         let deadline = ride.disputed_at.saturating_add(rules::clocks::DISPUTE_DEADLINE);
         require!(now >= deadline, RidesError::TooEarly);
-        // Nobody may have reported the end of the agreeing window.
-        if from == RideState::Agreeing {
-            ride.step(Rule::Timeout, Actor::Clock, by)?;
-        }
-        let (mut moved, settled) = ride.finish(Rule::Timeout, Actor::Clock, by, SettledBy::Fallback)?;
-        moved.from = from;
+        let (moved, settled) = ride.finish_dispute(Rule::Timeout, Actor::Clock, by, SettledBy::Fallback)?;
         emit_cpi!(moved);
         emit_cpi!(settled);
         Ok(())
@@ -324,7 +344,9 @@ pub mod rides {
         let payee = ride.key_of(to);
         let destination = &ctx.accounts.destination;
         require_keys_eq!(destination.owner, payee, RidesError::InvalidDestination);
-        if ctx.accounts.signer.key() != payee {
+        let own_choice = ctx.accounts.signer.key() == payee;
+        let now = Clock::get()?.unix_timestamp;
+        if !own_choice && now < ride.settled_at.saturating_add(ANY_ACCOUNT_AFTER) {
             let ata = get_associated_token_address(&payee, &ride.usdc_mint);
             require_keys_eq!(destination.key(), ata, RidesError::InvalidDestination);
         }
@@ -381,6 +403,7 @@ fn cents(amount: u64) -> Result<u64> {
 trait RideExt<'info> {
     fn step(&mut self, event: Rule, actor: Actor, signer: Pubkey) -> Result<(RideMoved, Option<rules::Split>)>;
     fn finish(&mut self, event: Rule, actor: Actor, signer: Pubkey, by: SettledBy) -> Result<(RideMoved, RideSettled)>;
+    fn finish_dispute(&mut self, event: Rule, actor: Actor, signer: Pubkey, by: SettledBy) -> Result<(RideMoved, RideSettled)>;
     fn pay(
         &self,
         vault: &Account<'info, TokenAccount>,
@@ -413,6 +436,17 @@ impl<'info> RideExt<'info> for Account<'info, Ride> {
             rider_amount: self.rider_due,
             driver_amount: self.driver_due,
         };
+        Ok((moved, settled))
+    }
+
+    // Closes the agreeing window first if it is over and nobody has reported that.
+    fn finish_dispute(&mut self, event: Rule, actor: Actor, signer: Pubkey, by: SettledBy) -> Result<(RideMoved, RideSettled)> {
+        let from = self.state;
+        if from == RideState::Agreeing && self.rules().timed_out(Clock::get()?.unix_timestamp) {
+            self.step(Rule::Timeout, Actor::Clock, signer)?;
+        }
+        let (mut moved, settled) = self.finish(event, actor, signer, by)?;
+        moved.from = from;
         Ok((moved, settled))
     }
 
@@ -583,7 +617,8 @@ pub struct PayOut<'info> {
         associated_token::authority = ride
     )]
     pub vault_usdc: Box<Account<'info, TokenAccount>>,
-    // Owned by the side being paid; its ATA unless that side signs (checked in the handler).
+    // Owned by the side being paid; its ATA unless that side signs or 30 days have passed (checked in
+    // the handler).
     #[account(mut, token::mint = ride.usdc_mint)]
     pub destination: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
@@ -631,6 +666,8 @@ pub struct RidesConfig {
 #[account]
 #[derive(InitSpace)]
 pub struct Ride {
+    // Layout of this account. A release that changes it must still read the rides already booked.
+    pub version: u8,
     pub rider: Pubkey,
     pub driver: Pubkey,
     // Paid the rent of this account and the vault, and gets it back.
@@ -658,6 +695,8 @@ pub struct Ride {
     pub rider_due: u64,
     pub driver_due: u64,
     pub bump: u8,
+    // Zero. Later fields take their bytes from here, so that booked rides keep their size.
+    pub reserved: [u8; 64],
 }
 
 impl Ride {
@@ -770,6 +809,8 @@ pub enum SettledBy {
     Agreement,
     Panel,
     Fallback,
+    // One side gave up everything.
+    Concession,
 }
 
 // Every ride event names the ride account first.
@@ -864,7 +905,7 @@ pub enum RidesError {
     TooLate,
     #[msg("Fare is below the minimum or above the maximum")]
     InvalidFare,
-    #[msg("Amount must be whole cents and no more than the fare")]
+    #[msg("Amount must be whole cents and no more than the fare; a dispute asks for more than nothing")]
     InvalidAmount,
     #[msg("The other side's latest offer is a different amount")]
     OfferChanged,
@@ -884,6 +925,10 @@ pub enum RidesError {
     InvalidDestination,
     #[msg("The vault holds extra tokens; pass the payer's token account")]
     PayerAccountMissing,
+    #[msg("The mint does not have the 6 decimals of USDC")]
+    WrongDecimals,
+    #[msg("The verdict is for another dispute")]
+    WrongDispute,
 }
 
 impl From<rules::Error> for RidesError {
@@ -907,6 +952,7 @@ mod tests {
 
     fn ride(state: RideState) -> Ride {
         Ride {
+            version: RIDE_VERSION,
             rider: Pubkey::new_unique(),
             driver: Pubkey::new_unique(),
             payer: Pubkey::new_unique(),
@@ -929,6 +975,7 @@ mod tests {
             rider_due: 0,
             driver_due: 0,
             bump: 255,
+            reserved: [0; 64],
         }
     }
 

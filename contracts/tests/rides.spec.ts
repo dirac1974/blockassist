@@ -78,10 +78,10 @@ describe('rides', () => {
     });
 
     it('pause stops new bookings and nothing else', async () => {
-      const waiting = await b.rideIn('booked');
       const cancelled = await b.rideIn('onTheWay');
       const stalled = await b.rideIn('arrived');
       const disputed = await b.rideIn('ended');
+      const waiting = await b.rideIn('booked');
       b.writeRidesConfig(true);
       try {
         await b.refused(b.book(), 'Paused');
