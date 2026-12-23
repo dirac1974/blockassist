@@ -129,24 +129,43 @@ async function back() {
   const p = await phone();
   await p.start('I need rides');
   await p.heading('Where to?');
-  const at = () => new URL(p.page.url()).pathname;
-  const goBack = async () => { await p.page.evaluate(() => window.history.back()); await p.page.waitForTimeout(600); };
-  const dialogs = () => p.page.getByRole('dialog').filter({ visible: true }).count();
-  await p.page.getByRole('link', { name: 'Me', exact: true }).click();
-  await p.heading('Rosa');
+  const goBack = async () => { await p.page.evaluate(() => window.history.back()); await p.page.waitForTimeout(700); };
+  // The address and what is drawn are two things: the router can leave a page while its address stays.
+  const seen = async () => {
+    const titles = await p.page.locator('h1').filter({ visible: true }).allInnerTexts();
+    return `${await p.page.getByRole('dialog').filter({ visible: true }).count()} sheets, "${titles.join('|').replaceAll('\n', ' ')}" at ${new URL(p.page.url()).pathname}`;
+  };
+  const expect = async (wanted, what) => { const now = await seen(); check(now === wanted, what, `${now} instead of ${wanted}`); };
+
+  // A view that takes the place of a page, then a page that was reached from another one.
+  await p.press(/^Home/);
+  await p.heading('Pick you up here?');
+  await p.press('Choose another place');
+  await p.press('Point to it on the map');
+  await p.heading('Move the map to your spot');
+  await goBack();
+  await expect('0 sheets, "Where should we pick you up?" at /ride/pickup', 'Back closes the map view');
+  await goBack();
+  await expect('0 sheets, "Pick you up here?" at /ride/pickup', 'Back closes the list of places');
+  await goBack();
+  await expect('0 sheets, "Where to?" at /ride', 'then Back goes back one page');
+
   for (const how of ['reached from another page', 'opened as the first page']) {
-    if (how === 'opened as the first page') { await p.page.goto('about:blank'); await p.page.goto(`${base}/me`); await p.heading('Rosa'); }
+    if (how === 'opened as the first page') { await p.page.goto('about:blank'); await p.page.goto(`${base}/me`); } else await p.page.getByRole('link', { name: 'Me', exact: true }).click();
+    await p.heading('Rosa');
+    const me = await seen();
     for (const time of ['first', 'second']) {
       await p.press(/^Language/);
       await p.page.getByRole('dialog').waitFor();
       await goBack();
-      check(await dialogs() === 0 && at() === '/me', `Back closes a sheet and stays (${how}, ${time} time)`, `${await dialogs()} sheets open at ${at()}`);
+      await expect(me, `Back closes a sheet and stays (${how}, ${time} time)`);
     }
   }
+  const me = await seen();
   await p.press(/^My places/);
   await p.page.waitForURL('**/me/places');
   await goBack();
-  check(at() === '/me', 'after that, Back still goes back one page', at());
+  await expect(me, 'after that, Back still goes back one page');
   await goBack();
   check(p.page.url() === 'about:blank', 'and from the first page it leaves', p.page.url());
   await p.page.context().close();

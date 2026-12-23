@@ -18,7 +18,7 @@ export function useBackCloses(active: boolean, close: () => void) {
       const listening = BackHandler.addEventListener('hardwareBackPress', () => { closer.current(); return true; });
       return () => listening.remove();
     }
-    watch();
+    keepRoom();
     open.push(closer);
     return () => { open.splice(open.indexOf(closer), 1); };
   }, [active]);
@@ -28,7 +28,6 @@ export function useBackCloses(active: boolean, close: () => void) {
 interface Mark { id?: string; spare?: boolean }
 interface WithNavigation { navigation?: { entries: () => { sameDocument: boolean }[]; currentEntry: { index: number } | null } }
 
-let watching = false;
 let undoing = false;
 let spareOf: string | undefined; // the router's name for the page that got a second entry
 
@@ -58,9 +57,6 @@ function onBack(e: PopStateEvent) {
   }
 }
 
-function watch() {
-  keepRoom();
-  if (watching) return;
-  watching = true;
-  window.addEventListener('popstate', onBack, { capture: true }); // before the router hears of it
-}
+// Chrome runs the listeners of the window in the order they were added, capturing or not. This file is loaded before the
+// router starts to listen, so it hears of Back first.
+if (isWeb && typeof window !== 'undefined') window.addEventListener('popstate', onBack, { capture: true });
