@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Needs, Place } from '@blockassist/core';
 import { minutes, useT } from '@/i18n';
@@ -19,6 +19,7 @@ import { TripEnds } from './TripEnds';
 
 const NONE: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 const LOW = 680;
+const LOOK = 1200; // ms: a double tap must not accept a price or a time that has only just appeared
 const codeOf = (error: unknown): string => (error instanceof RideError ? error.code : 'unknown');
 
 export default function Price() {
@@ -47,6 +48,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const [tries, setTries] = useState(0);
   const [notBooked, setNotBooked] = useState<'gone' | 'later' | 'failed' | null>(null);
   const [booking, setBooking] = useState(false);
+  const changedAt = useRef(0);
   const [open, setOpen] = useState<'needs' | 'how' | null>(null);
 
   const missing = quoted === null;
@@ -67,7 +69,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
     let current = true;
     network.pickupFor(quoteId, needs).then(
       ({ pickupMinutes: next }) => { if (current && next !== quoted?.pickupMinutes) priced({ ...quoted!, pickupMinutes: next }); },
-      (error) => { if (current && codeOf(error) === 'price_gone') { setNotBooked('gone'); priced(null); } }, // otherwise `book` asks again
+      () => {}, // `book` asks again. Not a new price here: it could come up under a finger that is about to accept the old one
     );
     return () => { current = false; };
     // `wanted` stands for the needs, and everything else about a price stays as it is.
@@ -76,7 +78,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const ask = () => { setTrouble(null); setTries((n) => n + 1); };
 
   const book = async () => {
-    if (!quoted || booking) return;
+    if (!quoted || booking || Date.now() - changedAt.current < LOOK) return;
     setBooking(true);
     setNotBooked(null);
     try {
@@ -87,6 +89,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       if (code === 'pickup_changed') {
         await network.pickupFor(quoted.quote.id, needs).then((next) => priced({ ...quoted, ...next }), (e) => { code = codeOf(e); });
       }
+      changedAt.current = Date.now();
       setBooking(false);
       setNotBooked(code === 'price_gone' ? 'gone' : code === 'pickup_changed' ? 'later' : 'failed');
       if (code === 'price_gone') priced(null);

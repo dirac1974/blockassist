@@ -53,7 +53,7 @@ export function Coming({ ride }: { ride: Ride }) {
 export function Arrived({ ride, locked }: { ride: Ride; locked: boolean }) {
   const t = useT('rider');
   const pin = useRiderPin(ride.id);
-  const { short } = useTheme();
+  const { short, height } = useTheme();
   const { driver, pinAttempts, signWord } = ride;
   if (!driver || !signWord) return null;
   if (locked) {
@@ -67,7 +67,7 @@ export function Arrived({ ride, locked }: { ride: Ride; locked: boolean }) {
   return (
     <>
       <View style={{ gap: space.md }}>
-        <MatchSign word={signWord} flipId={ride.id} height={short ? 88 : undefined} />
+        <MatchSign word={signWord} flipId={ride.id} height={height < 680 ? 72 : short ? 88 : undefined} />
         <Text variant="bodyBold">{t('live.check', { name: driver.firstName, word: signWord, plate: driver.car.plate })}</Text>
       </View>
       {pinAttempts > 0 ? (
