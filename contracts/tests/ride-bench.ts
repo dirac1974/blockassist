@@ -34,7 +34,7 @@ export const MINUTE = 60;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 export const FARE = 14_200_000; // $14.20
-const START_BALANCE = 1_000_000_000;
+const START_BALANCE = 10_000_000_000;
 
 // Errors raised by the system program, the token program and Anchor.
 const FRAMEWORK_ERRORS: Record<string, number> = {

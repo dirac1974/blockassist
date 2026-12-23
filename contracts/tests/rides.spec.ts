@@ -370,7 +370,7 @@ describe('rides', () => {
       await b.payOut(r, 'rider');
       expect(await b.balance(b.ata(rider.publicKey))).to.equal(SHARE);
       await b.close(r);
-      await b.fund(rider.publicKey, 500_000_000);
+      await b.fund(rider.publicKey, 5_000_000_000);
     });
 
     it('a frozen token account blocks only its owner, in both directions', async () => {
