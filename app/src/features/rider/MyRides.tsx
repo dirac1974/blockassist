@@ -51,7 +51,7 @@ export default function MyRides() {
             {list.map((ride) => (
               <ListRow
                 key={ride.id} title={words(ride.dropoff).name} detail={oneStop(t('rides.row', { time: clock(ride.bookedAt, lang), status: status(ride) }))}
-                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.settlement?.driverCents ?? ride.quote.totalCents)} onPress={() => router.push(pathFor(ride))}
+                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.settlement?.driverCents ?? ride.quote.totalCents)} to={pathFor(ride)}
               />
             ))}
           </List>

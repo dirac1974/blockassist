@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { useMe } from '@/state';
 import { Button, Text } from '@/ui';
 import { sameTrip } from './draft';
 
@@ -30,9 +31,10 @@ export function CancelledWords({ ride }: { ride: Ride }) {
 export function CancelledFooter({ ride }: { ride: Ride }) {
   const t = useT('rider');
   const router = useRouter();
+  const me = useMe();
   return (
     <>
-      <Button label={t('off.again')} onPress={() => { sameTrip(ride.dropoff, ride.pickup); router.replace('/ride/price'); }} />
+      <Button label={t('off.again')} onPress={() => { sameTrip(me, ride.dropoff, ride.pickup); router.replace('/ride/price'); }} />
       <Button kind="secondary" label={t('off.start')} onPress={() => router.dismissTo('/ride')} />
     </>
   );

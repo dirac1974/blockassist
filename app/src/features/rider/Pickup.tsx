@@ -9,7 +9,7 @@ import { choosePickup, pickedUpAt, useDraft } from './draft';
 import { useElsewhere } from './gate';
 import { useMapProps, useMapRoom } from './mapProps';
 import { PlaceFinder, Rows } from './PlaceFinder';
-import { insideArea, lookAround, samePlace, shortList, usePlaceWords } from './places';
+import { lookAround, samePlace, shortList, usePlaceWords } from './places';
 import { PickOnMap } from './PickOnMap';
 
 type View = 'here' | 'choose' | 'search' | 'map'; // here: the place we suggest, or the wait for it
@@ -60,9 +60,9 @@ function Choosing({ to, from, byHand }: { to: Place; from: Place | null; byHand:
         <Screen key="choose" back={from ? { onPress: () => setView('here') } : true} title={t('pickup.choose')} map={wide ? area : undefined}>
           {trouble ? <TroubleNotice what={trouble} /> : null}
           <List>
-            <ListRow role="button" icon="search" title={t('pickup.search')} onPress={() => setView('search')} />
-            <ListRow role="button" icon="pin" title={t('pickup.move')} onPress={() => setView('map')} />
-            {trouble === 'outside' ? null : <ListRow role="button" icon="locate" title={t('pickup.here')} onPress={() => { pickedUpAt(null); setView('here'); }} />}
+            <ListRow icon="search" title={t('pickup.search')} onPress={() => setView('search')} />
+            <ListRow icon="pin" title={t('pickup.move')} onPress={() => setView('map')} />
+            {trouble === 'outside' ? null : <ListRow icon="locate" title={t('pickup.here')} onPress={() => { pickedUpAt(null); setView('here'); }} />}
           </List>
           <Familiar to={to} onPick={suggest} />
         </Screen>
@@ -107,7 +107,7 @@ function useLocation(needed: boolean, saved: readonly Place[], onFound: (place: 
       const spot = await locator.current();
       if (!wanted) return;
       if (spot.status !== 'ok') return onTrouble(spot.status);
-      if (!insideArea(spot.at)) return onTrouble('outside');
+      if (!places.inServiceArea(spot.at)) return onTrouble('outside');
       const known = saved.find((p) => samePlace(p, spot));
       const place = known ?? await places.describe(spot.at);
       if (!wanted) return;

@@ -8,6 +8,7 @@ import { useNow, useRide, useServices } from '@/state';
 import { Button, ListRow, Notice, Price, Screen, Text } from '@/ui';
 import { livePath, problemPath, receiptPath } from './gate';
 import { WordAndDriver } from './CarCheck';
+import { Failure } from './Failure';
 import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 import { UnknownRide } from './UnknownRide';
@@ -62,12 +63,12 @@ function Answer({ ride }: { ride: Ride }) {
       title={byClock ? t('done.clock') : short !== null ? t('done.short') : t('done.title')}
       footer={(
         <>
+          {failed ? <Failure title={t('done.failed')} help={t('done.failedHelp')} onClose={() => setFailed(false)} /> : null}
           <Button label={t('done.pay')} loading={paying} onPress={() => void pay()} />
           <Button kind="secondary" label={t('done.wrong')} onPress={() => router.push(problemPath(ride.id))} />
         </>
       )}
     >
-      {failed ? <Notice live kind="warn" title={t('done.failed')}>{t('done.failedHelp')}</Notice> : null}
       {byClock ? <Text>{t('done.clockHelp')}</Text> : short !== null ? (
         <Notice title={t('done.shortWhat', { miles: common('distance.miles', { count: short }), place })}>{t('done.shortHelp')}</Notice>
       ) : null}
@@ -76,7 +77,7 @@ function Answer({ ride }: { ride: Ride }) {
         <Price variant="hero" cents={ride.quote.totalCents} />
       </View>
       {ride.stateDeadlineAt ? <Text>{oneStop(t('done.auto', { name, time: when(ride.stateDeadlineAt, now) }))}</Text> : null}
-      {ride.problem ? <ListRow icon="message" title={t('done.note', { name })} detail={t('done.noteSee')} onPress={() => router.push(problemPath(ride.id))} /> : null}
+      {ride.problem ? <ListRow icon="message" title={t('done.note', { name })} detail={t('done.noteSee')} to={problemPath(ride.id)} /> : null}
       <WordAndDriver ride={ride} words={t('done.with', { name })} />
     </Screen>
   );

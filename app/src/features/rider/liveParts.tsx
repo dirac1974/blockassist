@@ -6,6 +6,7 @@ import type { RideNetwork } from '@/ports';
 import { useNow, useRiderPin, useServices } from '@/state';
 import { Busy, Button, FactRow, MatchSign, Notice, NumberPlates, Section, space, Text } from '@/ui';
 import { CarCheck, DriverRow, WordAndDriver } from './CarCheck';
+import { Failure } from './Failure';
 import { oneStop, useWhen } from './when';
 
 const LATE = 120_000; // a minute or two is not worth worrying anybody
@@ -69,7 +70,7 @@ export function Arrived({ ride, locked }: { ride: Ride; locked: boolean }) {
         <Notice live kind="warn" title={t('live.again')}>{t('live.againHelp', { count: RULES.start.maxPinAttempts - pinAttempts })}</Notice>
       ) : null}
       {pin ? <Section title={t('live.number')}><NumberPlates digits={pin} /></Section> : null}
-      <Text>{t('live.check')}</Text>
+      <Text>{t('live.check', { name: driver.firstName })}</Text>
       <DriverRow driver={driver} />
     </>
   );
@@ -103,7 +104,7 @@ export function EndRide({ ride }: { ride: Ride }) {
   };
   return (
     <>
-      {step === 'failed' ? <Notice live kind="warn" title={t('live.endFailed')}>{t('live.endFailedHelp')}</Notice> : null}
+      {step === 'failed' ? <Failure title={t('live.endFailed')} help={t('live.endFailedHelp')} onClose={() => setStep('ready')} /> : null}
       <Button kind="secondary" label={t('live.end')} loading={step === 'busy'} onPress={end} />
     </>
   );

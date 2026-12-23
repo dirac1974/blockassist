@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import type { LngLat, Place } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { keepInArea } from '@/map/camera';
 
 const DOOR = 60; // meters: closer than this is the same place
 
@@ -12,12 +11,6 @@ export function metersBetween(a: LngLat, b: LngLat): number {
   return Math.hypot(x, b[1] - a[1]) * M_PER_DEGREE;
 }
 export const samePlace = (a: Pick<Place, 'at'>, b: Pick<Place, 'at'>): boolean => metersBetween(a.at, b.at) < DOOR;
-
-/** The map cannot leave the area we serve, so a point it would move is outside. */
-export function insideArea(at: LngLat): boolean {
-  const { center } = keepInArea({ center: at, zoom: 12 });
-  return center[0] === at[0] && center[1] === at[1];
-}
 
 /** Names that belong to the app, not to the city, in the reader's language. */
 export function usePlaceWords(): <P extends Pick<Place, 'id' | 'kind' | 'name' | 'detail'>>(place: P) => P {

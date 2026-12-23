@@ -8,6 +8,7 @@ import { RideError } from '@/ports';
 import { useMe, useServices } from '@/state';
 import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
+import { Failure } from './Failure';
 import { useElsewhere } from './gate';
 import { useMapProps, useMapRoom } from './mapProps';
 import { NeedsSheet, useNeedsWords } from './NeedsSheet';
@@ -100,9 +101,14 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const chosen = needsWords(needs);
   return (
     <>
-      <Screen key="price" back title={title} map={tripMap} footer={<Button label={t('price.book')} loading={booking} onPress={() => void book()} />}>
+      <Screen key="price" back title={title} map={tripMap} footer={(
+          <>
+            {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
+            <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
+          </>
+        )}
+      >
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
-        {notBooked === 'failed' ? <Notice live kind="warn" title={t('price.notBooked')}>{t('price.notBookedHelp')}</Notice> : null}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>
@@ -113,8 +119,8 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
           <FactRow label={t('price.takes')} value={about(minutes(quote.seconds))} />
         </View>
         <List>
-          <ListRow role="button" icon="wheelchair" title={chosen ?? t('price.needs')} detail={chosen ? t('price.needsYes') : t('price.needsNone')} onPress={() => setOpen('needs')} />
-          <ListRow role="button" icon="money" title={t('price.how')} onPress={() => setOpen('how')} />
+          <ListRow icon="wheelchair" title={chosen ?? t('price.needs')} detail={chosen ? t('price.needsYes') : t('price.needsNone')} onPress={() => setOpen('needs')} />
+          <ListRow icon="money" title={t('price.how')} onPress={() => setOpen('how')} />
         </List>
       </Screen>
       <NeedsSheet open={open === 'needs'} needs={needs} onChange={(next) => void account.update({ needs: next })} onClose={() => setOpen(null)} />
