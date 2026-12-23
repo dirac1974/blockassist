@@ -839,6 +839,85 @@ export type Rides = {
       "args": []
     },
     {
+      "name": "concede",
+      "discriminator": [
+        19,
+        182,
+        3,
+        3,
+        43,
+        35,
+        60,
+        202
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "ride",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  105,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ride.rider",
+                "account": "ride"
+              },
+              {
+                "kind": "account",
+                "path": "ride.ride_id",
+                "account": "ride"
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "confirm",
       "discriminator": [
         174,
@@ -1840,38 +1919,38 @@ export type Rides = {
             "program": {
               "kind": "const",
               "value": [
-                11,
-                16,
-                152,
-                231,
-                68,
-                17,
-                253,
-                65,
-                166,
-                120,
-                230,
-                243,
-                109,
-                186,
-                98,
-                35,
-                95,
-                124,
-                113,
-                51,
-                224,
-                196,
-                159,
-                136,
-                127,
-                36,
-                152,
-                255,
-                70,
-                150,
-                104,
-                162
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
               ]
             }
           }
@@ -1940,6 +2019,10 @@ export type Rides = {
         {
           "name": "riderBps",
           "type": "u16"
+        },
+        {
+          "name": "disputedAt",
+          "type": "i64"
         }
       ]
     },
@@ -2296,7 +2379,7 @@ export type Rides = {
     {
       "code": 6006,
       "name": "invalidAmount",
-      "msg": "Amount must be whole cents and no more than the fare"
+      "msg": "Amount must be whole cents and no more than the fare; a dispute asks for more than nothing"
     },
     {
       "code": 6007,
@@ -2342,6 +2425,16 @@ export type Rides = {
       "code": 6015,
       "name": "payerAccountMissing",
       "msg": "The vault holds extra tokens; pass the payer's token account"
+    },
+    {
+      "code": 6016,
+      "name": "wrongDecimals",
+      "msg": "The mint does not have the 6 decimals of USDC"
+    },
+    {
+      "code": 6017,
+      "name": "wrongDispute",
+      "msg": "The verdict is for another dispute"
     }
   ],
   "types": [
@@ -2453,6 +2546,10 @@ export type Rides = {
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "type": "u8"
+          },
+          {
             "name": "rider",
             "type": "pubkey"
           },
@@ -2559,6 +2656,15 @@ export type Rides = {
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }
@@ -2793,6 +2899,9 @@ export type Rides = {
           },
           {
             "name": "fallback"
+          },
+          {
+            "name": "concession"
           }
         ]
       }

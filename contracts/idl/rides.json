@@ -833,6 +833,85 @@
       "args": []
     },
     {
+      "name": "concede",
+      "discriminator": [
+        19,
+        182,
+        3,
+        3,
+        43,
+        35,
+        60,
+        202
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "ride",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  105,
+                  100,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ride.rider",
+                "account": "Ride"
+              },
+              {
+                "kind": "account",
+                "path": "ride.ride_id",
+                "account": "Ride"
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "confirm",
       "discriminator": [
         174,
@@ -1834,38 +1913,38 @@
             "program": {
               "kind": "const",
               "value": [
-                11,
-                16,
-                152,
-                231,
-                68,
-                17,
-                253,
-                65,
-                166,
-                120,
-                230,
-                243,
-                109,
-                186,
-                98,
-                35,
-                95,
-                124,
-                113,
-                51,
-                224,
-                196,
-                159,
-                136,
-                127,
-                36,
-                152,
-                255,
-                70,
-                150,
-                104,
-                162
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
               ]
             }
           }
@@ -1934,6 +2013,10 @@
         {
           "name": "rider_bps",
           "type": "u16"
+        },
+        {
+          "name": "disputed_at",
+          "type": "i64"
         }
       ]
     },
@@ -2290,7 +2373,7 @@
     {
       "code": 6006,
       "name": "InvalidAmount",
-      "msg": "Amount must be whole cents and no more than the fare"
+      "msg": "Amount must be whole cents and no more than the fare; a dispute asks for more than nothing"
     },
     {
       "code": 6007,
@@ -2336,6 +2419,16 @@
       "code": 6015,
       "name": "PayerAccountMissing",
       "msg": "The vault holds extra tokens; pass the payer's token account"
+    },
+    {
+      "code": 6016,
+      "name": "WrongDecimals",
+      "msg": "The mint does not have the 6 decimals of USDC"
+    },
+    {
+      "code": 6017,
+      "name": "WrongDispute",
+      "msg": "The verdict is for another dispute"
     }
   ],
   "types": [
@@ -2447,6 +2540,10 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "type": "u8"
+          },
+          {
             "name": "rider",
             "type": "pubkey"
           },
@@ -2553,6 +2650,15 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }
@@ -2787,6 +2893,9 @@
           },
           {
             "name": "Fallback"
+          },
+          {
+            "name": "Concession"
           }
         ]
       }
