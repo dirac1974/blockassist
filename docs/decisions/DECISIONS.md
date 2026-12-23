@@ -183,3 +183,32 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Reviser path**: Owner signs, amends or rejects items D1–D12 in the spec; this entry is then replaced by an approved entry.
 
 **Approved by**: Not yet (awaiting owner).
+
+## 2026-12-23 — Rides first, with fare disputes decided by users
+
+**Decision**: The product becomes a ride app at one fixed price. A new `app/` and `core/` replace `mobile/`. Fare disputes on rides go to five users, with no company mediator. The app is labelled practice mode until real rides are allowed.
+
+**Context**: The owner asked on 2026-12-23 for a decentralized ride service whose users govern disputes, simple enough for a non-technical older person, and gave authority to re-evaluate and carry out the plan. The repository held a delivery marketplace with a mediator.
+
+**Options considered**: extend `mobile/` or start `app/`; panel vote yes/no or by amount; mediator first or panel only; bid, surge or fixed price. See `docs/rides/debate/`.
+
+**Choice**: The detailed rules were settled by the analysts' debate and the project lead under that authority. The owner has not reviewed each number. They are in `core/rules/ride-rules.json`.
+
+**Consequences**:
+- For rides this departs from the rulings of 2026-12-13 that place a mediator first. Those rulings still hold for the delivery escrow.
+- `mobile/` is retired in its own pull request, not here.
+- Real rides wait for roadmap steps R3 to R7.
+
+**Reviser path**: Change `core/rules/ride-rules.json` and its test vectors, with an entry here.
+
+**Approved by**: Owner for the direction (2026-12-23). Detailed rules: project lead, open to the owner's change.
+
+## 2026-12-23 — PROPOSED: on-chain panel for rides (awaiting owner sign-off)
+
+**Status**: PROPOSED. Not approved. The entry of 2026-12-13 says no jury code before the owner signs `docs/dispute/jury-spec.md` §13, so none is in the repository. The practice app simulates the panel on the device only.
+
+**Proposal**: a small program that seats five reviewers, records their votes and tells `rides` the middle answer. It differs from the 2026-12-13 defaults: no mediator first (D1), no $50 minimum (D2), and refunds may be a share of the fare (D8).
+
+**Until decided**: a ride dispute on-chain ends only by a signed offer or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
+
+**Approved by**: Not yet (awaiting owner).

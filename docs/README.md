@@ -7,7 +7,7 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 1. `docs/claude.md` — core rules for all agents (there is no root `CLAUDE.md`).
 2. `docs/ROADMAP.md` — canonical phases, exit criteria, open owner decisions.
 3. `docs/status/PROJECT_STATUS.md` — current status.
-4. `docs/review/2026-12-13-review.md` — latest review findings.
+4. `docs/rides/SPEC.md` and `docs/rides/FEATURES.md` — the ride app: how it behaves, and what was added, removed and left out.
 5. `AGENTS.md` (repo root) — team roles.
 6. `docs/decisions/DECISIONS.md` — what has been decided and why.
 7. `docs/adversarial/v2.1-review.md` — open risks and halt items.
@@ -17,6 +17,9 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 
 | Path | Purpose | Owner |
 |---|---|---|
+| `docs/rides/SPEC.md` | Binding specification of the ride app. | PM |
+| `docs/rides/FEATURES.md` | Features added, kept, removed and missing, with reasons. | PM |
+| `docs/rides/debate/` | The five analysts' papers behind the ride direction. | PM |
 | `docs/ROADMAP.md` | Canonical roadmap: phases 0–9, exit criteria, open owner decisions. | PM |
 | `docs/status/PROJECT_STATUS.md` | Living status and milestone checklist. | PM |
 | `docs/review/` | Dated project reviews with ranked findings. | PM |
