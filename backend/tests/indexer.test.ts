@@ -180,4 +180,26 @@ describe("indexer end to end on PGlite", () => {
     const row = (await db.query<{ state: string; state_hint: string }>("select state::text, state_hint::text from orders")).rows[0];
     expect(row).toEqual({ state: "funded", state_hint: "in_progress" });
   });
+
+  it("links a case indexed before its order because of an escrow backlog (S3)", async () => {
+    const c = happyChain();
+    c.txs.unshift({ signature: "s0", slot: 9, blockTime: 1_765_000_009, programId: IDS.escrow, inner: [emitCpi("escrow", "PauseChanged", { paused: false, admin: customer })] });
+    c.txs.push({
+      signature: "d1", slot: 14, blockTime: 1_765_000_014, programId: IDS.dispute,
+      inner: [emitCpi("dispute", "CaseOpened", {
+        case: Keypair.generate().publicKey.toBase58(), escrow: pda, opener: customer, bond_amount: 10_000_000n,
+        evidence_deadline: 1_765_172_814n, ruling_deadline: 1_766_209_614n, collateral_locked: false,
+      })],
+    });
+    const rpc = new MultiRpc(URLS, c.fetch);
+    const store = new PgStore(db);
+    const linked = async () => (await db.query<{ linked: boolean }>(
+      "select d.order_uuid is not distinct from (select id from orders where escrow_pda = d.escrow_pda) and d.order_uuid is not null as linked from disputes d")).rows;
+    // One indexer run: the escrow pass hits its cap, then the dispute pass sees the case.
+    expect((await syncProgram(rpc, IDS, store, "escrow", { maxTransactions: 1 })).remaining).toBeGreaterThan(0);
+    await syncProgram(rpc, IDS, store, "dispute");
+    expect(await linked()).toEqual([{ linked: false }]);
+    await syncProgram(rpc, IDS, store, "escrow");
+    expect(await linked()).toEqual([{ linked: true }]);
+  });
 });
