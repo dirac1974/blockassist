@@ -34,6 +34,7 @@ for (const view of VIEWS) {
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') complain(where, `console ${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e) => complain(where, `page error: ${e.message}`));
     await page.goto(`${base}/ui-gallery${scene === 'all' ? '' : `?scene=${scene}`}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[role=main]');
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(1300); // the sign turns once
     // Everything must fit the width: nothing cut off, no sideways scrolling.

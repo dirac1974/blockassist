@@ -46,7 +46,6 @@ export function ListRow({ title, detail, icon, value, onPress, role = 'link', te
         </View>
         {value ? <Text variant="body" tone="soft" style={{ flexShrink: 1 }}>{value}</Text> : null}
       </View>
-      {onPress && role === 'link' ? <View style={{ marginRight: -6, alignSelf: 'center' }}><Icon name="next" color="soft" size={24} /></View> : null}
     </>
   );
   return <RowFrame onPress={onPress} role={role} label={[title, value, detail].filter(Boolean).join(', ')} testID={testID}>{words}</RowFrame>;
@@ -125,6 +124,8 @@ function RowFrame({ onPress, role, label, children, sign = false, minHeight = si
       ]}
     >
       {children}
+      {/* The same arrow on every row that can be pressed, and on no other. */}
+      <View style={{ marginLeft: -space.sm, marginRight: -6, alignSelf: 'center' }}><Icon name="next" color={sign ? 'onGo' : 'soft'} size={24} /></View>
     </Pressable>
   );
 }

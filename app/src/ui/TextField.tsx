@@ -26,6 +26,8 @@ export function TextField({ label, hint, error, icon, multiline, onFocus, onBlur
         style={{
           flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center', gap: space.md,
           minHeight: size.main, paddingHorizontal: space.lg, borderRadius: radius.control, backgroundColor: c.panel,
+          // The ring goes round the whole field, so the input inside draws none.
+          outlineStyle: 'solid', outlineWidth: focused ? 4 : 0, outlineOffset: 3, outlineColor: c.focus,
           borderWidth: 2, borderColor: error ? c.dangerEdge : focused ? c.goEdge : c.line,
         }}
       >
@@ -33,6 +35,7 @@ export function TextField({ label, hint, error, icon, multiline, onFocus, onBlur
         <TextInput
           {...input}
           {...web}
+          {...{ dataSet: { focus: 'none' } }}
           multiline={multiline}
           aria-label={label}
           onFocus={(e) => { setFocused(true); onFocus?.(e); }}

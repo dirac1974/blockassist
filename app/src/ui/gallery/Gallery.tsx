@@ -73,6 +73,7 @@ function Everything() {
       <Block name="Rows">
         <List>
           <ListRow icon="language" title="Language" value="English" onPress={none} />
+          <ListRow icon="user" title="My name" value="Rosa" role="button" onPress={none} />
           <ListRow icon="people" title="My people" detail="Ana and one more" onPress={none} />
           <ListRow title="Only a fact, not a link" value="Yes" />
         </List>
