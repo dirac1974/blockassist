@@ -215,7 +215,6 @@ describe('reads: on-chain fallback', () => {
       deliveredAt: 0n,
       disputedAt: 0n,
       resolvedAt: 5n,
-      frozen: false,
       bump: 1,
     });
     expect(o).toMatchObject({ assistant: null, status: 'refunded', deliverableHashHex: null, orderIdHex: bytesToHex(fill(1)), updatedAt: 5000 });
