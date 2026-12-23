@@ -54,8 +54,7 @@ function read(): void {
 }
 
 type Me = ReturnType<Account['me']>;
-/** The name counts too: in practice mode the account after "Start over" has the same id. */
-const ownerOf = (me: Me): string | null => (me?.onboarded ? `${me.id} ${me.firstName}` : null);
+const ownerOf = (me: Me): string | null => (me?.onboarded ? me.id : null);
 
 const sameGoal = (): Draft => ({ ...EMPTY, owner: draft?.owner ?? '', to: draft?.to ?? null });
 export const goingTo = (me: Me, to: Place): void => save({ ...EMPTY, owner: ownerOf(me) ?? '', to });
