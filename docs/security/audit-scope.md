@@ -29,15 +29,15 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 | Program | Path | Code lines | Instructions | Role |
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
-| rides | `contracts/programs/rides/src/lib.rs` | 804 (982) | 21 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
+| rides | `contracts/programs/rides/src/lib.rs` | 833 (1,032) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
-| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 376 (462) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is linked but reached by no instruction. |
-| **Total** | | **3,910 (4,791)** | **68** | |
+| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 385 (471) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is linked but reached by no instruction. |
+| **Total** | | **3,948 (4,850)** | **69** | |
 
-Test code: `contracts/tests/*.ts`, 3,555 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 3,644 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
@@ -202,8 +202,8 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **139 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 35 of the test cases for rides.
-- **36 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, and for `ride-core` the shared vectors, the rule table and random sequences of events.
+- **144 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 39 of the test cases for rides.
+- **43 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, and for `ride-core` the shared vectors, the rule table and random sequences of events.
 - **10 SDK integration tests** against a local validator.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.
 - Not covered: escrow property tests (SEC-F-010), a successful ride verdict (RIDE-R3). No coverage measurement tool runs (Anchor programs; line coverage is not reported in CI).
