@@ -30,7 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24', cache: npm, cache-dependency-path: '{core,app}/package-lock.json' }
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
       - run: npm ci --prefix ../core
       - run: npm ci
       - run: npm run typecheck
@@ -43,7 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24', cache: npm, cache-dependency-path: '{core,app}/package-lock.json' }
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
       - run: npm ci --prefix ../core
       - run: npm ci
       - name: Build the web app with offline maps
@@ -61,7 +71,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '24', cache: npm, cache-dependency-path: '{core,app}/package-lock.json' }
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
       - run: npm ci --prefix ../core
       - run: npm ci
       - name: Build with the component gallery and offline maps
