@@ -10,12 +10,12 @@ const NEEDS: { key: keyof Needs; icon: IconName }[] = [
   { key: 'wheelchair', icon: 'wheelchair' }, { key: 'walker', icon: 'walker' }, { key: 'doorHelp', icon: 'door' }, { key: 'serviceAnimal', icon: 'animal' },
 ];
 
-export function NeedsList({ needs }: { needs: Needs }) {
+export function NeedsList({ needs, tight = false }: { needs: Needs; tight?: boolean }) {
   const t = useT('driver');
   const wanted = NEEDS.filter(({ key }) => needs[key]);
   if (wanted.length === 0) return null;
   return (
-    <View role="list" style={{ gap: space.sm }}>
+    <View role="list" style={{ gap: tight ? 0 : space.sm }}>
       {wanted.map(({ key, icon }) => (
         <View key={key} role="listitem" style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <Icon name={icon} color="goText" />

@@ -24,6 +24,7 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
   const words = useT('common');
   const { wide, short, textScale } = useTheme();
   const compact = short && textScale < 1.3; // a small phone: all of the offer has to show without scrolling
+  const crowded = compact && Object.values(offer.ride.needs).filter(Boolean).length > 2; // what the rider needs matters more than the footnote
   const { driver } = useServices();
   const { busy, error, run } = useTry();
   const { ride } = offer;
@@ -55,7 +56,7 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
             <View style={compact && { flexGrow: 1 }}><Button label={t(compact ? 'offer.acceptShort' : 'offer.accept')} loading={busy} onPress={() => void run(() => driver.acceptOffer(ride.id))} /></View>
             <View><Button kind="secondary" label={t('offer.decline')} onPress={() => { onDecline(); void run(() => driver.declineOffer(ride.id)); }} /></View>
           </View>
-          <Text variant="small" align="center">{t('offer.noPenalty')}</Text>
+          {crowded ? null : <Text variant="small" align="center">{t('offer.noPenalty')}</Text>}
         </>
       )}
     >
@@ -68,7 +69,7 @@ export function OfferPage({ offer, onDecline }: { offer: Offer; onDecline: () =>
             detail={t('offer.trip', { minutes: words('time.minutes', { count: minutes(ride.route.seconds) }), miles: words('distance.miles', { count: miles(ride.route.meters) }) })}
           />
         </View>
-        <NeedsList needs={ride.needs} />
+        <NeedsList needs={ride.needs} tight={crowded} />
       </View>
     </Screen>
   );
