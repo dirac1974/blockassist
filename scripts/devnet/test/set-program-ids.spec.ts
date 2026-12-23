@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ import {
   rewrite,
   type Ids,
 } from '../set-program-ids.js';
+import { RESERVED_IDS } from '../cluster-policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
@@ -79,14 +80,13 @@ describe('set-program-ids on a temp copy of the repo', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('the committed tree agrees with itself except for the missing devnet section', () => {
-    const r = check(root);
-    expect(r.errors).toEqual(['contracts/Anchor.toml: no [programs.devnet] section']);
+  it('the committed tree agrees with itself (the devnet section appears with the real IDs)', () => {
+    expect(check(root).errors.filter((e) => e !== 'contracts/Anchor.toml: no [programs.devnet] section')).toEqual([]);
   });
 
   it('rewrites every location and then passes --check with the new IDs', () => {
     const old = discoverPrograms(root);
-    expect(Object.keys(old).sort()).toEqual(['collateral', 'dispute', 'escrow', 'marketplace', 'registry']);
+    expect(Object.keys(old).sort()).toEqual(['collateral', 'dispute', 'escrow', 'marketplace', 'registry', 'rides']);
     const next = freshIds(Object.keys(old));
     const r = rewrite(root, next);
     const files = r.changes.map((c) => c.file);
@@ -107,6 +107,9 @@ describe('set-program-ids on a temp copy of the repo', () => {
     expect(arrays).toContain(next.dispute);
     expect(arrays).toContain(next.escrow);
     expect(check(root, next).errors).toEqual([]);
+
+    // The reserved jury ID is not a program: the Rust constant and the IDL seeds keep it.
+    expect(arrays.filter((id) => id === RESERVED_IDS.jury.id).length).toBeGreaterThanOrEqual(4);
 
     // IDL PDA seed `"program": {"kind": "const", "value": [..]}` (seeds::program = DISPUTE_PROGRAM_ID)
     const escrowIdl = readFileSync(join(root, 'contracts', 'idl', 'escrow.json'), 'utf8');
@@ -162,9 +165,10 @@ describe('set-program-ids on a temp copy of the repo', () => {
     const ids = freshIds(programs);
     expect(() => rewrite(root, { ...ids, escrow: 'not-a-key' })).toThrow(/escrow: not a base58/);
     expect(() => rewrite(root, { ...ids, escrow: ids.dispute })).toThrow(/distinct/);
-    const { registry: _registry, ...four } = ids;
-    expect(() => rewrite(root, four)).toThrow(/missing ID for program 'registry'/);
+    const { registry: _registry, ...rest } = ids;
+    expect(() => rewrite(root, rest)).toThrow(/missing ID for program 'registry'/);
     expect(() => rewrite(root, { ...ids, oracle: randomKey() })).toThrow(/unknown program 'oracle'/);
+    expect(() => rewrite(root, { ...ids, rides: RESERVED_IDS.jury.id })).toThrow(/rides: \w+ is reserved for 'jury'/);
     expect(readAll(root)).toBe(before);
   });
 
@@ -180,8 +184,8 @@ describe('set-program-ids on a temp copy of the repo', () => {
     const toml = join(root, 'contracts', 'Anchor.toml');
     writeFileSync(toml, readFileSync(toml, 'utf8').replace(`registry = "${next.registry}"`, `registry = "${old.registry}"`));
     const errors = check(root, next).errors.join('\n');
-    expect(errors).toMatch(/marketplace\/src\/lib\.rs: ESCROW_PROGRAM_ID is kC8zx/);
-    expect(errors).toMatch(/sdk\/src\/idl\/raw\.ts: address kCGg\w+ is neither a declared program/);
+    expect(errors).toContain(`marketplace/src/lib.rs: ESCROW_PROGRAM_ID is ${old.escrow}`);
+    expect(errors).toContain(`sdk/src/idl/raw.ts: address ${old.marketplace} is neither a declared program`);
     expect(errors).toMatch(/\[programs\.localnet\] registry/);
   });
 
@@ -202,7 +206,52 @@ describe('set-program-ids on a temp copy of the repo', () => {
       return v;
     };
     writeFileSync(idl, JSON.stringify(swap(json), null, 2));
-    expect(check(root, next).errors.join('\n')).toMatch(/collateral\.json: PDA seed program kCLGnAm\w+ is neither/);
+    expect(check(root, next).errors.join('\n')).toContain(`collateral.json: PDA seed program ${old.dispute} is neither`);
+  });
+
+  describe('reserved IDs', () => {
+    const ridesLib = (): string => join(root, 'contracts', 'programs', 'rides', 'src', 'lib.rs');
+    const errors = (): string[] => check(root).errors.filter((e) => !e.includes('no [programs.devnet] section'));
+    const JURY_CONST = /JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array\(\[[^\]]+\]\)/;
+
+    it('fails when the jury constant holds any other value', () => {
+      const other = randomKey();
+      const text = readFileSync(ridesLib(), 'utf8');
+      expect(text).toMatch(JURY_CONST);
+      writeFileSync(ridesLib(), text.replace(JURY_CONST, `JURY_PROGRAM_ID: Pubkey = pubkey!("${other}")`));
+      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, RESERVED_IDS has ${RESERVED_IDS.jury.id}`]);
+    });
+
+    it('fails on an unknown constant even if it reuses the reserved value', () => {
+      writeFileSync(ridesLib(), `${readFileSync(ridesLib(), 'utf8')}\npub const ORACLE_PROGRAM_ID: Pubkey = pubkey!("${RESERVED_IDS.jury.id}");\n`);
+      expect(errors()).toEqual(['contracts/programs/rides/src/lib.rs: ORACLE_PROGRAM_ID names no program in contracts/programs and is not in RESERVED_IDS']);
+    });
+
+    it('fails on an unknown PDA seed program in the rides IDL', () => {
+      const other = randomBytes(32);
+      const idl = join(root, 'contracts', 'idl', 'rides.json');
+      const jury = Array.from(b58decode(RESERVED_IDS.jury.id));
+      const swap = (_k: string, v: unknown): unknown => (JSON.stringify(v) === JSON.stringify(jury) ? Array.from(other) : v);
+      writeFileSync(idl, JSON.stringify(JSON.parse(readFileSync(idl, 'utf8')), swap, 2));
+      const found = errors();
+      expect(found.length).toBeGreaterThan(0);
+      for (const e of found) expect(e).toContain(`contracts/idl/rides.json: PDA seed program ${b58encode(other)} is neither`);
+    });
+
+    it('asks for the entry to be removed once a jury program exists', () => {
+      const dir = join(root, 'contracts', 'programs', 'jury', 'src');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'lib.rs'), `declare_id!("${RESERVED_IDS.jury.id}");\n`);
+      expect(errors().join('\n')).toMatch(/programs\/jury now exists: remove 'jury' from RESERVED_IDS and review LOCALNET_ONLY/);
+    });
+
+    it('prints the warning on every check', () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      main(['--check', '--root', root], here);
+      const out = log.mock.calls.flat().join('\n');
+      expect(out).toContain(`WARN  reserved ID jury ${RESERVED_IDS.jury.id}`);
+      expect(out).toContain('decides every ride dispute');
+    });
   });
 
   it('--check fails when the declared IDs differ from the expected file', () => {
@@ -216,7 +265,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
   it('CLI: writes program-ids.devnet.json, then --check --ids passes (exit codes 0/1/2)', () => {
     const next = freshIds(Object.keys(discoverPrograms(root)));
     const args = Object.entries(next).flatMap(([k, v]) => [`--${k}`, v]);
-    expect(main(['--check', '--root', root], here)).toBe(1);
+    expect(main(['--check', '--root', root, '--escrow', randomKey()], here)).toBe(1);
     expect(main(['--root', root, '--escrow', 'nope'], here)).toBe(2);
     expect(main(['--root', root, '--bogus'], here)).toBe(2);
     expect(main(['--root', root, ...args], here)).toBe(0);
