@@ -18,6 +18,10 @@ export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBa
   const [place, setPlace] = useState<Place | null>(start);
   const [looking, setLooking] = useState(false);
   const question = useRef(0);
+  // A tap while the map still glides or the address is looked up counts: it takes the next answer.
+  const wanted = useRef(false);
+  const [waiting, setWaiting] = useState(false);
+  const want = (on: boolean) => { wanted.current = on; setWaiting(on); };
 
   const rested = (at: LngLat) => {
     const mine = (question.current += 1);
@@ -25,19 +29,25 @@ export function PickOnMap({ start, onBack, onPick }: { start: Place | null; onBa
       if (mine !== question.current) return;
       setPlace(found);
       setLooking(false);
+      if (wanted.current) { want(false); onPick(found); }
     });
   };
   const moving = () => { question.current += 1; setLooking(true); };
 
   const shown = place && !looking ? words(place) : null;
-  const picker = <RideMap {...map} pickup={place} onPickPoint={rested} onPickMove={moving} accessibilityLabel={t('map.choose')} />;
+  const picker = (
+    // Touching the map again means: not that spot after all.
+    <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} onPointerDown={() => want(false)}>
+      <RideMap {...map} pickup={place} onPickPoint={rested} onPickMove={moving} accessibilityLabel={t('map.choose')} />
+    </View>
+  );
   return (
     <Screen
       key="map" back={{ onPress: onBack }} title={t('pickup.mapTitle')} mapSize="large"
       map={roomy ? picker : undefined}
       footer={(
         <Button
-          label={t('pickup.mapUse')} loading={looking} onPress={() => { if (place) onPick(place); }}
+          label={t('pickup.mapUse')} loading={waiting} onPress={() => { if (looking) want(true); else if (place) onPick(place); }}
           disabledReason={place || looking ? null : t('pickup.mapFirst')}
         />
       )}
