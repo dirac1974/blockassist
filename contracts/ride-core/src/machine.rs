@@ -54,13 +54,15 @@ pub enum Event {
     End,
     Cancel,
     AllGood,
-    /// `asked`: what the reporter wants the rider to get back, in cents. A report that asks for no
-    /// amount is a note between the two people and never reaches this crate.
+    /// `asked`: what the reporter wants the rider to get back, in cents. A report that asks for
+    /// nothing is a note between the two people: it is refused here and changes no clock.
     Report { asked: u64 },
     /// `refund`: what the rider gets back, in cents.
     Offer { refund: u64 },
     /// Names the refund being accepted, so an offer changed in the meantime is not accepted.
     AcceptOffer { refund: u64 },
+    /// The signer gives the other side everything.
+    Concede,
     AskPanel,
     Verdict { refund_bps: u16 },
     Redraw,
@@ -78,7 +80,7 @@ pub enum Error {
     TooEarly,
     /// The state's deadline has passed; only `Timeout` applies.
     TooLate,
-    /// A refund above the fare.
+    /// A refund above the fare, or a report that asks for nothing.
     InvalidRefund,
     /// The other side's latest offer is a different amount.
     OfferChanged,
@@ -168,7 +170,10 @@ impl Ride {
     pub fn apply(&self, event: Event, by: Actor, now: i64) -> Result<Step, Error> {
         self.authorize(event, by)?;
         if event == Event::Timeout {
-            return if self.timed_out(now) { Ok(self.time_out(now)) } else { Err(Error::TooEarly) };
+            return match self.deadline() {
+                Some(deadline) if now >= deadline => Ok(self.time_out(deadline)),
+                _ => Err(Error::TooEarly),
+            };
         }
         // Reporting danger is never too late while the fare is still held.
         if self.timed_out(now) && event != Event::SafetyReport {
@@ -208,7 +213,7 @@ impl Ride {
                 State::Settled
             }
             Event::Report { asked } => {
-                if asked > self.fare {
+                if asked == 0 || asked > self.fare {
                     return Err(Error::InvalidRefund);
                 }
                 ride.reported_at = now;
@@ -232,6 +237,10 @@ impl Ride {
                     return Err(Error::OfferChanged);
                 }
                 split = Some(Split::by_amount(self.fare, refund).ok_or(Error::InvalidRefund)?);
+                State::Settled
+            }
+            Event::Concede => {
+                split = Some(if by == Actor::Driver { self.full_refund() } else { self.full_fare() });
                 State::Settled
             }
             Event::AskPanel => State::Panel,
@@ -271,7 +280,7 @@ impl Ride {
         Split::fallback(self.fare, self.started_at.is_some(), self.highest_driver_offer)
     }
 
-    fn time_out(&self, now: i64) -> Step {
+    fn time_out(&self, deadline: i64) -> Step {
         let mut ride = *self;
         let mut split = None;
         ride.state = match self.state {
@@ -281,9 +290,8 @@ impl Ride {
                 State::Cancelled
             }
             State::InTrip => {
-                // From now, not from the deadline: both sides get the full window to object even
-                // if nobody reported the timeout for days.
-                ride.ended_at = now;
+                // Not when it is reported: a late report must not hold the driver's money longer.
+                ride.ended_at = deadline;
                 ride.ended_by = EndedBy::Timeout;
                 State::Ended
             }
@@ -314,6 +322,7 @@ impl Ride {
             (State::Ended, Event::AllGood) => &[Rider],
             (State::Ended, Event::Report { .. }) => &[Rider, Driver],
             (State::Agreeing, Event::Offer { .. } | Event::AcceptOffer { .. } | Event::AskPanel) => &[Rider, Driver],
+            (State::Agreeing | State::Panel, Event::Concede) => &[Rider, Driver],
             (State::Panel, Event::Verdict { .. }) => &[Panel],
             (State::Panel, Event::Redraw | Event::PanelFails(_)) => &[Clock],
             (

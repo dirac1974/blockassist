@@ -65,7 +65,7 @@ fn state(name: &str) -> State {
     }
 }
 
-const EVENTS: [(&str, Event); 15] = [
+const EVENTS: [(&str, Event); 16] = [
     ("driver_accepts", Event::DriverAccepts),
     ("driver_arrives", Event::DriverArrives),
     ("start", Event::Start),
@@ -75,6 +75,7 @@ const EVENTS: [(&str, Event); 15] = [
     ("report", Event::Report { asked: OFFER }),
     ("offer", Event::Offer { refund: OFFER }),
     ("accept_offer", Event::AcceptOffer { refund: OFFER }),
+    ("concede", Event::Concede),
     ("ask_panel", Event::AskPanel),
     ("verdict", Event::Verdict { refund_bps: 5_000 }),
     ("redraw", Event::Redraw),
@@ -181,7 +182,7 @@ fn exactly_the_transitions_of_the_table_are_possible() {
             }
         }
     }
-    assert_eq!(possible, 40, "rows of the table, expanded by state and actor");
+    assert_eq!(possible, 44, "rows of the table, expanded by state and actor");
 }
 
 #[test]

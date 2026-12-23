@@ -143,12 +143,68 @@ fn verdict_and_panel_guards() {
 }
 
 #[test]
-fn a_trip_that_timed_out_gives_both_sides_the_long_window_from_now() {
+fn a_trip_nobody_ended_ends_at_its_deadline_however_late_that_is_reported() {
     let ride = at(State::InTrip);
-    let late = T0 + clocks::TRIP_TIMEOUT + 500_000;
-    assert_eq!(ride.apply(Event::End, Actor::Driver, late), Err(Error::TooLate));
-    let ended = ride.apply(Event::Timeout, Actor::Clock, late).unwrap().ride;
-    assert_eq!(ended.deadline(), Some(late + clocks::PAYOUT_AFTER_ENDED_BY_TIMEOUT));
+    let ended_at = T0 + clocks::TRIP_TIMEOUT;
+    for late in [0, 1, 500_000] {
+        assert_eq!(ride.apply(Event::End, Actor::Driver, ended_at + late), Err(Error::TooLate));
+        let ended = ride.apply(Event::Timeout, Actor::Clock, ended_at + late).unwrap().ride;
+        assert_eq!((ended.ended_at, ended.ended_by), (ended_at, EndedBy::Timeout));
+        assert_eq!(ended.deadline(), Some(ended_at + clocks::PAYOUT_AFTER_ENDED_BY_TIMEOUT));
+    }
+}
+
+/// Every step happens at a time that no other step has, so a time taken from the wrong step, or
+/// stored in the wrong field, cannot go unnoticed.
+#[test]
+fn every_step_stores_its_own_time_and_its_deadline_counts_from_it() {
+    let mut now = T0;
+    let mut expected = Ride::booked(Booking::NamedDriver, FARE, T0);
+    assert_eq!(expected.deadline(), Some(T0 + clocks::ACCEPT_TIMEOUT));
+    let mut ride = expected;
+    let mut step = |event, by, wait, change: &dyn Fn(&mut Ride, i64), clock: i64| {
+        now += wait;
+        ride = ride.apply(event, by, now).unwrap_or_else(|e| panic!("{event:?}: {e:?}")).ride;
+        change(&mut expected, now);
+        assert_eq!(ride, expected, "{event:?}");
+        assert_eq!(ride.deadline(), Some(now + clock), "{event:?}");
+    };
+    let (rider, driver) = (Actor::Rider, Actor::Driver);
+    step(Event::DriverAccepts, driver, 11, &|r, t| (r.state, r.accepted_at) = (State::OnTheWay, t), clocks::NO_PROGRESS_TIMEOUT);
+    step(Event::DriverArrives, driver, 23, &|r, t| (r.state, r.arrived_at) = (State::Arrived, t), clocks::NO_PROGRESS_TIMEOUT);
+    step(Event::Start, rider, 47, &|r, t| (r.state, r.started_at) = (State::InTrip, Some(t)), clocks::TRIP_TIMEOUT);
+    step(Event::End, driver, 95, &|r, t| (r.state, r.ended_at) = (State::Ended, t), clocks::PAYOUT_AFTER_ENDED_BY_PERSON);
+    step(Event::Report { asked: FARE }, rider, 191, &|r, t| (r.state, r.reported_at) = (State::Agreeing, t), clocks::AGREE_WINDOW);
+    // The panel's deadline counts from the report, not from the request.
+    step(Event::AskPanel, driver, 383, &|r, _| r.state = State::Panel, clocks::DISPUTE_DEADLINE - 383);
+}
+
+#[test]
+fn a_report_must_ask_for_something() {
+    let ended = at(State::Ended);
+    let report = |asked, by| ended.apply(Event::Report { asked }, by, T0).map(|step| step.ride.state);
+    for by in [Actor::Rider, Actor::Driver] {
+        assert_eq!(report(0, by), Err(Error::InvalidRefund));
+        assert_eq!(report(1, by), Ok(State::Agreeing));
+        assert_eq!(report(FARE, by), Ok(State::Agreeing));
+        assert_eq!(report(FARE + 1, by), Err(Error::InvalidRefund));
+    }
+}
+
+#[test]
+fn conceding_gives_the_other_side_everything_whatever_was_offered() {
+    for state in [State::Agreeing, State::Panel] {
+        let ride = Ride { rider_offer: Some(900), driver_offer: Some(100), highest_driver_offer: Some(600), ..at(state) };
+        let last = ride.deadline().unwrap() - 1;
+        for now in [T0, last] {
+            assert_eq!(refund(ride.apply(Event::Concede, Actor::Rider, now)), Ok(Some(0)));
+            assert_eq!(refund(ride.apply(Event::Concede, Actor::Driver, now)), Ok(Some(FARE)));
+        }
+        assert_eq!(ride.apply(Event::Concede, Actor::Rider, last + 1), Err(Error::TooLate));
+        for by in [Actor::Clock, Actor::Panel] {
+            assert_eq!(ride.apply(Event::Concede, by, T0), Err(Error::WrongActor));
+        }
+    }
 }
 
 #[test]
@@ -161,7 +217,7 @@ fn safety_reports_are_never_too_late_and_stop_the_clock() {
     assert_eq!(held.apply(Event::Timeout, Actor::Clock, i64::MAX), Err(Error::NotAllowedNow));
 }
 
-const EVENTS: [Event; 17] = [
+const EVENTS: [Event; 18] = [
     Event::DriverAccepts,
     Event::DriverArrives,
     Event::Start,
@@ -173,6 +229,7 @@ const EVENTS: [Event; 17] = [
     Event::Offer { refund: 800 },
     Event::AcceptOffer { refund: 0 },
     Event::AcceptOffer { refund: 800 },
+    Event::Concede,
     Event::AskPanel,
     Event::Verdict { refund_bps: 3_750 },
     Event::Redraw,

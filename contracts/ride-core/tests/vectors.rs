@@ -124,6 +124,43 @@ fn clocks_run_out_exactly_on_time() {
 }
 
 #[test]
+fn a_trip_nobody_ended() {
+    let v = vectors();
+    for row in rows(&v, "/trip_nobody_ended") {
+        let now = row["at"].as_i64().unwrap();
+        let mut ride = entered(State::InTrip, row["trip_started_at"].as_i64().unwrap());
+        // Nobody touched the ride before `now`; the clock catches up first.
+        let (mut settled_at, mut split) = (None, None);
+        while let Some(deadline) = ride.deadline().filter(|at| *at <= now) {
+            let step = ride.apply(Event::Timeout, Actor::Clock, now).unwrap();
+            (ride, split) = (step.ride, step.split);
+            settled_at = split.map(|_| deadline);
+        }
+        let event = match row["event"].as_str().unwrap() {
+            "end" => Event::End,
+            "report" => Event::Report { asked: 100 },
+            "all_good" => Event::AllGood,
+            other => panic!("unknown event {other}"),
+        };
+        let by = if row["by"] == "rider" { Actor::Rider } else { Actor::Driver };
+        match ride.apply(event, by, now) {
+            Ok(step) => {
+                assert!(row["error"].is_null(), "{row}");
+                (ride, split) = (step.ride, step.split);
+                settled_at = split.map(|_| now);
+            }
+            Err(error) => assert_eq!((error, &row["error"]), (Error::NotAllowedNow, &Value::from("not_allowed_now")), "{row}"),
+        }
+        assert_eq!(ride.state, state(&row["state"]), "{row}");
+        assert_eq!(Some(ride.ended_at), row["ended_at"].as_i64(), "{row}");
+        assert_eq!(ride.ended_by == EndedBy::Timeout, row["ended_by"] == "timeout", "{row}");
+        assert_eq!(ride.deadline(), row["deadline_at"].as_i64(), "{row}");
+        assert_eq!(settled_at, row["settled_at"].as_i64(), "{row}");
+        assert_eq!(split, bps(&row["refund_bps"]).map(|b| Split::by_share(ride.fare, b).unwrap()), "{row}");
+    }
+}
+
+#[test]
 fn two_full_panels_fit_before_the_deadline() {
     let v = vectors();
     let t = |key: &str| v["worst_case"][key].as_i64().unwrap_or_else(|| panic!("{key}"));
@@ -157,6 +194,7 @@ fn legal_and_refused_events() {
                 "offer" => Event::Offer { refund: OFFER },
                 "accept_offer" => Event::AcceptOffer { refund: OFFER },
                 "ask_panel" => Event::AskPanel,
+                "concede" => Event::Concede,
                 "safety_report" => Event::SafetyReport,
                 other => panic!("unknown event {other}"),
             };
