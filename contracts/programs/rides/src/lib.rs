@@ -3,7 +3,11 @@
 //
 //   Booked -> OnTheWay -> Arrived -> InTrip -> Ended -> Settled
 //   Booked | OnTheWay | Arrived -> Cancelled            (cancel_ride, expire_ride: full refund)
-//   Ended -> Agreeing -> Panel -> Settled               (offers, then the jury program)
+//   Ended -> Agreeing -> Panel -> Settled               (an offer, a verdict or the fallback)
+//
+// There is no jury program yet. resolve_dispute is the seat reserved for it, and nobody can call
+// it: until a jury exists, a dispute ends only by an offer both sides signed (within 24 hours) or
+// by the fallback 7 days after it was opened. Users do not decide anything on-chain today.
 //
 // Money
 //   - book_ride moves the whole fare from the rider to the vault, the USDC ATA of the Ride PDA.
@@ -19,8 +23,8 @@
 //   - The admin can stop new bookings (pause) and hand over the admin role. It has no instruction
 //     that touches a booked ride. Whoever holds the upgrade key can replace this code: until that
 //     key is frozen or behind a timelock, "nobody can move the fare" is a promise, not a fact.
-//   - A disputed fare is divided by an offer both sides signed, by the jury program's resolver
-//     PDA, or after 7 days by the fallback. No other key can do it.
+//   - A disputed fare is divided by an offer both sides signed, after 7 days by the fallback, or
+//     (once it exists) by the jury program's resolver PDA. No other key can do it.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
 //
@@ -47,8 +51,9 @@ pub const RESOLVER_SEED: &[u8] = b"resolver";
 // ride-core counts cents; USDC has 6 decimals. Every amount in this program is whole cents.
 pub const BASE_UNITS_PER_CENT: u64 = 10_000;
 
-// The jury program (kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ). Hard-coded, not a crate
-// dependency, because the jury crate depends on this one; its unit tests compare the two.
+// The future jury program (placeholder kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ). Hard-coded, so
+// that no admin can appoint another resolver. Before any deployment it must be the ID of a jury
+// program that exists: whoever deploys a program at this address decides disputed fares.
 pub const JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
     11, 16, 152, 231, 68, 17, 253, 65, 166, 120, 230, 243, 109, 186, 98, 35, 95, 124, 113, 51, 224,
     196, 159, 136, 127, 36, 152, 255, 70, 150, 104, 162,
@@ -280,7 +285,7 @@ pub mod rides {
         Ok(())
     }
 
-    // Only the jury program can produce the resolver's signature.
+    // Only a program at JURY_PROGRAM_ID can produce the resolver's signature. None exists yet.
     pub fn resolve_dispute(ctx: Context<ResolveDispute>, rider_bps: u16) -> Result<()> {
         let by = ctx.accounts.resolver.key();
         let verdict = Rule::Verdict { refund_bps: rider_bps };
@@ -679,7 +684,7 @@ impl Ride {
             rider_offer: self.rider_offer.map(|amount| amount / BASE_UNITS_PER_CENT),
             driver_offer: self.driver_offer.map(|amount| amount / BASE_UNITS_PER_CENT),
             highest_driver_offer: self.highest_driver_offer.map(|amount| amount / BASE_UNITS_PER_CENT),
-            // Redraws are the jury program's business.
+            // Redraws would be the jury program's business.
             redraws: 0,
         }
     }

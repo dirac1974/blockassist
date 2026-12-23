@@ -7,7 +7,7 @@
 // Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
 // rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
-// rides resolve_dispute (the jury program's resolver PDA).
+// rides resolve_dispute (reserved for a jury program that does not exist yet).
 
 import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
 import { RideParty } from './accounts.js';
@@ -635,11 +635,13 @@ export function makeOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint })
 export function acceptOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint }): TransactionInstruction {
   return buildInstruction('rides', ids, 'acceptOffer', { refund: assertU64(p.refund, 'refund') }, { signer: p.signer, ride: p.ride });
 }
-// Rider or driver; anyone after 24 hours without agreement.
+// Rider or driver; anyone after 24 hours without agreement. Ends the offers. There is no jury
+// program yet, so the ride then waits for the 7-day fallback (expireRideDisputeIx).
 export function askPanelIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'askPanel', {}, p);
 }
-// Anyone, 7 days after the dispute was opened without a verdict.
+// Anyone, 7 days after the dispute was opened: the rider gets the highest refund the driver ever
+// offered (nothing if there was none), the driver the rest.
 export function expireRideDisputeIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'expireDispute', {}, p);
 }

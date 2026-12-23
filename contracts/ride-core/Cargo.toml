@@ -1,7 +1,7 @@
 [package]
 name = "ride-core"
 version = "0.1.0"
-description = "Ride rules (states, clocks, money, panel tally) shared by the rides and jury programs"
+description = "Ride rules: states, clocks, money and the panel tally, as in core/rules/ride-rules.json"
 edition = "2021"
 
 # No runtime dependencies: this crate is compiled into the on-chain programs.

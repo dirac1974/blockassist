@@ -1,4 +1,4 @@
-// Test bench for the rides and jury programs under solana-bankrun, where the clock can be moved
+// Test bench for the rides program under solana-bankrun, where the clock can be moved
 // (not a spec file).
 //
 // Every transaction goes through send(), which reports the numeric error code of the failing

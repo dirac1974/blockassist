@@ -275,7 +275,7 @@ describe('rides', () => {
       await b.refused(b.acceptOffer(rider, r, 5_000_000), 'InvalidState');
     });
 
-    it('nobody but the jury program can give a verdict: not the admin, a side, or the unsigned resolver address', async () => {
+    it('nobody can give a verdict: not a side, the admin, or the reserved resolver address without its signature', async () => {
       const r = await b.rideIn('panel');
       const [resolver] = PublicKey.findProgramAddressSync(
         [Buffer.from('resolver')],
@@ -350,9 +350,11 @@ describe('rides', () => {
       expect(await b.balance(side)).to.equal(FARE - SHARE);
     });
 
-    it('cannot be paid from another ride’s vault', async () => {
+    it('is paid only from its own vault: not from another ride’s, nor from a second account of this ride', async () => {
       const [r, other] = [await split(), await b.rideIn('inTrip')];
-      await b.refused(b.payOut(r, 'driver', { vault: other.vault }), 'ConstraintAssociated');
+      await b.refused(b.payOut(r, 'driver', { vault: other.vault }), 'ConstraintTokenOwner');
+      const second = await b.extraAccount(r.key);
+      await b.refused(b.payOut(r, 'driver', { vault: second }), 'ConstraintAssociated');
       expect(await b.balance(other.vault)).to.equal(FARE);
     });
 
