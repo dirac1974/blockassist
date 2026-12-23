@@ -46,6 +46,11 @@ describe('bundled search', () => {
     expect(names('  ')).toEqual([]);
   });
 
+  it('does not take "home" for a misspelled hotel', () => {
+    expect(names('home')).toEqual([]);
+    expect(names('casa')).toEqual([]);
+    expect(names('hotl').length).toBeGreaterThan(0); // small mistakes still match
+  });
   it('puts the nearer of two equal matches first', () => {
     expect(matchPlaces('costco', [-115.33, 36.16])[0]!.place.id).toBe('costco-pavilion');
     expect(matchPlaces('costco', [-115.26, 36.06])[0]!.place.id).toBe('costco-buffalo');

@@ -50,8 +50,6 @@ export const common = dictionary(
     'action.continue': 'Continue',
     'action.save': 'Save',
     'action.cancel': 'Cancel',
-    'action.yes': 'Yes',
-    'action.no': 'No',
     'action.tryAgain': 'Try again',
     'action.erase': 'Erase',
 
@@ -165,8 +163,6 @@ export const common = dictionary(
     'action.continue': 'Continuar',
     'action.save': 'Guardar',
     'action.cancel': 'Cancelar',
-    'action.yes': 'Sí',
-    'action.no': 'No',
     'action.tryAgain': 'Intentar de nuevo',
     'action.erase': 'Borrar',
 

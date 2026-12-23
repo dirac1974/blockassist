@@ -10,6 +10,8 @@ const SAME: Record<string, string> = {
   medico: 'doctor', veteranos: 'veterans', universidad: 'university', estadio: 'stadium', museo: 'museum', restaurante: 'restaurant', autobus: 'bus',
   desayuno: 'breakfast', sinagoga: 'synagogue', mezquita: 'mosque', templo: 'temple', catolica: 'catholic', tiendas: 'shopping', centro: 'center',
 };
+/** Somebody looking for their home has not misspelled "hotel". */
+const OWN_HOME = new Set(['home', 'house', 'casa', 'hogar']);
 const SKIP = new Set(['the', 'to', 'at', 'of', 'in', 'and', 'el', 'la', 'los', 'las', 'de', 'del', 'al']);
 
 const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’.]/g, '');
@@ -42,7 +44,7 @@ function fit(typed: string, word: string): number {
   if (typed === word) return 3;
   if (word.startsWith(typed)) return 2;
   const limit = typed.length >= 7 ? 2 : typed.length >= 4 ? 1 : 0;
-  if (!limit || /\d/.test(typed)) return 0;
+  if (!limit || /\d/.test(typed) || OWN_HOME.has(typed)) return 0;
   if (edits(typed, word, limit) <= limit) return 1;
   return word.length > typed.length && edits(typed, word.slice(0, typed.length), limit) <= limit ? 1 : 0;
 }
