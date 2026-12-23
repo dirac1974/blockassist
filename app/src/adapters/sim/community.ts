@@ -29,11 +29,12 @@ function median(values: readonly number[]): number {
 export function communityTotals(own: readonly Resolved[]): ReturnType<ReviewDesk['community']> {
   const all = [...SEED_HISTORY, ...own];
   const panels = all.filter((r) => r.how === 'panel');
+  const withoutNeighbors = all.filter((r) => r.how === 'agreed' || r.how === 'conceded');
   const nearest = (bps: number) => RULES.panel.choicesBps.reduce((a, b) => (Math.abs(b - bps) <= Math.abs(a - bps) ? b : a));
   return {
     panels: panels.length,
     medianHours: Math.round(median(panels.map((r) => r.hours)) * 10) / 10,
-    agreedShare: all.filter((r) => r.how === 'agreed').length / all.length,
+    agreedShare: withoutNeighbors.length / all.length,
     outcomes: RULES.panel.choicesBps.map((bps) => ({ bps, count: panels.filter((r) => nearest(r.bps) === bps).length })),
     simulated: true,
   };

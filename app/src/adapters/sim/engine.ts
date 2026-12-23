@@ -188,7 +188,7 @@ export async function openEngine(input: EngineInput) {
   function record({ settlement, problem }: Ride): void {
     if (!settlement || !problem || problem.kind === 'lost_item') return;
     const { how, at, refundCents } = settlement;
-    if (how !== 'agreed' && how !== 'panel' && how !== 'fallback') return;
+    if (how !== 'agreed' && how !== 'conceded' && how !== 'panel' && how !== 'fallback') return;
     const fare = refundCents + settlement.driverCents;
     world.resolved.push({ how, hours: hoursBetween(problem.reportedAt, at), bps: settlement.refundBps ?? Math.round((refundCents / fare) * 10_000) });
   }

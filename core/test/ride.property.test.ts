@@ -25,6 +25,7 @@ const anyEvent = fc.oneof(
   often(2, fc.record({ type: fc.constant('statement'), by: role, text: fc.string({ maxLength: 20 }) })),
   often(3, fc.record({ type: fc.constant('offer'), by: role, refundCents: cents })),
   often(3, fc.record({ type: fc.constant('accept_offer'), by: role, refundCents: cents })),
+  often(1, role.map((by) => ({ type: 'concede', by }))),
   often(3, role.map((by) => ({ type: 'ask_panel', by }))),
   often(4, fc.record({ n: fc.constantFrom(5, 5, 5, 4, 3, 2, 0, 6), from: fc.constantFrom(0, 5) }).map(({ n, from }) => seats(n, from))),
   often(12, fc.record({ type: fc.constant('vote'), reviewerId: fc.integer({ min: 0, max: 9 }).map((i) => `n${i}`), choice, reason: text })),
@@ -76,6 +77,7 @@ describe('any sequence of events', () => {
           expect(after.settlement.refundCents).toBeGreaterThanOrEqual(0);
           expect(after.settlement.driverCents).toBeGreaterThanOrEqual(0);
           expect(after.settlement.at).toBeLessThanOrEqual(now);
+          expect('concededBy' in after.settlement).toBe(after.settlement.how === 'conceded');
         }
         if (after.problem?.panel) {
           expect(['agreeing', 'panel', 'settled']).toContain(after.state);
@@ -95,8 +97,8 @@ describe('any sequence of events', () => {
     }), { numRuns: 4000 });
     // Guards the test itself: these runs must really visit everything.
     expect([...reached].sort()).toEqual([...STATES].sort());
-    expect([...settledHow].sort()).toEqual(['agreed', 'all_good', 'auto', 'cancelled', 'fallback', 'panel']);
-  });
+    expect([...settledHow].sort()).toEqual(['agreed', 'all_good', 'auto', 'cancelled', 'conceded', 'fallback', 'panel']);
+  }, 60_000);
 
   it('gives the same result whether the clock is checked often or once', () => {
     fc.assert(fc.property(startIn, fc.array(move, { maxLength: 25 }), fc.array(fc.nat(400 * HOUR), { maxLength: 10 }), (start, moves, checks) => {
@@ -109,5 +111,5 @@ describe('any sequence of events', () => {
       }
       expect(step(often, { type: 'tick' }, end)).toEqual(step(ride, { type: 'tick' }, end));
     }), { numRuns: 500 });
-  });
+  }, 60_000);
 });

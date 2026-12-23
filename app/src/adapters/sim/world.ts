@@ -65,7 +65,7 @@ export interface Profile {
   mode: Role;
 }
 
-export interface Resolved { how: 'agreed' | 'panel' | 'fallback'; hours: number; bps: Bps }
+export interface Resolved { how: 'agreed' | 'conceded' | 'panel' | 'fallback'; hours: number; bps: Bps }
 
 /** Tells two open tabs which saved state is the newer one. */
 export interface Stamp {

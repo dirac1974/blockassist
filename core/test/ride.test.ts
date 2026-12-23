@@ -209,6 +209,43 @@ describe('the panel', () => {
   });
 });
 
+describe('conceding', () => {
+  const concede = (by: 'rider' | 'driver'): RideEvent => ({ type: 'concede', by });
+  const all = { rider: { refundBps: 0, refundCents: 0, driverCents: 1421 }, driver: { refundBps: 10_000, refundCents: 1421, driverCents: 0 } };
+  const agreeing = must(rideIn('agreeing', T0, 1421), { type: 'offer', by: 'driver', refundCents: 355 }, T0);
+  const seating = must(agreeing, { type: 'ask_panel', by: 'driver' }, T0);
+  const voting = must(must(seating, seats(5), T0), votes(0, 5000), T0);
+  const again = must(must(seating, seats(2), T0), seats(5), T0);
+
+  it.each(['rider', 'driver'] as const)('by the %s gives the other one everything, at any point before the settlement', (by) => {
+    for (const ride of [agreeing, seating, voting, again]) {
+      expect(availableActions(ride, by, T0 + HOUR)).toContain('concede');
+      const over = must(ride, concede(by), T0 + HOUR);
+      expect(over.settlement).toStrictEqual({ how: 'conceded', ...all[by], at: T0 + HOUR, concededBy: by });
+      expect(over).toMatchObject({ state: 'settled', stateDeadlineAt: null });
+      expect(over.problem!.panel?.phase ?? 'closed').toBe('closed');
+    }
+  });
+  it('stops the panel', () => {
+    const over = must(voting, concede('rider'), T0);
+    expect(errorOf(over, votes(1, 10_000), T0)).toBe('not_allowed_now');
+    expect(errorOf(must(seating, concede('rider'), T0), seats(5), T0)).toBe('not_allowed_now');
+    expect(errorOf(over, concede('driver'), T0)).toBe('not_allowed_now');
+  });
+  it('is too late from the deadline on, when the neighbors have decided', () => {
+    const decided = [1, 2].reduce((ride, i) => must(ride, votes(i, 5000), T0), voting);
+    const due = nextDeadline(decided)!;
+    expect(must(decided, concede('driver'), due - 1).settlement!.how).toBe('conceded');
+    expect(errorOf(decided, concede('driver'), due)).toBe('not_allowed_now');
+  });
+  it('is not possible without an open money question, or once safety is involved', () => {
+    const note = must(rideIn('ended'), reports('rider', { askedCents: null }), T0);
+    for (const ride of [note, rideIn('ended'), must(voting, { type: 'safety_report', by: 'rider' }, T0)]) {
+      for (const by of ['rider', 'driver'] as const) expect(errorOf(ride, concede(by), T0)).toBe('not_allowed_now');
+    }
+  });
+});
+
 describe('safety', () => {
   const report: RideEvent = { type: 'safety_report', by: 'driver' };
   it('puts the fare on hold with no clock and no payment', () => {

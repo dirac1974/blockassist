@@ -1,5 +1,5 @@
 import { RULES, pinMatches, quoteFare, signWordFor } from '@blockassist/core';
-import type { Cents, Driver, Needs, Person, Place, Ride } from '@blockassist/core';
+import type { Cents, Driver, Needs, Person, Place, Ride, Role } from '@blockassist/core';
 import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
 import { distanceMeters } from '../geo/geometry';
 import { CAST_DRIVERS, canTake, chooseDriver, myPracticeCar } from './cast';
@@ -39,6 +39,11 @@ export function publicRide(ride: Ride): Ride {
 export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
   const { sim } = engine;
   const find = (id: string): Entry | undefined => sim.world().entries.find((e) => !e.file && e.ride.id === id);
+  const mustFind = (id: string): Entry => {
+    const entry = find(id);
+    if (!entry) throw new RideError('not_found');
+    return entry;
+  };
 
   async function findCar(pickup: Place, needs: Needs): Promise<Pick<SavedQuote, 'driver' | 'approach' | 'pickupMinutes'>> {
     const last = sim.world().entries.filter((e) => e.side === 'rider').at(-1)?.ride.driver?.id ?? null;
@@ -102,11 +107,18 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
 
     async act(rideId, action) {
       return engine.change(() => {
-        const entry = find(rideId);
-        if (!entry) throw new RideError('not_found');
+        const entry = mustFind(rideId);
         if (action.by !== entry.side) throw new RideError('wrong_person');
         sim.perform(entry, action.type === 'end' ? { ...action, metersFromDropoff: metersLeft(entry, sim.time(), sim.chance) } : action);
         heard(sim, entry, action.type);
+        return publicRide(entry.ride);
+      });
+    },
+
+    async concede(rideId) {
+      return engine.change(() => {
+        const entry = mustFind(rideId);
+        sim.perform(entry, { type: 'concede', by: entry.side as Role });
         return publicRide(entry.ride);
       });
     },

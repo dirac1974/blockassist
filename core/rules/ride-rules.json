@@ -62,6 +62,8 @@
     { "from": "ended", "event": "report", "by": "rider|driver", "guard": "an amount is asked for; a lost_item, or a report with no amount, is only a note: the ride stays ended and its payout clock keeps running", "to": "agreeing" },
     { "from": "agreeing", "event": "offer", "by": "rider|driver", "to": "agreeing" },
     { "from": "agreeing", "event": "accept_offer", "by": "other side", "guard": "the amount accepted is the other side's latest offer", "to": "settled", "refundBps": "offer" },
+    { "from": "agreeing|panel", "event": "concede", "by": "rider", "to": "settled", "refundBps": 0 },
+    { "from": "agreeing|panel", "event": "concede", "by": "driver", "to": "settled", "refundBps": 10000 },
     { "from": "agreeing", "event": "ask_panel", "by": "rider|driver", "to": "panel" },
     { "from": "agreeing", "event": "timeout", "by": "clock", "clock": "agreeWindow", "to": "panel" },
     { "from": "panel", "event": "verdict", "by": "panel", "to": "settled", "refundBps": "median" },
@@ -72,6 +74,9 @@
   "money": {
     "refund": "a verdict or a fixed refundBps: min(fare, ceilToCent(fare * refundBps / 10000)). An accepted offer: exactly the signed amount, in whole cents from 0 to the fare, never converted to bps. The driver gets fare - refund",
     "fallback": "trip started: refund = the highest amount in cents the driver ever signed as an offer, else 0. Trip never started: refundBps = 10000",
+    "concede": "Either side may give up everything until the ride is settled, also while a panel is at work: the rider concedes = the driver gets the whole fare; the driver concedes = the rider gets the whole fare back. The votes of a stopped panel decide nothing",
+    "tripNobodyEnded": "A trip nobody ended counts as ended AT the tripTimeout deadline (start + 43200 s), also when the first event comes much later: payoutAfterEndedByTimeout runs from that deadline, and an end sent at or after it changes nothing",
+    "deadlines": "People act strictly before a deadline. From the deadline on, only the clock does",
     "median": "sort the votes, dropping cannot_tell. Odd count: the middle. Even count: the mean of the two middle values (whole bps)"
   },
   "suggestions": {

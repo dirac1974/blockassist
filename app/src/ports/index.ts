@@ -19,6 +19,7 @@ export interface RideNetwork {
   quote(pickup: Place, dropoff: Place, needs: Needs): Promise<{ quote: FareQuote; route: RouteInfo; pickupMinutes: number }>;
   book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
+  concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
   ride(rideId: string): Ride | null;
   myRides(role: Role): Ride[]; // newest first
   activeRide(role: Role): Ride | null;
