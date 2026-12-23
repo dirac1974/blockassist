@@ -26,7 +26,7 @@ export interface FareQuote {
   id: string;
   formulaVersion: number;
   totalCents: Cents;
-  lines: { kind: 'base' | 'distance' | 'time' | 'minimum' | 'rounding'; cents: Cents }[];
+  lines: { kind: 'base' | 'distance' | 'time' | 'minimum' | 'rounding' | 'maximum'; cents: Cents }[]; // 'maximum' is negative
   meters: number;
   seconds: number;
 }
@@ -82,7 +82,7 @@ export interface Problem {
   kind: ProblemKind;
   reportedBy: Role;
   reportedAt: EpochMs;
-  askedCents: Cents | null; // what the reporter thinks is fair, null = "just want it known"
+  askedCents: Cents | null; // what the reporter thinks is fair, null = "just want it known": a note, the ride stays `ended`
   statement: { rider: string | null; driver: string | null };
   suggestion: { ruleId: string; refundCents: Cents } | null;
   offers: Offer[];
@@ -135,7 +135,7 @@ export type RideEvent =
   | { type: 'report'; by: Role; kind: ProblemKind; askedCents: Cents | null; statement: string | null }
   | { type: 'statement'; by: Role; text: string }
   | { type: 'offer'; by: Role; refundCents: Cents }
-  | { type: 'accept_offer'; by: Role }
+  | { type: 'accept_offer'; by: Role; refundCents: Cents } // the amount this person saw and agreed to
   | { type: 'ask_panel'; by: Role }
   | { type: 'panel_seated'; seats: { reviewerId: string; simulated: boolean }[] } // [] = pool too small
   | { type: 'vote'; reviewerId: string; choice: VoteChoice; reason: string | null }
@@ -143,9 +143,14 @@ export type RideEvent =
   | { type: 'safety_report'; by: Role }
   | { type: 'tick' }; // the clock: applies any deadline that has passed
 
+export type ErrorCode =
+  | 'not_allowed_now' | 'wrong_person' | 'too_early' | 'locked' | 'invalid_amount'
+  | 'offer_changed' // the other side's latest offer is no longer the amount being accepted
+  | 'already_voted' | 'not_on_panel';
+
 export type StepResult =
   | { ok: true; ride: Ride }
-  | { ok: false; error: 'not_allowed_now' | 'wrong_person' | 'too_early' | 'locked' | 'invalid_amount' | 'already_voted' | 'not_on_panel' };
+  | { ok: false; error: ErrorCode };
 
 export interface PoolMember {
   id: string;

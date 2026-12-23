@@ -59,9 +59,9 @@
     { "from": "in_trip", "event": "timeout", "by": "clock", "clock": "tripTimeout", "to": "ended", "endedBy": "timeout" },
     { "from": "ended", "event": "all_good", "by": "rider", "to": "settled", "refundBps": 0 },
     { "from": "ended", "event": "timeout", "by": "clock", "clock": "payoutAfterEndedByPerson|payoutAfterEndedByTimeout", "to": "settled", "refundBps": 0 },
-    { "from": "ended", "event": "report", "by": "rider|driver", "to": "agreeing" },
+    { "from": "ended", "event": "report", "by": "rider|driver", "guard": "an amount is asked for; a lost_item, or a report with no amount, is only a note: the ride stays ended and its payout clock keeps running", "to": "agreeing" },
     { "from": "agreeing", "event": "offer", "by": "rider|driver", "to": "agreeing" },
-    { "from": "agreeing", "event": "accept_offer", "by": "other side", "to": "settled", "refundBps": "offer" },
+    { "from": "agreeing", "event": "accept_offer", "by": "other side", "guard": "the amount accepted is the other side's latest offer", "to": "settled", "refundBps": "offer" },
     { "from": "agreeing", "event": "ask_panel", "by": "rider|driver", "to": "panel" },
     { "from": "agreeing", "event": "timeout", "by": "clock", "clock": "agreeWindow", "to": "panel" },
     { "from": "panel", "event": "verdict", "by": "panel", "to": "settled", "refundBps": "median" },
@@ -76,10 +76,12 @@
   },
   "suggestions": {
     "note": "Shown to both sides as a suggestion only. Never settles money: phone locations can be wrong or faked.",
+    "shortDropoffMeters": 500,
+    "veryLateSeconds": 900,
     "rules": [
       { "id": "never_started", "when": "no start and the ride was ended", "suggestBps": 10000 },
-      { "id": "ended_short", "when": "drop-off more than 500 m from the destination without an agreed change", "suggest": "missing share of planned distance, rounded up to the next choice" },
-      { "id": "very_late", "when": "pickup more than 15 minutes after the time shown at booking", "suggestBps": 2500 }
+      { "id": "ended_short", "when": "drop-off more than shortDropoffMeters from the destination without an agreed change", "suggest": "missing share of planned distance, rounded up to the next choice" },
+      { "id": "very_late", "when": "pickup more than veryLateSeconds after the time shown at booking", "suggestBps": 2500 }
     ]
   }
 }
