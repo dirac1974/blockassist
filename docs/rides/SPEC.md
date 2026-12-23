@@ -1,0 +1,74 @@
+# Ride app specification (v1)
+
+Decided 2026-12-23 after a five-person review (product, protocol, governance, risk, delivery). Rules in numbers: `core/rules/ride-rules.json`. Types: `core/src/types.ts`. Boundaries: `app/src/ports/index.ts`. If code and this page disagree, stop and ask the lead.
+
+## Promise
+A ride at one fixed price. If something goes wrong, five neighbors who use the app decide what is fair. Someone aged 75 can book it without help.
+
+## Never
+- Never show: USDC, token, wallet, escrow, blockchain, gas, transaction, signature, hash, smart contract, juror, mediator, dispute, bond, governance, devnet. One exception: the page "How your money is held".
+- Never claim: verified, background-checked, safe, guaranteed, help is on the way, your contacts were alerted.
+- Never guess a location. If it is unknown, ask.
+- Never raise a price after it was shown. Never pay from GPS facts; they only suggest.
+- Never send a safety report to neighbors. Never ask for details nobody will read.
+- Never show another person's address, phone number or face to a reviewer.
+- No emoji in the interface. No countdown pressure on riders.
+
+## Words
+American English: "neighbor", sixth-grade level, sentence case, short active sentences. A button says what happens ("Book this ride"), and the result uses the same words ("Ride booked"). Errors say what happened and what to do; no apologies. Spanish: usted form, natural Latin American Spanish.
+Say: "Set aside until you arrive" (hold), "Pay the driver" (release), "A problem with your ride" (dispute), "Neighbor reviewer" (juror), "Practice mode: no real cars or money" (demo).
+
+## Screens
+Route files in `app/src/app/` only re-export a screen from `app/src/features/`. The lead owns route files.
+
+| Route | Screen | What it must do |
+|---|---|---|
+| `/` | gate | not onboarded -> `/welcome`; an active ride -> that ride; else `/ride` or `/drive` by mode |
+| `/welcome` | account/Welcome | language (English, Español), first name, "I need rides" or "I drive", practice-mode explanation. No phone number, no password: nothing real to protect yet |
+| `/ride` | rider/WhereTo | map behind; "Where to?"; big saved places (Home first), familiar places, search. If a ride is active, it takes over |
+| `/ride/pickup` | rider/Pickup | "Pick you up here?" address + map pin; Yes / choose another place. Unknown location: ask, with search and saved places |
+| `/ride/price` | rider/Price | one price, large; to where; how long; "This price will not change."; needs (wheelchair, walker, help to the door, service animal); how the price is made (expandable); **Book this ride** |
+| `/ride/live/[id]` | rider/Live | searching -> driver on the way (name, car, plate, minutes, sign word) -> arrived (word HUGE, then "Tell your driver this number": 4 digits) -> in trip -> arrived. Cancel with a plain confirmation. Help always visible |
+| `/ride/done/[id]` | rider/Done | "You have arrived." fare; **All good, pay the driver** / **Something went wrong**; says when payment happens by itself |
+| `/rides`, `/receipt/[id]` | rider/MyRides, rider/Receipt | plain list; receipt with sign word, times, price lines, how it was settled |
+| `/problem/[id]` | problem/Problem | first question is safety. Then what went wrong -> what would be fair (dollar choices) -> your words (optional) -> timeline with offers, neighbor panel, result. Same screen serves the driver's side by mode |
+| `/safety/[id]` | problem/Safety | exact copy below |
+| `/review`, `/review/[id]` | reviewer/Desk, reviewer/Case | "Your neighbors need a fair decision. About 4 minutes." facts, sketch, both sides in equal space, five dollar choices + "I can't tell", one optional line, submit; "I know these people" and "Not today" without penalty; result after closing |
+| `/community` | reviewer/Community | read-only: how it works, the rules in plain words, totals. Marked simulated |
+| `/drive` | driver/Drive | online switch; offer (what you earn, distance to pickup, destination, needs; Accept / No thanks, no penalty); on the way; "I'm here"; type the 4 digits; in trip; "We have arrived"; done |
+| `/drive/earnings` | driver/Earnings | "Yours now" and "Arriving later", with the date; rides |
+| `/drive-setup` | driver/Setup | car details (practice car), what a real driver would need (permit checks, insurance) stated honestly |
+| `/me` | account/Me | name, language, my places, my people, what I need, how your money is held, community, switch to driving, practice controls, start over |
+| `/me/places`, `/me/people`, `/me/needs`, `/me/money` | account/* | `money` is the one page allowed to say blockchain; it states exactly what is and is not true today |
+| `/help` | account/Help | Call 911 (tel:911, says what it does); text my people (sms: link, editable, says it does not update); problem with a ride; how it works |
+
+Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry: a card on Me and on the home screen when a case is waiting.
+
+**Start of a ride.** Driver taps "I'm here". Both phones show the word (HERON) and the rider checks car and plate. Only the rider's phone shows four digits; the rider reads them out; the driver types them; the rider's phone checks and starts the ride with no tap. Five wrong tries lock it (rider cancels free).
+
+**Safety screen (exact, practice mode).** Title "Are you in danger right now?" Button "Call 911" (opens the phone's dialer; "BlockAssist does not contact 911 for you."). Button "Text my people" (opens a message you can edit). Panel: "This is a practice app. Nobody at BlockAssist will see this or answer you. In a real service, a trained person would contact you and the driver would be paused." Button "I'm safe. Go back." It is the first choice in the problem flow. No text box. The ride goes to `safety_hold` only when the person confirms "Report this as a safety problem"; its fare stays on hold and the app says so.
+
+**Auto-payment.** Receipt says "Paid automatically", never "You approved". 24 h after a person ended the ride, 72 h if the clock did.
+
+**If neighbors cannot decide** (too few available after one redraw): the driver is paid minus any refund the driver offered; a ride that never started is refunded. Say so in plain words.
+
+**Votes.** "The rider, the driver and other neighbors cannot see your choice until voting ends. BlockAssist's computer can." In practice mode: "The other neighbors are simulated."
+
+## Accessibility (tested, not aspirational)
+Body 20, never below 18; buttons 22; titles 32+; targets at least 56x56 with 12 between; main button 64 high. Text contrast 7:1, icons and borders 3:1. Colour never alone. Works at 200% text on a 360-wide screen with nothing cut off. Every control has a role and a name; state changes are announced (live regions). Full keyboard use on web with a visible focus ring. Reduced motion respected. axe: 0 violations on every screen and state.
+
+## Look: "street signs"
+Road signs: few words, huge type, one meaning per colour.
+- Sign green `#0B5943`: go, primary action, the route. Marigold `#FFC21A` with ink text: you, your word, your number. Red `#A3201A`: help and danger only. Ink `#12211D`. Mist `#EAF1EE` ground, white panels.
+- Overpass (ExtraBold) for places, prices, the sign. Atkinson Hyperlegible Next for everything else.
+- Signature element: the **match sign**, a real street-sign plate (green, white inset border, rounded corners, two bolts) carrying the word. It appears when a driver is found (one flip), on the live ride and on the receipt.
+- Map: mist land, white roads, main road names only, one thick green route, sign-shaped markers. No default pins or default map colours.
+- Motion: the sign flips once; the car glides; panels slide. Nothing else.
+- Avoid the generic look: no gradients, no glass, no grey-card grids, no uppercase letterspaced labels, no icon-in-a-circle rows, no shadows on everything.
+- Wide screens (900+): the map fills the window and the panel docks left at 460 wide. Not a phone frame.
+
+## Money words
+Integer cents. "$14.20", "$8" only when whole dollars are in a sentence. The driver gets the whole fare in v1 (platform fee 0), and the app says who set the price formula: "BlockAssist's project team, for now".
+
+## Out of v1
+Second panel or appeals, votes on rules, cancellation and no-show fees, tips, scheduling, booking for a relative, chat, ratings beyond "all good", surge.
