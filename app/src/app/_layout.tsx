@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocales } from 'expo-localization';
-import { Stack, usePathname, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import { router, Stack, usePathname, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -9,7 +9,9 @@ import { View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LanguageProvider, useLanguage, useT, type Lang } from '@/i18n';
 import { ServicesProvider, useServices } from '@/state';
-import { Announcer, Button, PracticeRibbon, Text, ThemeProvider, useTheme } from '@/ui';
+import { CouldNotOpen } from '@/state/CouldNotOpen';
+import { opener } from '@/state/services';
+import { Announcer, PracticeRibbon, ThemeProvider, useTheme } from '@/ui';
 import { useAppFonts } from '@/ui/fonts';
 import { Opening } from '@/ui/Opening';
 import { pageTitleKey } from '@/ui/pageTitles';
@@ -19,6 +21,9 @@ import { useWebStyles } from '@/ui/webStyles';
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const LANGUAGE_KEY = 'blockassist.language';
+const phoneLanguage = (): Lang => (getLocales()[0]?.languageCode === 'es' ? 'es' : 'en');
+/** Kept outside React for the page that shows when React breaks. */
+let language: Lang = phoneLanguage();
 
 export default function RootLayout() {
   const fonts = useAppFonts();
@@ -79,11 +84,11 @@ function usePageTitle() {
 function useStoredLanguage(): [Lang | null, (lang: Lang) => void] {
   const [lang, setLang] = useState<Lang | null>(null);
   useEffect(() => {
-    const phone: Lang = getLocales()[0]?.languageCode === 'es' ? 'es' : 'en';
     AsyncStorage.getItem(LANGUAGE_KEY)
-      .then((stored) => setLang(stored === 'en' || stored === 'es' ? stored : phone))
-      .catch(() => setLang(phone));
+      .then((stored) => setLang(stored === 'en' || stored === 'es' ? stored : phoneLanguage()))
+      .catch(() => setLang(phoneLanguage()));
   }, []);
+  useEffect(() => { if (lang) language = lang; }, [lang]);
   const change = useCallback((next: Lang) => {
     setLang(next);
     AsyncStorage.setItem(LANGUAGE_KEY, next).catch(() => {}); // still changes for this visit
@@ -91,23 +96,21 @@ function useStoredLanguage(): [Lang | null, (lang: Lang) => void] {
   return [lang, change];
 }
 
-/** If a page breaks: plain words and a way on, outside the providers that may have broken. */
+/** If a page breaks: plain words in the person's language and two ways on, outside the providers that may have broken. */
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const [working, setWorking] = useState(false);
+  const startOver = () => {
+    setWorking(true);
+    opener.startOver().then(
+      () => { if (isWeb) window.location.assign('/'); else { router.replace('/'); void retry(); } },
+      () => setWorking(false),
+    );
+  };
   return (
-    <ThemeProvider fontsLoaded={false} practice={false} topInset={0}>
-      <BrokenPage retry={() => void retry()} />
-    </ThemeProvider>
-  );
-}
-
-function BrokenPage({ retry }: { retry: () => void }) {
-  const { c } = useTheme();
-  const t = useT('common');
-  return (
-    <View role="main" style={{ flex: 1, justifyContent: 'center', gap: 20, padding: 24, backgroundColor: c.panel }}>
-      <Text variant="title" heading={1}>{t('error.title')}</Text>
-      <Text>{t('error.body')}</Text>
-      <Button label={t('action.tryAgain')} onPress={retry} />
-    </View>
+    <SafeAreaProvider>
+      <LanguageProvider lang={language} onChange={() => {}}>
+        <CouldNotOpen broken working={working} failures={0} onTryAgain={() => void retry()} onStartOver={startOver} />
+      </LanguageProvider>
+    </SafeAreaProvider>
   );
 }

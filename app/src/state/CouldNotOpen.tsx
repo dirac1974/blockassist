@@ -7,9 +7,9 @@ import { useAppFonts } from '@/ui/fonts';
 import { isWeb } from '@/ui/theme';
 import { useWebStyles } from '@/ui/webStyles';
 
-interface Props { working: boolean; failures: number; onTryAgain: () => void; onStartOver: () => void }
+interface Props { broken?: boolean; working: boolean; failures: number; onTryAgain: () => void; onStartOver: () => void }
 
-/** Instead of the whole app, so it brings its own theme. */
+/** Instead of the whole app, so it brings its own theme. `broken`: a page stopped working, rather than saved data that does not open. */
 export function CouldNotOpen(props: Props) {
   const fonts = useAppFonts();
   const insets = useSafeAreaInsets();
@@ -20,18 +20,19 @@ export function CouldNotOpen(props: Props) {
   );
 }
 
-function Page({ working, failures, onTryAgain, onStartOver }: Props) {
+function Page({ broken = false, working, failures, onTryAgain, onStartOver }: Props) {
   const { c } = useTheme();
   const t = useT('common');
   const { lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const [asking, setAsking] = useState(false);
+  const title = t(broken ? 'error.title' : 'saved.title');
   useWebStyles();
   useEffect(() => {
     if (!isWeb) return;
     document.documentElement.lang = lang;
-    document.title = `${t('saved.title')} · ${t('app.name')}`;
-  }, [t, lang]);
+    document.title = `${title} · ${t('app.name')}`;
+  }, [t, title, lang]);
 
   return (
     <View role="main" style={{ flex: 1, backgroundColor: c.panel }}>
@@ -42,8 +43,8 @@ function Page({ working, failures, onTryAgain, onStartOver }: Props) {
         }}
       >
         <View style={{ gap: space.md }}>
-          <Text variant="title" heading={1}>{t('saved.title')}</Text>
-          <Text>{t('saved.body')}</Text>
+          <Text variant="title" heading={1}>{title}</Text>
+          <Text>{t(broken ? 'error.body' : 'saved.body')}</Text>
         </View>
         {failures > 1 && !working ? <Notice kind="warn" title={t('saved.still')} live key={failures} /> : null}
         <View style={{ gap: space.md }}>

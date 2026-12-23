@@ -33,7 +33,7 @@ npm run e2e      # needs Google Chrome and a build made with EXPO_PUBLIC_GEO=bun
 | `src/i18n/` | All words, English and Spanish |
 | `src/ports/` | What the screens may ask for (rides, places, people) |
 | `src/adapters/` | Who answers: today a simulator, plus map and search services |
-| `src/state/` | Connects the two. `services.ts` is the only file that picks adapters. |
+| `src/state/` | Connects the two. `services.ts` is the only file that picks adapters for the screens. The map in `src/map/` also reads the town's geometry from `adapters/geo`. |
 | `../core/` | The ride rules, with no screen or network code |
 
 What it does and why: `docs/rides/SPEC.md` and `docs/rides/FEATURES.md`.
