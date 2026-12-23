@@ -43,6 +43,12 @@ async function shares(p) {
 async function receiptAddsUp(p, fare, result, shot) {
   await p.tap('See the receipt');
   await p.see(shot, 'Receipt');
+  if (result.back === 0) { // nothing to divide, so it is one sentence
+    assert.equal(result.driver, fare, 'nothing came back, but the driver did not get the whole fare');
+    await p.reads(/^No money came back to you\. \w+ got \$/);
+    assert.ok((await p.allText()).includes(`got $${(fare / 100).toFixed(2)}.`), 'the receipt says another amount than the result');
+    return;
+  }
   const receipt = await shares(p);
   assert.deepEqual(receipt, result, 'the receipt and the result differ');
   assert.equal(receipt.back + receipt.driver, fare, 'the two parts are not the fare');

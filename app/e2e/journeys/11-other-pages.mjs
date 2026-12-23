@@ -42,7 +42,7 @@ export default [
       await p.write('Name or address', 'sunrise hosp');
       await p.tap(/^Sunrise Hospital/);
       await p.see('pickup-unknown', 'Where should we pick you up?'); // never a guess
-      await p.reads('We cannot see where you are');
+      await p.reads('We cannot find you');
       await p.tap('Point to it on the map');
       await p.see('pickup-map', 'Move the map to your spot');
       await p.page.getByRole('group', { name: /^Map for choosing/ }).focus();

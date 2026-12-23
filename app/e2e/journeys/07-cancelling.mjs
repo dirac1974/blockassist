@@ -75,7 +75,7 @@ export default [
         await p.page.reload();
       };
       await mistype(1);
-      await p.reads('You have 4 tries left. Read it out slowly.');
+      await p.reads('4 tries left. Read it slowly.');
       await p.see('live-wrong-number', HERE);
       await mistype(5);
       await p.see('live-locked', 'This ride cannot start');

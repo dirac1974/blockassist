@@ -14,8 +14,10 @@ const { FAMILIAR_PLACES, LANDMARKS } = await load('adapters/geo/places.data.ts')
 /** Names and addresses of places are the same in every language. Longest first, so a name inside another one is not cut out of it. */
 export const places = [...FAMILIAR_PLACES.flatMap((p) => [p.name, p.detail]), ...LANDMARKS.map((p) => p.name), 'Oakey Blvd', 'Decatur Blvd'].sort((a, b) => b.length - a.length);
 
+export const familiar = (name) => FAMILIAR_PLACES.find((p) => p.name === name);
+
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const placeWords = [...places, 'Pancakes'].map(plain); // the last one is a name a journey gives to a place
+const placeWords = [...places, 'Practice home', 'Pancakes'].map(plain); // the last one is a name a journey gives to a place
 
 /** What an address must not tell whoever sees the browser's history: a phone number, a spot on the map or a place. */
 export function privateIn(url) {

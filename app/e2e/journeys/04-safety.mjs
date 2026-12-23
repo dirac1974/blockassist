@@ -31,7 +31,7 @@ export default [
 
       const link = async (name) => (await p.control(name, 'link').getAttribute('href')) ?? '';
       assert.equal(await link('Call 911'), 'tel:911');
-      const sms = new URL(await link('Text my people'));
+      const sms = new URL(await link('Text family or a friend'));
       assert.equal(sms.protocol, 'sms:');
       assert.equal(sms.pathname, '7025550134', 'the text goes to another number');
       assert.equal(sms.searchParams.get('body'), 'Please call me. I may need help.');
@@ -122,10 +122,23 @@ export default [
       await p.tap('I’m here');
       await type(p, await hearNumber(p));
       await p.heading(/minutes? to go$/).waitFor();
+      const { id } = (await p.saved()).entries.findLast((e) => e.side === 'driver').ride;
+      /** What this driver can read anywhere in the app. The clock is held, so only the report can change it. */
+      const everyPage = async () => {
+        const said = {};
+        for (const path of ['/drive', '/drive/earnings', '/help', `/problem/${id}`, `/safety/${id}`]) {
+          await p.open(path);
+          await p.heading(/./).waitFor();
+          await p.still();
+          said[`${path} (now on ${p.path()})`] = await p.allText();
+        }
+        return said;
+      };
+      const before = await everyPage();
       // The simulated rider never reports anything, so the report is written into what the phone keeps.
-      const id = await p.page.evaluate(() => {
+      await p.page.evaluate((mine) => {
         const world = JSON.parse(localStorage.getItem('blockassist.practice'));
-        const { ride } = world.entries.findLast((e) => e.side === 'driver' && e.ride.state === 'in_trip');
+        const { ride } = world.entries.find((e) => e.ride.id === mine);
         const at = Date.now();
         Object.assign(ride, {
           state: 'safety_hold', held: { from: 'in_trip', at, by: 'rider' },
@@ -135,20 +148,13 @@ export default [
           },
         });
         localStorage.setItem('blockassist.practice', JSON.stringify(world));
-        return ride.id;
-      });
-      const GIVEN_AWAY = /safety|unsafe|danger|on hold|report(ed)? (this|a|as)/i;
-      const before = await p.allText();
-      await p.reloadsTheSame('a report the driver must not see');
+      }, id);
+      assert.deepEqual(await everyPage(), before, 'a page tells the driver about the report while the rider is still in the car');
       assert.equal((await p.saved()).entries.find((e) => e.ride.id === id).ride.state, 'safety_hold', 'the report was lost');
-      assert.ok(!GIVEN_AWAY.test(before), `the driver sees it during the ride: ${before}`);
-      await p.open('/drive/earnings');
-      await p.heading('Earnings').waitFor();
-      assert.ok(!GIVEN_AWAY.test(await p.allText()), 'the earnings give the report away');
       await p.open('/drive');
       await p.tap('Skip ahead');
       await p.heading('You are at the drop-off').waitFor();
-      assert.ok(!GIVEN_AWAY.test(await p.allText()), 'the driver sees it at the drop-off, with the rider still in the car');
+      assert.ok(!/safety|on hold|report/i.test(await p.allText()), 'the driver sees it at the drop-off, with the rider still in the car');
       await p.tap('We have arrived');
       await p.see('drive-held', 'This ride is on hold');
       const after = await p.allText();
