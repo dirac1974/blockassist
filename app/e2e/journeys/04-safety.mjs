@@ -111,6 +111,23 @@ export default [
     },
   },
   {
+    name: 'Safety: opened by its address, one tap on Done is enough',
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const id = await bookHome(p);
+      await skipTo(p, HERE);
+      await p.open(`/safety/${id}`);
+      await p.tap('Report this as a safety problem');
+      await p.tap('Yes, report it');
+      await p.tap('I’m safe. Go back.');
+      await p.tap(/^This ride is stopped/);
+      await p.heading('This ride is stopped').waitFor();
+      await p.tap('Done');
+      await p.heading('Where to?').waitFor();
+    },
+  },
+  {
     name: 'Safety: a driver learns of a report only after the ride',
     async go(run) {
       const p = await run.person();

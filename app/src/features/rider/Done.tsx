@@ -126,7 +126,7 @@ function OnHold({ ride }: { ride: Ride }) {
       title={t(stopped ? 'held.stopped' : 'held.title')}
       footer={(
         <>
-          <Button label={t('done.finish')} onPress={() => router.dismissTo('/ride')} />
+          <Button label={t('done.finish')} onPress={() => router.replace('/')} />{/* dismissTo needs two taps after the safety page was opened by its address */}
           {mine ? <Button kind="secondary" label={t('held.see')} onPress={() => router.push(problemPath(ride.id))} /> : null}
         </>
       )}
