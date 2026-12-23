@@ -1,0 +1,173 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { Keypair } from "@solana/web3.js";
+import type { PGlite } from "@electric-sql/pglite";
+import { hintRecent, type IndexerStore, type IngestPayload, syncProgram } from "../supabase/functions/_shared/indexer-core.ts";
+import { MultiRpc, RpcError } from "../supabase/functions/_shared/rpc.ts";
+import { escrowPda } from "../supabase/functions/_shared/pda.ts";
+import { DEFAULT_PROGRAM_IDS as IDS } from "../supabase/functions/_shared/programs.ts";
+import { disc, eventLine, STATE, Writer } from "./helpers.ts";
+import { FakeChain } from "./fake-chain.ts";
+import { freshDb } from "./db.ts";
+
+const URLS = ["https://rpc-a.invalid", "https://rpc-b.invalid"];
+const customer = Keypair.generate().publicKey.toBase58();
+const assistant = Keypair.generate().publicKey.toBase58();
+const mint = Keypair.generate().publicKey.toBase58();
+const orderId = Buffer.alloc(32, 0x5a);
+const pda = escrowPda(orderId, customer, IDS.escrow);
+
+function escrowAccount(): Buffer {
+  return new Writer().raw(disc("account", "Escrow")).key(customer).raw(Buffer.alloc(32)).key(assistant)
+    .raw(orderId).raw(Buffer.alloc(32, 0x11)).raw(Buffer.alloc(32, 2)).raw(Buffer.alloc(32, 3)).raw(Buffer.alloc(32))
+    .key(mint).u64(20_000_000n).u8(STATE.initialized).i64(1n).i64(0n).i64(0n).i64(0n).i64(0n).i64(0n).bool(false).u8(254).build();
+}
+
+function transition(from: keyof typeof STATE, to: keyof typeof STATE, actor: string, extra: string[] = []): string[] {
+  return [
+    `Program ${IDS.escrow} invoke [1]`,
+    eventLine("EscrowEvent", new Writer().raw(orderId).u8(STATE[from]).u8(STATE[to]).key(actor).u64(1n)),
+    ...extra,
+    `Program ${IDS.escrow} success`,
+  ];
+}
+
+function happyChain(): FakeChain {
+  const c = new FakeChain();
+  c.accounts.set(pda, escrowAccount());
+  const keys = (signer: string) => [signer, pda, IDS.escrow];
+  c.txs.push({ signature: "s1", slot: 10, blockTime: 1_765_000_010, logs: transition("initialized", "initialized", customer), accountKeys: keys(customer) });
+  c.txs.push({ signature: "s2", slot: 11, blockTime: 1_765_000_011, logs: transition("initialized", "funded", customer, [eventLine("EscrowFunded", new Writer().u64(20_000_000n))]), accountKeys: keys(customer) });
+  c.txs.push({ signature: "sFail", slot: 12, blockTime: 1_765_000_012, err: { InstructionError: [0, "Custom"] }, logs: transition("funded", "cancelled", customer), accountKeys: keys(customer) });
+  c.txs.push({ signature: "s3", slot: 13, blockTime: 1_765_000_013, logs: transition("funded", "in_progress", assistant), accountKeys: keys(assistant) });
+  return c;
+}
+
+class MemoryStore implements IndexerStore {
+  cursor = new Map<string, string>();
+  ingested: IngestPayload[] = [];
+  seen = new Set<string>();
+  async getCursor(p: string) { return this.cursor.get(p) ?? null; }
+  async setCursor(p: string, s: string) { this.cursor.set(p, s); }
+  async ingest(p: IngestPayload) {
+    const k = `${p.signature}:${p.event_index}`;
+    if (this.seen.has(k)) return "duplicate" as const;
+    this.seen.add(k);
+    this.ingested.push(p);
+    return "inserted" as const;
+  }
+  async hint() {}
+}
+
+class PgStore implements IndexerStore {
+  constructor(private db: PGlite) {}
+  async getCursor(p: string) { return (await this.db.query<{ c: string | null }>("select public.get_indexer_cursor($1) as c", [p])).rows[0].c; }
+  async setCursor(p: string, s: string, slot: number) { await this.db.query("select public.set_indexer_cursor($1, $2, $3)", [p, s, slot]); }
+  async ingest(p: IngestPayload) {
+    return (await this.db.query<{ r: "inserted" | "duplicate" }>("select public.ingest_chain_event($1::jsonb) as r", [JSON.stringify(p)])).rows[0].r;
+  }
+  async hint(p: Parameters<IndexerStore["hint"]>[0]) { await this.db.query("select public.set_state_hint($1::jsonb)", [JSON.stringify(p)]); }
+}
+
+describe("MultiRpc", () => {
+  it("needs at least two providers", () => {
+    expect(() => new MultiRpc([URLS[0]], new FakeChain().fetch)).toThrow(/at least 2/);
+  });
+  it("fails over on 5xx", async () => {
+    const c = happyChain();
+    c.failUrls.add(URLS[0]);
+    const rpc = new MultiRpc(URLS, c.fetch);
+    const sigs = await rpc.call<unknown[]>("getSignaturesForAddress", [IDS.escrow, { limit: 10 }]);
+    expect(sigs).toHaveLength(4);
+    expect(c.calls.map((x) => x.url)).toEqual(URLS);
+  });
+  it("does not retry non-retriable errors", async () => {
+    const rpc = new MultiRpc(URLS, async () => ({ ok: false, status: 400, json: async () => ({}) }));
+    await expect(rpc.call("getSlot", [])).rejects.toBeInstanceOf(RpcError);
+  });
+  it("cross-checks finality on the second provider", async () => {
+    const c = happyChain();
+    const rpc = new MultiRpc(URLS, c.fetch);
+    expect(await rpc.crossCheckFinalized(["s1"])).toBe(true);
+    expect(c.calls.at(-1)?.url).toBe(URLS[1]);
+    c.notFinalizedOn.add(URLS[1]);
+    expect(await rpc.crossCheckFinalized(["s1"])).toBe(false);
+  });
+});
+
+describe("syncProgram (memory store)", () => {
+  it("ingests oldest first, skips failed txs, advances the cursor, enriches init", async () => {
+    const c = happyChain();
+    const store = new MemoryStore();
+    const res = await syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow");
+    expect(res).toEqual({ transactions: 3, events: 4, remaining: 0 });
+    expect(store.ingested.map((p) => `${p.signature}:${p.name}`)).toEqual(["s1:EscrowEvent", "s2:EscrowEvent", "s2:EscrowFunded", "s3:EscrowEvent"]);
+    expect(store.ingested[0].escrow_pda).toBe(pda);
+    expect(store.ingested[0].account).toMatchObject({ expected_assistant: assistant, amount: "20000000" });
+    expect(store.ingested[2].data.order_id).toBe("5a".repeat(32));
+    expect(store.cursor.get(IDS.escrow)).toBe("s3");
+    const again = await syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow");
+    expect(again.transactions).toBe(0);
+  });
+
+  it("refuses to write when the second provider does not confirm finality", async () => {
+    const c = happyChain();
+    c.notFinalizedOn.add(URLS[1]);
+    const store = new MemoryStore();
+    await expect(syncProgram(new MultiRpc(URLS, c.fetch), IDS, store, "escrow")).rejects.toThrow(/finality/);
+    expect(store.ingested).toHaveLength(0);
+  });
+
+  it("refuses an incomplete walk back to the cursor (no gaps)", async () => {
+    const c = happyChain();
+    await expect(syncProgram(new MultiRpc(URLS, c.fetch), IDS, new MemoryStore(), "escrow", { pageLimit: 1, maxPages: 2 })).rejects.toThrow(/backfill/);
+  });
+
+  it("caps work per run and resumes", async () => {
+    const c = happyChain();
+    const store = new MemoryStore();
+    const rpc = new MultiRpc(URLS, c.fetch);
+    const first = await syncProgram(rpc, IDS, store, "escrow", { maxTransactions: 2 });
+    expect(first.remaining).toBe(2);
+    expect(store.cursor.get(IDS.escrow)).toBe("s2");
+    await syncProgram(rpc, IDS, store, "escrow", { maxTransactions: 2 });
+    expect(store.cursor.get(IDS.escrow)).toBe("s3");
+    expect(store.ingested.map((p) => p.signature)).toEqual(["s1", "s2", "s2", "s3"]);
+  });
+});
+
+describe("indexer end to end on PGlite", () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = await freshDb();
+  });
+
+  it("mirrors escrow state; re-running from scratch is idempotent", async () => {
+    const c = happyChain();
+    const rpc = new MultiRpc(URLS, c.fetch);
+    const store = new PgStore(db);
+    await syncProgram(rpc, IDS, store, "escrow");
+    const order = async () => (await db.query<{ state: string; amount_usdc_base: string; assistant_wallet: string }>(
+      "select state::text, amount_usdc_base::text, assistant_wallet::text from orders where escrow_pda = $1", [pda])).rows[0];
+    expect(await order()).toEqual({ state: "in_progress", amount_usdc_base: "20000000", assistant_wallet: assistant });
+
+    // Lose the cursor (crash / redeploy) and replay everything: no change, no duplicates.
+    await db.exec("delete from indexer_cursors");
+    const replay = await syncProgram(rpc, IDS, store, "escrow");
+    expect(replay.events).toBe(0);
+    expect(await order()).toMatchObject({ state: "in_progress" });
+    const n = (await db.query<{ n: number }>("select count(*)::int as n from chain_events")).rows[0].n;
+    expect(n).toBe(4);
+  });
+
+  it("confirmed hints never change state", async () => {
+    const c = happyChain();
+    const rpc = new MultiRpc(URLS, c.fetch);
+    const store = new PgStore(db);
+    c.txs = c.txs.filter((t) => t.signature !== "s3");
+    await syncProgram(rpc, IDS, store, "escrow");
+    c.txs.push({ signature: "s3", slot: 13, blockTime: 1_765_000_013, logs: transition("funded", "in_progress", assistant), accountKeys: [assistant, pda, IDS.escrow] });
+    await hintRecent(rpc, IDS, store);
+    const row = (await db.query<{ state: string; state_hint: string }>("select state::text, state_hint::text from orders")).rows[0];
+    expect(row).toEqual({ state: "funded", state_hint: "in_progress" });
+  });
+});
