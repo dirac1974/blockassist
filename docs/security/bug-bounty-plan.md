@@ -29,7 +29,7 @@ Recommendation: self-hosted contact now; a private program on one platform for t
 
 ## 3. Scope
 
-**In scope**: the five programs at the deployed commit (`docs/security/audit-scope.md` §1), on devnet and, once live, mainnet; the authority configuration (a way to act as upgrade authority, admin, mediator or resolver without the keys).
+**In scope**: the programs deployed at that time (`docs/security/audit-scope.md` §1; rides is not deployed), on devnet and, once live, mainnet; the authority configuration (a way to act as upgrade authority, admin, mediator or resolver without the keys).
 
 **Out of scope**: known issues in `audit-scope.md` §6 and §7; the mobile app and SDK (until phase 4 ships them to users); third-party programs (SPL Token, Squads, USDC); Circle freeze actions; attacks needing a compromised multisig threshold or a compromised mediator key (operational, covered by `docs/ops/`); social engineering of staff; physical attacks; DoS of RPC providers; findings only reproducible on a fork with modified programs; spam of listings that pays the listing fee.
 

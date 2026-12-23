@@ -1,6 +1,7 @@
 # External audit package — scope and readiness
 
 **Owner**: Security Lead (drafted by Claude acting as Security Lead, SEC-002). **Date**: 2026-12-13.
+**Revision 2026-12-23 (RIDE-002)**: rides program and `ride-core` added (§1.2, §2, §3, §4, I-15 to I-20, §6), dispute timing change, sizes recounted, SEC-F statuses after CONTRACT-005.
 **Roadmap**: phase 7 (`docs/ROADMAP.md`). Audits are commissioned by the owner; nothing here contacts a firm.
 **Companion docs**: `docs/security/threat-model.md`, `docs/security/bug-bounty-plan.md`, `docs/ops/key-management.md`, `docs/ops/multisig-runbook.md`, `docs/architecture/escrow-state-machine.md`, `docs/review/2026-12-13-review.md`.
 
@@ -15,8 +16,8 @@ This is the document an audit firm receives with the repository. It states what 
 | Item | Value |
 |---|---|
 | Repository | `github.com/dirac1974/blockassist` (private; read access granted per firm) |
-| Candidate freeze commit | `124e0111a0b0db0ec380d852a256dcf1a23acdfb` (`main`, 2026-12-13, after CONTRACT-004 #38) |
-| Final freeze commit | **To be set by the owner** when the audit is booked. It must be the commit **after** the real program IDs are generated (`anchor keys sync`, ADV-F-014), because that change rewrites `declare_id!` and the hard-coded cross-program IDs (§6, SEC-F-007). Any change after the freeze goes to the auditors as a diff review. |
+| Former candidate commit (superseded: CONTRACT-005 and RIDE-002 changed the programs) | `124e0111a0b0db0ec380d852a256dcf1a23acdfb` (`main`, 2026-12-13, after CONTRACT-004 #38) |
+| Final freeze commit | **To be set by the owner** when the audit is booked. It must be the commit **after** the real program IDs are generated (`anchor keys sync`, ADV-F-014), because that change rewrites `declare_id!` and the hard-coded cross-program IDs (§6, SEC-F-007). With rides in scope it must also come after a jury program exists (§6, RIDE-R1). Any change after the freeze goes to the auditors as a diff review. |
 | Toolchain | Anchor 0.30.1, Solana CLI / platform tools 1.18.x (rustc 1.75 for SBF), `contracts/Cargo.lock` committed |
 | Build | `cd contracts && anchor build` (verifiable build for deployment: `anchor build --verifiable` or `solana-verify build`) |
 | Tests | `cd contracts && anchor test` (CI: `.github/workflows/ci-contracts.yml`) |
@@ -27,20 +28,22 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 
 | Program | Path | Code lines | Instructions | Role |
 |---|---|---|---|---|
-| escrow | `contracts/programs/escrow/src/lib.rs` | 953 (1137) | 14 | Holds customer USDC per order; state machine; payouts. |
-| dispute | `contracts/programs/dispute/src/lib.rs` | 556 (662) | 7 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. |
-| marketplace | `contracts/programs/marketplace/src/lib.rs` | 443 (537) | 7 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
-| collateral | `contracts/programs/collateral/src/lib.rs` | 377 (461) | 7 | Assistant USDC collateral; dispute locks; `slash` halted. |
-| registry | `contracts/programs/registry/src/lib.rs` | 71 (95) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
-| **Total** | | **2,400 (2,892)** | **37** | |
+| escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
+| rides | `contracts/programs/rides/src/lib.rs` | 804 (982) | 21 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
+| dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
+| marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
+| collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
+| registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
+| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 376 (462) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is linked but reached by no instruction. |
+| **Total** | | **3,910 (4,791)** | **68** | |
 
-Test code: `contracts/tests/*.ts`, 1,813 lines (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 3,555 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
 - `mobile/` (Expo app), `sdk/` (2 interfaces; phase 3), backend/indexer (not built; phase 5).
 - Off-chain mediator console and evidence storage (phase 6).
-- Jury (DISPUTE-002 VRF, DISPUTE-003 quadratic voting): not implemented. A separate audit is required before it replaces the mediator.
+- Jury (DISPUTE-002 VRF, DISPUTE-003 quadratic voting): not implemented. A separate audit is required before it replaces the mediator, and before rides may leave localnet.
 - Token, staking, yield: none exist and none may be added (owner ruling 2026-12-13, ADV-F-006).
 - Slashing logic: `collateral::slash` returns `SlashHalted` unconditionally (ADV-F-005). Auditors confirm only that it cannot move funds.
 - Third-party programs: SPL Token, Associated Token, Squads v4, the USDC mint (Circle freeze authority is an accepted external risk, CC-3).
@@ -71,7 +74,8 @@ Test code: `contracts/tests/*.ts`, 1,813 lines (in scope for review of test qual
 - **Resolver PDA**: seeds `[b"resolver"]` under the dispute program ID. Escrow (`resolve_dispute`) and collateral (`lock_for_dispute`, `unlock_for_dispute`) accept it as signer via `seeds::program = DISPUTE_PROGRAM_ID`. Only dispute-program code can produce that signature.
 - **Mediator**: a key stored in `DisputeConfig`. Today it is the only ruling source. The jury will replace it inside the dispute program without an escrow change (DECISIONS 2026-12-13).
 - **Config PDAs**: each of escrow, collateral, dispute, marketplace has one `[b"config"]` PDA created once by `initialize_config`, which requires the program's current upgrade authority as signer (ProgramData check). It pins the USDC mint and, for dispute and marketplace, the admin roles. Registry has no config.
-- **Fees**: escrow charges 0%. The only fee is the marketplace listing fee ($0.05 placeholder), refunded on accept/cancel and forfeited to the fee treasury on expiry.
+- **Rides** stands alone: it calls no other BlockAssist program and none calls it. Its vault is the associated token account of the ride PDA `[b"ride", rider, ride_id]`. Settling records what each side is owed; `pay_out` moves it. The only outside authority it accepts is the resolver PDA of `JURY_PROGRAM_ID`, a reserved ID with no program behind it (`docs/architecture/rides.md` §7).
+- **Fees**: rides charges none. Escrow charges 0%. The only fee is the marketplace listing fee ($0.05 placeholder), refunded on accept/cancel and forfeited to the fee treasury on expiry.
 
 ---
 
@@ -84,10 +88,14 @@ Test code: `contracts/tests/*.ts`, 1,813 lines (in scope for review of test qual
 | Cranker (anyone) | Any | `finalize_optimistic`, `expire_dispute`, `close_settled`, `expire_listing`, `close_expired_case` | Choose a payout destination (all pinned) |
 | **Resolver PDA** | PDA of the dispute program | Settle a `Disputed` escrow (`resolve_dispute`); lock/unlock collateral | Sign outside dispute-program code |
 | **Mediator** | Interim: human key or Squads vault (`docs/ops/key-management.md`) | Rule on every open case: choose customer or assistant as winner of the full escrow and the bond, after the evidence deadline and before the 14-day ruling deadline | Pay a third party; rule on a case where it is a party (checked at `open_case` and `rule`); rule after the deadline |
-| **Dispute admin** | Squads vault | `set_mediator`, `set_admin` — instantly, no delay | Rule directly; touch escrow funds directly |
-| **Marketplace admin** | Squads vault | `set_fee_treasury`, `set_admin` | Touch listing fees other than by redirecting future forfeits |
+| **Dispute admin** | Squads vault | `set_mediator` instantly; pause `open_case`; hand over the role in two steps | Rule directly; touch escrow funds directly |
+| **Marketplace admin** | Squads vault | `set_fee_treasury`; pause; hand over the role in two steps | Touch listing fees other than by redirecting future forfeits |
 | **Fee treasury** | Squads vault (owner of a USDC token account) | Receives forfeited listing fees | Anything else |
-| **Upgrade authority** (×5) | Squads vault with time lock | Replace any program's code (therefore move every lamport and token the program controls); run `initialize_config` once per program | Nothing is out of reach: this is total control |
+| Rider | User wallet | Book, cancel before the start, sign the start, confirm, dispute, offer, accept an offer | Settle a dispute alone; name a payout account for the driver |
+| Driver | User wallet | Accept, cancel (10 min after arriving), arrive, end, dispute, offer, accept an offer | Start the trip; settle a dispute alone |
+| **Reserved jury ID** | None (placeholder, no program) | Whoever deploys there: divide any fare in `Panel` between the two sides | Pay a third party; touch other states |
+| **Rides admin** | Squads vault | Pause bookings; hand over the role in two steps | Touch a booked ride |
+| **Upgrade authority** (×6) | Squads vault with time lock | Replace any program's code (therefore move every lamport and token the program controls); run `initialize_config` once per program | Nothing is out of reach: this is total control |
 | Circle (USDC issuer) | External | Freeze any USDC account, including vaults | — (accepted risk CC-3; `frozen` flag not settable, see §6) |
 
 Effective power ranking: **upgrade authority** (all funds, all programs) > **dispute admin** (picks the mediator, so indirectly decides every open dispute) ≈ **mediator** (decides every open dispute, bounded to the two parties) > **marketplace admin / treasury** (listing-fee forfeits only). The dispute program's upgrade authority alone is enough to settle every disputed escrow, because escrow trusts whatever code runs under `DISPUTE_PROGRAM_ID`.
@@ -98,21 +106,23 @@ Effective power ranking: **upgrade authority** (all funds, all programs) > **dis
 
 | Program | Instruction | Signer required | Effect | Rotation / undo |
 |---|---|---|---|---|
-| escrow | `initialize_config` | Escrow upgrade authority | Creates `EscrowConfig {usdc_mint}`. Once. | Mint changeable only by program upgrade |
-| collateral | `initialize_config` | Collateral upgrade authority | Creates `CollateralConfig {usdc_mint}`. Once. | Upgrade only |
-| dispute | `initialize_config(admin, mediator)` | Dispute upgrade authority | Creates `DisputeConfig {admin, mediator, usdc_mint}`. Once. | `set_admin` / `set_mediator` |
+| escrow | `initialize_config(admin)` | Escrow upgrade authority | Creates `EscrowConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Mint changeable only by program upgrade |
+| collateral | `initialize_config(admin)` | Collateral upgrade authority | Creates `CollateralConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Upgrade only |
+| dispute | `initialize_config(admin, mediator)` | Dispute upgrade authority | Creates `DisputeConfig {admin, pending_admin, mediator, usdc_mint, paused}`. Once. | Admin transfer / `set_mediator` |
 | dispute | `set_mediator(mediator)` | `config.admin` | Replaces the mediator; emits `MediatorChanged` | Admin sets another |
-| dispute | `set_admin(admin)` | `config.admin` | Replaces the admin; **no event**, single step (SEC-F-002) | New admin only; a wrong key is unrecoverable without an upgrade |
 | dispute | `rule(refund_customer)` | `config.mediator` | Settles escrow (CPI) and bond; unlocks collateral; closes case | None (terminal) |
-| marketplace | `initialize_config(admin, fee_treasury)` | Marketplace upgrade authority | Creates `MarketplaceConfig {admin, usdc_mint, fee_treasury}`. Once. | `set_admin` / `set_fee_treasury` |
-| marketplace | `set_fee_treasury(fee_treasury)` | `config.admin` | Redirects future forfeited fees; **no event** | Admin sets another |
-| marketplace | `set_admin(admin)` | `config.admin` | Replaces the admin; **no event**, single step (SEC-F-002) | As dispute `set_admin` |
+| marketplace | `initialize_config(admin, fee_treasury)` | Marketplace upgrade authority | Creates `MarketplaceConfig {admin, pending_admin, usdc_mint, fee_treasury, paused}`. Once. | Admin transfer / `set_fee_treasury` |
+| marketplace | `set_fee_treasury(fee_treasury)` | `config.admin` | Redirects future forfeited fees; emits `FeeTreasuryChanged` | Admin sets another |
+| rides | `initialize_config(admin)` | Rides upgrade authority | Creates `RidesConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Admin transfer |
+| rides | `resolve_dispute(rider_bps)` | Resolver PDA of `JURY_PROGRAM_ID` | Panel → Settled; divides the fare between the two sides. No caller exists | None (terminal) |
+| all but registry | `propose_admin(new_admin)`, then `accept_admin` | `config.admin`, then the proposed key | Two-step admin transfer; emits `AdminProposed`, `AdminChanged` | Propose again; the default key cancels |
+| all but registry | `set_paused(paused)` | `config.admin` | Blocks new inflows only (`escrow-state-machine.md` §11.1; rides: `book_ride`); emits `PauseChanged` | `set_paused(false)` |
 | escrow | `resolve_dispute(refund_customer)` | Resolver PDA | Disputed → Refunded / Completed; full vault to the ruling's payee | None (terminal) |
 | collateral | `lock_for_dispute`, `unlock_for_dispute` | Resolver PDA | Adds / removes a lock; withdraw refused while `lock_count > 0` | Via dispute settle / expiry |
-| collateral | `slash` | Any signer (unchecked) | Always fails (`SlashHalted`) | Caller check must be added before the halt lifts (SEC-F-008) |
-| all five | program upgrade (BPF upgradeable loader) | Upgrade authority | Arbitrary code change | `set-upgrade-authority`; `--final` makes it immutable |
+| collateral | `slash` | Resolver PDA | Always fails (`SlashHalted`) | — |
+| all six | program upgrade (BPF upgradeable loader) | Upgrade authority | Arbitrary code change | `set-upgrade-authority`; `--final` makes it immutable |
 
-There is **no pause, freeze or emergency-stop instruction** in any program (SEC-F-001).
+`set_paused` stops inflows, never a way out. No instruction freezes or stops a running escrow or ride.
 
 ---
 
@@ -127,7 +137,7 @@ Each invariant lists where it is enforced so auditors can target it. "Test" name
 | I-3 | **Payee pinning**: every payout destination's token-account owner is the customer or the assistant as the transition dictates; `rule` pays the winner only. | `token::authority` constraints; `winner_usdc.owner == winner_of(...)` | `payout destination must belong to the ruling winner`; `AUDIT-001 C-1` |
 | I-4 | **No state regressions**: transitions follow `escrow-state-machine.md` §4 only; no path returns to an earlier state; `frozen` escrows do not move (all handlers except `cancel_pre_fund`, `close_settled`). | `require!(state == ...)` per handler | State-machine tests in `escrow.spec.ts`, `escrow-time.spec.ts` |
 | I-5 | **Dispute authority**: a `Disputed` escrow is settled only by the resolver PDA (ruling) or by `expire_dispute` (refund after the window). No party, mediator or admin key can call `resolve_dispute` directly. | `ResolveDispute.resolver` seeds + `seeds::program` | `customer cannot self-resolve`; `non-resolver signer cannot call` |
-| I-6 | **Mediator is never a party** at open and at ruling time. | `open_case`, `rule` | `rejects a mediator who is a party`; `mediator later set to a party cannot rule` |
+| I-6 | **A mediator who is a party never rules.** `open_case` accepts such a case, so that a conflicted mediator cannot force the default refund; the admin appoints another. A case opens only if at least 24 h for evidence and then 24 h for the ruling remain (`CaseTooLate`). | `open_case`, `rule` | `dispute.spec.ts` |
 | I-7 | **PDA uniqueness / no squatting**: escrow `[escrow, order_id, customer]`; listing `[listing, listing_id, lister]`; case `[dispute, escrow]` (only escrow parties can open); collateral `[collateral, assistant]`; lock `[lock, collateral, case]`; configs `[config]` (once). Check re-init after close (an `order_id` can be reused once its escrow is closed; SEC-F-011). | Seeds + `init` | `stranger cannot open (squat) the case PDA`; `initialize_config cannot be called again` |
 | I-8 | **Mint pinning**: every USDC account and mint in every program equals the config's `usdc_mint`, and the escrow's / listing's stored mint equals it. | `address = config.usdc_mint`; `token::mint = ...` | Wrong-mint tests in all four programs |
 | I-9 | **Listing link**: an escrow is accepted only by `expected_assistant`, only against a listing with the same lister, id, price (= amount) and mint, and that listing closes; a listing can back one escrow. Marketplace `accept_listing` is reachable only from an `Escrow` account owned by the escrow program. | `AcceptListing` constraints (escrow); owner + discriminator check (marketplace) | `listing link (C)` block; `stranger cannot accept a listing directly` |
@@ -136,6 +146,12 @@ Each invariant lists where it is enforced so auditors can target it. "Test" name
 | I-12 | **Config initialisation is gated** to the program's upgrade authority and runs once. | `InitializeConfig` ProgramData constraints | `initialize_config cannot be called again` (no negative test for a non-authority caller: SEC-F-010) |
 | I-13 | **Cross-program IDs consistent**: `escrow::DISPUTE_PROGRAM_ID == dispute::ID`, `collateral::DISPUTE_PROGRAM_ID == dispute::ID`, `marketplace::ESCROW_PROGRAM_ID == escrow::ID`. | Rust unit tests `hard_coded_ids_match_this_program`, `marketplace_pins_this_program` | Unit tests (`cargo test`) |
 | I-14 | **Rent goes to the payer of record** on every close (`close = ...`, CC-10). | Close constraints | Partly (`close_settled` test) |
+| I-15 | **Fare conservation**: at settlement `rider_due + driver_due == fare`, in whole cents; each side is paid exactly once, whatever the vault balance is. | rides `finish`, `pay_out`; `ride-core/money.rs` | `random fares and offers: each side gets its exact share`; `properties.rs` |
+| I-16 | **Ride payees**: a stranger can push a payout only to the side's own associated account; the side itself only to an account it owns; the vault is this ride's associated account. | rides `pay_out`, `PayOut` | `a stranger can only push money ...`; `is paid only from its own vault ...` |
+| I-17 | **One division of a disputed fare**: only a mutually accepted offer, the resolver PDA of `JURY_PROGRAM_ID`, or the fallback after 7 days. | `ResolveDispute`, `accept_offer`, `expire_dispute` | `nobody can give a verdict ...`; `without a verdict in 7 days ...` |
+| I-18 | **No ride is stuck**: every non-final state has a deadline from which anyone can move it on; before it only the two sides act, from it only the clock. | `ride-core/machine.rs` | `properties.rs`; the time tests in `rides.spec.ts` |
+| I-19 | **The shared table is the program**: `ride-core` gives every result in `core/rules/vectors.json`, which the app's TypeScript core also passes. | `ride-core/tests/vectors.rs`, `rules_table.rs` | Same |
+| I-20 | **The admin cannot touch a booked ride**, and a pause blocks `book_ride` only. | rides `AdminOnly`, `BookRide` | `no instruction lets the admin touch a ride`; `pause stops new bookings and nothing else` |
 
 ---
 
@@ -145,21 +161,27 @@ Auditors should not spend time re-reporting these; they may comment on severity 
 
 | ID | Item | Status |
 |---|---|---|
-| ADV-F-014 / K14 | Placeholder program IDs (`kC8zx...`, `kCGg...`, `kCTN...`, `kCLG...`, `kC9z...`) in `declare_id!`, `Anchor.toml` and the hard-coded `DISPUTE_PROGRAM_ID` / `ESCROW_PROGRAM_ID` byte arrays. | Open; replaced in phase 7 before the final freeze (§1.1). |
-| K15 | `Escrow.frozen` is never set (`mark_frozen` deferred); a USDC freeze on a vault is detected only off-chain. | Accepted for the pilot; CONTRACT-005. |
+| ADV-F-014 / K14 | Placeholder program IDs (`kC8zx...`, `kCGg...`, `kCTN...`, `kCLG...`, `kC9z...`, `kCG8U...`) in `declare_id!`, `Anchor.toml` and the hard-coded `DISPUTE_PROGRAM_ID` / `ESCROW_PROGRAM_ID` byte arrays. | Open; replaced in phase 7 before the final freeze (§1.1). |
+| K15 | A USDC freeze on a vault is detected only off-chain; payouts fail until the thaw and no state is lost. The unused `Escrow.frozen` flag was removed. | Accepted (`escrow-state-machine.md` §11.3). |
 | ADV-F-005 | `collateral::slash` halted; collateral can be locked during a dispute but never taken. | Accepted; Legal-review prerequisite. |
 | D7 / owner decision | 0% escrow fee; no on-chain fee path. Listing fee `LISTING_FEE_USDC_BASE` = $0.05 placeholder. | Open owner decision (fee level and recipient). |
 | K15 | Registry `active` is self-set; registry is not read by any program. | CONTRACT-005. |
 | ADV-D-002 | `AFFIRMATIVE_ACCEPT_THRESHOLD_USDC_BASE` = $50 placeholder. | Open. |
 | B3 / ruling 5 | Expo SDK 51 npm advisories allowlisted in `mobile/audit-ci.jsonc` (mobile only, out of scope). | Accepted until the Expo upgrade. |
 | B3 | `contracts/.cargo/audit.toml` ignores 19 RUSTSEC advisories, all transitive via Solana 1.18 / Anchor 0.30.1 (curve25519-dalek 3.x timing and AVX-512 issues, ed25519-dalek 1.x signing oracle, unmaintained/unsound notices). None is reachable from on-chain code by the rationale in that file. | Accepted until the Solana 2.x / Anchor 0.31+ upgrade; auditors are asked to confirm reachability. |
-| SEC-F-001..011 | New findings raised by SEC-002 (§7). | Open. |
+| RIDE-R1 | `rides::JURY_PROGRAM_ID` names no program: whoever deploys there decides disputed fares. | Open; owner decision on the jury. Tooling refuses rides outside localnet. |
+| RIDE-R2 | Without a jury, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. | Open; no real money before a verdict is possible. |
+| RIDE-R3 | `resolve_dispute` has never succeeded on-chain in a test; only its refusals and, in Rust, its split are tested. | Open until a jury program exists. |
+| RIDE-R4 | The start is the rider's signature. It does not prove that a trip took place, and rider and driver may be one person. | Accepted. |
+| SEC-F-001..011 | Findings raised by SEC-002 (§7). | Status line in §7. |
 
 ---
 
 ## 7. Findings raised by SEC-002 (pre-audit)
 
 Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005), outside SEC-002's file scope.
+
+**Status 2026-12-23.** The table keeps the original wording. Fixed by CONTRACT-005: SEC-F-001 (pause), SEC-F-002 (two-step transfer, events), SEC-F-004 (partial withdrawal), SEC-F-006 (both configs now have an admin), SEC-F-008 (`slash` accepts only the resolver PDA, and stays halted). Partly: SEC-F-003 (admin and mediator must differ; the admin still appoints instantly), SEC-F-010 (`admin.spec.ts` and `registry.spec.ts` exist; escrow still has no property tests). Accepted: SEC-F-011. Still open, as procedures: SEC-F-005, SEC-F-007, SEC-F-009.
 
 | ID | Sev (proposed) | Finding | Recommendation |
 |---|---|---|---|
@@ -179,17 +201,18 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **58 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel): escrow 21, dispute 16, marketplace 10, escrow time-gated 6, collateral 5.
-- **4 Rust unit tests**: cross-program ID consistency (2), resolver PDA off-curve, payee follows ruling.
+- **139 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 35 of the test cases for rides.
+- **36 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, and for `ride-core` the shared vectors, the rule table and random sequences of events.
+- **10 SDK integration tests** against a local validator.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.
-- Not covered: see SEC-F-010. No coverage measurement tool runs (Anchor programs; line coverage is not reported in CI).
+- Not covered: escrow property tests (SEC-F-010), a successful ride verdict (RIDE-R3). No coverage measurement tool runs (Anchor programs; line coverage is not reported in CI).
 - CI: `ci-contracts.yml` builds and runs `anchor test` on every PR since CI-002 (#37). The freeze commit must have a green run linked in the audit kick-off email.
 
 ---
 
 ## 9. What the auditors receive
 
-1. Repository access at the freeze commit, this document, `docs/architecture/escrow-state-machine.md`, `docs/security/threat-model.md`, `docs/review/2026-12-13-review.md`.
+1. Repository access at the freeze commit, this document, `docs/architecture/escrow-state-machine.md`, `docs/architecture/rides.md`, `docs/security/threat-model.md`, `docs/review/2026-12-13-review.md`.
 2. The DECISIONS entries of 2026-12-13 (resolver PDA, dispute link, listing link, no token).
 3. A green CI run at the freeze commit and the IDLs.
 4. A named technical contact and a shared channel; findings tracked as GitHub issues labelled `audit`.
@@ -212,7 +235,7 @@ Names are suggestions from public reputation in Solana/Anchor auditing. **None h
 | Halborn | Multi-chain auditor with Solana practice. |
 | Trail of Bits | General security firm with blockchain practice; useful as the second, different-style review. |
 
-Suggested process: request quotes from three; pick one Solana specialist for the pilot audit and a second, independent firm before mainnet. Typical scope for ~2,400 code lines is one to two auditor-weeks; lead times are often weeks to months, so booking should start as soon as the owner sets the budget.
+Suggested process: request quotes from three; pick one Solana specialist for the pilot audit and a second, independent firm before mainnet. The scope is now ~3,900 code lines; ask each firm for its own estimate; lead times are often weeks to months, so booking should start as soon as the owner sets the budget.
 
 ---
 

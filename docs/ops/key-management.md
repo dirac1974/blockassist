@@ -8,22 +8,24 @@
 
 ---
 
-## 1. Authority inventory (from the code at `124e011`)
+## 1. Authority inventory (revised 2026-12-23: CONTRACT-005, RIDE-002)
 
 | # | Authority | Stored in | Powers | Changed by |
 |---|---|---|---|---|
 | 1–5 | Upgrade authority of escrow, marketplace, collateral, dispute, registry | Each program's ProgramData account | Replace the program code (total control of everything the program holds); sign `initialize_config` once | `solana program set-upgrade-authority` (current authority signs) |
-| 6 | Escrow config | `EscrowConfig` `[b"config"]` | No admin field; pins the USDC mint | Program upgrade only |
-| 7 | Collateral config | `CollateralConfig` `[b"config"]` | No admin field; pins the USDC mint | Program upgrade only |
-| 8 | Dispute admin | `DisputeConfig.admin` | `set_mediator`, `set_admin` (instant, single step) | `set_admin` |
+| 6 | Escrow admin | `EscrowConfig.admin` | Pause new escrows; hand over the role | `propose_admin`, then `accept_admin` |
+| 7 | Collateral admin | `CollateralConfig.admin` | Pause deposits; hand over the role | Same |
+| 8 | Dispute admin | `DisputeConfig.admin` | `set_mediator` (instant); pause new cases; hand over the role | Same |
 | 9 | Dispute mediator | `DisputeConfig.mediator` | `rule` on every open case (winner gets the full escrow and the bond) | `set_mediator` (admin) |
-| 10 | Marketplace admin | `MarketplaceConfig.admin` | `set_fee_treasury`, `set_admin` | `set_admin` |
+| 10 | Marketplace admin | `MarketplaceConfig.admin` | `set_fee_treasury`; pause listings; hand over the role | Same |
 | 11 | Fee treasury | `MarketplaceConfig.fee_treasury` (owner of a USDC token account) | Receives forfeited listing fees | `set_fee_treasury` (admin) |
 | — | Resolver PDA | Derived `[b"resolver"]` under the dispute program | Settles disputed escrows, locks collateral | Nobody: no private key exists; changes only with dispute program code |
 | — | Deployer key | Temporary hot key | Pays for and writes the first deployment | Discarded after the authority transfer |
 | — | Program address keypairs (`target/deploy/*-keypair.json`) | Build machine | Needed only to create the program at that address on first deploy | Kept offline after deploy; never committed (`target/` is gitignored) |
 
-The registry has no config and no admin.
+The USDC mint in every config is pinned at initialisation; only a program upgrade can change it. The registry has no config and no admin.
+
+The rides program has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings, hand over the role), but it runs on localnet only. Its verdicts come from the reserved jury ID, which has no program and no key: **whoever deploys there decides every ride dispute** (`docs/architecture/rides.md` §7). Do not create or hand out a key for it before the owner has decided on the jury.
 
 ---
 
@@ -33,8 +35,8 @@ Separate multisigs by blast radius and by how fast each must be able to act. All
 
 | Multisig | Vault (index 0) holds | Threshold devnet | Threshold mainnet / pilot | Time lock devnet | Time lock mainnet / pilot | Why |
 |---|---|---|---|---|---|---|
-| **MS-UPGRADE** | Upgrade authority of all 5 programs | 2-of-3 | **3-of-5** | 0–10 min (rehearsal) | **48 h** (24 h minimum while SEC-F-001 is open) | Total control; the time lock gives users and monitors time to react to a hostile or mistaken upgrade. |
-| **MS-ADMIN** | Dispute admin, marketplace admin | 2-of-3 | **3-of-5** | 0 | **0–1 h** | Must be able to replace a compromised mediator fast; a long time lock here would leave a hostile mediator ruling. |
+| **MS-UPGRADE** | Upgrade authority of all 5 deployed programs | 2-of-3 | **3-of-5** | 0–10 min (rehearsal) | **48 h** (24 h minimum for the pilot) | Total control; the time lock gives users and monitors time to react to a hostile or mistaken upgrade. |
+| **MS-ADMIN** | Escrow, collateral, dispute and marketplace admin | 2-of-3 | **3-of-5** | 0 | **0–1 h** | Must be able to replace a compromised mediator fast; a long time lock here would leave a hostile mediator ruling. |
 | **MS-TREASURY** | Fee treasury (owner of the USDC account); bug-bounty pool; future fee recipient | 2-of-3 | **2-of-3** | 0 | 0 | Small balances in the pilot (listing-fee forfeits); spending needs two people. |
 | **MS-MEDIATOR** (option B, §4) | Dispute mediator | 2-of-3 | **2-of-3** | 0 | 0 | Rulings must happen within the 14-day window; two people agree on each ruling. |
 
@@ -89,7 +91,7 @@ Recommendation: **B for the real-funds pilot**; A is acceptable on devnet and fo
 |---|---|---|
 | Multisig member | Signer leaves, device lost or suspected compromised, and at least yearly | Squads config transaction: add new member, remove old member, keep threshold (runbook §7). Never lower the threshold to rotate. |
 | Mediator | Mediator change, suspected compromise, or yearly | MS-ADMIN proposes `set_mediator` (runbook §6.3). |
-| Admin | Moving to a new multisig | Prove the new vault is controlled (a tiny SOL transfer out of it), then MS-ADMIN proposes `set_admin` with a second person checking the address (single step, SEC-F-002). |
+| Admin | Moving to a new multisig | Prove the new vault is controlled (a tiny SOL transfer out of it), then MS-ADMIN executes `propose_admin` for each program and the new vault executes `accept_admin`. Until it accepts, the old admin stays in charge and can propose again. |
 | Fee treasury | Moving to a new multisig | MS-ADMIN proposes `set_fee_treasury`; the new vault's USDC token account must exist first. |
 | Upgrade authority | Moving to a new multisig | MS-UPGRADE proposes the `SetAuthority` loader instruction for each program (Squads program-upgrade UI or CLI). |
 | Deployer key | After every deployment | Sweep remaining SOL to MS-TREASURY, then discard. |
@@ -118,7 +120,8 @@ Detailed playbooks are in `docs/ops/multisig-runbook.md` §9.
 ## 7. Monitoring (what must alert)
 
 - Any change to a program's ProgramData (new deployment slot) or upgrade authority.
-- Any `MediatorChanged` event; any write to a config PDA (data hash changes, which also catches `set_admin` / `set_fee_treasury` that emit no event, SEC-F-002).
+- Any `MediatorChanged` event; any `AdminProposed`, `AdminChanged`, `FeeTreasuryChanged` or `PauseChanged` event; any write to a config PDA.
+- Any account at the reserved jury ID or at the rides ID on a public cluster (`scripts/devnet/verify-deploy.ts`).
 - Any new proposal, approval or execution on MS-UPGRADE and MS-ADMIN.
 - Dispute cases older than 7 days without a ruling (SEC-F-005).
 - `scripts/ops/verify-authorities.ts` run daily against mainnet with the expected values; any non-zero exit pages the Security Lead.
