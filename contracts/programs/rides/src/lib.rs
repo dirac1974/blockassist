@@ -945,6 +945,9 @@ impl From<rules::Error> for RidesError {
 }
 
 #[cfg(test)]
+mod verdict_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

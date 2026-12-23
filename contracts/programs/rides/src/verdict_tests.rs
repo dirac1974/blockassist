@@ -1,13 +1,15 @@
 //! The jury seat, called through the program's real entry point with signatures that no transaction
 //! could carry: a PDA's signature exists only inside a call from its own program, and the seat
 //! belongs to the system program, which never makes one. The runtime is replaced by a fixed clock.
+//!
+//! Not in tests/: with a second test binary `anchor build` writes an IDL without address and errors.
 
 use anchor_lang::{
     prelude::*,
     solana_program::{instruction::Instruction, program_error::ProgramError, program_stubs, system_program},
     AccountSerialize, InstructionData, ToAccountMetas,
 };
-use rides::{Ride, RideState, RidesError, BASE_UNITS_PER_CENT, JURY_PROGRAM_ID, RESOLVER_SEED, RIDE_SEED};
+use crate::{Ride, RideState, RidesError, BASE_UNITS_PER_CENT, JURY_PROGRAM_ID, RESOLVER_SEED, RIDE_SEED};
 use std::sync::Once;
 
 const NOW: i64 = 1_800_000_000;
@@ -24,7 +26,7 @@ impl program_stubs::SyscallStubs for Runtime {
     }
     // The only call made here is the program's own event.
     fn sol_invoke_signed(&self, ix: &Instruction, _: &[AccountInfo], _: &[&[&[u8]]]) -> anchor_lang::solana_program::entrypoint::ProgramResult {
-        assert_eq!(ix.program_id, rides::ID);
+        assert_eq!(ix.program_id, crate::ID);
         Ok(())
     }
 }
@@ -32,7 +34,7 @@ impl program_stubs::SyscallStubs for Runtime {
 fn account(key: Pubkey, signer: bool, data: Vec<u8>) -> AccountInfo<'static> {
     let key = Box::leak(Box::new(key));
     let lamports = Box::leak(Box::new(1_000_000_000));
-    AccountInfo::new(key, signer, !data.is_empty(), lamports, Vec::leak(data), &rides::ID, false, 0)
+    AccountInfo::new(key, signer, !data.is_empty(), lamports, Vec::leak(data), &crate::ID, false, 0)
 }
 
 fn resolver_of(program: &Pubkey) -> Pubkey {
@@ -41,9 +43,9 @@ fn resolver_of(program: &Pubkey) -> Pubkey {
 
 fn disputed_ride() -> (Pubkey, Ride) {
     let (rider, ride_id) = (Pubkey::new_unique(), [7; 32]);
-    let (key, bump) = Pubkey::find_program_address(&[RIDE_SEED, rider.as_ref(), &ride_id], &rides::ID);
+    let (key, bump) = Pubkey::find_program_address(&[RIDE_SEED, rider.as_ref(), &ride_id], &crate::ID);
     let ride = Ride {
-        version: rides::RIDE_VERSION,
+        version: crate::RIDE_VERSION,
         rider,
         driver: Pubkey::new_unique(),
         payer: rider,
@@ -80,14 +82,14 @@ fn verdict(resolver: Pubkey, rider_bps: u16, disputed_at: i64) -> std::result::R
     let (key, ride) = disputed_ride();
     let mut data = Vec::new();
     ride.try_serialize(&mut data).unwrap();
-    let event_authority = Pubkey::find_program_address(&[b"__event_authority"], &rides::ID).0;
-    let metas = rides::accounts::ResolveDispute { resolver, ride: key, event_authority, program: rides::ID }.to_account_metas(None);
+    let event_authority = Pubkey::find_program_address(&[b"__event_authority"], &crate::ID).0;
+    let metas = crate::accounts::ResolveDispute { resolver, ride: key, event_authority, program: crate::ID }.to_account_metas(None);
     let infos: Vec<AccountInfo> =
         metas.iter().map(|meta| account(meta.pubkey, meta.is_signer, if meta.pubkey == key { data.clone() } else { vec![] })).collect();
     let infos: &'static [AccountInfo<'static>] = Vec::leak(infos);
     assert!(infos[0].is_signer);
 
-    match rides::entry(&rides::ID, infos, &rides::instruction::ResolveDispute { rider_bps, disputed_at }.data()) {
+    match crate::entry(&crate::ID, infos, &crate::instruction::ResolveDispute { rider_bps, disputed_at }.data()) {
         Ok(()) => Ok(Ride::try_deserialize(&mut &infos[1].data.borrow()[..]).unwrap()),
         Err(ProgramError::Custom(code)) => Err(code),
         Err(other) => panic!("{other:?}"),
@@ -104,7 +106,7 @@ fn the_signed_resolver_of_any_other_program_is_refused() {
     let wrong_seeds = u32::from(ErrorCode::ConstraintSeeds);
     // The last one is the placeholder used before: an ordinary key that somebody might have held.
     let placeholder = "kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ".parse().unwrap();
-    let programs = [rides::ID, Pubkey::new_unique(), placeholder];
+    let programs = [crate::ID, Pubkey::new_unique(), placeholder];
     for program in programs {
         assert_eq!(verdict(resolver_of(&program), 5_000, DISPUTED_AT).err(), Some(wrong_seeds), "{program}");
     }
