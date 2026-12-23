@@ -6,3 +6,4 @@ e2e/shots/
 *.log
 ios/
 android/
+.vitest/

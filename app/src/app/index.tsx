@@ -1,17 +1,11 @@
-import { Redirect, type Href } from 'expo-router';
-import type { Role } from '@blockassist/core';
+import { Redirect } from 'expo-router';
+import { useActiveRide, useMe } from '@/state';
 
-interface Gate { onboarded: boolean; activeRideId: string | null; mode: Role }
-
-// Until the services are connected: a first visit.
-const gate: Gate = { onboarded: false, activeRideId: null, mode: 'rider' };
-
+/** Decides where a person lands: first visit, a ride under way, or the start page of their side. */
 export default function Index() {
-  return <Redirect href={next(gate)} />;
-}
-
-function next({ onboarded, activeRideId, mode }: Gate): Href {
-  if (!onboarded) return '/welcome';
-  if (mode === 'driver') return '/drive';
-  return activeRideId ? { pathname: '/ride/live/[id]', params: { id: activeRideId } } : '/ride';
+  const me = useMe();
+  const riding = useActiveRide('rider');
+  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (me.mode === 'driver') return <Redirect href="/drive" />;
+  return riding ? <Redirect href={{ pathname: '/ride/live/[id]', params: { id: riding.id } }} /> : <Redirect href="/ride" />;
 }

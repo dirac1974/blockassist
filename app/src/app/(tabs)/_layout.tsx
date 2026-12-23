@@ -1,8 +1,9 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { router, useSegments } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Role } from '@blockassist/core';
+import { useMe } from '@/state';
 import { TabBar, useTheme } from '@/ui';
 import { TAB_SETS } from '@/ui/TabBar';
 import { InTabs, TabBarSpace } from '@/ui/Screen';
@@ -10,13 +11,13 @@ import { InTabs, TabBarSpace } from '@/ui/Screen';
 // The router shows only the pages named here; both sets, because a person can switch to driving.
 const TAB_ROUTES = [...new Set([...TAB_SETS.rider, ...TAB_SETS.driver].map((tab) => tab.route))];
 
-/** Until the account is connected: the last ride or drive page opened decides which tabs show. */
+/** An opened rider or driver page decides which tabs show; on Me, the person's own side does. */
 function useMode(): Role {
   const section = (useSegments() as string[])[1];
-  const [mode, setMode] = useState<Role>(section === 'drive' ? 'driver' : 'rider');
-  const seen: Role | null = section === 'drive' ? 'driver' : section === 'ride' || section === 'rides' ? 'rider' : null;
-  useEffect(() => { if (seen) setMode(seen); }, [seen]);
-  return seen ?? mode;
+  const me = useMe();
+  if (section === 'drive') return 'driver';
+  if (section === 'ride' || section === 'rides') return 'rider';
+  return me?.mode ?? 'rider';
 }
 
 export default function TabsLayout() {

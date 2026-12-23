@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LanguageProvider, useLanguage, useT, type Lang } from '@/i18n';
+import { ServicesProvider, useServices } from '@/state';
 import { Announcer, Button, PracticeRibbon, Text, ThemeProvider, useTheme } from '@/ui';
 import { useAppFonts } from '@/ui/fonts';
 import { Opening } from '@/ui/Opening';
@@ -17,8 +18,6 @@ import { useWebStyles } from '@/ui/webStyles';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Until the services are connected: this build is always practice mode.
-const PRACTICE = true;
 const LANGUAGE_KEY = 'blockassist.language';
 
 export default function RootLayout() {
@@ -30,7 +29,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <LanguageProvider lang={lang} onChange={setLang}>
-        <Shell fontsLoaded={fonts === 'ready'} />
+        <ServicesProvider fallback={isWeb ? <Opening /> : null}>
+          <Shell fontsLoaded={fonts === 'ready'} />
+        </ServicesProvider>
       </LanguageProvider>
     </SafeAreaProvider>
   );
@@ -38,8 +39,9 @@ export default function RootLayout() {
 
 function Shell({ fontsLoaded }: { fontsLoaded: boolean }) {
   const insets = useSafeAreaInsets();
+  const { practice } = useServices().network.capabilities();
   return (
-    <ThemeProvider fontsLoaded={fontsLoaded} practice={PRACTICE} topInset={PRACTICE ? 0 : insets.top}>
+    <ThemeProvider fontsLoaded={fontsLoaded} practice={practice} topInset={practice ? 0 : insets.top}>
       <Pages topInset={insets.top} />
     </ThemeProvider>
   );
