@@ -23,9 +23,10 @@ export interface RideNetwork {
   book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string; pickupMinutes: number }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
   concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
-  ride(rideId: string): Ride | null; // like every ride here, without who the reviewers are, and without `problem` if the other person asked for safety help
+  /** Like every ride here: what this side may see of it (`viewFor`), and without who the reviewers are. */
+  ride(rideId: string): Ride | null;
   myRides(role: Role): Ride[]; // newest first
-  activeRide(role: Role): Ride | null;
+  activeRide(role: Role): Ride | null; // until the trip has ended, also if it is on hold for safety since somebody was in the car
   riderPin(rideId: string): string | null; // the rider's phone only
   driverPosition(rideId: string): { at: LngLat; bearing: number; etaSeconds: number } | null;
   subscribe(cb: () => void): Unsubscribe; // any change; read through the getters above

@@ -36,6 +36,7 @@ function check(s: SimServices, last: { now: number; seen: Map<string, string> })
         expect(r.stateDeadlineAt).toBeGreaterThanOrEqual(now);
         expect(r.stateDeadlineAt! - now).toBeLessThanOrEqual(7 * DAY);
       }
+      expect(r.held === null).toBe(r.state !== 'safety_hold');
       if (r.driver && r.needs.wheelchair) expect(r.driver.car.wheelchairReady).toBe(true);
       if (r.state === 'on_the_way' || r.state === 'in_trip') expect(s.network.driverPosition(r.id)!.at.every(Number.isFinite)).toBe(true);
     }
@@ -114,7 +115,10 @@ describe('two weeks of random use', () => {
       s.practice!.setSpeed(60);
       await pass((10 * DAY) / 60);
       check(s, last);
-      for (const role of ['rider', 'driver'] as const) for (const r of s.network.myRides(role)) expect(OVER).toContain(r.state);
+      for (const role of ['rider', 'driver'] as const) {
+        for (const r of s.network.myRides(role)) expect(OVER).toContain(r.state);
+        expect(s.network.activeRide(role)).toBeNull();
+      }
     }, 60_000);
   }
 

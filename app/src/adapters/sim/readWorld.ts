@@ -1,6 +1,6 @@
 import { RULES } from '@blockassist/core';
-import type { Place, ProblemKind, RideState, Settlement } from '@blockassist/core';
-import type { Task, World } from './world';
+import type { Place, ProblemKind, Ride, RideState, Settlement } from '@blockassist/core';
+import { onTrip, type Task, type World } from './world';
 
 /**
  * Null for anything that is not a complete saved world of this version. It checks every field a screen or the rules
@@ -10,12 +10,26 @@ export function readWorld(text: string | null): World | null {
   if (!text) return null;
   try {
     const world: unknown = JSON.parse(text);
+    addNewFields(world);
     if (!isWorld(world)) return null;
     if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
     world.quotes = world.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
     return world;
   } catch {
     return null;
+  }
+}
+
+/** Rides saved by an earlier version do not have the fields that were added later. Damaged ones are left for the checks. */
+function addNewFields(world: unknown): void {
+  const { entries, desk } = world as { entries: { ride: Ride }[]; desk: { offer: { ride: Ride } | null } };
+  for (const { ride } of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
+    const { problem } = ride;
+    if (problem) problem.statementAt ??= { rider: null, driver: null };
+    // Nobody wrote down where an old hold began. From these two nothing goes on, just as it was then.
+    if (ride.held === undefined) {
+      ride.held = ride.state === 'safety_hold' && problem ? { from: ride.startedAt === null ? 'arrived' : 'ended', at: problem.reportedAt, by: problem.reportedBy } : null;
+    }
   }
 }
 
@@ -60,7 +74,7 @@ const isPanel = has({
 });
 const isProblem = has({
   kind: isOneOf(PROBLEMS), reportedBy: isRole, reportedAt: isTime, askedCents: orNull(isTime), deadlineAt: isTime,
-  statement: has({ rider: orNull(isText), driver: orNull(isText) }), suggestion: orNull(has({ ruleId: isText, refundCents: isTime })),
+  statement: has({ rider: orNull(isText), driver: orNull(isText) }), statementAt: has({ rider: orNull(isTime), driver: orNull(isTime) }), suggestion: orNull(has({ ruleId: isText, refundCents: isTime })),
   offers: (x) => isList(x, has({ by: isRole, refundCents: isTime, at: isTime })), panel: orNull(isPanel),
 });
 const isSettlement = has({
@@ -68,11 +82,14 @@ const isSettlement = has({
   votes: orMissing((x) => isList(x, isVote)), concededBy: orMissing(isRole),
 });
 
+const isState: Check = (x) => RULES.states.includes(x as string);
+const isHeld = has({ from: isState, at: isTime, by: isRole, alsoAt: orMissing(isTime) });
+
 const rideFields = has({
-  id: isText, state: (x) => RULES.states.includes(x as string), pickup: isPlace, dropoff: isPlace, route: isRoute, quote: isQuote, needs: isNeeds,
+  id: isText, state: isState, pickup: isPlace, dropoff: isPlace, route: isRoute, quote: isQuote, needs: isNeeds,
   rider: has(person), driver: orNull(isDriver), signWord: orNull(isText), promisedPickupAt: orNull(isTime), bookedAt: isTime,
   acceptedAt: orNull(isTime), arrivedAt: orNull(isTime), startedAt: orNull(isTime), endedAt: orNull(isTime), endedBy: orNull(isOneOf({ person: true, timeout: true })), endedMetersFromDropoff: orNull(isTime),
-  pinAttempts: isTime, problem: orNull(isProblem), settlement: orNull(isSettlement), stateDeadlineAt: orNull(isTime),
+  pinAttempts: isTime, problem: orNull(isProblem), held: orNull(isHeld), settlement: orNull(isSettlement), stateDeadlineAt: orNull(isTime),
   cancelledBy: orNull((x) => isRole(x) || x === 'clock'),
 });
 
@@ -87,12 +104,13 @@ const NEEDED: Record<RideState, string[]> = {
   ended: [...ENDED, 'stateDeadlineAt'],
   agreeing: [...ENDED, 'problem', 'stateDeadlineAt'],
   panel: [...ENDED, 'problem', 'stateDeadlineAt'],
-  safety_hold: [...ACCEPTED, 'problem'],
+  safety_hold: [...ACCEPTED, 'problem', 'held'],
   settled: [...ENDED, 'settlement'],
   cancelled: ['settlement'],
 };
 
 const isRide: Check = (x) => rideFields(x) && isObject(x) && NEEDED[x.state as RideState].every((field) => x[field] !== null)
+  && (x.state === 'safety_hold') === (x.held !== null) && (x.stateDeadlineAt !== null || !onTrip(x as unknown as Ride))
   && (x.state !== 'panel' || (x.problem as Loose).panel !== null);
 
 const isSketch: Check = (x) => isList(x, has({ x: isNumber, y: isNumber }));

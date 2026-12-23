@@ -169,6 +169,7 @@ describe('storage', () => {
     problem: (r) => r.problem!, statement: (r) => r.problem!.statement, settlement: (r) => r.settlement!,
   };
   const spare = ['formulaVersion', 'concededBy']; // never read, or not always there
+  const added = ['held', 'statementAt']; // missing in rides from earlier versions
   it('puts a ride aside if any one of its fields is missing or of the wrong kind', async () => {
     const storage = memoryStorage();
     const s = await onboarded({ storage });
@@ -182,7 +183,7 @@ describe('storage', () => {
     let checked = 0;
     for (const [name, part] of Object.entries(parts)) {
       for (const field of Object.keys(part(savedWorld(storage).entries[at]!.ride)).filter((f) => !spare.includes(f))) {
-        for (const wrong of [undefined, { odd: true }]) {
+        for (const wrong of added.includes(field) ? [{ odd: true }] : [undefined, { odd: true }]) {
           const world = savedWorld(storage);
           Object.assign(part(world.entries[at]!.ride), { [field]: wrong });
           expect(readWorld(JSON.stringify(world)), `${name}.${field} = ${JSON.stringify(wrong)}`).toBeNull();
@@ -191,6 +192,31 @@ describe('storage', () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it('opens rides from before holds and statements had their own fields', async () => {
+    for (const state of ['on_the_way', 'in_trip', 'ended'] as const) {
+      const storage = memoryStorage();
+      const s = await onboarded({ storage });
+      const { id } = await rideTo(s, state);
+      if (state === 'ended') await s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 100, statement: 'x' });
+      const { problem } = await s.network.act(id, { type: 'safety_report', by: 'rider' });
+      await s.saved();
+      s.stop();
+      const old = savedWorld(storage);
+      for (const e of old.entries) {
+        delete (e.ride as Partial<Ride>).held;
+        if (e.ride.problem) delete (e.ride.problem as Partial<Ride['problem'] & object>).statementAt;
+        if (e.ride.id === id) e.ride.stateDeadlineAt = null;
+      }
+      storage.data.set(STORAGE_KEY, JSON.stringify(old));
+      const again = await open({ storage });
+      const held = again.network.ride(id)!;
+      expect(held).toMatchObject({ state: 'safety_hold', held: { by: 'rider', at: problem!.reportedAt }, settlement: null, problem: { statementAt: { rider: null, driver: null } } });
+      expect(again.network.activeRide('rider')).toBeNull();
+      expect((await book(again)).state).toBe('searching');
+      again.stop();
+    }
   });
 
   it('says when nothing can be saved, and when it works again', async () => {

@@ -173,6 +173,14 @@ describe('driving', () => {
       const s = await onboarded({}, 'driver');
       const { id } = await driveTo(s, state);
       expect(await s.network.act(id, { type: 'safety_report', by: 'driver' })).toMatchObject({ state: 'safety_hold' });
+      if (state === 'in_trip') { // the rider is still in the car
+        expect(s.network.activeRide('driver')).toMatchObject({ id, state: 'safety_hold', endedAt: null });
+        expect(s.driver.lastRide()).toBeNull();
+        await pass(20 * SECOND);
+        expect(s.driver.currentOffer()).toBeNull();
+        await until(() => s.network.driverPosition(id)!.etaSeconds === 0);
+        await s.network.act(id, { type: 'end', by: 'driver' });
+      }
       expect(s.network.activeRide('driver')).toBeNull();
       expect(s.driver.lastRide()?.id).toBe(id);
       await s.driver.markSeen(id);

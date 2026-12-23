@@ -113,19 +113,24 @@ export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   resolved: [],
 });
 
-/** Changes whenever the ride moves on, including inside a panel. */
+/** Somebody is in the car. After a safety report the trip goes on, although the fare is already on hold. */
+export const onTrip = (ride: Ride): boolean => ride.state === 'in_trip' || (ride.held?.from === 'in_trip' && ride.endedAt === null);
+
+/** Changes whenever the ride moves on, including inside a panel. A safety report does not move a trip on: the car keeps driving. */
 export function stageOf(ride: Ride): string {
+  if (onTrip(ride)) return 'in_trip';
   const panel = ride.problem?.panel;
   return ride.state === 'panel' && panel ? `panel:${panel.round}:${panel.phase}` : ride.state;
 }
 
-export const RIDING = ['searching', 'on_the_way', 'arrived', 'in_trip'];
+/** From the search until the drop-off. */
+export const isRiding = (ride: Ride): boolean => ['searching', 'on_the_way', 'arrived'].includes(ride.state) || onTrip(ride);
 
 /** Whoever holds the phone. Empty before there is an account. */
 export const myId = (world: World): string => world.me?.id ?? '';
 
 export const activeEntry = (world: World, side: Role): Entry | undefined =>
-  world.entries.find((e) => e.side === side && RIDING.includes(e.ride.state));
+  world.entries.find((e) => e.side === side && isRiding(e.ride));
 
 const FULL_ROUTES = 30;
 

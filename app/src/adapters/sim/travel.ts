@@ -1,7 +1,7 @@
 import type { LngLat } from '@blockassist/core';
 import { distanceMeters, positionAlong } from '../geo/geometry';
 import type { Chance } from './chance';
-import type { Entry, Leg } from './world';
+import { onTrip, type Entry, type Leg } from './world';
 
 // How practice drives are shortened: the clock itself runs faster while a car is moving. A drive of 7 minutes takes 7
 // minutes of practice time and about 32 seconds of real time. So the minutes shown, the promise, the receipt and the
@@ -51,7 +51,7 @@ export interface Position { at: LngLat; bearing: number; etaSeconds: number }
 export function positionOf(entry: Entry, now: number): Position | null {
   const { state, pickup, route, dropoff } = entry.ride;
   if (state === 'arrived') return { at: pickup.at, bearing: positionAlong(entry.approach.points, 1)?.bearing ?? 0, etaSeconds: 0 };
-  if (!entry.leg || (state !== 'on_the_way' && state !== 'in_trip')) return null;
+  if (!entry.leg || (state !== 'on_the_way' && !onTrip(entry.ride))) return null;
   const [points, end] = state === 'on_the_way' ? [entry.approach.points, pickup.at] : [route.points, dropoff.at];
   const share = shareAt(entry.leg, now);
   const spot = positionAlong(points, share) ?? { at: end, bearing: 0 };

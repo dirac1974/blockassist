@@ -1,4 +1,4 @@
-import { RULES, pinMatches, quoteFare, signWordFor } from '@blockassist/core';
+import { RULES, pinMatches, quoteFare, signWordFor, viewFor } from '@blockassist/core';
 import type { Cents, Driver, Needs, Person, Place, Ride, Role } from '@blockassist/core';
 import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
 import { distanceMeters } from '../geo/geometry';
@@ -7,7 +7,7 @@ import type { Engine } from './engine';
 import { heard } from './people';
 import { metersLeft, positionOf } from './travel';
 import { bookedEntry, minutesUntilPickup, type Roads } from './trips';
-import { RIDING, activeEntry, myId, type Entry, type SavedQuote } from './world';
+import { activeEntry, isRiding, myId, type Entry, type SavedQuote } from './world';
 
 const TOO_CLOSE = 200; // meters
 const QUOTES_KEPT = 4;
@@ -25,11 +25,11 @@ export function meAsPerson(engine: Engine): Person {
 
 /**
  * What one of the two people on a ride may know. Neighbors stay unknown and their answers sealed; afterwards only the
- * totals are shown. After a safety report the other person learns that the ride is on hold, but not who reported it.
+ * totals are shown. `viewFor` keeps from each of them what the other one did about safety.
  */
-export function publicRide({ ride, side }: Pick<Entry, 'ride' | 'side'>): Ride {
+export function publicRide(entry: Pick<Entry, 'ride' | 'side'>): Ride {
+  const ride = viewFor(entry.ride, entry.side as Role);
   const { problem } = ride;
-  if (ride.state === 'safety_hold' && problem?.reportedBy !== side) return { ...ride, problem: null };
   if (!problem?.panel) return ride;
   const seats = problem.panel.seats.map((s, i) => ({ ...s, reviewerId: `seat-${i + 1}`, vote: null, reason: null }));
   return { ...ride, problem: { ...problem, panel: { ...problem.panel, seats } } };
@@ -232,7 +232,7 @@ export function createDriverDesk(engine: Engine): DriverDesk {
     },
     lastRide() {
       const last = mine().at(-1);
-      return last && !last.seen && !RIDING.includes(last.ride.state) ? publicRide(last) : null;
+      return last && !last.seen && !isRiding(last.ride) ? publicRide(last) : null;
     },
     async markSeen(rideId) {
       engine.change(() => {

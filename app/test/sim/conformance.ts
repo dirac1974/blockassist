@@ -14,7 +14,7 @@ export interface Harness {
   until(done: () => unknown): Promise<unknown>;
   /** The digits the rider says to this person, the driver. */
   hearNumber(rideId: string): Promise<string>;
-  /** The driver of this ride reports a safety problem. */
+  /** The driver of this ride, also a rider's trip under way, reports a safety problem. */
   otherAsksForSafety(rideId: string): Promise<Services>;
   /** The same person after closing and opening the app. */
   reopen(): Promise<Services>;
@@ -158,6 +158,36 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
         expect(ride.state).toBe('safety_hold');
         expect(JSON.stringify(ride)).not.toMatch(/reportedBy|unsafe|reportedAt/);
       }
+    });
+
+    it('lets a trip go on after a safety report, and is over with it when the car has arrived', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const { id } = await rideTo(x, 'in_trip');
+      await network.act(id, { type: 'safety_report', by: 'rider' });
+      expect(network.activeRide('rider')).toMatchObject({ id, state: 'safety_hold', endedAt: null, held: { from: 'in_trip', by: 'rider' }, problem: { kind: 'unsafe' } });
+      const before = network.driverPosition(id)!;
+      await x.until(() => network.driverPosition(id)!.etaSeconds < before.etaSeconds);
+      await network.act(id, { type: 'safety_report', by: 'rider' }); // again: no error
+      await x.until(() => network.ride(id)!.endedAt !== null);
+      expect(network.ride(id)).toMatchObject({ state: 'safety_hold', settlement: null, stateDeadlineAt: null });
+      expect(network.driverPosition(id)).toBeNull();
+      expect(network.activeRide('rider')).toBeNull();
+      expect((await book(x)).state).toBe('searching');
+    });
+
+    it('shows an ordinary trip while the person who reported is still in the car', async () => {
+      const x = await begin();
+      const { id } = await rideTo(x, 'in_trip');
+      const plain = x.services.network.ride(id)!;
+      const { network } = await x.otherAsksForSafety(id);
+      expect(network.ride(id)).toEqual(plain);
+      expect(network.activeRide('rider')).toEqual(plain);
+      expect(network.driverPosition(id)).not.toBeNull();
+      await x.until(() => network.ride(id)!.state !== 'in_trip');
+      const { state, held, endedAt, problem } = network.ride(id)!;
+      expect({ state, held, problem }).toEqual({ state: 'safety_hold', held: { from: 'in_trip', at: endedAt }, problem: null });
+      expect(network.activeRide('rider')).toBeNull();
     });
 
     it('does not say who the reviewers are', async () => {
