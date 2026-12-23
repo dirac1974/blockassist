@@ -74,7 +74,11 @@ export default function OrderDetail(): JSX.Element {
     async () => (o?.status === 'disputed' ? hasOpenCase(session.data, escrow) : false),
     `case:${escrow}:${o?.status ?? ''}:${order.loading}`,
   );
-  const notes = useResource(async () => (o ? fetchOrderNotes(session.data, o.orderIdHex) : null), `notes:${o?.orderIdHex ?? ''}`);
+  // The backend shows the notes to the assistant only from acceptance until the order ends, so ask again on every reload.
+  const notes = useResource(
+    async () => (o ? fetchOrderNotes(session.data, o.orderIdHex) : null),
+    `notes:${o?.orderIdHex ?? ''}:${o?.status ?? ''}:${order.loading}`,
+  );
 
   const { reload } = order;
   useEffect(() => subscribeOrder(session.data, escrow, reload), [session.data, escrow, reload]);
@@ -117,6 +121,9 @@ export default function OrderDetail(): JSX.Element {
         <Row label="Updated" value={o.updatedAt ? timeAgo(o.updatedAt) : '—'} />
         <Row label="Source" value={o.source === 'supabase' ? 'backend mirror (live)' : 'on-chain'} />
         {notes.data ? <Text style={styles.description}>{notes.data}</Text> : null}
+        {role === 'assistant' && o.status === 'funded' ? (
+          <Text style={styles.description}>The customer's notes appear here after you accept the order.</Text>
+        ) : null}
       </Card>
 
       {o.status === 'awaiting_acceptance' && role === 'customer' && (

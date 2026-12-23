@@ -98,7 +98,7 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 set local role authenticated;
 select is((select count(*) from public.orders), 1::bigint, 'B sees only the order on their listing');
-select is((select count(*) from public.order_details), 1::bigint, 'B reads details of the order on their listing');
+select is((select count(*) from public.order_details), 0::bigint, 'B cannot read the order notes before accepting');
 reset role;
 
 -- Assistant D
@@ -110,7 +110,7 @@ reset role;
 -- Mediator
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000ee","role":"authenticated"}', true);
 set local role authenticated;
-select is((select count(*) from storage.objects where bucket_id = 'evidence'), 1::bigint, 'mediator can read evidence files');
+select is((select count(*) from storage.objects where bucket_id = 'evidence'), 0::bigint, 'mediator cannot read evidence files of an undisputed order');
 reset role;
 
 -- anon
