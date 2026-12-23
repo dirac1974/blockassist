@@ -10,7 +10,7 @@ import type { Script, Sim } from './sim';
 import { createSaver, type KeyValueStorage } from './storage';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
-import { activeEntry, freshWorld, readWorld, stageOf, trim, type Entry, type World } from './world';
+import { activeEntry, freshWorld, readWorld, stageOf, trim, type Entry } from './world';
 
 export const STORAGE_KEY = 'blockassist.practice';
 const SECOND = 1000;

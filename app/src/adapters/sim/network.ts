@@ -1,5 +1,5 @@
 import { RULES, pinMatches, quoteFare, signWordFor } from '@blockassist/core';
-import type { Cents, Driver, Needs, Person, Place, Ride, Role } from '@blockassist/core';
+import type { Cents, Driver, Needs, Person, Place, Ride } from '@blockassist/core';
 import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
 import { inServiceArea } from '../geo/area';
 import { distanceMeters } from '../geo/geometry';

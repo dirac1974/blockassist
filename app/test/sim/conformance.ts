@@ -1,0 +1,176 @@
+import { availableActions } from '@blockassist/core';
+import type { Needs, Place, Ride, RideState, Role } from '@blockassist/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Services } from '../../src/ports';
+
+/**
+ * What every set of adapters must do, whatever is behind it. A live adapter runs the same tests by giving a harness
+ * whose other side (drivers, riders, neighbors) is played by helpers.
+ */
+export interface Harness {
+  services: Services; // a person who has finished the welcome and has no rides
+  trip: { pickup: Place; dropoff: Place };
+  /** Lets time pass until `done`, or fails. */
+  until(done: () => unknown): Promise<unknown>;
+  /** The digits the rider says to this person, the driver. */
+  hearNumber(rideId: string): Promise<string>;
+  /** The same person after closing and opening the app. */
+  reopen(): Promise<Services>;
+  close(): void;
+}
+
+const NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
+
+export function describeServices(name: string, start: () => Promise<Harness>): void {
+  describe(`${name} keeps the promises of the ports`, () => {
+    let h: Harness | null = null;
+    afterEach(() => { h?.close(); h = null; });
+    const begin = async () => (h = await start());
+
+    const book = async ({ services: s, trip }: Harness): Promise<Ride> => {
+      const { quote } = await s.network.quote(trip.pickup, trip.dropoff, NEEDS);
+      return s.network.book({ ...trip, needs: NEEDS, quoteId: quote.id });
+    };
+    const reach = (x: Harness, id: string, state: RideState) => x.until(() => x.services.network.ride(id)?.state === state);
+    const rideTo = async (x: Harness, state: RideState): Promise<Ride> => {
+      const { id } = await book(x);
+      for (const step of ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended'] as const) {
+        await reach(x, id, step);
+        if (step === state) break;
+      }
+      return x.services.network.ride(id)!;
+    };
+
+    it('gives a price whose lines add up, and books at exactly that price', async () => {
+      const x = await begin();
+      const { quote, route, pickupMinutes } = await x.services.network.quote(x.trip.pickup, x.trip.dropoff, NEEDS);
+      expect(quote.lines.reduce((sum, l) => sum + l.cents, 0)).toBe(quote.totalCents);
+      expect(route.points.length).toBeGreaterThanOrEqual(2);
+      expect(pickupMinutes).toBeGreaterThan(0);
+      const ride = await x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: quote.id });
+      expect(ride).toMatchObject({ state: 'searching', quote, needs: NEEDS, settlement: null });
+      expect(x.services.network.ride(ride.id)).toEqual(ride);
+    });
+
+    it('refuses an unknown price and a second ride at the same time', async () => {
+      const x = await begin();
+      await expect(x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: 'nothing' })).rejects.toMatchObject({ code: 'price_gone' });
+      await book(x);
+      await expect(book(x)).rejects.toMatchObject({ code: 'already_active' });
+    });
+
+    it('takes a rider all the way, and tells listeners about each step', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const seen = new Set<string>();
+      const off = network.subscribe(() => { const r = network.myRides('rider')[0]; if (r) seen.add(r.state); });
+      const { id, quote } = await rideTo(x, 'ended');
+      const paid = await network.act(id, { type: 'all_good', by: 'rider' });
+      expect([...seen]).toEqual(['searching', 'on_the_way', 'arrived', 'in_trip', 'ended', 'settled']);
+      expect(paid.settlement).toMatchObject({ how: 'all_good', refundCents: 0, driverCents: quote.totalCents });
+      off();
+      seen.clear();
+      await book(x);
+      expect(seen.size).toBe(0);
+    });
+
+    it('shows the number only to the rider and only while the driver is there', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const { id } = await rideTo(x, 'on_the_way');
+      expect(network.riderPin(id)).toBeNull();
+      await reach(x, id, 'arrived');
+      expect(network.riderPin(id)).toMatch(/^\d{4}$/);
+      await reach(x, id, 'in_trip');
+      expect(network.riderPin(id)).toBeNull();
+    });
+
+    it('knows where the car is only while it matters', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const { id } = await book(x);
+      expect(network.driverPosition(id)).toBeNull();
+      await reach(x, id, 'on_the_way');
+      const position = network.driverPosition(id)!;
+      expect(position.etaSeconds).toBeGreaterThan(0);
+      expect(position.bearing).toBeGreaterThanOrEqual(0);
+      expect(position.bearing).toBeLessThanOrEqual(360);
+      await reach(x, id, 'ended');
+      expect(network.driverPosition(id)).toBeNull();
+    });
+
+    it('allows exactly what the rules allow', async () => {
+      const x = await begin();
+      const { network } = x.services;
+      const { id, bookedAt } = await book(x);
+      expect(availableActions(network.ride(id)!, 'rider', bookedAt)).toEqual(['cancel']);
+      await expect(network.act(id, { type: 'all_good', by: 'rider' })).rejects.toMatchObject({ code: 'not_allowed_now' });
+      await expect(network.act(id, { type: 'cancel', by: 'driver' })).rejects.toMatchObject({ code: 'wrong_person' });
+      await expect(network.act('nothing', { type: 'cancel', by: 'rider' })).rejects.toMatchObject({ code: 'not_found' });
+      expect(await network.act(id, { type: 'cancel', by: 'rider' })).toMatchObject({ state: 'cancelled', settlement: { driverCents: 0 } });
+      expect(network.activeRide('rider')).toBeNull();
+      expect(network.ride('nothing')).toBeNull();
+    });
+
+    it('takes a driver from the offer to the earnings', async () => {
+      const x = await begin();
+      const { driver, network } = x.services;
+      await expect(driver.acceptOffer()).rejects.toMatchObject({ code: 'offer_gone' });
+      await driver.setOnline(true);
+      await x.until(() => driver.currentOffer());
+      const { id, quote } = await driver.acceptOffer();
+      expect(network.activeRide('driver')?.id).toBe(id);
+      expect(driver.currentOffer()).toBeNull();
+      await network.act(id, { type: 'driver_arrives', by: 'driver' });
+      expect(network.riderPin(id)).toBeNull();
+      const digits = await x.hearNumber(id);
+      const wrong = digits === '1357' ? '1358' : '1357';
+      expect(await driver.tryPin(id, wrong)).toEqual({ ok: false, attemptsLeft: 4 });
+      expect(await driver.tryPin(id, digits)).toMatchObject({ ok: true });
+      expect((await network.act(id, { type: 'end', by: 'driver' })).state).toBe('ended');
+      expect(driver.earnings()).toMatchObject({ yoursNowCents: 0, arrivingCents: quote.totalCents, rides: [{ id }] });
+    });
+
+    it('holds a safety report back from everybody', async () => {
+      const x = await begin();
+      const { id } = await rideTo(x, 'on_the_way');
+      const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
+      expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { panel: null } });
+    });
+
+    it('lets a neighbor answer a case once, or step aside', async () => {
+      const x = await begin();
+      const { review } = x.services;
+      const waiting = () => review.cases().filter((c) => c.myVote === null && !c.result);
+      await x.until(() => waiting().length > 0);
+      const [first] = waiting();
+      expect(Object.keys(first!).sort()).toEqual(['actual', 'askedCents', 'closesAt', 'fareCents', 'id', 'kind', 'myVote', 'offeredCents', 'planned', 'result', 'sketch', 'statements', 'when']);
+      for (const { x: across, y: down } of first!.sketch) expect(Math.min(across, down) >= 0 && Math.max(across, down) <= 1).toBe(true);
+      await review.vote(first!.id, 2500, null);
+      expect(review.credits()).toBe(100);
+      await expect(review.vote(first!.id, 2500, null)).rejects.toMatchObject({ code: 'already_voted' });
+      await x.until(() => waiting().length > 0);
+      const other = waiting()[0]!.id;
+      await review.recuse(other);
+      expect(review.cases().some((c) => c.id === other)).toBe(false);
+    });
+
+    it('remembers after closing the app', async () => {
+      const x = await begin();
+      await x.services.account.update({ firstName: 'Bea', needs: { ...NEEDS, walker: true } });
+      const { id } = await rideTo(x, 'on_the_way');
+      const before = x.services.network.ride(id);
+      const again = await x.reopen();
+      expect(again.network.ride(id)).toEqual(before);
+      expect(again.network.activeRide('rider' satisfies Role)?.id).toBe(id);
+      expect(again.account.me()).toMatchObject({ firstName: 'Bea', needs: { walker: true }, onboarded: true });
+    });
+
+    it('is honest about what it is', async () => {
+      const { services } = await begin();
+      const { practice } = services.network.capabilities();
+      expect(practice).toBe(services.practice !== null);
+      if (practice) expect(services.review.community().simulated).toBe(true);
+    });
+  });
+}
