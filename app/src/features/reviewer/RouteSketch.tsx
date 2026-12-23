@@ -1,40 +1,62 @@
 import { View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { useT } from '@/i18n';
 import { Text, radius, space, useTheme } from '@/ui';
+import { layoutSketch, pathOf, type Point } from './sketchLayout';
 
-const SIZE = 320;
-const EDGE = 44;
+const DASHES = [13, 10];
 
-/** The shape of the ride only: no streets, no names, no north. */
-export function RouteSketch({ points }: { points: readonly { x: number; y: number }[] }) {
-  const { c } = useTheme();
+/** The shape of the ride only: no streets, no names, no north. Both lines share one frame; where the car kept to the plan, its line covers the plan. */
+export function RouteSketch({ points, planned = [] }: { points: readonly Point[]; planned?: readonly Point[] }) {
+  const { c, font, textScale } = useTheme();
   const t = useT('reviewer');
   if (points.length < 2) return <Text>{t('read.noSketch')}</Text>;
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  // Crop the empty bands of a long, thin route so the line stays large.
-  const wide = Math.max(...xs) - Math.min(...xs) || 1;
-  const high = Math.max(...ys) - Math.min(...ys);
-  const scale = Math.min((SIZE - EDGE * 2) / wide, (200 - EDGE) / (high || 0.01));
-  const height = Math.max(110, high * scale + EDGE * 2);
-  const left = (SIZE - wide * scale) / 2;
-  const at = points.map((p) => ({ x: left + (p.x - Math.min(...xs)) * scale, y: (height - high * scale) / 2 + (p.y - Math.min(...ys)) * scale }));
-  const line = at.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
-  const end = at.at(-1)!;
-  const before = at.at(-2)!;
-  const turn = (Math.atan2(end.y - before.y, end.x - before.x) * 180) / Math.PI;
+  const asPlanned = pathOf(points) === pathOf(planned); // one line then, and words instead of a second one
+  const both = planned.length >= 2 && !asPlanned;
+  const letters = 19 * Math.min(1.4, Math.max(1, textScale));
+  const words = [t('read.start'), t('read.end')] as const;
+  const { width, height, driven, plan, start, tip, turn, labels } = layoutSketch(points, both ? planned : [], words, letters);
+  const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
     <View style={{ gap: space.sm }}>
-      <View role="img" aria-label={t('read.sketchAlt')} style={{ borderRadius: radius.control, borderWidth: 2, borderColor: c.line, backgroundColor: c.land, overflow: 'hidden' }}>
-        <Svg width="100%" style={{ aspectRatio: SIZE / height }} viewBox={`0 0 ${SIZE} ${height}`} aria-hidden>
-          <Path d={line} fill="none" stroke={c.panel} strokeWidth={15} strokeLinecap="round" strokeLinejoin="round" />
-          <Path d={line} fill="none" stroke={c.route} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx={at[0]!.x} cy={at[0]!.y} r={10} fill={c.panel} stroke={c.route} strokeWidth={6} />
-          <Path d="M-6 -15L16 0L-6 15z" fill={c.route} stroke={c.panel} strokeWidth={3} strokeLinejoin="round" transform={`translate(${end.x} ${end.y}) rotate(${turn})`} />
+      <View role="img" aria-label={both ? t('read.sketchAltBoth') : t('read.sketchAlt')} style={{ borderRadius: radius.control, borderWidth: 2, borderColor: c.line, backgroundColor: c.land, overflow: 'hidden' }}>
+        <Svg width="100%" style={{ aspectRatio: width / height }} viewBox={`0 0 ${width} ${height}`} aria-hidden>
+          {both ? <Path {...line} d={pathOf(plan)} stroke={c.panel} strokeWidth={9} /> : null}
+          {both ? <Path {...line} strokeLinecap="butt" d={pathOf(plan)} stroke={c.ink} strokeWidth={4} strokeDasharray={DASHES} /> : null}
+          <Path {...line} d={pathOf(driven)} stroke={c.panel} strokeWidth={14} />
+          <Path {...line} d={pathOf(driven)} stroke={c.route} strokeWidth={7} />
+          <Circle cx={start.x} cy={start.y} r={9} fill={c.panel} stroke={c.route} strokeWidth={6} />
+          <Path d="M0 0L-28 -15L-21 0L-28 15Z" fill={c.route} stroke={c.panel} strokeWidth={2.5} strokeLinejoin="round" transform={`translate(${tip.x} ${tip.y}) rotate(${turn})`} />
+          {labels.map(({ text, x, y }) => {
+            const word = { x, y, fontSize: letters, fontFamily: font('textBold').fontFamily, textAnchor: 'middle' } as const;
+            return (
+              <G key={text}>
+                <SvgText {...word} fill={c.land} stroke={c.land} strokeWidth={5} strokeLinejoin="round">{text}</SvgText>
+                <SvgText {...word} fill={c.ink}>{text}</SvgText>
+              </G>
+            );
+          })}
         </Svg>
       </View>
+      {both ? (
+        <View style={{ gap: space.xs }}>
+          <Key text={t('read.driven')} color={c.route} width={7} />
+          <Key text={t('read.plannedWay')} color={c.ink} width={4} dashed />
+        </View>
+      ) : null}
+      {asPlanned ? <Text>{t('read.asPlanned')}</Text> : null}
       <Text variant="small" tone="soft">{t('read.sketchNote')}</Text>
+    </View>
+  );
+}
+
+function Key({ text, color, width, dashed = false }: { text: string; color: string; width: number; dashed?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Svg width={46} height={16} aria-hidden style={{ flexShrink: 0 }}>
+        <Path d="M4 8H42" stroke={color} strokeWidth={width} strokeLinecap={dashed ? 'butt' : 'round'} strokeDasharray={dashed ? [10, 6] : undefined} />
+      </Svg>
+      <Text variant="small" style={{ flex: 1 }}>{text}</Text>
     </View>
   );
 }

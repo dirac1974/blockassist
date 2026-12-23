@@ -3,7 +3,7 @@ import { newRide, quoteFare, step, type Driver, type Place, type Ride, type Ride
 import { translator } from '../../i18n/dictionary';
 import { problem } from '../../i18n/problem';
 import { textLink } from './callLinks';
-import { amountsToOffer, canAccept, sideOf, turnOf, wants } from './sides';
+import { amountsToOffer, canAccept, saidNo, sideOf, turnOf, wants } from './sides';
 import { newsOf } from './news';
 import { storyOf } from './storyOf';
 
@@ -75,7 +75,7 @@ describe('story', () => {
   it('follows the neighbors to the end', () => {
     const seats = ['n1', 'n2', 'n3'].map((reviewerId) => ({ reviewerId, simulated: true }));
     const asked = [report, { type: 'ask_panel', by: 'rider' }, { type: 'panel_seated', seats }] as RideEvent[];
-    expect(story(play(...asked), 'rider').slice(-3)).toEqual(['done: 3 neighbors said yes', 'now: They read both sides and decide', 'next: You both see the decision here']);
+    expect(story(play(...asked), 'rider').slice(-3)).toEqual(['done: 3 neighbors agreed to help', 'now: They read both sides and decide', 'next: You both see the decision here']);
     const votes = seats.map(({ reviewerId }): RideEvent => ({ type: 'vote', reviewerId, choice: 0, reason: null }));
     expect(story(play(...asked, ...votes), 'rider').at(-1)).toBe('done: They decided on $0.00 back');
   });
@@ -96,12 +96,27 @@ describe('spoken news', () => {
   const asked = play(report, { type: 'offer', by: 'rider', refundCents: 800 });
   const offered = play(report, { type: 'offer', by: 'rider', refundCents: 800 }, { type: 'offer', by: 'driver', refundCents: 200 });
   const both = play(report, { type: 'offer', by: 'rider', refundCents: 800 }, { type: 'offer', by: 'driver', refundCents: 200 }, { type: 'statement', by: 'driver', text: 'A road was closed.' });
-  it('tells an offer and new words, on every device', () => {
-    for (const web of [true, false]) {
-      expect(newsOf(asked, offered, 'rider', t, web)).toBe('Marisol offers $2.00 back');
-      expect(newsOf(offered, both, 'rider', t, web)).toBe('Marisol wrote: A road was closed.');
-      expect(newsOf(asked, both, 'rider', t, web)).toBe('Marisol offers $2.00 back. Marisol wrote: A road was closed.');
-    }
+  it('tells an offer and new words; where the heading is read anyway, only the words', () => {
+    expect(newsOf(asked, offered, 'rider', t, false)).toBe('Marisol offers $2.00 back');
+    expect(newsOf(asked, both, 'rider', t, false)).toBe('Marisol offers $2.00 back. Marisol wrote: A road was closed.');
+    expect(newsOf(asked, both, 'rider', t, true)).toBe('Marisol wrote: A road was closed.');
+    expect(newsOf(offered, both, 'rider', t, true)).toBe('Marisol wrote: A road was closed.');
+  });
+  it('says that the other side does not agree when they answer with words only, until you change your amount', () => {
+    const ask = { type: 'offer', by: 'rider', refundCents: 800 } as const;
+    const words = { type: 'statement', by: 'driver', text: 'A road was closed.' } as const;
+    const no = play(report, ask, words);
+    expect(newsOf(asked, no, 'rider', t, false)).toBe('Marisol does not agree. Marisol wrote: A road was closed.');
+    expect(newsOf(asked, no, 'rider', t, true)).toBe('Marisol wrote: A road was closed.');
+    expect(story(no, 'rider').slice(-3)).toEqual(['done: Marisol did not agree', 'now: Your turn: ask the neighbors, or change the amount', 'next: If you do not agree, five neighbors decide']);
+    expect(saidNo(play(report, ask, words, { ...ask, refundCents: 500 }).problem!, 'rider')).toBe(false);
+    expect(saidNo(no.problem!, 'driver')).toBe(false);
+    const driverOffer = { type: 'offer', by: 'driver', refundCents: 200 } as const;
+    expect(saidNo(play({ ...report, statement: 'We went the long way.' } as RideEvent, driverOffer).problem!, 'driver')).toBe(false);
+    expect(saidNo(play(report, driverOffer, { type: 'statement', by: 'rider', text: 'No.' }).problem!, 'driver')).toBe(true);
+  });
+  it('says in the story when nobody answered at all', () => {
+    expect(story(play(report, { type: 'ask_panel', by: 'rider' }), 'rider')).toContain('done: Marisol did not answer');
   });
   it('says nothing about what you did yourself, or when nothing changed', () => {
     expect(newsOf(asked, both, 'driver', t, false)).toBe('');

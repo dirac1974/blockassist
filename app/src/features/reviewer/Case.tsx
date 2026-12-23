@@ -1,8 +1,8 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
-import { useReviewCases } from '@/state';
+import { useMe, useReviewCases } from '@/state';
 import { Button, EmptyState, Screen } from '@/ui';
 import { CaseAnswer } from './CaseAnswer';
 import { CaseFacts } from './CaseFacts';
@@ -13,6 +13,8 @@ export default function Case() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const found = useReviewCases().find((x) => x.id === id);
   const [left, setLeft] = useState(false);
+  const me = useMe();
+  if (!me?.onboarded) return <Redirect href="/welcome" />;
   if (left) return <Closed left />;
   if (!found) return <Closed left={false} />;
   if (found.result || found.myVote !== null) return <CaseAfter item={found} />;

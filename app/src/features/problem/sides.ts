@@ -22,6 +22,13 @@ export function turnOf(problem: Problem): Role {
   return otherSide(problem.offers.at(-1)?.by ?? problem.reportedBy);
 }
 
+/** The other side had your amount in front of them and sent words instead of a yes or another amount: that is a no. */
+export function saidNo(problem: Problem, role: Role): boolean {
+  const other = otherSide(role);
+  const mine = problem.offers.at(-1)?.at ?? problem.reportedAt;
+  return turnOf(problem) === other && (problem.statementAt[other] ?? 0) > mine;
+}
+
 /** Amounts that are a real answer: more than the other side stands for, and not what you already said. */
 export function amountsToOffer(ride: Ride, role: Role): { cents: Cents; middle: boolean; bps: Bps | null }[] {
   const problem = ride.problem!;

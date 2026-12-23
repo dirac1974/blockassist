@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { choiceAmounts, formatUsd, refundFor, suggestRefund, type ProblemKind, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { Button, ChoiceGroup, List, ListRow, Notice, Screen, Section, Text, TextField, type IconName } from '@/ui';
+import { Button, ChoiceGroup, List, ListRow, Screen, Section, Text, TextField, type IconName } from '@/ui';
 import { LONGEST } from './BothSides';
 import { useRideBackground } from './useRideBackground';
 import type { Draft, Step } from './draft';
@@ -109,18 +109,21 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
       value: 0, label: t('flow.fair.note'),
       detail: role === 'rider' ? t('flow.fair.noteRider', { name }) : t('flow.fair.noteDriver', { amount: formatUsd(fare) }),
     };
-    const money = amounts.filter((a) => a.bps > 0).reverse().map((a) => ({
+    const money = amounts.filter((a) => a.bps > 0).map((a) => ({
       value: a.bps, label: t(`share.${a.bps as 2500 | 5000 | 7500 | 10000}`), amount: formatUsd(a.refundCents),
-      detail: suggestion?.refundCents === a.refundCents ? t('flow.fair.suggested') : role === 'driver' ? t('flow.fair.youKeep', { amount: formatUsd(a.driverCents) }) : undefined,
+      icon: suggestion?.refundCents === a.refundCents ? 'star' as const : undefined,
+      detail: [
+        role === 'driver' ? `${t('flow.fair.youKeep', { amount: formatUsd(a.driverCents) })}.` : '',
+        suggestion?.refundCents === a.refundCents ? t('flow.fair.suggested', { why: reasonFor(ride, suggestion.ruleId, t) }) : '',
+      ].filter(Boolean).join(' ') || undefined,
     }));
-    const options = hasNote ? money : role === 'rider' ? [...money, note] : [note, ...money.reverse()];
+    // From least to most, as neighbors see it. What the app suggests is mostly small, so it is in sight at once.
+    const options = hasNote ? money : role === 'rider' ? [...money, note] : [note, ...money];
     return (
       <Screen {...page} title={t('flow.fair.title')} footer={<Button label={t('flow.next')} disabledReason={back === null || (hasNote && back === 0) ? t('flow.fair.pick') : null} onPress={() => go('words')} />}>
-        {suggestion ? (
-          <Notice title={t('suggest.title', { amount: formatUsd(suggestion.refundCents) })}>{`${reasonFor(ride, suggestion.ruleId, t)} ${t('suggest.only')}`}</Notice>
-        ) : null}
         {role === 'driver' ? <Text variant="small">{t('flow.fair.limit')}</Text> : null}
         <ChoiceGroup label={t('flow.fair.title')} showLabel={false} value={back} onChange={(bps) => change({ back: bps })} options={options} />
+        {suggestion ? <Text variant="small">{t('suggest.only')}</Text> : null}
       </Screen>
     );
   }

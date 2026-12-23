@@ -48,7 +48,7 @@ export function CaseFacts({ item, onNext, onLeft }: { item: ReviewCase; onNext: 
           <Text variant="small" tone="soft">{t('read.phones')}</Text>
         </Section>
         <Section title={t('read.sketch')}>
-          <RouteSketch points={item.sketch} />
+          <RouteSketch points={item.sketch} planned={item.plannedSketch} />
         </Section>
         <Section title={t('leave.title')}>
           <Text>{t('leave.body')}</Text>

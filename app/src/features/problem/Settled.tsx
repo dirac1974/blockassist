@@ -6,6 +6,7 @@ import { BothSides } from './BothSides';
 import { nameOf, otherSide } from './sides';
 import { Story } from './Story';
 import { whoGaveIn } from './storyOf';
+import { phoneFact } from './suggestion';
 import { useRideBackground } from './useRideBackground';
 import { Votes } from './Votes';
 
@@ -21,9 +22,10 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
   const words = {
     agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role)) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },
     conceded: { title: whoGaveIn(ride, role, t), lead: yours },
-    panel: { title: t('result.panel'), lead: yours },
+    panel: refundCents === 0 ? { title: t('result.zero'), lead: role === 'rider' ? t('result.zeroWhy') : `${yours} ${t('result.zeroWhy')}` } : { title: t('result.panel'), lead: yours },
     fallback: { title: t('result.fallback'), lead: `${t('result.fallbackLead')} ${yours}` },
   }[how as string] ?? { title: t('result.closed'), lead: yours };
+  const fact = how === 'panel' && refundCents === 0 ? phoneFact(ride, t) : null;
   const rule = ride.startedAt === null ? t('result.ruleNotStarted') : offered ? t('result.ruleOffered', { amount }) : t('result.ruleNothing');
 
   return (
@@ -40,6 +42,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
       )}
     >
       <SplitBar fareCents={ride.quote.totalCents} refundCents={refundCents} viewer={role} />
+      {fact ? <Text>{fact}</Text> : null}
       {how === 'fallback' ? <Notice title={rule} /> : null}
       {how === 'panel' && votes ? <Votes votes={votes} fareCents={ride.quote.totalCents} /> : null}
       {how === 'panel' || how === 'fallback' ? <Text variant="bodyBold">{t('result.final')}</Text> : null}

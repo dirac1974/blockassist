@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, View, type HostInstance } from 'react-native';
 import { availableActions, formatUsd } from '@blockassist/core';
+import { tellThem } from '@/features/account/tellThem';
 import { useT } from '@/i18n';
 import { useMe, useNow, useRide, useServices } from '@/state';
 import { Button, ConfirmDialog, Notice, Screen, Section, Text, space, useTheme } from '@/ui';
@@ -20,6 +21,7 @@ export default function Safety() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const t = useT('problem');
+  const account = useT('account');
   const ride = useRide(id);
   const me = useMe();
   const now = useNow();
@@ -32,11 +34,21 @@ export default function Safety() {
   const role = ride ? sideOf(ride, me?.id) : 'rider';
   const held = ride?.state === 'safety_hold';
   // A driver can report too. Once a ride is on hold both people read the same words, so the page hints at nobody.
-  const mayReport = ride !== null && availableActions(ride, role, now).includes('safety_report');
+  const mayReport = ride !== null && availableActions(ride, role, now).includes('safety_report') && ride.held?.by !== role;
   const amount = formatUsd(ride?.quote.totalCents ?? 0);
-  const goBack = () => (held || !router.canGoBack() ? router.replace('/') : router.back());
+  // A report during the trip changes nothing in the car: the ride goes on, and so does its page.
+  const riding = ride !== null && (ride.state === 'in_trip' || (ride.held?.from === 'in_trip' && ride.endedAt === null));
+  const heldRiding = held && riding;
+  const other = ride ? nameOf(ride, otherSide(role)) : '';
+  const goBack = () => {
+    if (heldRiding) router.replace(role === 'driver' ? '/drive' : { pathname: '/ride/live/[id]', params: { id } });
+    else if (held || !router.canGoBack()) router.replace('/');
+    else router.back();
+  };
+  // What 911 asks for first, to read out. Only while the car is on its way or people are in it.
+  const tell = ride && (riding || ride.state === 'on_the_way' || ride.state === 'arrived') ? tellThem(ride, account) : null;
 
-  const safe = <Button kind="secondary" label={t('danger.back')} onPress={goBack} />;
+  const safe = <Button kind="secondary" label={heldRiding ? t('danger.backToRide') : t('danger.back')} onPress={goBack} />;
   const call = <LinkButton kind="danger" icon="phone" href={CALL_911} label={t('danger.call')} testID="call-911" />;
   // Very large text or a phone on its side: Call 911 comes above the title and nothing is pinned, so it is always in sight.
   const tight = textScale >= 1.5 || height < 560;
@@ -46,9 +58,11 @@ export default function Safety() {
       <View style={{ gap: space.sm }}>
         {tight ? <View style={{ flexDirection: 'column-reverse', gap: space.lg }}><Title>{t('danger.title')}</Title>{call}</View> : call}
         <Text variant="small">{t('danger.callNote')}</Text>
+        {tell ? <Text variant="bodyBold">{tell}</Text> : null}
+        {riding && role === 'rider' ? <Text>{account('help.getOut')}</Text> : null}
         {computer ? <Text variant="smallBold">{t('danger.computer')}</Text> : null}
       </View>
-      {held ? <Notice kind="danger" live title={t('danger.held')}>{t('danger.heldBody', { amount })}</Notice> : null}
+      {held ? <Notice kind="danger" live title={heldRiding ? t('danger.heldRiding') : t('danger.held')}>{`${heldRiding ? `${t('danger.heldQuiet', { name: other })} ` : ''}${t('danger.heldBody', { amount })}`}</Notice> : null}
       <View style={{ gap: space.sm }}>
         <LinkButton kind="secondary" icon="message" href={textLink((me?.people ?? []).map((p) => p.phone), t('danger.textWords'), isApple())} label={t('danger.text')} testID="text-people" />
         <Text variant="small">{t('danger.textNote')}</Text>
@@ -65,7 +79,7 @@ export default function Safety() {
         <ConfirmDialog
           open={asking && mayReport} // gone at once when the ride is on hold: closing later would scroll the new page
           title={t('danger.confirmTitle')}
-          body={t('danger.confirmBody', { amount, name: nameOf(ride, otherSide(role)) })}
+          body={t(riding ? 'danger.confirmRiding' : 'danger.confirmBody', { amount, name: other })}
           confirmLabel={t('danger.confirmYes')}
           cancelLabel={t('danger.confirmNo')}
           loading={busy}

@@ -51,7 +51,8 @@ function useNews(ride: Ride, role: Role): void {
   const t = useT('problem');
   const before = useRef(ride);
   useEffect(() => {
-    const news = newsOf(before.current, ride, role, t, Platform.OS === 'web');
+    const inDialog = Platform.OS === 'web' && document.querySelector('[role=dialog]') !== null; // the reader stays in it
+    const news = newsOf(before.current, ride, role, t, Platform.OS === 'web' && !inDialog);
     before.current = ride;
     if (news) announce(news);
   }, [ride, role, t]);

@@ -38,7 +38,7 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
       back={{ to: '/review' }}
       title={title}
       lead={lead}
-      footer={<Button label={t('case.toDesk')} onPress={() => router.replace('/review')} />}
+      footer={<Button label={shares('result.done')} onPress={() => router.replace('/')} />}
     >
       {result ? <SplitBar fareCents={fareCents} refundCents={result.refundCents} viewer={null} /> : null}
       {result && decided ? <Votes votes={result.votes} fareCents={fareCents} /> : null}

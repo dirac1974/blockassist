@@ -1,7 +1,8 @@
+import { Redirect } from 'expo-router';
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
-import { useReviewCases, useReviewCredits } from '@/state';
+import { useMe, useReviewCases, useReviewCredits } from '@/state';
 import { EmptyState, FactRow, List, ListRow, Screen, Section, Text } from '@/ui';
 import { useKindName } from './useKindName';
 import { useWhen } from '../problem/when';
@@ -13,6 +14,8 @@ export default function Desk() {
   const t = useT('reviewer');
   const cases = useReviewCases();
   const credits = useReviewCredits();
+  const me = useMe();
+  if (!me?.onboarded) return <Redirect href="/welcome" />;
   const waiting = cases.filter((x) => !x.result && x.myVote === null);
   const sent = cases.filter((x) => !x.result && x.myVote !== null);
   const closed = cases.filter((x) => x.result);

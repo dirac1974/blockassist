@@ -4,14 +4,14 @@ import { availableActions, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useNow } from '@/state';
 import { Button, Section, Sheet, Text, TextField, radius, space, useTheme } from '@/ui';
-import { nameOf, otherSide } from './sides';
+import { nameOf, otherSide, turnOf } from './sides';
 import { TroubleNotice } from './TroubleNotice';
 import { useAct } from './useAct';
 
 export const LONGEST = 300;
 
 /** What each side wrote. Your own words can be added or changed until the neighbors start to read. */
-export function BothSides({ ride, role }: { ride: Ride; role: Role }) {
+export function BothSides({ ride, role, onlyMine = false }: { ride: Ride; role: Role; onlyMine?: boolean }) {
   const t = useT('problem');
   const now = useNow();
   const { act, busy, trouble } = useAct(ride.id);
@@ -26,10 +26,10 @@ export function BothSides({ ride, role }: { ride: Ride; role: Role }) {
 
   const save = async () => { if (await act({ type: 'statement', by: role, text })) setOpen(false); };
   return (
-    <Section title={t('words.title')}>
+    <Section title={onlyMine ? t('words.sheet') : t('words.title')}>
       <Said who={t('words.you')} text={mine} />
       {mayWrite ? <Button kind="secondary" icon="edit" label={mine ? t('words.change') : t('words.add')} onPress={() => { setText(mine ?? ''); setOpen(true); }} /> : null}
-      <Said who={name} text={theirs} />
+      {onlyMine ? null : <Said who={name} text={theirs} />}
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
@@ -38,6 +38,7 @@ export function BothSides({ ride, role }: { ride: Ride; role: Role }) {
         footer={<Button label={t('words.save')} loading={busy} disabledReason={text.trim() ? null : t('words.empty')} onPress={() => void save()} />}
       >
         <TroubleNotice trouble={trouble} name={name} />
+        {ride.state === 'agreeing' && turnOf(ride.problem!) === role ? <Text>{t('words.meansNo', { name })}</Text> : null}
         <TextField
           multiline
           label={t('words.label')}
@@ -51,7 +52,7 @@ export function BothSides({ ride, role }: { ride: Ride; role: Role }) {
   );
 }
 
-function Said({ who, text }: { who: string; text: string | null }) {
+export function Said({ who, text }: { who: string; text: string | null }) {
   const { c } = useTheme();
   const t = useT('problem');
   return (

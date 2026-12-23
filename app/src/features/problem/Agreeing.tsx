@@ -3,11 +3,12 @@ import { View } from 'react-native';
 import { RULES, formatUsd, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Button, ConfirmDialog, Notice, Screen, SplitBar, Text } from '@/ui';
-import { BothSides } from './BothSides';
+import { BothSides, Said } from './BothSides';
 import { DangerRow } from './DangerRow';
 import { GiveIn } from './GiveIn';
 import { OfferSheet } from './OfferSheet';
-import { canAccept, nameOf, otherSide, turnOf, wants } from './sides';
+import { pageOf } from './news';
+import { canAccept, nameOf, otherSide, saidNo, turnOf, wants } from './sides';
 import { SkipWait } from './SkipWait';
 import { Story } from './Story';
 import { reasonFor } from './suggestion';
@@ -27,11 +28,11 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const [offering, setOffering] = useState(false);
   const [asking, setAsking] = useState(false);
   const [accepting, setAccepting] = useState<number | null>(null); // the amount this person saw when the question opened
-  const [sent, setSent] = useState(0); // after your own answer the page starts at its top again, where the news is
   const problem = ride.problem!;
   const fare = ride.quote.totalCents;
   const other = otherSide(role);
   const name = nameOf(ride, other);
+  const no = saidNo(problem, role);
   const myTurn = turnOf(problem) === role;
   const cents = wants(problem, myTurn ? other : role) ?? 0;
   const amount = formatUsd(cents);
@@ -41,18 +42,17 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const accept = async (seen: number) => {
     await act(canAccept(problem, role) ? { type: 'accept_offer', by: role, refundCents: seen } : { type: 'offer', by: role, refundCents: seen });
     setAccepting(null);
-    setSent((n) => n + 1);
   };
   const offer = async (refundCents: number) => {
     await act({ type: 'offer', by: role, refundCents });
     setOffering(false);
-    setSent((n) => n + 1);
   };
   const seen = accepting ?? 0;
   const deal = { amount: formatUsd(seen), rest: formatUsd(fare - seen), name };
 
-  const title = !myTurn ? t('turn.waiting', { name }) : role === 'rider' ? t('turn.offers', { name, amount }) : t('turn.asks', { name, amount });
+  const title = no ? t('turn.no', { name }) : !myTurn ? t('turn.waiting', { name }) : role === 'rider' ? t('turn.offers', { name, amount }) : t('turn.asks', { name, amount });
   const lead = myTurn ? t('turn.by', { when: until })
+    : no ? (role === 'rider' ? t('turn.noAsked', { amount, when: until }) : t('turn.noOffered', { amount, when: until }))
     : role === 'rider' ? t('turn.youAsked', { amount, name, when: until }) : t('turn.youOffered', { amount, name, when: until });
   // Said before anything else: asking the neighbors ends every offer.
   const closes = !myTurn || cents === fare ? t('ask.closes', { name }) : role === 'rider' ? t('ask.closesOffer', { name, amount }) : t('ask.closesAsk', { name, amount });
@@ -61,7 +61,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   return (
     <>
       <Screen
-        key={sent}
+        key={pageOf(ride, role)} // after every answer the page starts at its top again, where the news is
         back
         map={useRideBackground(ride, role)}
         title={title}
@@ -69,21 +69,24 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
         footer={(
           <>
             {myTurn ? <Button label={yes} onPress={() => setAccepting(cents)} /> : null}
+            {no ? <Button label={t('turn.neighbors')} onPress={() => setAsking(true)} /> : null}
             <Button kind="secondary" label={otherAmount} onPress={() => setOffering(true)} />
-            <Button kind="secondary" label={t('turn.neighbors')} onPress={() => setAsking(true)} />
+            {no ? null : <Button kind="secondary" label={t('turn.neighbors')} onPress={() => setAsking(true)} />}
           </>
         )}
       >
         <TroubleNotice trouble={trouble} name={name} />
-        <View style={{ gap: 8 }}>
-          <Text variant="bodyBold">{myTurn ? t('turn.ifYes') : t('turn.ifTheyYes', { name })}</Text>
-          <SplitBar fareCents={fare} refundCents={cents} viewer={role} />
-        </View>
-        {myTurn ? null : <SkipWait rideId={ride.id} />}
+        {no ? <Said who={name} text={problem.statement[other]} /> : (
+          <View style={{ gap: 8 }}>
+            <Text variant="bodyBold">{myTurn ? t('turn.ifYes') : t('turn.ifTheyYes', { name })}</Text>
+            <SplitBar fareCents={fare} refundCents={cents} viewer={role} />
+          </View>
+        )}
+        {myTurn || no ? null : <SkipWait rideId={ride.id} />}
         {problem.suggestion ? (
           <Notice title={t('suggest.title', { amount: formatUsd(problem.suggestion.refundCents) })}>{`${reasonFor(ride, problem.suggestion.ruleId, t)} ${t('suggest.only')}`}</Notice>
         ) : null}
-        <BothSides ride={ride} role={role} />
+        <BothSides ride={ride} role={role} onlyMine={no} />
         <Story ride={ride} role={role} />
         <GiveIn ride={ride} role={role} />
         <DangerRow rideId={ride.id} />

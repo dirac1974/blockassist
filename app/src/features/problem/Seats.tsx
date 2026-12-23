@@ -3,7 +3,7 @@ import { RULES, type Panel } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Icon, Text, radius, space, useTheme } from '@/ui';
 
-/** Five places. A green sign is a neighbor who said yes; a dashed one is still being asked. Never anything about answers. */
+/** Five places. A green sign is a neighbor who agreed to help; a dashed one is still being asked. Never anything about answers. */
 export function Seats({ panel }: { panel: Panel }) {
   const { c } = useTheme();
   const t = useT('problem');
@@ -27,7 +27,7 @@ export function Seats({ panel }: { panel: Panel }) {
           );
         })}
       </View>
-      <Text variant="bodyBold">{count === 0 ? t('panel.asking') : t('panel.seats', { count, total })}</Text>
+      <Text variant="bodyBold">{panel.phase === 'seating' ? (count === 0 ? t('panel.asking') : t('panel.seats', { count, total })) : count === total ? t('panel.allHere', { total }) : t('panel.here', { count })}</Text>
     </View>
   );
 }

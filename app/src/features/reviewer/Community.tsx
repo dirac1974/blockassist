@@ -1,8 +1,8 @@
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { useCommunity } from '@/state';
+import { useCommunity, useMe } from '@/state';
 import { Button, FactRow, List, Notice, Screen, Section, Text, radius, space, useTheme } from '@/ui';
 
 const { clocks, panel } = RULES;
@@ -13,6 +13,8 @@ const DAY = 24 * HOUR;
 export default function Community() {
   const router = useRouter();
   const t = useT('reviewer');
+  const me = useMe();
+  if (!me?.onboarded) return <Redirect href="/welcome" />;
   const hours = (seconds: number) => t('community.rule.hours', { count: seconds / HOUR });
   const limits = (['group', 'final', 'safety', 'prices'] as const).map((id) => ({ id, title: t(`community.limit.${id}`), body: t(`community.limit.${id}Body`) }));
   return (
