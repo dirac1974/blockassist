@@ -6,5 +6,5 @@ import { ListRow } from '@/ui';
 export function DangerRow({ rideId }: { rideId: string }) {
   const router = useRouter();
   const t = useT('problem');
-  return <ListRow icon="help" title={t('flow.danger.title')} onPress={() => router.push({ pathname: '/safety/[id]', params: { id: rideId } })} />;
+  return <ListRow role="button" icon="help" title={t('flow.danger.title')} onPress={() => router.push({ pathname: '/safety/[id]', params: { id: rideId } })} />;
 }

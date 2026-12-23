@@ -60,7 +60,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
       <Screen
         key={sent}
         back
-        map={useRideBackground(ride)}
+        map={useRideBackground(ride, role)}
         title={title}
         lead={lead}
         footer={(

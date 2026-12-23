@@ -27,7 +27,7 @@ export function NotePage({ ride, role, onMoney }: { ride: Ride; role: Role; onMo
     <Screen
       back
       title={mine ? t('note.sent', { name }) : t('note.got', { name })}
-      map={useRideBackground(ride)}
+      map={useRideBackground(ride, role)}
       lead={t('note.about', { kind: t(`kind.${kind}`) })}
       footer={(
         <>

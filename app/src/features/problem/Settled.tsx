@@ -15,7 +15,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
   const { how, refundCents, driverCents, votes } = ride.settlement!;
   const amount = formatUsd(refundCents);
   const offered = ride.problem!.offers.some((o) => o.by === 'driver');
-  const map = useRideBackground(ride);
+  const map = useRideBackground(ride, role);
   const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
   const words = {
     agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role)) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },

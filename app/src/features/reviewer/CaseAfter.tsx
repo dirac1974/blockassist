@@ -34,6 +34,7 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
 
   return (
     <Screen
+      key={title} // the result starts at the top of the page
       back={{ to: '/review' }}
       title={title}
       lead={lead}

@@ -17,7 +17,13 @@ export function Deciding({ ride, role }: { ride: Ride; role: Role }) {
   const seating = panel.phase === 'seating';
   const until = when(panel.phaseEndsAt);
   return (
-    <Screen back title={seating ? t('panel.finding') : t('panel.deciding')} map={useRideBackground(ride)} lead={seating ? (panel.round > 0 ? t('panel.again') : t('panel.findingLead')) : t('panel.decidingLead', { when: until })}>
+    <Screen
+      key={`${panel.round}-${panel.phase}`} // each phase starts at the top of the page
+      back
+      title={seating ? t('panel.finding') : t('panel.deciding')}
+      lead={seating ? (panel.round > 0 ? t('panel.again') : t('panel.findingLead')) : t('panel.decidingLead', { when: until })}
+      map={useRideBackground(ride, role)}
+    >
       <Seats panel={panel} />
       <Text>{seating ? t('panel.findingUntil', { when: until }) : t('panel.sealed')}</Text>
       <SkipWait rideId={ride.id} />

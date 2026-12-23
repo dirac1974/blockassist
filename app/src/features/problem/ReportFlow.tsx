@@ -58,7 +58,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
   const page = {
     key: step,
     lead: t('flow.step', { step: at + 1, total: order.length }),
-    map: useRideBackground(ride),
+    map: useRideBackground(ride, role),
     back: at === 0 ? (onLeave ? { onPress: onLeave } : true) : { onPress: () => go(order[at - 1]!) },
   } as const;
 
@@ -92,7 +92,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
       <Screen {...page} title={t('flow.what.title')}>
         <List>
           {kinds.filter((k) => !(hasNote && k === 'lost_item')).map((k) => (
-            <ListRow key={k} icon={ICONS[k]} title={tell(k)} onPress={() => change({ kind: k, step: k === 'lost_item' ? 'words' : 'fair' })} />
+            <ListRow role="button" key={k} icon={ICONS[k]} title={tell(k)} onPress={() => change({ kind: k, step: k === 'lost_item' ? 'words' : 'fair' })} />
           ))}
         </List>
       </Screen>
@@ -150,9 +150,9 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
       <View style={{ gap: 4 }}>
         <Text variant="small" tone="soft">{t('flow.check.change')}</Text>
         <List>
-          <ListRow title={t('flow.check.what')} detail={tell(kind!)} onPress={() => go('what')} />
-          {lost ? null : <ListRow title={t('flow.check.fair')} detail={fair} onPress={() => go('fair')} />}
-          <ListRow title={t('flow.check.words')} detail={words.trim() || t('flow.check.noWords')} onPress={() => go('words')} />
+          <ListRow role="button" title={t('flow.check.what')} detail={tell(kind!)} onPress={() => go('what')} />
+          {lost ? null : <ListRow role="button" title={t('flow.check.fair')} detail={fair} onPress={() => go('fair')} />}
+          <ListRow role="button" title={t('flow.check.words')} detail={words.trim() || t('flow.check.noWords')} onPress={() => go('words')} />
         </List>
       </View>
       <Section title={t('flow.check.next')}>

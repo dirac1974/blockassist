@@ -33,7 +33,7 @@ export default function Desk() {
           <Text variant="small" tone="soft">{t('desk.practiceCredit')}</Text>
         </Section>
       ) : null}
-      <ListRow icon="community" title={t('desk.how')} onPress={() => router.push('/community')} />
+      <ListRow role="button" icon="community" title={t('desk.how')} onPress={() => router.push('/community')} />
     </Screen>
   );
 }
@@ -47,6 +47,7 @@ function CaseList({ cases }: { cases: readonly ReviewCase[] }) {
     <List>
       {cases.map((x) => (
         <ListRow
+        role="button"
           key={x.id}
           icon="decide"
           title={kindName(x.kind)}
