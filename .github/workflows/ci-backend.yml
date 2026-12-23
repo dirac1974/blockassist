@@ -47,7 +47,7 @@ jobs:
       - name: deno check
         env:
           DENO_NO_PACKAGE_JSON: '1'
-        run: deno check --import-map functions/import_map.json functions/indexer/index.ts functions/notify/index.ts functions/link-wallet/index.ts functions/auth-exchange/index.ts
+        run: deno check --import-map functions/import_map.json functions/indexer/index.ts functions/notify/index.ts functions/link-wallet/index.ts functions/auth-exchange/index.ts functions/retention/index.ts
 
   supabase:
     name: Local Supabase stack + pgTAP

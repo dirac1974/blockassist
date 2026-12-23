@@ -46,3 +46,7 @@ import_map = "./functions/import_map.json"
 [functions.auth-exchange]
 verify_jwt = false
 import_map = "./functions/import_map.json"
+
+[functions.retention]
+verify_jwt = false
+import_map = "./functions/import_map.json"
