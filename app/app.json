@@ -10,7 +10,7 @@
     "ios": { "bundleIdentifier": "app.blockassist.rides", "infoPlist": { "NSLocationWhenInUseUsageDescription": "To suggest where your driver should pick you up." } },
     "android": { "package": "app.blockassist.rides", "adaptiveIcon": { "backgroundColor": "#0B5943", "foregroundImage": "./assets/images/android-icon-foreground.png" } },
     "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
-    "plugins": ["expo-router", "expo-font", "expo-localization", ["expo-splash-screen", { "backgroundColor": "#0B5943", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }], ["expo-location", { "locationWhenInUsePermission": "To suggest where your driver should pick you up." }]],
+    "plugins": [["expo-router", { "asyncRoutes": false }], "expo-font", "expo-localization", ["expo-splash-screen", { "backgroundColor": "#0B5943", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }], ["expo-location", { "locationWhenInUsePermission": "To suggest where your driver should pick you up." }]],
     "experiments": { "typedRoutes": false }
   }
 }
