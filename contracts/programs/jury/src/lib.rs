@@ -33,7 +33,8 @@
 //   - Whoever holds the salts (in the app: the reviewer's phone and the operator's server) can
 //     read the votes early, or decline to open them once others are open. The phone can open its
 //     own vote without the server. Votes and reviewer keys are public after opening.
-//   - The admin appoints the operator. The upgrade key can replace this code.
+//   - The admin proposes the operator, who has to accept. An admin who proposes an accomplice
+//     decides who sits on every later panel. The upgrade key can replace this code.
 //
 // declare_id! is a placeholder (ADV-F-014). rides trusts whatever runs at this ID, so both programs
 // need real IDs before they run anywhere but a local validator.
@@ -73,6 +74,7 @@ pub mod jury {
         config.admin = admin;
         config.pending_admin = Pubkey::default();
         config.operator = operator;
+        config.pending_operator = Pubkey::default();
         config.bump = ctx.bumps.config;
         Ok(())
     }
@@ -95,11 +97,22 @@ pub mod jury {
         Ok(())
     }
 
-    pub fn set_operator(ctx: Context<AdminOnly>, operator: Pubkey) -> Result<()> {
-        require_keys_neq!(operator, Pubkey::default(), JuryError::InvalidKey);
+    // Step 1 of a change of operator; the current one keeps the role until step 2.
+    // Pubkey::default() cancels a pending proposal.
+    pub fn propose_operator(ctx: Context<AdminOnly>, new_operator: Pubkey) -> Result<()> {
+        ctx.accounts.config.pending_operator = new_operator;
+        emit_cpi!(OperatorProposed { admin: ctx.accounts.admin.key(), proposed: new_operator });
+        Ok(())
+    }
+
+    // Step 2: the proposed key signs. The operator cannot vote, so without this signature the admin
+    // could silence a seated reviewer by naming them.
+    pub fn accept_operator(ctx: Context<AcceptOperator>) -> Result<()> {
         let config = &mut ctx.accounts.config;
         let previous = config.operator;
-        config.operator = operator;
+        config.operator = config.pending_operator;
+        config.pending_operator = Pubkey::default();
+        let operator = config.operator;
         emit_cpi!(OperatorChanged { previous, operator });
         Ok(())
     }
@@ -137,7 +150,8 @@ pub mod jury {
     pub fn commit_vote(ctx: Context<CommitVote>, commitment: [u8; 32]) -> Result<()> {
         require!(commitment != NO_COMMITMENT, JuryError::InvalidVote);
         let reviewer = ctx.accounts.reviewer.key();
-        // A role may have moved to a reviewer after the panel was seated.
+        // A reviewer who accepted a role after being seated gave up a vote not yet cast. One that
+        // was cast still counts.
         let config = &ctx.accounts.config;
         require!(![config.operator, config.admin].contains(&reviewer), JuryError::Unauthorized);
         let panel = &mut ctx.accounts.panel;
@@ -145,7 +159,7 @@ pub mod jury {
         require!(Clock::get()?.unix_timestamp < panel.commit_deadline, JuryError::TooLate);
         require!(panel.commitments[seat] == NO_COMMITMENT, JuryError::AlreadyVoted);
         panel.commitments[seat] = commitment;
-        let sealed = VoteSealed { ride: panel.ride, round: panel.round, seat: seat as u8 };
+        let sealed = VoteSealed { ride: panel.ride, disputed_at: panel.disputed_at, round: panel.round, seat: seat as u8 };
         emit_cpi!(sealed);
         Ok(())
     }
@@ -163,7 +177,7 @@ pub mod jury {
         let expected = vote_commitment(&panel_key, panel.round, &panel.reviewers[i], vote, &salt);
         require!(panel.commitments[i] == expected, JuryError::InvalidVote);
         panel.votes[i] = vote;
-        let opened = VoteOpened { ride: panel.ride, round: panel.round, seat, vote };
+        let opened = VoteOpened { ride: panel.ride, disputed_at: panel.disputed_at, round: panel.round, seat, vote };
         emit_cpi!(opened);
         Ok(())
     }
@@ -189,7 +203,13 @@ pub mod jury {
             rider_bps,
             panel.disputed_at,
         )?;
-        let decided = PanelDecided { ride: panel.ride, round: panel.round, votes: panel.votes, rider_bps };
+        let decided = PanelDecided {
+            ride: panel.ride,
+            disputed_at: panel.disputed_at,
+            round: panel.round,
+            votes: panel.votes,
+            rider_bps,
+        };
         emit_cpi!(decided);
         Ok(())
     }
@@ -202,7 +222,7 @@ pub mod jury {
             let ride = Ride::try_deserialize(&mut &ride.try_borrow_data()?[..])?;
             require!(!panel.is_for(&ride), JuryError::StillVoting);
         }
-        let closed = PanelClosed { ride: panel.ride };
+        let closed = PanelClosed { ride: panel.ride, disputed_at: panel.disputed_at };
         emit_cpi!(closed);
         Ok(())
     }
@@ -259,6 +279,19 @@ pub struct AcceptAdmin<'info> {
         seeds = [CONFIG_SEED],
         bump = config.bump,
         constraint = config.pending_admin == new_admin.key() @ JuryError::Unauthorized,
+    )]
+    pub config: Account<'info, JuryConfig>,
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AcceptOperator<'info> {
+    pub new_operator: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        constraint = config.pending_operator == new_operator.key() @ JuryError::Unauthorized,
     )]
     pub config: Account<'info, JuryConfig>,
 }
@@ -354,6 +387,8 @@ pub struct JuryConfig {
     pub pending_admin: Pubkey,
     // Seats panels. Cannot vote.
     pub operator: Pubkey,
+    // Proposed by propose_operator; default when no change is pending.
+    pub pending_operator: Pubkey,
     pub bump: u8,
 }
 
@@ -415,6 +450,7 @@ impl Panel {
     fn opened_event(&self) -> PanelOpened {
         PanelOpened {
             ride: self.ride,
+            disputed_at: self.disputed_at,
             round: self.round,
             reviewers: self.reviewers,
             commit_deadline: self.commit_deadline,
@@ -423,11 +459,12 @@ impl Panel {
     }
 }
 
-// Every panel event names the ride first.
+// Every panel event names the ride and the dispute first: a ride address can be used again.
 
 #[event]
 pub struct PanelOpened {
     pub ride: Pubkey,
+    pub disputed_at: i64,
     pub round: u8,
     pub reviewers: [Pubkey; SEATS],
     pub commit_deadline: i64,
@@ -437,6 +474,7 @@ pub struct PanelOpened {
 #[event]
 pub struct VoteSealed {
     pub ride: Pubkey,
+    pub disputed_at: i64,
     pub round: u8,
     pub seat: u8,
 }
@@ -444,6 +482,7 @@ pub struct VoteSealed {
 #[event]
 pub struct VoteOpened {
     pub ride: Pubkey,
+    pub disputed_at: i64,
     pub round: u8,
     pub seat: u8,
     pub vote: u8,
@@ -452,6 +491,7 @@ pub struct VoteOpened {
 #[event]
 pub struct PanelDecided {
     pub ride: Pubkey,
+    pub disputed_at: i64,
     pub round: u8,
     pub votes: [u8; SEATS],
     pub rider_bps: u16,
@@ -460,6 +500,7 @@ pub struct PanelDecided {
 #[event]
 pub struct PanelClosed {
     pub ride: Pubkey,
+    pub disputed_at: i64,
 }
 
 #[event]
@@ -473,6 +514,13 @@ pub struct AdminProposed {
 pub struct AdminChanged {
     pub previous: Pubkey,
     pub admin: Pubkey,
+}
+
+#[event]
+pub struct OperatorProposed {
+    pub admin: Pubkey,
+    // Pubkey::default() when a pending proposal is cancelled.
+    pub proposed: Pubkey,
 }
 
 #[event]
@@ -559,16 +607,26 @@ mod tests {
         assert!(one_sealed.voting_is_over(200));
     }
 
-    // Written out by hand in sdk/test/rides.spec.ts and contracts/tests/jury.spec.ts as well.
+    // sdk/test/instructions.spec.ts checks the SDK against the same file.
     #[test]
-    fn commitment_layout() {
-        let (p, r) = (Pubkey::new_from_array([1; 32]), Pubkey::new_from_array([2; 32]));
-        let mut bytes = b"blockassist:vote:1".to_vec();
-        bytes.extend([1; 32]);
-        bytes.push(1);
-        bytes.extend([2; 32]);
-        bytes.push(4);
-        bytes.extend([3; 32]);
-        assert_eq!(vote_commitment(&p, 1, &r, 4, &[3; 32]), anchor_lang::solana_program::hash::hash(&bytes).to_bytes());
+    fn sealed_votes_match_the_shared_vectors() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("vote-vectors.json")).unwrap();
+        let key = |v: &serde_json::Value| v.as_str().unwrap().parse::<Pubkey>().unwrap();
+        let hex = |bytes: [u8; 32]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let jury = key(&vectors["juryProgram"]);
+        let cases = vectors["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let ride = key(&case["ride"]);
+            let disputed_at = case["disputedAt"].as_i64().unwrap();
+            let seeds = [PANEL_SEED, ride.as_ref(), &disputed_at.to_le_bytes()];
+            let panel = Pubkey::find_program_address(&seeds, &jury).0;
+            assert_eq!(panel, key(&case["panel"]));
+            let [round, vote] = ["round", "vote"].map(|name| case[name].as_u64().unwrap() as u8);
+            let salt = case["salt"].as_str().unwrap();
+            let salt: [u8; 32] = std::array::from_fn(|i| u8::from_str_radix(&salt[2 * i..2 * i + 2], 16).unwrap());
+            let sealed = vote_commitment(&panel, round, &key(&case["reviewer"]), vote, &salt);
+            assert_eq!(hex(sealed), case["commitment"].as_str().unwrap());
+        }
     }
 }

@@ -32,10 +32,14 @@ export interface Programs {
   dispute: AnyProgram;
   collateral: AnyProgram;
   rides: AnyProgram;
+  jury: AnyProgram;
 }
 
 export type ConfigProgram = keyof Programs;
-export const CONFIG_PROGRAMS: ConfigProgram[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'rides'];
+// The jury has no pause switch: a dispute that is already open must go on.
+export type PausableProgram = Exclude<ConfigProgram, 'jury'>;
+export const PAUSABLE_PROGRAMS: PausableProgram[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'rides'];
+export const CONFIG_PROGRAMS: ConfigProgram[] = [...PAUSABLE_PROGRAMS, 'jury'];
 
 export const BPF_LOADER_UPGRADEABLE = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
 export const LISTING_FEE = 50_000;
@@ -48,6 +52,7 @@ export const MIN_BOND = 10_000_000;
 // Shared across every spec in the run (ts-mocha loads all specs in one process).
 export const mediator = Keypair.generate();
 export const feeTreasury = Keypair.generate();
+export const juryOperator = Keypair.generate();
 
 const seed = (s: string): Buffer => Buffer.from(s);
 
@@ -79,6 +84,7 @@ export function workspacePrograms(): Programs {
     dispute: anchor.workspace.dispute as AnyProgram,
     collateral: anchor.workspace.collateral as AnyProgram,
     rides: anchor.workspace.rides as AnyProgram,
+    jury: anchor.workspace.jury as AnyProgram,
   };
 }
 
@@ -135,6 +141,12 @@ async function doSetupProtocol(provider: anchor.AnchorProvider): Promise<PublicK
   if (!(await p.rides.account.ridesConfig.fetchNullable(pda.config(p.rides.programId)))) {
     await p.rides.methods.initializeConfig(wallet.publicKey).accountsPartial(common(p.rides)).rpc();
   }
+  if (!(await p.jury.account.juryConfig.fetchNullable(pda.config(p.jury.programId)))) {
+    await p.jury.methods
+      .initializeConfig(wallet.publicKey, juryOperator.publicKey)
+      .accountsPartial({ authority: wallet.publicKey, program: p.jury.programId, programData: pda.programData(p.jury.programId) })
+      .rpc();
+  }
   if (!(await p.dispute.account.disputeConfig.fetchNullable(pda.config(p.dispute.programId)))) {
     await p.dispute.methods
       .initializeConfig(wallet.publicKey, mediator.publicKey)
@@ -154,7 +166,7 @@ export async function setMediator(p: Programs, provider: anchor.AnchorProvider, 
 }
 
 // Admin-signed set_paused on one program's config (the provider wallet is every config's admin).
-export async function setPaused(p: Programs, provider: anchor.AnchorProvider, program: ConfigProgram, paused: boolean): Promise<string> {
+export async function setPaused(p: Programs, provider: anchor.AnchorProvider, program: PausableProgram, paused: boolean): Promise<string> {
   return p[program].methods
     .setPaused(paused)
     .accountsPartial({ admin: provider.wallet.publicKey, config: pda.config(p[program].programId) })
@@ -165,7 +177,7 @@ export async function setPaused(p: Programs, provider: anchor.AnchorProvider, pr
 export async function whilePaused(
   p: Programs,
   provider: anchor.AnchorProvider,
-  programs: ConfigProgram[],
+  programs: PausableProgram[],
   body: () => Promise<void>,
 ): Promise<void> {
   for (const program of programs) await setPaused(p, provider, program, true);

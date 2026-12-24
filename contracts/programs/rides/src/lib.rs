@@ -289,7 +289,8 @@ pub mod rides {
     }
 
     // The signer gives up everything: a rider pays the whole fare, a driver returns it. Possible
-    // until the dispute is settled, also when nobody reported the end of the 24 hours to agree.
+    // while the dispute is open, also when nobody reported the end of the 24 hours to agree, but
+    // refused from 7 days after the dispute on: then only expire_dispute settles the ride.
     pub fn concede(ctx: Context<RideAction>) -> Result<()> {
         let actor = ctx.accounts.party()?;
         let by = ctx.accounts.signer.key();

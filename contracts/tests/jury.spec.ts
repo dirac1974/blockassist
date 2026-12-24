@@ -3,11 +3,11 @@
 // the validator that `anchor test` starts.
 
 import * as anchor from '@coral-xyz/anchor';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
 import { createHash, randomBytes } from 'crypto';
 import { DAY, FARE, HOUR, MINUTE, RideBench, RideRef } from './ride-bench';
-import { AnyProgram, airdrop, expectError, pda } from './helpers';
+import { AnyProgram, airdrop, cpiEvents, expectError, juryOperator, pda, setupProtocol } from './helpers';
 
 const CANNOT_TELL = 5;
 const VOTING = 48 * HOUR;
@@ -30,8 +30,10 @@ describe('jury', () => {
   // The latest panel of each ride. Its address holds the time of the dispute.
   const panels = new Map<string, PublicKey>();
 
-  const writeConfig = (operatorKey: PublicKey, adminKey = b.admin.publicKey) =>
-    b.writeConfig(jury, 'JuryConfig', [adminKey.toBuffer(), PublicKey.default.toBuffer(), operatorKey.toBuffer()]);
+  const writeConfig = (operatorKey: PublicKey, adminKey = b.admin.publicKey) => {
+    const none = PublicKey.default.toBuffer();
+    b.writeConfig(jury, 'JuryConfig', [adminKey.toBuffer(), none, operatorKey.toBuffer(), none]);
+  };
 
   before(async () => {
     await b.start();
@@ -169,12 +171,29 @@ describe('jury', () => {
       const [a, c, d, e] = keys(five);
       const barred = [rider, driver, payer, operator, b.admin].map((kp) => kp.publicKey);
       for (const bad of [...barred, PublicKey.default, a]) await refused(open(r, [a, c, d, e, bad]), 'InvalidReviewer');
-      // Whoever pays for the panel, if that is not whoever paid for the ride.
+      // When somebody else pays for the panel, neither they nor whoever paid for the ride may sit on it.
       const sponsor = Keypair.generate();
       await b.send([SystemProgram.transfer({ fromPubkey: b.admin.publicKey, toPubkey: sponsor.publicKey, lamports: 100_000_000 })]);
-      await refused(open(r, [a, c, d, e, sponsor.publicKey], operator, sponsor), 'InvalidReviewer');
+      for (const bad of [sponsor, payer]) await refused(open(r, [a, c, d, e, bad.publicKey], operator, sponsor), 'InvalidReviewer');
       await open(r, keys(five), operator, sponsor);
       expect((await fetchPanel(r)).payer.equals(sponsor.publicKey)).to.equal(true);
+    });
+
+    it('money sent to the panel address beforehand does not block it, and goes to the payer in the end', async () => {
+      // Less and more than the rent of a panel.
+      for (const lamports of [1_000_000, 50_000_000]) {
+        const r = await b.rideIn('panel');
+        const { disputedAt } = await b.fetch(r);
+        const seeds = [Buffer.from('panel'), r.key.toBuffer(), disputedAt.toArrayLike(Buffer, 'le', 8)];
+        const [panel] = PublicKey.findProgramAddressSync(seeds, jury.programId);
+        await b.send([SystemProgram.transfer({ fromPubkey: b.admin.publicKey, toPubkey: panel, lamports })]);
+        const before = await b.lamports(payer.publicKey);
+        await open(r);
+        expect((await fetchPanel(r)).ride.equals(r.key)).to.equal(true);
+        await b.act('concede', driver, r);
+        await closePanel(r);
+        expect((await b.lamports(payer.publicKey)) - before).to.equal(lamports);
+      }
     });
 
     it('needs a ride that is waiting for a panel, with time for both windows before the 7 days end', async () => {
@@ -203,13 +222,22 @@ describe('jury', () => {
       await refused(commit(r, five[2], some), 'TooLate');
     });
 
-    it('a reviewer who becomes the operator or the admin can no longer vote', async () => {
-      const r = await seated();
+    it('the admin alone cannot silence a reviewer; one who accepts the role gives up a vote not yet cast', async () => {
+      const [r, other] = [await seated(), await seated()];
+      const propose = await jury.methods.proposeOperator(five[0].publicKey).accountsPartial({ admin: b.admin.publicKey }).instruction();
+      const accept = await jury.methods.acceptOperator().accountsPartial({ newOperator: five[0].publicKey }).instruction();
       try {
-        writeConfig(five[0].publicKey);
-        await refused(commit(r, five[0], randomBytes(32)), 'Unauthorized');
-        writeConfig(operator.publicKey, five[0].publicKey);
-        await refused(commit(r, five[0], randomBytes(32)), 'Unauthorized');
+        await b.send([propose], b.admin);
+        const sealed = await castAll(r, [4, 0, 0, 4, 4]);
+        await b.send([accept], five[0]);
+        await refused(commit(other, five[0], randomBytes(32)), 'Unauthorized');
+        // The vote cast before that still counts: without it the verdict would be 50%.
+        for (const s of sealed) await openVote(r, s);
+        await finalize(r);
+        await b.settles(r, FARE, 0);
+        // The same goes for the admin.
+        writeConfig(operator.publicKey, five[1].publicKey);
+        await refused(commit(other, five[1], randomBytes(32)), 'Unauthorized');
       } finally {
         writeConfig(operator.publicKey);
       }
@@ -318,6 +346,19 @@ describe('jury', () => {
       await b.wait(lastStart - (await b.now()) + 1);
       await refused(redraw(r), 'TooLate');
       await refused(finalize(r), 'BelowQuorum');
+    });
+
+    it('a first panel seated 65 hours after the dispute can still be drawn again; a second later it cannot', async () => {
+      const [last, late] = [await b.rideIn('panel'), await b.rideIn('panel')];
+      const until = async (r: RideRef, at: number) => b.wait((await b.fetch(r)).disputedAt.toNumber() + at - (await b.now()));
+      await until(last, 65 * HOUR);
+      await open(last);
+      await until(late, 65 * HOUR + 1);
+      await open(late);
+      await until(last, 65 * HOUR + VOTING);
+      await redraw(last);
+      await until(late, 65 * HOUR + 1 + VOTING);
+      await refused(redraw(late), 'TooLate');
     });
 
     it('an operator cannot replace a panel whose verdict they dislike, nor redraw twice', async () => {
@@ -434,47 +475,61 @@ describe('jury', () => {
   });
 });
 
-describe('jury admin', () => {
+// Creating the config and changing the admin are in admin.spec.ts, for every program.
+describe('jury operator', () => {
   const provider = anchor.AnchorProvider.env();
   const jury = anchor.workspace.jury as AnyProgram;
   const admin = provider.wallet.publicKey;
-  const [next, stranger, operator] = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
-  const config = () => jury.account.juryConfig.fetch(pda.config(jury.programId));
+  const [next, stranger] = [Keypair.generate(), Keypair.generate()];
+  const none = PublicKey.default;
 
   before(async () => {
-    for (const kp of [next, stranger]) await airdrop(provider, kp.publicKey);
+    await setupProtocol(provider);
+    for (const kp of [next, stranger, juryOperator]) await airdrop(provider, kp.publicKey);
   });
 
-  const init = (authority: PublicKey, adminKey: PublicKey, operatorKey: PublicKey, programData: PublicKey, signers: Keypair[] = []) =>
-    jury.methods.initializeConfig(adminKey, operatorKey).accountsPartial({ authority, program: jury.programId, programData }).signers(signers).rpc();
-  const propose = (key: PublicKey, by: PublicKey, signers: Keypair[] = []) =>
-    jury.methods.proposeAdmin(key).accountsPartial({ admin: by }).signers(signers).rpc();
-  const setOperator = (key: PublicKey, by: PublicKey, signers: Keypair[] = []) =>
-    jury.methods.setOperator(key).accountsPartial({ admin: by }).signers(signers).rpc();
-  const accept = (by: PublicKey, signers: Keypair[] = []) => jury.methods.acceptAdmin().accountsPartial({ newAdmin: by }).signers(signers).rpc();
+  // A different price each time: the validator refuses a transaction it has already seen.
+  let price = 0;
+  const unique = () => [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: ++price })];
+  const propose = (key: PublicKey, by = admin, signers: Keypair[] = []) =>
+    jury.methods.proposeOperator(key).accountsPartial({ admin: by }).preInstructions(unique()).signers(signers).rpc();
+  const accept = (by: Keypair) =>
+    jury.methods.acceptOperator().accountsPartial({ newOperator: by.publicKey }).preInstructions(unique()).signers([by]).rpc();
+  async function expectConfig(operator: PublicKey, pending: PublicKey): Promise<void> {
+    const config = await jury.account.juryConfig.fetch(pda.config(jury.programId));
+    expect([config.operator, config.pendingOperator].map(String)).to.deep.equal([operator, pending].map(String));
+  }
+  async function expectEvent(signature: string, name: string, data: Record<string, PublicKey>): Promise<void> {
+    const events = await cpiEvents(provider, jury, signature);
+    const text = (keys: Record<string, PublicKey>) => Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, String(v)]));
+    expect(events.map((e) => ({ name: e.name, data: text(e.data) }))).to.deep.equal([{ name, data: text(data) }]);
+  }
 
-  it('only the upgrade authority creates the config, with real keys', async () => {
-    const own = pda.programData(jury.programId);
-    const foreign = pda.programData(anchor.workspace.rides.programId);
-    await expectError(init(stranger.publicKey, stranger.publicKey, operator.publicKey, own, [stranger]), 'Unauthorized', 6000);
-    await expectError(init(admin, admin, operator.publicKey, foreign), 'Unauthorized', 6000);
-    await expectError(init(admin, PublicKey.default, operator.publicKey, own), 'InvalidKey', 6001);
-    await expectError(init(admin, admin, PublicKey.default, own), 'InvalidKey', 6001);
-    await init(admin, admin, operator.publicKey, own);
-    expect((await config()).operator.equals(operator.publicKey)).to.equal(true);
-  });
-
-  it('only the admin names the operator; the admin role moves in two steps', async () => {
-    await expectError(setOperator(stranger.publicKey, stranger.publicKey, [stranger]), 'Unauthorized', 6000);
-    await expectError(setOperator(PublicKey.default, admin), 'InvalidKey', 6001);
-    await setOperator(next.publicKey, admin);
-    expect((await config()).operator.equals(next.publicKey)).to.equal(true);
-
+  it('the admin proposes, the new operator accepts, and the old one stays until then', async () => {
+    const old = juryOperator.publicKey;
     await expectError(propose(stranger.publicKey, stranger.publicKey, [stranger]), 'Unauthorized', 6000);
-    await propose(next.publicKey, admin);
-    await expectError(accept(stranger.publicKey, [stranger]), 'Unauthorized', 6000);
-    await accept(next.publicKey, [next]);
-    expect((await config()).admin.equals(next.publicKey)).to.equal(true);
-    await expectError(setOperator(operator.publicKey, admin), 'Unauthorized', 6000);
+    await expectError(propose(stranger.publicKey, old, [juryOperator]), 'Unauthorized', 6000);
+    await expectEvent(await propose(next.publicKey), 'operatorProposed', { admin, proposed: next.publicKey });
+    await expectConfig(old, next.publicKey);
+    for (const other of [stranger, juryOperator]) await expectError(accept(other), 'Unauthorized', 6000);
+    await expectEvent(await accept(next), 'operatorChanged', { previous: old, operator: next.publicKey });
+    await expectConfig(next.publicKey, none);
+  });
+
+  it('an accepted proposal is used up: it cannot take the role back later', async () => {
+    await propose(stranger.publicKey);
+    await accept(stranger);
+    await propose(juryOperator.publicKey);
+    await accept(juryOperator);
+    await expectError(accept(juryOperator), 'Unauthorized', 6000);
+    await expectError(accept(stranger), 'Unauthorized', 6000);
+    await expectConfig(juryOperator.publicKey, none);
+  });
+
+  it('a default proposal cancels a pending one', async () => {
+    await propose(next.publicKey);
+    await propose(none);
+    await expectError(accept(next), 'Unauthorized', 6000);
+    await expectConfig(juryOperator.publicKey, none);
   });
 });

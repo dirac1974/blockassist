@@ -27,7 +27,7 @@ import {
 const initOutcomes: Record<string, Promise<void>> = {};
 
 function initArgs(program: ConfigProgram, admin: PublicKey, other: PublicKey): PublicKey[] {
-  if (program === 'marketplace' || program === 'dispute') return [admin, other];
+  if (program === 'marketplace' || program === 'dispute' || program === 'jury') return [admin, other];
   return [admin];
 }
 
@@ -69,6 +69,9 @@ before(async () => {
       .rpc()
       .then(() => undefined);
   }
+  initOutcomes['jury:defaultOperator'] = initIx(p.jury, 'jury', wallet.publicKey, mint, [wallet.publicKey, PublicKey.default])
+    .rpc()
+    .then(() => undefined);
   // SEC-F-003 at init: admin == mediator.
   initOutcomes['dispute:adminIsMediator'] = initIx(p.dispute, 'dispute', wallet.publicKey, mint, [wallet.publicKey, wallet.publicKey])
     .rpc()
@@ -90,6 +93,7 @@ const ERR: Record<ConfigProgram, { unauthorized: number; invalidKey: number }> =
   collateral: { unauthorized: 6001, invalidKey: 6009 },
   dispute: { unauthorized: 6002, invalidKey: 6010 },
   rides: { unauthorized: 6001, invalidKey: 6011 },
+  jury: { unauthorized: 6000, invalidKey: 6001 },
 };
 
 describe('admin model', () => {
@@ -120,6 +124,9 @@ describe('admin model', () => {
     it('dispute: refused when admin == mediator (SEC-F-003)', async () => {
       await expectError(initOutcomes['dispute:adminIsMediator'], 'AdminIsMediator', 6014);
     });
+    it('jury: refused with a default operator', async () => {
+      await expectError(initOutcomes['jury:defaultOperator'], 'InvalidKey', ERR.jury.invalidKey);
+    });
     it('rides: refused with a mint that does not have 6 decimals', async () => {
       for (const decimals of [2, 9]) await expectError(initOutcomes[`rides:${decimals}decimals`], 'WrongDecimals', 6016);
     });
@@ -129,7 +136,7 @@ describe('admin model', () => {
         const cfg = await p[program].account[name].fetch(pda.config(p[program].programId));
         expect((cfg.admin as PublicKey).equals(admin), `${program} admin`).to.equal(true);
         expect((cfg.pendingAdmin as PublicKey).equals(PublicKey.default), `${program} pending`).to.equal(true);
-        expect(cfg.paused, `${program} paused`).to.equal(false);
+        if (program !== 'jury') expect(cfg.paused, `${program} paused`).to.equal(false);
       }
     });
   });
