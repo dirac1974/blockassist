@@ -26,9 +26,14 @@ import {
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
 import { BankrunProvider } from 'anchor-bankrun';
 import { expect } from 'chai';
-import { randomBytes } from 'crypto';
+import { createHash } from 'crypto';
 import { Clock, ProgramTestContext, startAnchor } from 'solana-bankrun';
 import { AnyProgram, configAccount, configBump, pda } from './helpers';
+
+// Keys, ids and salts are the same in every run, so that a red run means something and can be repeated.
+// The keys are worth nothing: anybody can work them out.
+const fixedBytes = (name: string): Buffer => createHash('sha256').update(`blockassist:test:${name}`).digest();
+export const fixedKeypair = (name: string): Keypair => Keypair.fromSeed(fixedBytes(name));
 
 export const MINUTE = 60;
 export const HOUR = 60 * MINUTE;
@@ -69,25 +74,29 @@ export type Side = 'rider' | 'driver';
 
 export class RideBench {
   // The rider and the driver never own any SOL.
-  readonly rider = Keypair.generate();
-  readonly driver = Keypair.generate();
+  readonly rider = fixedKeypair('rider');
+  readonly driver = fixedKeypair('driver');
   // Pays the rent, like the app's sponsor would.
-  readonly payer = Keypair.generate();
-  readonly attacker = Keypair.generate();
+  readonly payer = fixedKeypair('payer');
+  readonly attacker = fixedKeypair('attacker');
+  // Config admin, fee payer, and the mint's authority.
+  readonly admin = fixedKeypair('admin');
   context!: ProgramTestContext;
   rides!: AnyProgram;
   mint!: PublicKey;
   private nonce = 0;
+  private series = 'bench';
+  private made = 0;
   private idls: Idl[] = [];
   private minted = 0;
   private accounts = new Set<string>();
 
   async start(): Promise<void> {
-    const payer = {
-      address: this.payer.publicKey,
-      info: { lamports: 5_000_000_000, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false },
-    };
-    this.context = await startAnchor('', [], [payer]);
+    const wallet = ({ publicKey }: Keypair, lamports: number) => ({
+      address: publicKey,
+      info: { lamports, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false },
+    });
+    this.context = await startAnchor('', [], [wallet(this.payer, 5_000_000_000), wallet(this.admin, 1_000_000_000_000)]);
     this.rides = this.load('rides');
     this.mint = await this.createMint();
     for (const { publicKey } of [this.rider, this.driver, this.payer, this.attacker]) await this.fund(publicKey, START_BALANCE);
@@ -112,9 +121,18 @@ export class RideBench {
     this.writeConfig(this.rides, 'RidesConfig', [this.admin.publicKey.toBuffer(), none, this.mint.toBuffer(), Buffer.from([paused ? 1 : 0])]);
   }
 
-  // Config admin, fee payer, and the mint's authority.
-  get admin(): Keypair {
-    return this.context.payer;
+  // Names what nextBytes() gives from here on. Never the same name twice in a bench: ids must differ.
+  nameBytes(name: string): void {
+    this.series = name;
+    this.made = 0;
+  }
+
+  nextBytes(): Buffer {
+    return fixedBytes(`${this.series} ${++this.made}`);
+  }
+
+  nextKeypair(): Keypair {
+    return Keypair.fromSeed(this.nextBytes());
   }
 
   // ---------------------------------------------------------------- transactions and time
@@ -172,7 +190,7 @@ export class RideBench {
   // ---------------------------------------------------------------- tokens
 
   async createMint(): Promise<PublicKey> {
-    const mint = Keypair.generate();
+    const mint = this.nextKeypair();
     const authority = this.admin.publicKey;
     await this.send([this.allocate(mint.publicKey, MINT_SIZE), createInitializeMint2Instruction(mint.publicKey, 6, authority, authority)], mint);
     return mint.publicKey;
@@ -207,7 +225,7 @@ export class RideBench {
 
   // A token account of `owner` that is not their ATA. Anyone can create one.
   async extraAccount(owner: PublicKey): Promise<PublicKey> {
-    const account = Keypair.generate();
+    const account = this.nextKeypair();
     await this.send(
       [this.allocate(account.publicKey, ACCOUNT_SIZE), createInitializeAccount3Instruction(account.publicKey, this.mint, owner)],
       account,
@@ -253,18 +271,18 @@ export class RideBench {
 
   // ---------------------------------------------------------------- rides
 
-  // `accepts` picks the ride by its address, which is random and part of what a panel is drawn from.
+  // `accepts` picks the ride by its address, which is part of what a panel is drawn from.
   rideRef(fare = FARE, accepts: (key: PublicKey) => boolean = () => true): RideRef {
     let id: Buffer;
     let key: PublicKey;
     do {
-      id = randomBytes(32);
+      id = this.nextBytes();
       const seeds = [Buffer.from('ride'), this.rider.publicKey.toBuffer(), id];
       [key] = PublicKey.findProgramAddressSync(seeds, this.rides.programId);
     } while (!accepts(key));
     const vault = this.ata(key);
     this.accounts.add(vault.toBase58());
-    return { key, vault, id, termsHash: randomBytes(32), fare };
+    return { key, vault, id, termsHash: this.nextBytes(), fare };
   }
 
   bookIx(r: RideRef, over: { driver?: PublicKey; accounts?: Record<string, PublicKey> } = {}): Promise<TransactionInstruction> {

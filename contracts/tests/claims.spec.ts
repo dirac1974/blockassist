@@ -4,7 +4,7 @@
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
 import { FARE, RideRef } from './ride-bench';
-import { BOOKED_AT, DISPUTED_AT, FIRST, JuryBench, OPENING, SEATING, VOTING, sortedPeople } from './jury-bench';
+import { BOOKED_AT, DISPUTED_AT, FIRST, JuryBench, OPENING, SEATING, VOTING } from './jury-bench';
 
 const name = (kp: Keypair) => kp.publicKey.toBase58();
 
@@ -32,7 +32,7 @@ describe('claims', () => {
     const stays = async () => {
       await refused(b.release(panel, five[0].publicKey, r.key), 'NothingToRelease');
       // A ride that waits for nobody, and an account that is no ride.
-      for (const other of [ended.key, Keypair.generate().publicKey]) await refused(b.release(panel, five[0].publicKey, other), 'RideNotWaiting');
+      for (const other of [ended.key, b.nextKeypair().publicKey]) await refused(b.release(panel, five[0].publicKey, other), 'RideNotWaiting');
       expect(await counted(five[0])).to.deep.equal([panel.toBase58()]);
     };
     await b.at(FIRST.time + SEATING);
@@ -95,7 +95,7 @@ describe('claims under staged disputes', () => {
   const b = new JuryBench();
   const { driver } = b;
 
-  before(() => b.start({ riders: sortedPeople(20), drivers: sortedPeople(20) }));
+  before(() => b.start({ riders: b.newPeople(20), drivers: b.newPeople(20) }));
 
   it('16 of them block a real panel while they are open; once they end, everybody is free again', async () => {
     const staged: { r: RideRef; claimants: Keypair[] }[] = [];

@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-007
+
+**Commit SHA**: d36f352
+**Date**: 2026-12-24
+**Agent**: Claude (Account Engineer, reviewed by a separate agent)
+**Task ID**: RIDE-007
+**Changes Made**: Signing in by phone or email with a code, a stand-in wallet with a throwaway test key, and one balance of practice money ("My money"). No message is sent; the page shows the code. A review found no lost or doubled money and nothing leaking between two people on one phone; its 2 medium and 7 low findings are fixed. Damage to one person's saved data no longer touches the others.
+**Test Results**: At d36f352: 533 app tests, 43 browser journeys, five browser checks, CI green. 21 rules were removed one at a time and every removal made a test fail.
+**Deployment Status Update**: None. Nothing deployed or merged. No account with a wallet provider was opened.
+**Issues / Blockers**: Signing in proves nothing yet, and rides, money and the test key can be read by anyone who can open the browser's storage. A real provider must limit codes and tries per contact. Somebody whose saved part was damaged starts new without being told why. Not tried on a real phone, with a screen reader or by a native Spanish speaker.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-23 — RIDE-006
 
 **Commit SHA**: b55417c
@@ -15,6 +27,18 @@
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: The app still simulates the panel on the device, with random numbers of its own, and does not call the program. What still differs is listed in the pull request. Nothing checks whether a neighbor knows one of the two people.
 **Grok Feedback / Questions**: None new.
+
+## 2026-12-23 — RIDE-005
+
+**Commit SHA**: 2e5f745e6a92b97b8527646f0c3df3ad730068c8
+**Date**: 2026-12-23
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-005
+**Changes Made**: Three protections for the lists of reviewers, approved by the owner. **Whoever fills the lists still decides; operator and approver together can still take over.** (1) At most one posting in 7 days, and at most a tenth of each list added and a tenth removed, against the lists posted right before. (2) Lists take effect only when an approver, who is never operator or admin, signs the hash of exactly their content. Only the current approver can hand over the role; there is no override, so a lost key freezes the lists. (3) The hash of the statement of who may be a reviewer is stored with the lists; the program cannot check the people. Also: `draw_panel` refuses a draw before its time by the chain's own clock, which a trial on a local chain with a wrong clock showed to be missing.
+**Test Results**: 226 Anchor, 83 Rust, 12 + 4 SDK tests on a validator, 154 SDK unit, 7 for the frame check, 50 deploy-script and 2 ops tests; the pull request names the CI jobs. 126 rules and event fields were removed or changed one at a time in CI. Two were missed at first (lists closing oldest first, 19 riders); their tests were repaired, and both are noticed now. Twice a test failed only because of the order of random keys. The jury and list tests now use the same keys in every run, and passed with 25 other sets of keys.
+**Deployment Status Update**: None. Nothing deployed or merged, no keys created. `rides` and `jury` stay refused on every cluster but a local validator until the owner decides otherwise.
+**Issues / Blockers**: A take-over is faster than the seven weeks named in the decision: most disputes about rides booked from day 24 on, half of the lists from day 31 (`docs/architecture/jury.md` §1). The first lists have no limit. No outside review.
+**Grok Feedback / Questions**: For the owner (`docs/architecture/jury.md` §9): who the approver is, best several people behind one address; whether a tenth a week is slow enough; who is on the first lists.
 
 ## 2026-12-23 — RIDE-004, fixes after review
 

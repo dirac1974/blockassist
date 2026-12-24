@@ -252,6 +252,7 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 
 **Approved by the owner**, for rides only:
 1. Slow changes: the lists change by at most 10% a week, checked on-chain. From an honest list, taking over half would need about seven weeks, in public. The owner was told that this also slows honest growth.
+   **Correction, 2026-12-24**: the owner was told seven weeks, and that is wrong. If operator and approver are both dishonest, they can add their own people and remove honest ones at the same time. In the simulation (`contracts/ride-core/tests/take_over.rs`) they hold half of each list after about four weeks (day 28) and then decide about three of four disputes. The owner has to be told and may want a slower limit.
 2. A second approver: every list needs the signature of somebody independent of the operator, ideally chosen by riders and drivers. The owner names this person later.
 3. One eligibility rule: verified identity, an account at least 30 days old and 5 completed rides (D3). It replaces the 14 days and 3 rides in `core/rules/ride-rules.json`. The program cannot check it; both signers vouch for it.
 
