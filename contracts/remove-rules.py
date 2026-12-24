@@ -151,6 +151,8 @@ RULES = [
     ('sdk keeps claims of closed panels', S, '../sdk/src/flows.ts', 'if (awaited && !passedOver(panel, p.reviewer, now)) continue;', 'if (!panel || (awaited && !passedOver(panel, p.reviewer, now))) continue;'),
     ('sdk keeps claims without a seat', S, '../sdk/src/flows.ts', 'if (awaited && !passedOver(panel, p.reviewer, now)) continue;', 'if (awaited) continue;'),
 ]
+# The others were all noticed in the run before; these could not be judged or were missed there.
+RULES = [r for r in RULES if r[1] == I or r[0] in ('nothing removed', '19 riders are enough', '19 drivers are enough')]
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 
 
