@@ -111,7 +111,7 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
       const s = keep(await begun({ link: listener().link }));
       s.network.subscribe(() => {
         const now = s.review.cases().filter((c) => !c.result);
-        open = Math.max(open, now.length);
+        open = Math.max(open, now.filter((c) => c.seat !== 'not_needed').length); // whoever got no seat is free again
         toAnswer = Math.max(toAnswer, now.filter((c) => c.myVote === null).length);
       });
       for (let i = 0; i < 5; i += 1) await s.review.vote(await invited(s), 5000, null);
@@ -119,6 +119,38 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(open).toBeGreaterThanOrEqual(3); // with two at once there never were
     expect(open).toBeLessThanOrEqual(6);
     expect(toAnswer).toBeLessThanOrEqual(2); // also while an invitation is on its way
+  });
+
+  it('asks for no third case when the app was closed while one was looked for', async () => {
+    let most = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      const storage = memoryStorage();
+      let found = 0;
+      const { link } = listener((call, answer) => { if (call === 'findCase' && (answer as Calls['findCase']['answer']).ride) found += 1; return answer; });
+      const s = keep(await begun({ link, storage }));
+      await until(() => found === 2, 8000).catch(() => {}); // the second one is not on this phone yet
+      s.stop();
+      const again = keep(await openPhone({ link: listener().link, storage }));
+      again.network.subscribe(() => { most = Math.max(most, again.review.cases().filter((c) => !c.result).length); });
+      await wait(6000);
+    }));
+    expect(most).toBe(2);
+  });
+
+  it('says that somebody has all the cases they may have, keeps nothing of the answer, and takes it later', async () => {
+    let full = true;
+    const storage = memoryStorage();
+    const error = idl.errors.find((e) => e.name === 'TooManySeats')!.code;
+    const { link } = listener(undefined, (call, ask) => (full && call === 'send' && juryCall((ask as Calls['send']['ask']).message)?.name === 'claim_seat'
+      ? { sent: 'refused', program: JURY, error } : null));
+    const s = keep(await begun({ link, storage }));
+    const id = await invited(s);
+    await expect(s.review.vote(id, 7500, null)).rejects.toMatchObject({ code: 'too_many_cases' });
+    expect(ballots(storage)).toEqual([]);
+    expect(find(s, id)!.myVote).toBeNull();
+    full = false;
+    await s.review.vote(id, 2500, null);
+    expect(find(s, id)!.myVote).toBe(2500);
   });
 
   it('has two cases to answer at most, although more could be drawn', async () => {
@@ -240,12 +272,12 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(again.town.trouble()).toBeNull();
   });
 
-  /** As browsers do it for all tabs of a page. */
+  /** As browsers do it for all tabs of a page: one line for each name. */
   const lock = (): Alone => {
-    let last: Promise<unknown> = Promise.resolve();
-    return (_name, work) => {
-      const mine = last.then(work);
-      last = mine.catch(() => {});
+    const lines = new Map<string, Promise<unknown>>();
+    return (name, work) => {
+      const mine = (lines.get(name) ?? Promise.resolve()).then(work);
+      lines.set(name, mine.catch(() => {}));
       return mine;
     };
   };
