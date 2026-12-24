@@ -6,7 +6,7 @@ import { PRACTICE_HOME } from '../../src/adapters/geo/places.data';
 import { createSimServices, type KeyValueStorage, type WatchStorage, type Script, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import type { World } from '../../src/adapters/sim/world';
-import type { Contact, Services } from '../../src/ports';
+import type { Contact, Router, Services } from '../../src/ports';
 
 export const SECOND = 1000;
 export const MINUTE = 60 * SECOND;
@@ -79,11 +79,11 @@ export function useFakeTime(): void {
   });
 }
 
-export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es'; watch?: WatchStorage; startClean?: boolean; forget?: () => void }
+export interface Options { storage?: KeyValueStorage; seed?: number; script?: Script; language?: () => 'en' | 'es'; watch?: WatchStorage; startClean?: boolean; forget?: () => void; router?: Router }
 
-export async function open({ storage = memoryStorage(), seed = 1, script, language, watch, startClean, forget }: Options = {}): Promise<SimServices> {
+export async function open({ storage = memoryStorage(), seed = 1, script, language, watch, startClean, forget, router = createRouter(noNetwork) }: Options = {}): Promise<SimServices> {
   const services = await createSimServices({
-    storage, script, language, watch, startClean, forget, random: seeded(seed), randomBytes: seededBytes(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
+    storage, script, language, watch, startClean, forget, random: seeded(seed), randomBytes: seededBytes(seed), realNow: Date.now, places: offlinePlaces(), router,
     locator: { current: async () => ({ status: 'unavailable' }) },
   });
   running.push(services);

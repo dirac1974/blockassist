@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSimServices, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { readWorld } from '../../src/adapters/sim/readWorld';
-import { SavedDataUnreadable, backupKey } from '../../src/adapters/sim/storage';
+import { SavedDataUnreadable, backupKey, copiesIn } from '../../src/adapters/sim/storage';
 import { createOpener } from '../../src/state/opener';
-import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, seededBytes, signIn, skipToPanel, stateOf, until, useFakeTime } from './helpers';
+import type { Script } from '../../src/adapters/sim';
+import type { World } from '../../src/adapters/sim/world';
+import { ANA, BEA, HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, seededBytes, signIn, skipToPanel, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -149,6 +151,7 @@ describe('storage', () => {
       return JSON.stringify(world);
     },
   };
+  const onlyHers = ['a ride in an unknown state', 'a clock that is not a number', 'rides that are not rides', 'a planned step that cannot be', 'no driver where there must be one'];
   for (const [name, break_] of Object.entries(damage)) {
     it(`starts clean with ${name}`, async () => {
       const storage = memoryStorage();
@@ -161,8 +164,10 @@ describe('storage', () => {
       const again = await open({ storage });
       expect(again.account.me()).toBeNull();
       expect(again.network.myRides('rider')).toEqual([]);
-      const damaged = break_(good);
-      expect(storage.data.get(backupKey(STORAGE_KEY))).toBe(damaged || undefined); // kept, not lost
+      const copies = copiesIn(storage.data.get(backupKey(STORAGE_KEY)) ?? null); // kept, not lost
+      expect(copies).toHaveLength(break_(good) ? 1 : 0);
+      if (onlyHers.includes(name)) expect(JSON.parse(copies[0]!)).toMatchObject({ contact: again.signIn.session()?.contact ?? '(•••) •••-0134', part: { me: { firstName: 'Ana' } } });
+      else expect(copies.join()).toBe(break_(good));
       await signIn(again);
       await again.account.update({ firstName: 'Ana', onboarded: true });
       await rideTo(again, 'on_the_way');
@@ -184,7 +189,7 @@ describe('storage', () => {
     await s.network.concede(id);
     await s.saved();
     const good = storage.data.get(STORAGE_KEY)!;
-    expect(readWorld(good)).not.toBeNull();
+    expect(readWorld(good, START)!.damaged).toEqual([]);
     const at = savedWorld(storage).entries.findIndex((e) => e.ride.id === id);
     let checked = 0;
     for (const [name, part] of Object.entries(parts)) {
@@ -192,7 +197,7 @@ describe('storage', () => {
         for (const wrong of added.includes(field) ? [{ odd: true }] : [undefined, { odd: true }]) {
           const world = savedWorld(storage);
           Object.assign(part(world.entries[at]!.ride), { [field]: wrong });
-          expect(readWorld(JSON.stringify(world)), `${name}.${field} = ${JSON.stringify(wrong)}`).toBeNull();
+          expect(readWorld(JSON.stringify(world), START)!.damaged, `${name}.${field} = ${JSON.stringify(wrong)}`).toHaveLength(1);
           checked += 1;
         }
       }
@@ -205,7 +210,7 @@ describe('storage', () => {
     ]) {
       const world = savedWorld(storage);
       Object.assign(world.entries[at]!.ride, wrong);
-      expect(readWorld(JSON.stringify(world)), JSON.stringify(wrong)).toBeNull();
+      expect(readWorld(JSON.stringify(world), START)!.damaged, JSON.stringify(wrong)).toHaveLength(1);
     }
   });
 
@@ -346,6 +351,129 @@ describe('storage', () => {
     await s.saved();
     expect(s.network.myRides('rider')).toHaveLength(60);
     expect(storage.data.get(STORAGE_KEY)!.length).toBeLessThan(400_000);
+  });
+});
+
+describe('damage to what is kept of one person', () => {
+  const copies = (storage: Storage) => copiesIn(storage.data.get(backupKey(STORAGE_KEY)) ?? null);
+  const CRASH: Script = { typesNumber: () => { throw new TypeError('something nobody thought of'); } };
+
+  /** Ana with a ride whose driver is coming, and Bea, who is signed in. */
+  async function two() {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage });
+    const { id } = await rideTo(s, 'on_the_way');
+    await signIn(s, BEA);
+    await s.account.update({ firstName: 'Bea', onboarded: true });
+    await s.money.add(20_00);
+    await s.saved();
+    s.stop();
+    return { storage, id };
+  }
+  const change = (storage: Storage, work: (world: World) => void) => {
+    const world = savedWorld(storage);
+    work(world);
+    storage.data.set(STORAGE_KEY, JSON.stringify(world));
+  };
+  const hers = (world: World, contact: string) => world.accounts.find((a) => a.contact.includes(contact))!;
+
+  it('takes nothing from the others, whoever is signed in', async () => {
+    const { storage, id } = await two();
+    const [address, good] = [hers(savedWorld(storage), '0134').address, storage.data.get(STORAGE_KEY)!];
+    change(storage, (w) => { hers(w, '0134').part!.clock.at = 'x' as never; });
+    let s = await open({ storage, seed: 2 });
+    expect([s.account.me()!.firstName, s.money.free()]).toEqual(['Bea', 120_00]);
+    expect(copies(storage).map((c) => JSON.parse(c).part.me.firstName)).toEqual(['Ana']);
+    expect(await signIn(s)).toEqual({ isNew: true });
+    expect([s.account.me(), s.network.ride(id), s.money.free(), s.money.accountNumber()]).toEqual([null, null, 100_00, address]);
+    s.stop();
+
+    storage.data.set(STORAGE_KEY, good);
+    change(storage, (w) => { w.money[0]!.cents = 0.5; });
+    s = await open({ storage, seed: 3 });
+    expect([s.signIn.session(), s.signIn.returning()]).toEqual([null, true]);
+    expect(copies(storage).map((c) => JSON.parse(c).part.me.firstName)).toEqual(['Ana', 'Bea']); // the first copy is still there
+    expect(await signIn(s)).toEqual({ isNew: false });
+    expect(s.network.ride(id)).not.toBeNull();
+    expect(await signIn(s, BEA)).toEqual({ isNew: true });
+  });
+
+  it('is found before a planned step meets a ride it cannot work with', async () => {
+    const { storage } = await two();
+    const damaged = () => readWorld(storage.data.get(STORAGE_KEY)!, Date.now())!.damaged.length;
+    const good = storage.data.get(STORAGE_KEY)!;
+    expect(damaged()).toBe(0);
+    for (const step of ['answer', 'answer_note', 'no_draw', 'seat', 'vote'] as const) {
+      change(storage, (w) => { hers(w, '0134').part!.entries.find((e) => e.side === 'rider')!.tasks = [{ at: Date.now() + HOUR, do: step }]; });
+      expect(damaged(), step).toBe(1);
+      storage.data.set(STORAGE_KEY, good);
+    }
+    change(storage, (w) => { Object.assign(hers(w, '0134').part!.entries.find((e) => e.side === 'rider')!, { driver: null, tasks: [{ at: Date.now() + HOUR, do: 'accept' }] }); });
+    expect(damaged(), 'accept').toBe(1);
+  });
+
+  it('leaves out an account that nobody could find again, and what belongs to nobody', async () => {
+    const { storage } = await two();
+    change(storage, (w) => { delete (hers(w, '0134') as Partial<World['accounts'][number]>).known; w.code = { odd: true } as never; w.waits = 7 as never; w.last = 7 as never; w.unclaimed = { odd: true } as never; });
+    const s = await open({ storage, seed: 2 });
+    expect(s.account.me()!.firstName).toBe('Bea');
+    expect([s.signIn.pending(), copies(storage).length]).toEqual([null, 2]);
+    expect(await signIn(s)).toEqual({ isNew: true });
+  });
+
+  it('keeps no full number or address in a copy, however little of the text is left', async () => {
+    const storage = memoryStorage();
+    const s = await open({ storage });
+    await s.signIn.start({ kind: 'email', value: 'bea@example.com' });
+    await s.saved();
+    s.stop();
+    const good = storage.data.get(STORAGE_KEY)!;
+    const at = good.indexOf('bea@');
+    for (const text of [good.replace('"version":1', '"version":2'), good.slice(0, at + 6), good.slice(0, at + 40)]) {
+      storage.data.set(STORAGE_KEY, text);
+      (await open({ storage })).stop();
+    }
+    expect(copies(storage)).toHaveLength(3);
+    expect(storage.data.get(backupKey(STORAGE_KEY))).not.toContain('bea@');
+  });
+
+  it('keeps a copy from an earlier version, without the number in it', async () => {
+    const { storage, good } = await savedRide();
+    storage.data.set(backupKey(STORAGE_KEY), '{"version":0,"code":{"contact":{"kind":"phone","value":"702 555 0134"}}}');
+    storage.data.set(STORAGE_KEY, good.slice(0, 50));
+    await open({ storage });
+    expect(copies(storage)).toEqual(['{"version":0,"code":{"contact":{"kind":"phone","value":""}}}', good.slice(0, 50)]);
+  });
+
+  it('is found also when only using it fails: on opening the app', async () => {
+    const { storage, id } = await two();
+    const s = await open({ storage, seed: 2 });
+    await signIn(s);
+    expect(stateOf(s, id)).toBe('on_the_way');
+    await s.saved();
+    s.stop();
+    await pass(HOUR);
+    const again = await open({ storage, seed: 3, script: CRASH });
+    expect([again.signIn.session(), again.signIn.returning(), copies(storage).length]).toEqual([null, true, 1]);
+    expect(await signIn(again)).toEqual({ isNew: true });
+    expect(await signIn(again, BEA)).toEqual({ isNew: false });
+    expect(again.money.free()).toBe(120_00);
+  });
+
+  it('is found also when only using it fails: on signing in', async () => {
+    const { storage, id } = await two();
+    let full = false;
+    const phone = { ...storage, setItem: (k: string, v: string) => (full && k === backupKey(STORAGE_KEY) ? Promise.reject(new Error('quota')) : storage.setItem(k, v)) };
+    const s = await open({ storage: phone, seed: 2, script: CRASH });
+    await pass(HOUR);
+    const { practiceCode } = await s.signIn.start(ANA);
+    full = true;
+    await expect(s.signIn.confirm(practiceCode!)).rejects.toMatchObject({ code: 'phone_trouble' });
+    expect([s.signIn.session()!.contact, s.account.me()!.firstName, s.money.free()]).toEqual(['b•••@example.com', 'Bea', 120_00]); // nothing has changed
+    full = false;
+    expect(await s.signIn.confirm(practiceCode!)).toEqual({ isNew: true });
+    expect([s.account.me(), s.network.ride(id), s.money.free()]).toEqual([null, null, 100_00]);
+    expect(copies(storage).map((c) => JSON.parse(c).part.me.firstName)).toEqual(['Ana']);
   });
 });
 

@@ -333,6 +333,24 @@ describe('the keys and the storage', () => {
     for (const key of storage.data.keys()) expect(key.startsWith('blockassist-town.')).toBe(true);
   });
 
+  it.each([['damaged', 'not a key'], ['missing', null]])('goes on as the same person with a new key when the old one is %s', async (_what, left) => {
+    const s = await start();
+    await book(s);
+    await s.saved();
+    const number = s.money.accountNumber();
+    const [name] = [...storage.data.keys()].filter((k) => k.includes('testkey'));
+    if (left === null) storage.data.delete(name!);
+    else storage.data.set(name!, left);
+    const next = await again(s);
+    await until(() => next.money.newKey() && next.money.free() === 10_000);
+    expect(next.money.accountNumber()).not.toBe(number);
+    expect(next.network.myRides('rider')).toEqual([]);
+    expect(next.account.me()!.firstName).toBe('Ana');
+    await next.money.newKeyRead();
+    expect(next.money.newKey()).toBe(false);
+    expect((await book(next)).state).toBe('searching');
+  });
+
   it('forgets the town, the rides and the key when starting over, and nothing of practice mode', async () => {
     storage.data.set(STORAGE_KEY, 'practice');
     const s = await start();

@@ -13,8 +13,10 @@ hashes.sha512 = sha512; // phones have no WebCrypto, which the library would use
 const TEST_KEYS = 'blockassist.testkey.';
 export const testKeyOf = (accountId: string): string => TEST_KEYS + accountId;
 export const isTestKey = (key: string): boolean => key.startsWith(TEST_KEYS);
+export const damagedKeyOf = (accountId: string): string => `${testKeyOf(accountId)}.damaged`;
 
 const SECRET_BYTES = 32;
+const isSecret = (text: string): boolean => /^[0-9a-f]{64}$/.test(text);
 
 export interface StandInOptions {
   read: (key: string) => Promise<string | null>; // rejects if it cannot tell: a new key must never replace one that is there
@@ -29,15 +31,21 @@ export function createStandInWallets({ read, write, randomBytes, practice }: Sta
   async function secretOf(accountId: string): Promise<Uint8Array> {
     const key = testKeyOf(accountId);
     const known = unsaved.get(key) ?? await read(key);
-    if (known !== null) return hex.decode(known);
+    if (known !== null && isSecret(known)) return hex.decode(known);
     const secret = randomBytes(SECRET_BYTES);
     if (secret.length !== SECRET_BYTES) throw new Error('The random source gave too little');
-    await write(key, hex.encode(secret)).catch(() => { unsaved.set(key, hex.encode(secret)); });
+    try {
+      if (known !== null) await write(damagedKeyOf(accountId), known); // only then may the new one take its place
+      await write(key, hex.encode(secret));
+    } catch {
+      unsaved.set(key, hex.encode(secret));
+    }
     return secret;
   }
 
   return {
     testOnly: true,
+    /** A key that is damaged or gone is replaced by a new one. The address tells: it is another one then. */
     async open(accountId): Promise<Wallet> {
       if (!practice()) throw new Error('The stand-in wallet is for practice only');
       const secret = await secretOf(accountId);

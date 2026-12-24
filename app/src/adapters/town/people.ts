@@ -2,11 +2,12 @@ import { isCents } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
 import { RideError, SignInError, type Account, type Money, type PracticeControls, type ReviewDesk, type SignIn } from '../../ports';
 import { myPracticeCar } from '../sim/cast';
-import { TRIES, againAt, isOpen, isTooSoon, sixDigits } from '../sim/codes';
+import { againAt, askForCode, checkCode, endWait, openCode } from '../sim/codes';
 import { communityTotals } from '../sim/community';
 import { fingerprint, plainContact, shorten } from '../sim/contacts';
 import { heldCents } from '../sim/ledger';
-import { freshProfile, type OpenCode } from '../sim/world';
+import { SavedDataUnreadable } from '../sim/storage';
+import { freshProfile } from '../sim/world';
 import type { WalletService } from '../wallet/types';
 import type { TownEngine } from './engine';
 import { linesOf } from './lines';
@@ -19,6 +20,7 @@ const MOST_AT_ONCE = 1000_00;
 /** The balance is what the chain says. The lines are this app's own record of how it came about. */
 export function createMoney(engine: TownEngine, link: Link): Money {
   const { world } = engine;
+  const mine = () => world().accounts.find((a) => a.id === world().signedIn);
   return {
     free: () => world().freeCents,
     held: () => heldCents(linesOf(world()).lines),
@@ -33,9 +35,10 @@ export function createMoney(engine: TownEngine, link: Link): Money {
         if (silent && world().freeCents < before + cents) throw silent;
       });
     },
-    accountNumber() {
-      const { accounts, signedIn } = world();
-      return accounts.find((a) => a.id === signedIn)?.address ?? null;
+    accountNumber: () => mine()?.address ?? null,
+    newKey: () => mine()?.newKey ?? false,
+    async newKeyRead() {
+      engine.change(() => { delete mine()?.newKey; });
     },
     subscribe: engine.subscribe,
   };
@@ -66,54 +69,46 @@ export function createAccount(engine: TownEngine, language: () => Lang, forgetKe
 /** The same stand-in for a service that sends codes as in practice mode. The accounts here are other ones, with keys of their own. */
 export function createSignIn(engine: TownEngine, wallets: WalletService, realNow: () => number, randomBytes: (length: number) => Uint8Array, reachable: () => Promise<void>): SignIn {
   const { world } = engine;
-  const openCode = (): OpenCode | null => {
-    const { code } = world();
-    return code && code.triesLeft > 0 && isOpen(code, realNow()) ? code : null;
-  };
+  const pending = () => openCode(world(), realNow());
   let confirming: { typed: string; result: Promise<{ isNew: boolean }> } | null = null;
 
   async function confirm(typed: string): Promise<{ isNew: boolean }> {
-    const code = openCode();
-    if (!code) throw new SignInError('code_expired');
-    if (code.code !== typed) {
-      engine.change(() => { code.triesLeft -= 1; });
-      throw code.triesLeft > 0 ? new SignInError('wrong_code', code.triesLeft) : new SignInError('code_expired');
-    }
+    const { contact, sentAt } = engine.change(() => checkCode(world(), typed, realNow()));
     await reachable().catch(() => { throw new SignInError('no_connection'); });
-    const plain = plainContact(code.contact)!;
+    const plain = plainContact(contact)!;
     const known = fingerprint(plain);
     const id = world().accounts.find((a) => a.known === known)?.id ?? `account-${engine.chance.code()}`;
-    const wallet = await wallets.open(id).catch(() => { throw new SignInError('no_connection'); });
-    if (openCode()?.sentAt !== code.sentAt) throw new SignInError('code_expired'); // signed in from another tab, or started over
-    return engine.changePerson(() => bringBack(world(), { id, contact: shorten(plain), known, address: wallet.address() }));
+    const wallet = await wallets.open(id).catch((error: unknown) => {
+      throw error instanceof SavedDataUnreadable ? new SignInError('phone_trouble') : error;
+    });
+    if (pending()?.sentAt !== sentAt) throw new SignInError('code_expired'); // signed in from another tab, cancelled or started over
+    return engine.changePerson(() => {
+      endWait(world(), known);
+      return bringBack(world(), { id, contact: shorten(plain), known, address: wallet.address() });
+    });
   }
 
   return {
     session() {
-      const { accounts, signedIn } = world();
+      const { accounts, signedIn, last } = world();
       const account = accounts.find((a) => a.id === signedIn);
-      return account ? { contact: account.contact } : null;
+      return account ? { contact: account.contact, samePerson: last === signedIn } : null;
     },
     pending() {
-      const code = openCode();
+      const code = pending();
       return code && { contact: code.contact, practiceCode: code.code, againAt: againAt(code) };
     },
     returning: () => world().accounts.length > 0,
-    async start(contact) {
-      const plain = plainContact(contact);
-      if (!plain) throw new SignInError('bad_contact');
-      const { code } = world();
-      if (code && plainContact(code.contact) === plain && isTooSoon(code, realNow())) throw new SignInError('too_many_codes');
-      const next: OpenCode = { contact: { kind: contact.kind, value: contact.value.trim() }, code: sixDigits(randomBytes), sentAt: realNow(), triesLeft: TRIES };
-      engine.change(() => { world().code = next; });
-      return { practiceCode: next.code, againAt: againAt(next) };
-    },
+    start: async (contact) => engine.change(() => askForCode(world(), contact, realNow(), randomBytes)),
     confirm(typed) {
       if (confirming?.typed !== typed) { // a second tap gets the answer to the first
         const mine = { typed, result: confirm(typed.replace(/\s/g, '')).finally(() => { if (confirming === mine) confirming = null; }) };
         confirming = mine;
       }
       return confirming.result;
+    },
+    async cancel() {
+      if (world().code) engine.change(() => { world().code = null; });
     },
     async signOut() {
       engine.changePerson(() => putAway(world()));

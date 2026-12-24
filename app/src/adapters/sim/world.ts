@@ -74,12 +74,17 @@ export interface Resolved { how: 'agreed' | 'conceded' | 'panel' | 'fallback'; h
 
 /** Tells two open tabs which saved state is the newer one. */
 export interface Stamp {
+  since?: number; // when somebody last chose to start over, by the clock on the wall. Missing: never
   revision: number; // one more with every change
   by: string; // the tab that saved it
   life: string; // new after starting over
 }
 
-export const isNewer = (a: Stamp, b: Stamp): boolean => a.revision > b.revision || (a.revision === b.revision && a.by > b.by);
+/** Starting over wins over everything from before it, however many changes that has seen. */
+export function isNewer(a: Stamp, b: Stamp): boolean {
+  const [x, y] = [a.since ?? 0, b.since ?? 0];
+  return x !== y ? x > y : a.revision > b.revision || (a.revision === b.revision && a.by > b.by);
+}
 
 /** Everything that belongs to one person, their own practice clock included. */
 export interface Part {
@@ -101,11 +106,15 @@ export interface SavedAccount {
   contact: string; // shortened, for screens
   known: string; // to know the same contact again
   address: string; // of the wallet
-  part: Part | null; // null while signed in: then it is in the world itself
+  newKey?: true; // it is another one than before, and the person has not read that yet
+  part: Part | null; // null while signed in: then it is in the world itself. Otherwise null only if it was damaged
 }
 
-/** A code that was asked for. The only place with the full contact, and only until the code is used or too old. */
+/** A code that was asked for. The only place with the full contact, and only as long as the code can be used. */
 export interface OpenCode { contact: Contact; code: string; sentAt: EpochMs; triesLeft: number }
+
+/** When somebody last asked for a code, by the fingerprint of the contact. */
+export interface Wait { known: string; sentAt: EpochMs }
 
 /** The person signed in now, and what is kept for the others. Signed out, the part is an empty one. */
 export interface World extends Part {
@@ -113,7 +122,9 @@ export interface World extends Part {
   stamp: Stamp;
   accounts: SavedAccount[];
   signedIn: string | null;
+  last?: string; // the account that was signed in before the one now, or before nobody
   code: OpenCode | null;
+  waits?: Wait[];
   unclaimed: Part | null; // from before there were accounts, for the first one that signs in
 }
 

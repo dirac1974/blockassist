@@ -6,7 +6,7 @@ import type { SimOptions } from '../sim';
 import { createChance } from '../sim/chance';
 import { readSaved } from '../sim/storage';
 import { createRoads } from '../sim/trips';
-import { createStandInWallets, testKeyOf } from '../wallet/standIn';
+import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { createDriverDesk } from './driver';
 import { TOWN_KEY, openTownEngine, type Trouble } from './engine';
 import { checkHello } from './genuine';
@@ -49,7 +49,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     read: (key) => readSaved(storage, KEYS + key), write: (key, value) => storage.setItem(KEYS + key, value), randomBytes, practice: () => true,
   });
   const forgetKeys = async (accounts: readonly string[]): Promise<void> => {
-    await Promise.all(accounts.map((id) => storage.removeItem(KEYS + testKeyOf(id)).catch(() => {})));
+    await Promise.all(accounts.flatMap((id) => [testKeyOf(id), damagedKeyOf(id)]).map((key) => storage.removeItem(KEYS + key).catch(() => {})));
   };
   if (options.startClean) await eraseTown(storage);
   const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });

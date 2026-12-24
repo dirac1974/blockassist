@@ -43,10 +43,11 @@ export async function createSimServices(options: SimOptions): Promise<SimService
   const roads = createRoads(places, router, createChance(random));
   const engine = await openEngine({ storage, random, realNow, language, places, roads, script, watch, startClean, forget });
   const network = createNetwork(engine, roads);
+  const practice = () => network.capabilities().practice;
   const wallets = createStandInWallets({
     // A new account cannot have a key yet, so it does not matter if this phone can read anything.
     read: async (key) => (engine.sim.world().accounts.some((a) => testKeyOf(a.id) === key) ? readSaved(storage, key) : null),
-    write: (key, value) => storage.setItem(key, value), randomBytes, practice: () => network.capabilities().practice,
+    write: (key, value) => storage.setItem(key, value), randomBytes, practice,
   });
   return {
     network,
@@ -54,7 +55,7 @@ export async function createSimServices(options: SimOptions): Promise<SimService
     review: createReviewDesk(engine),
     account: createAccount(engine),
     signIn: createSignIn({ engine, wallets, realNow, randomBytes, forgetKey: (key) => storage.removeItem(key) }),
-    money: createMoney(engine),
+    money: createMoney(engine, practice),
     practice: createPractice(engine),
     places, router, locator,
     stop: engine.stop,

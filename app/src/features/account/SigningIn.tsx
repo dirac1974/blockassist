@@ -5,6 +5,7 @@ import { useT } from '@/i18n';
 import type { Contact } from '@/ports';
 import { usePending, useServices } from '@/state';
 import { Button, NumberPlates, PracticeBox, Screen, Text, TextField, announce } from '@/ui';
+import { forgetPage } from './comeBack';
 import { formatPhone } from './phone';
 import { askForCode, CODE_LENGTH, codeIn, readContact, tryCode, type Trouble } from './codes';
 
@@ -19,6 +20,7 @@ function sayTrouble(t: T, trouble: Trouble): string {
   switch (trouble) {
     case 'short': case 'wrong': case 'often': return t(`contact.${trouble}`);
     case 'email': return t('contact.emailWrong');
+    case 'phone': return t('contact.phoneTrouble');
     default: return t('contact.failed');
   }
 }
@@ -35,6 +37,13 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [asking, setAsking] = useState(false);
   const phone = kind === 'phone';
+  const kept = useRef<string | null>(null);
+  useEffect(() => {
+    const mine = pending?.contact.kind === kind ? written(pending.contact) : null;
+    if (mine === null && kept.current !== null) setText((now) => (now === kept.current ? '' : now)); // the code is gone, and this page may lie open behind another one
+    kept.current = mine;
+  }, [pending, kind]);
+  useEffect(() => () => void signIn.cancel(), [signIn]); // leaving the question gives up; the page for the code lies on top of this one
 
   const send = async () => {
     if (asking) return;
@@ -72,23 +81,32 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
   );
 }
 
+const CONTACT_LASTS = 2 * 60_000;
+
 export function CodePage({ back, progress, onChange }: Omit<SigningInProps, 'known'> & { onChange: (kind: Contact['kind']) => void }) {
   const t = useT('account');
   const app = useT('common');
   const { signIn } = useServices();
   const pending = usePending();
-  const [asked, setAsked] = useState(pending); // still known when the code is too old, so that a new one is one tap
+  const [asked, setAsked] = useState(pending); // still known for a moment after the last try, so that a new code is one tap
+  const triedAt = useRef(0);
   const contact = asked?.contact ?? null;
   const [code, setCode] = useState('');
   const [trouble, setTrouble] = useState<{ trouble: Trouble; left: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HostInstance>(null);
   const wait = useSecondsUntil((pending ?? asked)?.againAt ?? 0);
-  useEffect(() => { if (pending) setAsked(pending); }, [pending]);
+  useEffect(() => {
+    if (pending) { setAsked(pending); return; }
+    const here = Date.now() - triedAt.current < 5000; // the last try ended it, not the time: somebody is at the page
+    const timer = setTimeout(() => setAsked(null), here ? CONTACT_LASTS : 0);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
   const confirm = async () => {
     if (busy) return;
     setBusy(true);
+    triedAt.current = Date.now();
     const failed = await tryCode(signIn, code); // on success the whole page gives way
     setBusy(false);
     setTrouble(failed);
@@ -175,7 +193,10 @@ export function SignedIn({ to }: { to: Href }) {
     if (left.current) return;
     left.current = true;
     if (router.canDismiss()) router.dismissAll(); // the page at the bottom takes the focus, and goes on from there
-    else router.replace(JSON.parse(target) as Href);
+    else {
+      forgetPage();
+      router.replace(JSON.parse(target) as Href);
+    }
   }, [router, target]));
   return <Screen help={false} />;
 }

@@ -6,6 +6,7 @@ import type { Lang } from '../../i18n/dictionary';
 import { createChance } from '../sim/chance';
 import { createSaver, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from '../sim/storage';
 import { STORAGE_KEY as PRACTICE_KEY } from '../sim/engine';
+import { forgetOld, forgetsAt } from '../sim/codes';
 import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
@@ -18,7 +19,7 @@ import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
-import { NOTHING_ANNOUNCED, freshPart, freshWorld, merged, type Entry, type Part, type SavedCall, type World } from './world';
+import { NOTHING_ANNOUNCED, freshPart, freshWorld, merged, otherKey, type Entry, type Part, type SavedCall, type World } from './world';
 
 /** Apart from everything of practice mode, which erases only what begins with "blockassist." */
 export const TOWN_KEY = 'blockassist-town.world';
@@ -66,6 +67,7 @@ export async function openTownEngine(input: EngineInput) {
   let shown = 0;
   let listening: AbortController | null = null;
   let heldTimer: ReturnType<typeof setTimeout> | undefined;
+  let codeTimer: ReturnType<typeof setTimeout> | undefined;
   let proved: Promise<void> = Promise.resolve(); // the first look at the town after opening the app or signing in, however it ended
   const busy = new Set<string>(); // rides with something under way in this tab
 
@@ -90,10 +92,18 @@ export async function openTownEngine(input: EngineInput) {
 
   function publish(): void {
     if (stopped) return;
+    forgetCodes();
     if (world.town) world.time = chainNow();
     world.stamp = { ...world.stamp, revision: world.stamp.revision + 1, by: tab };
     saver.save(JSON.stringify(world));
     tellAll();
+  }
+  /** The full contact goes with a code that is too old, also if nobody looks. */
+  function forgetCodes(): void {
+    clearTimeout(codeTimer);
+    forgetOld(world, realNow());
+    const at = forgetsAt(world);
+    if (at !== Infinity) codeTimer = setTimeout(publish, Math.max(0, at - realNow()) + 1);
   }
   function change<T>(work: () => T): T {
     try { return work(); } finally { publish(); }
@@ -471,15 +481,16 @@ export async function openTownEngine(input: EngineInput) {
   // --- The connection ---
 
   async function connect(): Promise<void> {
-    const me = myAddress();
     const account = world.signedIn!;
     const mine = turn;
+    const opened = await wallets.open(account);
+    if (stopped || mine !== turn) return;
+    if (opened.address() !== myAddress()) change(() => otherKey(world, opened.address()));
+    const me = myAddress();
     checkHello(await link.ask('hello', {}));
     const town = await link.ask('join', { me });
     checkTown(town, me);
-    const opened = await wallets.open(account);
     if (stopped || mine !== turn) return;
-    if (opened.address() !== me) throw new NotGenuine('Another wallet');
     wallet = opened;
     if (world.town && world.town.number !== town.number) throw new TownError('no_town');
     const { number, genesis, mint, payer, screenOffset, neighborsCanDecide } = town;
@@ -547,6 +558,7 @@ export async function openTownEngine(input: EngineInput) {
 
   const unwatch: Unsubscribe | undefined = input.watch?.(TOWN_KEY, adopt);
   begin();
+  if (forgetsAt(world) !== Infinity) publish();
 
   return {
     world: () => world,
@@ -596,7 +608,7 @@ export async function openTownEngine(input: EngineInput) {
     },
     async reset(forgetKeys: (accounts: readonly string[]) => Promise<void>): Promise<void> {
       const accounts = world.accounts.map((a) => a.id);
-      world = freshWorld({ revision: world.stamp.revision + 1_000_000, by: tab, life: chance.code() });
+      world = freshWorld({ since: Math.max((world.stamp.since ?? 0) + 1, realNow()), revision: 0, by: tab, life: chance.code() });
       begin();
       await forgetKeys(accounts);
       await eraseDrafts(storage, PRACTICE_KEY);
@@ -606,6 +618,7 @@ export async function openTownEngine(input: EngineInput) {
     stop(): void {
       stopped = true;
       clearTimeout(heldTimer);
+      clearTimeout(codeTimer);
       listening?.abort();
       unwatch?.();
       listeners.clear();

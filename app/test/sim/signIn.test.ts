@@ -3,7 +3,7 @@ import { createSimServices } from '../../src/adapters/sim';
 import { plainContact, shorten } from '../../src/adapters/sim/contacts';
 import { sixDigits } from '../../src/adapters/sim/codes';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import { isTestKey } from '../../src/adapters/wallet/standIn';
+import { damagedKeyOf, isTestKey, testKeyOf } from '../../src/adapters/wallet/standIn';
 import type { Contact } from '../../src/ports';
 import { ANA, BEA, HOUR, MINUTE, SECOND, book, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, seeded, seededBytes, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
@@ -59,13 +59,17 @@ describe('signing in', () => {
   });
 
   it('gives five tries', async () => {
-    const s = await open();
+    const storage = memoryStorage();
+    const s = await open({ storage });
     await expect(s.signIn.confirm('123456')).rejects.toMatchObject({ code: 'code_expired' });
     const { practiceCode } = await s.signIn.start(ANA);
     for (const attemptsLeft of [4, 3, 2, 1]) await expect(s.signIn.confirm(wrong(practiceCode!, attemptsLeft))).rejects.toMatchObject({ code: 'wrong_code', attemptsLeft });
     await expect(s.signIn.confirm(wrong(practiceCode!))).rejects.toMatchObject({ code: 'code_expired' });
     expect(s.signIn.pending()).toBeNull();
+    await s.saved();
+    expect(all(storage)).not.toContain('555');
     await expect(s.signIn.confirm(practiceCode!)).rejects.toMatchObject({ code: 'code_expired' });
+    await s.signIn.start(BEA);
     await expect(s.signIn.start(ANA)).rejects.toMatchObject({ code: 'too_many_codes' }); // more tries cost a wait
     expect(s.signIn.session()).toBeNull();
   });
@@ -83,13 +87,19 @@ describe('signing in', () => {
   });
 
   it('makes somebody wait for another code, but not if the contact was wrong', async () => {
-    const s = await open();
+    const storage = memoryStorage();
+    const s = await open({ storage });
     const first = await s.signIn.start(ANA);
     expect(first.againAt).toBe(Date.now() + 30 * SECOND);
     await expect(s.signIn.start(phone('702-555-0134'))).rejects.toMatchObject({ code: 'too_many_codes' });
     await s.signIn.start(phone('702-555-0135'));
-    await s.signIn.start(ANA);
+    await expect(s.signIn.start(ANA)).rejects.toMatchObject({ code: 'too_many_codes' }); // another contact in between ends no wait
+    expect(s.signIn.pending()?.contact.value).toBe('702-555-0135');
+    await s.signIn.cancel();
+    await expect(s.signIn.start(ANA)).rejects.toMatchObject({ code: 'too_many_codes' });
     await pass(30 * SECOND);
+    await s.saved();
+    expect(savedWorld(storage).waits).toEqual([]); // and nobody can find out later who asked
     const last = await s.signIn.start(ANA);
     expect(last.practiceCode).not.toBe(first.practiceCode);
     await expect(s.signIn.confirm(first.practiceCode!)).rejects.toMatchObject({ code: 'wrong_code' }); // only the newest one works
@@ -132,6 +142,7 @@ describe('signing in', () => {
     const storage = memoryStorage();
     const s = await open({ storage });
     for (const contact of [ANA, BEA]) {
+      await pass(30 * SECOND);
       await signIn(s, contact);
       await s.saved();
       expect(all(storage)).not.toMatch(/702|555|bea@/i);
@@ -159,6 +170,18 @@ describe('signing in', () => {
     expect([...memory.data.keys()]).toEqual([STORAGE_KEY]);
   });
 
+  it('forgets the code and the full contact when somebody gives up', async () => {
+    const storage = memoryStorage();
+    const s = await open({ storage });
+    await s.signIn.cancel(); // nothing to forget
+    const { practiceCode } = await s.signIn.start(ANA);
+    await s.signIn.cancel();
+    expect(s.signIn.pending()).toBeNull();
+    await s.saved();
+    expect(all(storage)).not.toContain('555');
+    await expect(s.signIn.confirm(practiceCode!)).rejects.toMatchObject({ code: 'code_expired' });
+  });
+
   it('says so if this phone cannot read the key of somebody it knows', async () => {
     const memory = memoryStorage();
     let broken = false;
@@ -168,7 +191,7 @@ describe('signing in', () => {
     await s.signIn.signOut();
     broken = true;
     const { practiceCode } = await s.signIn.start(ANA);
-    const failed = expect(s.signIn.confirm(practiceCode!)).rejects.toMatchObject({ code: 'no_connection' });
+    const failed = expect(s.signIn.confirm(practiceCode!)).rejects.toMatchObject({ code: 'phone_trouble' });
     await pass(5 * SECOND);
     await failed;
     broken = false;
@@ -181,6 +204,42 @@ describe('signing in', () => {
     expect(sixDigits(() => Uint8Array.from([0, 0, 0, 0, 0, 7]))).toBe('000007');
     expect(sixDigits((n) => new Uint8Array(n).fill(255))).toBe('710655'); // 2^48 - 1
   });
+});
+
+describe('the key to the test money', () => {
+  const HER_KEY = (storage: ReturnType<typeof memoryStorage>) => [...storage.data.keys()].find(isTestKey)!;
+  for (const [what, harm] of Object.entries<(data: Map<string, string>, key: string) => void>({
+    damaged: (data, key) => { data.set(key, 'not a key'); },
+    'cut short': (data, key) => { data.set(key, data.get(key)!.slice(0, 40)); },
+    missing: (data, key) => { data.delete(key); },
+  })) {
+    it(`is replaced if it is ${what}, and the person is told until they have read it`, async () => {
+      const storage = memoryStorage();
+      let s = await onboarded({ storage });
+      const [address, free] = [s.money.accountNumber(), s.money.free()];
+      expect(s.money.newKey()).toBe(false);
+      await s.signIn.signOut();
+      const key = HER_KEY(storage);
+      harm(storage.data, key);
+      const left = storage.data.get(key);
+      expect(await signIn(s)).toEqual({ isNew: false });
+      expect(s.money.accountNumber()).not.toBe(address);
+      expect([s.money.newKey(), s.money.free(), s.account.me()!.firstName]).toEqual([true, free, 'Ana']);
+      expect(storage.data.get(key)).toMatch(/^[0-9a-f]{64}$/);
+      expect(storage.data.get(damagedKeyOf(key.slice(testKeyOf('').length)))).toBe(left);
+      s = await reload(s, { storage, seed: 4 });
+      await s.signIn.signOut();
+      expect(s.money.newKey()).toBe(false); // nobody's
+      await signIn(s);
+      expect(s.money.newKey()).toBe(true);
+      await s.money.newKeyRead();
+      s = await reload(s, { storage, seed: 5 });
+      expect(s.money.newKey()).toBe(false);
+      await s.account.reset();
+      await s.saved();
+      expect([...storage.data.keys()]).toEqual([STORAGE_KEY]);
+    });
+  }
 });
 
 describe('several people on one phone', () => {
@@ -283,7 +342,7 @@ describe('several people on one phone', () => {
     await s.signIn.signOut();
     await signIn(s, BEA);
     s = await reload(s, { storage, seed: 9 });
-    expect(s.signIn.session()).toEqual({ contact: 'b•••@example.com' });
+    expect(s.signIn.session()).toEqual({ contact: 'b•••@example.com', samePerson: false });
     expect(await signIn(s, ANA)).toEqual({ isNew: false });
     expect(s.account.me()!.firstName).toBe('Ana');
   });
@@ -305,9 +364,45 @@ describe('several people on one phone', () => {
     expect(b.signIn.pending()?.practiceCode).toBe(practiceCode);
     await b.signIn.confirm(practiceCode!);
     await pass(SECOND);
-    expect(a.signIn.session()).toEqual({ contact: 'b•••@example.com' });
+    expect(a.signIn.session()).toEqual({ contact: 'b•••@example.com', samePerson: false });
     expect(a.money.accountNumber()).toBe(b.money.accountNumber());
     expect(savedWorld(memory).accounts).toHaveLength(2);
+  });
+
+  it('says whether it is the same person as the last one here', async () => {
+    const storage = memoryStorage();
+    let s = await onboarded({ storage });
+    const same = () => s.signIn.session()?.samePerson;
+    expect(same()).toBe(false); // nobody was here before
+    await s.signIn.signOut();
+    await signIn(s);
+    expect(same()).toBe(true);
+    await signIn(s, BEA); // straight from one to the other
+    s = await reload(s, { storage, seed: 9 });
+    expect(same()).toBe(false);
+    await signIn(s);
+    expect(same()).toBe(false);
+  });
+
+  it('gives the next person the time of the wall, not the one somebody else had skipped to', async () => {
+    const s = await onboarded();
+    const { id } = await rideTo(s, 'ended');
+    s.practice!.skipToNextDeadline(id);
+    expect(s.practice!.now()).toBeGreaterThan(Date.now() + HOUR);
+    await signIn(s, BEA);
+    expect(Math.abs(s.practice!.now() - Date.now())).toBeLessThan(SECOND);
+  });
+
+  it('has this tab forget half-written words when its person leaves, also straight to somebody else', async () => {
+    let forgot = 0;
+    const s = await onboarded({ forget: () => { forgot += 1; } });
+    expect(forgot).toBe(0);
+    await s.signIn.signOut();
+    expect(forgot).toBe(1);
+    await signIn(s);
+    expect(forgot).toBe(1);
+    await signIn(s, BEA);
+    expect(forgot).toBe(2);
   });
 
   it('is all gone after starting over, keys included, for everybody', async () => {

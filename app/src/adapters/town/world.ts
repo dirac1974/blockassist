@@ -2,7 +2,7 @@ import type { Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Person, Place, P
 import type { Base64, Drive, Key, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
 import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
-import type { OpenCode, Profile, Stamp } from '../sim/world';
+import type { OpenCode, Profile, Stamp, Wait } from '../sim/world';
 import type { RideCall } from './chain/rides';
 
 /** Something the person has decided and the chain has perhaps not heard of yet. Saved before it is sent. */
@@ -88,14 +88,16 @@ export interface Part {
   nextTrip: PracticeTrip;
 }
 
-export interface SavedAccount { id: string; contact: string; known: string; address: Key; part: Part | null }
+export interface SavedAccount { id: string; contact: string; known: string; address: Key; newKey?: true; part: Part | null }
 
 export interface World extends Part {
   version: 1;
   stamp: Stamp;
   accounts: SavedAccount[];
   signedIn: string | null;
+  last?: string; // the account that was signed in before the one now, or before nobody
   code: OpenCode | null;
+  waits?: Wait[];
 }
 
 export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settled: null };
@@ -113,15 +115,25 @@ export function putAway(world: World): void {
   if (account) {
     world.desk.online = false;
     account.part = takeOut(world);
+    world.last = account.id;
   }
   Object.assign(world, freshPart(), { signedIn: null, code: null });
 }
 
-export function bringBack(world: World, account: Omit<SavedAccount, 'part'>): { isNew: boolean } {
+/** The key was damaged or gone, and this is a new one. The rides and dollars of the old one are out of reach; the person is the same. */
+export function otherKey(world: World, address: Key): void {
+  const account = world.accounts.find((a) => a.id === world.signedIn)!;
+  Object.assign(account, { address, newKey: true });
+  Object.assign(world, freshPart(), { me: world.me });
+}
+
+export function bringBack(world: World, account: Omit<SavedAccount, 'part' | 'newKey'>): { isNew: boolean } {
   putAway(world);
-  const part = world.accounts.find((a) => a.id === account.id)?.part ?? null;
-  world.accounts = [...world.accounts.filter((a) => a.id !== account.id), { ...account, part: null }];
+  const before = world.accounts.find((a) => a.id === account.id);
+  const part = before?.part ?? null;
+  world.accounts = [...world.accounts.filter((a) => a.id !== account.id), { ...account, ...(before?.newKey ? { newKey: true as const } : {}), part: null }];
   Object.assign(world, part ?? freshPart(), { signedIn: account.id });
+  if (before && before.address !== account.address) otherKey(world, account.address);
   return { isNew: part === null };
 }
 

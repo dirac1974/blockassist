@@ -6,7 +6,7 @@ import { useLanguage, useT, type Lang } from '@/i18n';
 import { useMe, useMoney, useServices, useSession } from '@/state';
 import { Button, Icon, Screen, Section, Text, TextField, radius, space, useTheme } from '@/ui';
 import { CarDrawing } from '@/ui/CarDrawing';
-import { comeBackTo } from './comeBack';
+import { keptPage } from './comeBack';
 import { LaneProgress } from './LaneProgress';
 import { PlacePicker } from './PlacePicker';
 import { Plate } from './Plate';
@@ -26,7 +26,7 @@ const isStep = (text: unknown): text is Step => RIDER_STEPS.includes(text as Ste
 /**
  * Each question is its own page (?step=name), so the phone's back button and a reload both work.
  * Answers are saved one by one; without a step in the address, a second visit goes on after the last answer.
- * Somebody who was here before starts at signing in, and goes from there to the page they wanted (?next=).
+ * Somebody who was here before starts at signing in, and goes from there to the page they wanted.
  */
 export default function Welcome() {
   const me = useMe();
@@ -34,24 +34,23 @@ export default function Welcome() {
   const { signIn } = useServices();
   const router = useRouter();
   const { short } = useTheme(); // a small phone: the code to copy and the field for it have to be in sight together
-  const { step: asked, next: wanted } = useLocalSearchParams<{ step?: string; next?: string }>();
+  const { step: asked } = useLocalSearchParams<{ step?: string }>();
   const [known] = useState(() => signIn.returning());
   const [resumeAt] = useState<Step>(() => (session ? (me?.firstName ? 'role' : 'name') : known ? 'phone' : 'language'));
-  const next = comeBackTo(wanted);
   const step: Step = isStep(asked) ? asked : resumeAt;
   const signingIn = step === 'language' || SIGN_IN.some((s) => s === step);
 
-  if (session && signingIn) return <SignedIn to={me?.onboarded ? (next ?? '/') as Href : { pathname: '/welcome', params: { step: me?.firstName ? 'role' : 'name' } }} />;
+  if (session && signingIn) return <SignedIn to={me?.onboarded ? (keptPage(session) ?? '/') as Href : { pathname: '/welcome', params: { step: me?.firstName ? 'role' : 'name' } }} />;
   if (me?.onboarded) return <Redirect href="/" />;
   if (!session && !signingIn) return <Redirect href="/welcome" />;
   if (!me?.firstName && !signingIn && step !== 'name') return <Redirect href="/welcome?step=name" />;
 
-  const go = (to: Step) => router.push({ pathname: '/welcome', params: { step: to, ...(next && !session ? { next } : null) } });
+  const go = (to: Step) => router.push({ pathname: '/welcome', params: { step: to } });
   const steps = stepsFor(me?.mode);
   const at = steps.indexOf(step);
   const back = (otherwise: Step = steps[Math.max(0, at - 1)]!) => {
     if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/welcome', params: { step: otherwise, ...(next ? { next } : null) } });
+    else router.replace({ pathname: '/welcome', params: { step: otherwise } });
   };
   const answers = counted(steps);
   const page: PageProps = { back: () => back(), progress: <LaneProgress step={answers.indexOf(step === 'email' ? 'phone' : step) + 1} total={answers.length} plain={short && signingIn} /> };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
-import { HOUR, MINUTE, SECOND, book, onboarded, open, pass, rideTo, savedWorld, sharedStorage, signIn, stateOf, useFakeTime } from './helpers';
+import { isTestKey, testKeyOf } from '../../src/adapters/wallet/standIn';
+import type { Router } from '../../src/ports';
+import { ANA, BEA, HOUR, MINUTE, SECOND, book, onboarded, open, pass, rideTo, savedWorld, sharedStorage, signIn, stateOf, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -67,6 +69,72 @@ describe('two tabs at once', () => {
     await pass(MINUTE);
     for (const s of [a, b]) expect(s.account.me()).toBeNull();
     expect(savedWorld(memory).me).toBeNull();
+  });
+
+  it('starts over for good also if another tab has started over and changed people before', async () => {
+    const { memory, tab } = sharedStorage();
+    const a = await onboarded({ ...tab(), seed: 1, startClean: true });
+    for (const contact of [BEA, ANA]) await signIn(a, contact);
+    await a.account.reset();
+    await signIn(a);
+    await pass(MINUTE);
+    const b = await open({ ...tab(), seed: 2, startClean: true });
+    await pass(MINUTE);
+    for (const s of [a, b]) expect([s.signIn.session(), s.signIn.returning()]).toEqual([null, false]);
+    expect(savedWorld(memory).accounts).toEqual([]);
+  });
+
+  it('leaves one account and one key when both confirm the same code at once', async () => {
+    const { memory, tab } = sharedStorage();
+    const a = await open({ ...tab(), seed: 1 });
+    const b = await open({ ...tab(), seed: 2 });
+    await pass(SECOND);
+    const { practiceCode } = await a.signIn.start(ANA);
+    await pass(SECOND);
+    const done = await Promise.all([a, b].map((s) => s.signIn.confirm(practiceCode!)));
+    expect(done).toEqual([{ isNew: true }, { isNew: true }]); // neither could know of the other yet
+    await pass(SECOND);
+    const { accounts } = savedWorld(memory);
+    expect(accounts).toHaveLength(1);
+    expect([...memory.data.keys()].filter(isTestKey)).toEqual([testKeyOf(accounts[0]!.id)]);
+    expect([a.money.accountNumber(), b.money.accountNumber()]).toEqual([accounts[0]!.address, accounts[0]!.address]);
+  });
+
+  it('shows the next person their own time, and has the other tab forget, when one person directly follows another', async () => {
+    const { tab } = sharedStorage();
+    const forgot: string[] = [];
+    const a = await onboarded({ ...tab(), seed: 1 });
+    await pass(SECOND);
+    const b = await open({ ...tab(), seed: 2, forget: () => forgot.push('b') });
+    const { id } = await rideTo(b, 'ended');
+    b.practice!.skipToNextDeadline(id);
+    await pass(SECOND);
+    expect(b.practice!.now()).toBeGreaterThan(Date.now() + HOUR);
+    await signIn(a, BEA);
+    await pass(SECOND);
+    expect(b.signIn.session()?.contact).toBe('b•••@example.com');
+    expect(Math.abs(b.practice!.now() - Date.now())).toBeLessThan(2 * SECOND);
+    expect(forgot).toEqual(['b']);
+  });
+
+  it('gives nobody a case this tab was looking up for the person before', async () => {
+    const { tab } = sharedStorage();
+    const waiting: (() => void)[] = [];
+    // All of it takes less than the second after which an estimate is used instead of an answer.
+    const route: Router['route'] = (from, to) => new Promise((resolve) => { waiting.push(() => resolve({ points: [from, to], meters: 3000, seconds: 400, source: 'live' })); });
+    const never: Router['route'] = () => new Promise(() => {});
+    const a = await onboarded({ ...tab(), seed: 1, router: { route: never } });
+    await pass(10);
+    const b = await open({ ...tab(), seed: 2, router: { route } });
+    await b.account.update({ firstName: 'Ana B' });
+    await pass(10);
+    expect(waiting.length).toBeGreaterThan(0);
+    await signIn(a, BEA);
+    await a.account.update({ firstName: 'Bea', onboarded: true });
+    await pass(10);
+    expect(b.account.me()!.firstName).toBe('Bea');
+    for (let i = 0; i < 9; i++) { waiting.splice(0).forEach((answer) => answer()); await pass(1); }
+    expect(b.review.cases()).toEqual([]);
   });
 
   it('knows one person by one id in both, and tells both to forget after starting over', async () => {

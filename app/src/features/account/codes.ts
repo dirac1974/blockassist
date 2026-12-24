@@ -4,9 +4,9 @@ import { dialable, phoneProblem } from './phone';
 export const CODE_LENGTH = 6;
 
 /** What went wrong, in the terms the pages have words for. */
-export type Trouble = 'short' | 'wrong' | 'email' | 'often' | 'code' | 'old' | 'failed';
+export type Trouble = 'short' | 'wrong' | 'email' | 'often' | 'code' | 'old' | 'phone' | 'failed';
 
-const BY_CODE: Record<SignInProblem, Trouble> = { bad_contact: 'wrong', too_many_codes: 'often', wrong_code: 'code', code_expired: 'old', no_connection: 'failed' };
+const BY_CODE: Record<SignInProblem, Trouble> = { bad_contact: 'wrong', too_many_codes: 'often', wrong_code: 'code', code_expired: 'old', phone_trouble: 'phone', no_connection: 'failed' };
 const troubleOf = (error: unknown): Trouble => (error instanceof SignInError ? BY_CODE[error.code] : 'failed');
 
 export function readContact(kind: Contact['kind'], text: string): Contact | Trouble {

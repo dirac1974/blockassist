@@ -36,8 +36,8 @@ export const useNeighborsCanDecide = (): boolean => useRead((s) => s.network.nei
 export const useSession = (): ReturnType<SignIn['session']> => useRead((s) => s.signIn.session(), '');
 /** The code that is waited for, until it is used or too old. */
 export const usePending = (): ReturnType<SignIn['pending']> => useRead((s) => s.signIn.pending(), '');
-export const useMoney = (): { free: number; held: number; lines: MoneyLine[]; accountNumber: ReturnType<Money['accountNumber']> } =>
-  useRead(({ money }) => ({ free: money.free(), held: money.held(), lines: money.lines(), accountNumber: money.accountNumber() }), '');
+export const useMoney = (): { free: number; held: number; lines: MoneyLine[]; accountNumber: ReturnType<Money['accountNumber']>; newKey: boolean } =>
+  useRead(({ money }) => ({ free: money.free(), held: money.held(), lines: money.lines(), accountNumber: money.accountNumber(), newKey: money.newKey() }), '');
 
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
 /** True while this phone fails to keep the latest changes. */
