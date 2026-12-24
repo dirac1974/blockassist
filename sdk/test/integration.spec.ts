@@ -311,7 +311,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
     for (const ix of sdk.addToPoolIxs(ids, { ...accounts, riders, drivers })) await send([ix], cranker, operator);
     expect((await sdk.fetchPool(connection, ids, 0n))?.postedAt).toBeNull();
-    const eligibility = sha('who may be a reviewer');
+    const eligibility = Uint8Array.from(sha('who may be a reviewer'));
     expect(await client.reviewSubmittedPool(sha256), 'not submitted yet').toBeNull();
     await send([sdk.submitPoolIx(ids, { ...accounts, eligibility })], cranker, operator);
 

@@ -81,6 +81,9 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       await refused(b.submitPool(2, attacker), 'Unauthorized');
       await refused(b.submitPool(2, approver), 'Unauthorized');
       await b.submitPool(2);
+      await discard(2);
+      await b.draft(2, riders.slice(0, 19), drivers);
+      await refused(b.submitPool(2), 'PoolTooSmall');
     });
 
     it('only the operator throws a draft away, also a submitted one; its rent goes back to the payer', async () => {
