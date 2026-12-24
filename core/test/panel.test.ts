@@ -60,7 +60,7 @@ describe('who is on the lists', () => {
   });
   it('is everybody else, sorted, and on both lists if they ride and drive', () => {
     const edge = member('b', { accountAgeDays: 30, completedRides: 5 });
-    const both = member('a', { roles: ['rider', 'driver'], staff: true, resting: true, openSeats: 2 });
+    const both = member('a', { roles: ['rider', 'driver'], staff: true, resting: true, openSeats: 6 });
     expect(listsOf([edge, member('c', { roles: ['driver'] }), both, edge])).toEqual({ riders: ['a', 'b'], drivers: ['a', 'c'] });
   });
   it('is enough with twenty on each', () => {
@@ -75,9 +75,9 @@ describe('who is on the lists', () => {
 
 describe('who can say yes', () => {
   it.each<[CannotSayYes, Partial<PoolMember>]>([
-    ['staff', { staff: true }], ['resting', { resting: true }], ['too_many_open_seats', { openSeats: 2 }], ['too_many_unsettled_seats', { seatsLast30Days: 4 }],
+    ['staff', { staff: true }], ['resting', { resting: true }], ['too_many_open_seats', { openSeats: 6 }], ['too_many_unsettled_seats', { seatsLast30Days: 12 }],
   ])('not: %s', (reason, more) => expect(reasonsToMiss(member('m', more))).toEqual([reason]));
-  it('somebody just below every limit', () => expect(reasonsToMiss(member('m', { openSeats: 1, seatsLast30Days: 3 }))).toEqual([]));
+  it('somebody just below every limit', () => expect(reasonsToMiss(member('m', { openSeats: 5, seatsLast30Days: 11 }))).toEqual([]));
 });
 
 describe('the draw', () => {
