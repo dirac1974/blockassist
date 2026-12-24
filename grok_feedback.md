@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, after review
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: The review of pull request 58 found that money, draw and privacy hold, and named eight points; one is in the RIDE-008 entry below. (1) Medium: the town says once that the driver gave in, and then the truth again. The phone deleted the vote and showed a false result. Now a case may not change its past, a settled case is read again until the time for opening votes is over, and the vote stays on the phone until then. (2) Medium: one lie was enough to get a vote early. The phone no longer opens because all seem to have sealed, only when the town says that the time for sealing is over; a panel that claims to be drawn before its time is refused; and if the program says "too early", the app says that something is wrong and sends nothing more for good. A false clock is still enough to see one vote. A check against the phone's own clock is now a condition in `docs/rides/TOWN.md` for any network with more than one real person. (3) The page says who checks the random number: the test program, not this phone. (4) "No other neighbors could be drawn" after a first group. (5) An answer also does not count if the person was signed out; the page says so, and the question before signing out names an answer that still waits. (6) The town reads at most 2000 characters of a drand answer. (7) If the two agree or one gives in while neighbors vote, the neighbor reads that, not "a fixed rule". Opening later uncovered a fault in the town: a skip could pass over the time to open, in particular when the others had already ended the round. It stops there now.
+**Test Results**: App: 839 tests, and 53 more against the running town. Town: 153. Of the new rules 19 were taken out one at a time, and a test failed each time. The test of the vote that had looked lost and the shaky "settles when the rider gives in" passed 30 of 30 times under load. Journeys: 48 of 48 with the town, with each of two dice, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A town with a false clock, or an account that hides that a draw came late, can still see one vote too early. Once the app says that a town asked too early, only a new town helps. The played people never give in while neighbors vote, so that page was tested with a changed record. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, a vote that looked lost
 
 **Commit SHA**: 8f29e55
