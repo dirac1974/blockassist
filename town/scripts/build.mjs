@@ -63,7 +63,7 @@ function useUnpackedCompiler() {
       'The town cannot be built yet: a C compiler is missing on this computer. Either of these is enough.',
       '',
       '  A. Visual Studio Build Tools with "Desktop development with C++" (an installation).',
-      '  B. Without installing: download llvm-mingw (the "ucrt-x86_64" zip) from',
+      '  B. Without installing: download llvm-mingw (the "msvcrt-x86_64" zip; town/README.md names the tried one) from',
       '     https://github.com/mstorsjo/llvm-mingw/releases and unpack it into town/tools/llvm-mingw,',
       '     or name the folder in TOWN_LLVM_MINGW.' + (bin ? '  (found)' : ''),
       `     Then run: rustup toolchain install ${toolchain} --profile minimal` + (rustc ? '  (found)' : ''),
