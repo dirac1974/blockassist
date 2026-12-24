@@ -133,8 +133,7 @@ export default [
       const marked = () => field.evaluate((el) => (document.activeElement === el ? el.value.slice(el.selectionStart, el.selectionEnd) : null));
       await p.still();
       assert.equal(await marked(), LINK, 'the link is not marked, ready to copy');
-      await p.page.keyboard.type('x');
-      assert.equal(await field.inputValue(), LINK, 'the link can be changed');
+      assert.ok(await field.evaluate((el) => el.readOnly), 'the link can be changed, and a phone opens its keyboard over it');
       await p.see('invite-refused', w.title);
     },
   })),
