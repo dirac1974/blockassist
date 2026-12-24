@@ -433,8 +433,11 @@ export async function openTown(input: TownInput) {
         if (entry.ride.pinAttempts < RULES.start.maxPinAttempts) sim.later(entry, 'type_number', 4, 7);
         return;
       case 'problem':
-        link.told.problem = tell;
-        if (tell.askedCents !== null) return; // counts when the dispute is on the chain
+        if (tell.askedCents !== null) { // counts when the dispute is on the chain
+          if (tell.kind === 'lost_item') throw new RideError('invalid_amount');
+          link.told.problem = tell;
+          return;
+        }
         perform(entry, { type: 'report', by, kind: tell.kind, askedCents: null, statement: tell.words }, true);
         return heard(sim, entry, 'report');
       case 'words': return perform(entry, { type: 'statement', by, text: tell.text }, true);
@@ -583,9 +586,13 @@ export async function openTown(input: TownInput) {
     }),
     async findDriver({ pickup, needs, keep }: Ask<'findDriver'>): Promise<DriverFound | null> {
       const before = CAST_DRIVERS.find((d) => driverKey(d) === keep);
-      const lastOne = world.entries.filter((e) => e.side === 'rider').at(-1)?.ride.driver?.id;
-      const cast = before && canTake(before, needs) ? before
-        : CAST_DRIVERS.find((d) => d.id === chooseDriver(script.drivers ?? CAST_DRIVERS, needs, CAST_DRIVERS.find((c) => driverKey(c) === lastOne)?.id ?? null, 'en', chance)?.id);
+      let cast = before && canTake(before, needs) ? before : undefined;
+      if (!cast) {
+        const last = world.entries.filter((e) => e.side === 'rider').at(-1)?.ride.driver?.id;
+        const lastId = CAST_DRIVERS.find((d) => driverKey(d) === last)?.id ?? null;
+        const chosen = chooseDriver(CAST_DRIVERS, needs, lastId, 'en', chance);
+        cast = CAST_DRIVERS.find((d) => d.id === chosen?.id);
+      }
       if (!cast) return null;
       const key = driverKey(cast);
       const same = cars.find((c) => c.key === key && c.at[0] === pickup.at[0] && c.at[1] === pickup.at[1]);
@@ -646,10 +653,12 @@ export async function openTown(input: TownInput) {
       const entry = find(ride);
       const deadline = entry ? nextDeadline(entry.ride) : null;
       if (!entry || deadline === null) return;
-      const before = newsOf(entry);
+      // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
+      const news = (): string => `${newsOf(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
+      const before = news();
       const { state, arrivedAt } = entry.ride;
       const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
-      jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => newsOf(entry) !== before);
+      jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
     }),
     stop(): void {
       stopped = true;

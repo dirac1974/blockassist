@@ -30,10 +30,9 @@ async function bodyOf(request: IncomingMessage): Promise<string | null> {
   let size = 0;
   for await (const part of request as AsyncIterable<Buffer>) {
     size += part.length;
-    if (size > MOST_BYTES) return null;
-    parts.push(part);
+    if (size <= MOST_BYTES) parts.push(part);
   }
-  return Buffer.concat(parts).toString('utf8');
+  return size <= MOST_BYTES ? Buffer.concat(parts).toString('utf8') : null;
 }
 
 /** The app and its town under one address, on this computer only. There is no way to open it to the network. */

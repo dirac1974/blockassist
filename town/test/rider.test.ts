@@ -28,3 +28,52 @@ describe('a person who rides', () => {
     expect(await phone.settledBy(id)).toEqual([`clock 0 ${fareCents}`]);
   });
 });
+
+describe('a ride that does not happen', () => {
+  it('gives the money back when no driver answers', async () => {
+    phone = await openPhone();
+    await phone.town.practice({ nextTrip: 'no_driver' });
+    const id = await phone.book();
+    const { bookedAt } = await phone.ride(id);
+    expect(await phone.cents(phone.me)).toBeLessThan(100_00);
+    await phone.town.skip({ ride: id });
+    const after = await phone.ride(id);
+    expect([after.state, after.settledAt! - bookedAt]).toEqual(['cancelled', 180]);
+    expect(await phone.cents(phone.me)).toBe(100_00);
+  });
+
+  it('gives the money back when the person cancels', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    expect((await phone.ride(id)).state).toBe('on_the_way');
+    expect(await phone.act(id, { call: 'cancel_ride' })).toEqual({ sent: 'done' });
+    expect([(await phone.ride(id)).state, await phone.cents(phone.me)]).toEqual(['cancelled', 100_00]);
+  });
+
+  it('tries the digits again when they were wrong, and starts nothing by itself', async () => {
+    phone = await openPhone({ typesNumber: (digits, tries) => (tries === 0 ? '1111' : digits) });
+    const id = await phone.book();
+    await phone.pass(8);
+    while ((await phone.ride(id)).state === 'on_the_way') await phone.town.skip({ ride: id });
+    await phone.pass(20);
+    expect(await phone.said('digits')).toEqual([]); // nothing was read out yet
+    await phone.tell(id, { what: 'digits', digits: '4071' });
+    await phone.pass(13);
+    await phone.tell(id, { what: 'wrong_digits' });
+    await phone.pass(8);
+    expect((await phone.said('digits')).map((d) => d.what === 'digits' && d.digits)).toEqual(['1111', '4071']);
+    expect((await phone.ride(id)).state).toBe('arrived');
+  });
+
+  it('a skip at the car stops when the driver has typed the digits: only the phone can start the trip', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    while ((await phone.ride(id)).state === 'on_the_way') await phone.town.skip({ ride: id });
+    await phone.tell(id, { what: 'digits', digits: '4071' });
+    await phone.town.skip({ ride: id });
+    expect(await phone.said('digits')).toHaveLength(1);
+    expect(await phone.act(id, { call: 'start_trip' })).toEqual({ sent: 'done' });
+  });
+});
