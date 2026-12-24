@@ -30,14 +30,14 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
 | rides | `contracts/programs/rides/src/lib.rs` | 836 (1,035) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
-| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,430 (1,787) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
+| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,447 (1,807) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
 | `ride-core` (library) | `contracts/ride-core/src/*.rs` | 465 (600) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) and `draw.rs` (the draw, checked against `core/rules/draw-vectors.json`) are used by jury. |
 | `drand` (library) | `contracts/drand/src/lib.rs` | 171 (224) | none | **Checks a drand beacon: BLS signature on BN254, hash to curve (RFC 9380), one accepted encoding.** Own code based on alea-verifier (Apache-2.0, see `NOTICE`). Needs a reviewer who knows pairing cryptography. |
-| **Total** | | **5,632 (6,993)** | **90** | |
+| **Total** | | **5,649 (7,013)** | **90** | |
 
 Test code: `contracts/tests/*.ts`, 4,733 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
@@ -226,7 +226,7 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 ## 8. Test coverage summary
 
 - **226 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`). The jury and list tests use the same keys in every run; awkward orders of keys are cases of their own.
-- **83 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table, random sequences of events and how fast lists can be taken over, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
+- **85 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table, random sequences of events and how fast lists can be taken over, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
 - **12 SDK integration tests** against a local validator, and 4 that take a panel from beacon to verdict on a validator whose clock runs at a recorded beacon.
 - `contracts/check-frames.py` looks in every built program for functions whose calls would overwrite their own stack variables. It is a heuristic; `contracts/test_check_frames.py` holds the case that crashed.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.
