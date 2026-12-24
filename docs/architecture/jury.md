@@ -94,7 +94,7 @@ Test names are from `contracts/tests/jury.spec.ts`.
 | 11 | Closing a panel at work, or taking its rent | Refused while the ride waits for it; rent goes only to its payer | `refused until the dispute is over ...` |
 | 12 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
 
-Attack 8 has a second side: a reviewer who sees the other votes opened can decide not to open their own. That can move the median by one step, or take the panel below three answers.
+Attack 8 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 
 ## 7. Where it may run
 

@@ -29,16 +29,16 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 | Program | Path | Code lines | Instructions | Role |
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
-| rides | `contracts/programs/rides/src/lib.rs` | 836 (1,033) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
+| rides | `contracts/programs/rides/src/lib.rs` | 836 (1,034) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
 | jury | `contracts/programs/jury/src/lib.rs`, `seats.rs` | 461 (588) | 10 | Five sealed votes divide a disputed fare through `rides::resolve_dispute`; holds no money (`docs/architecture/jury.md`). Draft; `seats.rs` will be replaced by a random draw. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
 | `ride-core` (library) | `contracts/ride-core/src/*.rs` | 385 (471) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is used by jury. |
-| **Total** | | **4,412 (5,439)** | **79** | |
+| **Total** | | **4,412 (5,440)** | **79** | |
 
-Test code: `contracts/tests/*.ts`, 4,124 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,125 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
