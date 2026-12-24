@@ -250,7 +250,7 @@ export async function openTownEngine(input: EngineInput) {
     }
     if (stopped || mine !== turn) return;
     if (standing(things) !== before) return readAll(also, since);
-    if (whole && freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
+    if (freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
     setClock(then);
     take(read, announced, freeCents, whole);
   }
