@@ -40,6 +40,22 @@ describe('the public random numbers', () => {
     expect(again).toHaveLength(4);
   });
 
+  it('does not wait long for a server that hangs, and gives up when both do', async () => {
+    let hangs = 1;
+    const ended: string[] = [];
+    vi.stubGlobal('fetch', (url: string, { signal }: { signal: AbortSignal }) => (hangs-- > 0
+      ? new Promise((_, failed) => { signal.addEventListener('abort', () => { ended.push(new URL(url).host); failed(signal.reason); }); })
+      : Promise.resolve(answer({ round: ROUND, signature: SIGNATURE }))));
+    let began = Date.now();
+    expect(await createBeacons(NOW).get(ROUND)).toHaveProperty('signature');
+    expect(Date.now() - began).toBeLessThan(1500);
+    expect(ended).toEqual(['api.drand.sh']);
+    hangs = 2;
+    began = Date.now();
+    expect(await createBeacons(NOW).get(ROUND)).toEqual({ missing: 'offline' });
+    expect(Date.now() - began).toBeLessThan(4500);
+  }, 10_000);
+
   it('takes nothing that is not an answer to the question', async () => {
     const wrong = [{ round: ROUND + 1, signature: SIGNATURE }, { round: ROUND, signature: SIGNATURE.slice(2) }, { round: ROUND, signature: 5 }, {}, { round: ROUND, signature: SIGNATURE, more: 'x'.repeat(5000) }];
     for (const what of wrong) {

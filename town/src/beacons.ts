@@ -6,7 +6,8 @@ import type { NoDraw } from '../protocol';
 
 const NETWORK = '04f1e9062b8a81f848fded9c12306733282b2727ecced50032187751166ec8c3';
 const HOSTS = ['https://api.drand.sh', 'https://api2.drand.sh'];
-const PATIENCE = 4000;
+const PATIENCE = 4000; // for both hosts together
+const SECOND_HOST = 1000; // asked after this long, or as soon as the first has said no
 const MOST_LETTERS = 2000;
 
 export type Beacon = { signature: Buffer } | { missing: Extract<NoDraw, 'offline' | 'not_published'> };
@@ -17,14 +18,32 @@ export const publishedAt = (round: number): number => Number(sdk.DRAND_GENESIS) 
 /** As without internet: no neighbors are drawn, and the 7-day rule decides. */
 export const noBeacons: Beacons = { get: async () => ({ missing: 'offline' }), forget: () => {} };
 
-async function ask(host: string, round: number): Promise<Buffer | null> {
+async function ask(host: string, round: number, late: AbortSignal): Promise<Buffer | null> {
   try {
-    const answer = await fetch(`${host}/${NETWORK}/public/${round}`, { signal: AbortSignal.timeout(PATIENCE), redirect: 'error' });
+    const answer = await fetch(`${host}/${NETWORK}/public/${round}`, { signal: late, redirect: 'error' });
     if (!answer.ok || Number(answer.headers.get('content-length')) > MOST_LETTERS) return null;
     const said = JSON.parse((await answer.text()).slice(0, MOST_LETTERS)) as { round?: unknown; signature?: unknown };
     return said.round === round && typeof said.signature === 'string' && /^[0-9a-f]{128}$/.test(said.signature) ? Buffer.from(said.signature, 'hex') : null;
   } catch {
     return null;
+  }
+}
+
+/** From whichever host has it first. */
+async function fetched(round: number): Promise<Buffer | null> {
+  const over = new AbortController();
+  const late = AbortSignal.any([over.signal, AbortSignal.timeout(PATIENCE)]);
+  const [first, second] = HOSTS.map((host) => (signal: AbortSignal) => ask(host, round, signal));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const one = first!(late);
+    const early = await Promise.race([one, new Promise<null>((done) => { timer = setTimeout(done, SECOND_HOST, null); })]);
+    if (early) return early;
+    const two = second!(late);
+    return await Promise.any([one, two].map(async (x) => (await x) ?? Promise.reject(new Error('nothing')))).catch(() => null);
+  } finally {
+    clearTimeout(timer);
+    over.abort(); // the slower one is not needed any more
   }
 }
 
@@ -34,7 +53,7 @@ export function createBeacons(realNow: () => number = Date.now): Beacons {
   return {
     async get(round) {
       if (publishedAt(round) * 1000 > realNow()) return { missing: 'not_published' };
-      const asked = known.get(round) ?? HOSTS.reduce<Promise<Buffer | null>>(async (before, host) => (await before) ?? ask(host, round), Promise.resolve(null));
+      const asked = known.get(round) ?? fetched(round);
       known.set(round, asked);
       const signature = await asked;
       if (signature) return { signature };
