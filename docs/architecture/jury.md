@@ -47,11 +47,12 @@ The program sees keys. If one person holds two of them, the row for both applies
 | 7 | 42 | 70% | 95% | 94% |
 | 8 | 49 | 80% | 99% | 98% |
 
-- Each posting serves rides booked 3 days later. **So they decide most disputes after 24 days, hold half of the lists after 31 and more than half after 38.** That is sooner than the seven weeks named when the owner decided (`docs/decisions/DECISIONS.md`): that figure is right only if accomplices leave the lists as often as honest people do.
+- Each posting serves rides booked 3 days later. **So they decide most disputes about rides booked from day 24 on. From day 31 they hold half of the lists in use, from day 38 more than half.** That is sooner than the seven weeks named when the owner decided (`docs/decisions/DECISIONS.md`): that figure is right only if accomplices leave the lists as often as honest people do.
 - The size of the lists makes no difference, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
 - The clock starts with the first posting, which can come at any time if the last one is a week old. Accomplices who got into the lists before count as a head start.
 - The figures come from a simulation: the best path by trying every one, then 20,000 disputes for each row with the program's draw. Honest people say yes in 60% of cases and then vote in 90%; accomplices always do. Those two numbers are assumptions.
 - **What this buys is time in public, not safety.** Lists, both signers and every change are on-chain. Somebody has to look, and riders have to stop booking or the admin has to act.
+- **None of this notices keys that are sold or lent.** Somebody who gets the keys of people already in the lists needs no posting.
 - **A repair is as slow as a take-over**, and needs both signatures too.
 
 Honest growth is slowed just as much: from 20 people to 100 takes 19 weeks. The first lists should therefore be as long as they can be.
