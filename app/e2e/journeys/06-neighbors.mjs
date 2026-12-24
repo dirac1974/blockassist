@@ -102,6 +102,22 @@ export default [
     },
   },
   {
+    name: 'Neighbor with the test program: the app was closed when the answer had to be opened',
+    town: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const path = await oneOfTheFive(p);
+      const { number } = (await p.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world')))).town;
+      await p.open('/metadata.json'); // not the app
+      for (let i = 0; i < 30; i += 1) await run.town.ask('skip', { town: number, ride: path.split('/').at(-1) });
+      await p.open(path);
+      await p.heading(DECIDED).waitFor();
+      await p.reads(/^Your answer did not count\. It had to be sent and opened in time/);
+      await p.inspect('review-missed');
+    },
+  },
+  {
     name: 'Neighbor: reads a case, votes, sees the result, and steps aside from another',
     async go(run) {
       const p = await run.person();

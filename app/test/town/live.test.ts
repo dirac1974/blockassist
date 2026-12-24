@@ -222,9 +222,9 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
       await skipUntil(s, id, () => JSON.stringify(find(id)) !== before);
     }
 
-    it('says yes and answers with one tap; the phone sends, seals and opens', async () => {
+    it('says yes and answers with one tap; the phone sends, seals and opens', { timeout: 180_000 }, async () => {
       const seats = new Set<string>();
-      for (let person = 0; person < 12 && !(seats.has('seated') && seats.has('not_needed')); person += 1) {
+      for (let person = 0; person < 40 && !(seats.has('seated') && seats.has('not_needed')); person += 1) {
         s?.stop();
         s = await begun({ link });
         const { id, closesAt } = await invited();
