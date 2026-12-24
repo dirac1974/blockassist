@@ -3,7 +3,8 @@
 //
 //   1. The operator writes a draft and submits it. It cannot change after that, only be thrown away.
 //   2. The approver signs the hash of exactly that content, and in the same instruction it takes
-//      effect. No approval is ever stored, so none can be kept for other lists.
+//      effect. The program stores no approval. Outside it one can wait: a multisig keeps its members'
+//      approvals, and a transaction with a durable nonce stays valid, until somebody sends it.
 //
 // Each posting is compared with the one before: at most a tenth of either list may join and a tenth
 // leave, and a week must lie between them. Somebody who moves from one list to the other leaves one
@@ -99,6 +100,7 @@ pub struct AddToPool<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct SubmitPool<'info> {
     pub operator: Signer<'info>,
@@ -273,7 +275,7 @@ pub(crate) fn add_to_pool(ctx: Context<AddToPool>, list: List, keys: Vec<Pubkey>
     Ok(())
 }
 
-pub(crate) fn submit_pool(ctx: Context<SubmitPool>, eligibility: [u8; 32]) -> Result<()> {
+pub(crate) fn submit_pool(ctx: &mut Context<SubmitPool>, eligibility: [u8; 32]) -> Result<PoolSubmitted> {
     let previous = ctx.accounts.previous.as_ref();
     let pool = &mut ctx.accounts.pool;
     pool.follows(previous.map(|p| &**p))?;
@@ -283,7 +285,13 @@ pub(crate) fn submit_pool(ctx: Context<SubmitPool>, eligibility: [u8; 32]) -> Re
     pool.eligibility = eligibility;
     let info = pool.to_account_info();
     pool.content = content_hash(pool, &info.try_borrow_data()?);
-    Ok(())
+    Ok(PoolSubmitted {
+        epoch: pool.epoch,
+        riders: pool.riders,
+        drivers: pool.drivers,
+        operator: pool.operator,
+        content: pool.content,
+    })
 }
 
 pub(crate) fn approve_pool(ctx: &mut Context<ApprovePool>, content: [u8; 32]) -> Result<PoolPosted> {
@@ -320,6 +328,16 @@ pub(crate) fn close_pool(ctx: &mut Context<ClosePool>) -> Result<PoolClosed> {
         config.oldest_pool += 1;
     }
     Ok(PoolClosed { epoch: pool.epoch })
+}
+
+// Lists that wait for the approver. Not in use yet.
+#[event]
+pub struct PoolSubmitted {
+    pub epoch: u64,
+    pub riders: u32,
+    pub drivers: u32,
+    pub operator: Pubkey,
+    pub content: [u8; 32],
 }
 
 #[event]

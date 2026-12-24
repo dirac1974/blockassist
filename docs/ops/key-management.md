@@ -27,7 +27,7 @@ The USDC mint in every config is pinned at initialisation; only a program upgrad
 
 The rides and jury programs run on localnet only. Each has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings; `JuryConfig.admin`: propose the operator, who has to accept; both hand over the role in two steps). None of the jury's roles has a place in the multisig layout below, because neither program may leave localnet yet.
 
-**The two keys of the reviewer lists** (`docs/architecture/jury.md` §1, §5). Whoever holds both can fill the lists with their own accounts: at once with the first lists, later by a tenth a week, which is enough to decide most refunds of rides booked after 24 days.
+**The two keys of the reviewer lists** (`docs/architecture/jury.md` §1, §5). Whoever holds both can fill the lists with their own accounts: at once with the first lists, later by a tenth a week. That is enough to decide most refunds of rides booked from day 24 on, and with staged disputes from day 10 (`jury.md` §1).
 
 | Key | Does | If stolen | If lost |
 |---|---|---|---|
@@ -36,6 +36,7 @@ The rides and jury programs run on localnet only. Each has an upgrade authority 
 
 - **Different people hold them, and neither holds the admin or upgrade key.** The program only compares keys: it refuses an approver that is also operator or admin, but cannot see that one person holds two keys.
 - **The approver should be several people behind one shared address** (for example a 2-of-3 multisig, with members chosen by riders and drivers), because a lost key cannot be replaced. This is not tested yet. Test it on a local validator, and that all members can still sign, before the first lists are posted.
+- **An approval by a multisig waits until somebody executes it**, and so does a transaction signed with a durable nonce. Whoever executes it chooses the moment. Execute at once; cancel every proposal that nobody wants any more; do not sign `approve_pool` with a durable nonce. A leftover one works only while exactly these lists wait. It ends when other lists are posted, or when the approver's role goes to another key.
 - The first approver signs `initialize_config` together with the upgrade authority. After that only the approver hands over the role: `propose_approver`, then `accept_approver` by the new key.
 - **The approver works on a device of their own** and computes the hash from the keys they have read (`reviewSubmittedPool` in the SDK). They check each person who joined against the published rule. A signature without that check protects nothing.
 - Only test keys exist. The owner names the approver.
