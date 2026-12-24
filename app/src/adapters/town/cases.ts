@@ -28,12 +28,15 @@ export function checkFile(file: CaseFile): void {
   if (!fine) throw new NotGenuine('A case that cannot be shown');
 }
 
-/** The chain knows this ride, it is not the person's own, and the complaint is about the money it says. Nobody is asked who was not drawn. */
+/** The chain knows this ride, it is not the person's own, and the complaint is about the money it says. Nobody is asked who was not drawn, and the vote opened for them is the one they gave. */
 export function checkCase(one: Case, mint: Address, me: Address): void {
   const { id, file, announced, account } = one;
   const ride = chainRide({ account })!;
+  const panel = myPanel(one);
+  const opened = panel?.votes[panel.reviewers.indexOf(me)] ?? null;
+  if (one.ballot && opened !== null && opened !== one.ballot.vote) throw new NotGenuine('Another vote than the one on this phone');
   const fine = rideAddress(ride.rider, ride.rideId) === id && ride.mint === mint && ride.disputedAt !== null
-    && ride.rider !== me && ride.driver !== me && (!file || (announced.disputed?.askedCents === file.askedCents && myPanel(one)?.invited.includes(me) === true));
+    && ride.rider !== me && ride.driver !== me && (!file || (announced.disputed?.askedCents === file.askedCents && panel?.invited.includes(me) === true));
   if (!fine) throw new NotGenuine('Not a case for this person');
 }
 
@@ -70,7 +73,7 @@ export function nextTime(one: Case, me: Address, now: number): number | null {
   return now < until ? until : null;
 }
 
-/** How the person stands in this case. */
+/** How the person stands in this case. 'seated' to the end only if their vote is among those that are shown as the result: these are always the last group's. */
 export function seatOf(one: Case, me: Address, now: number): ReviewCase['seat'] {
   const panel = myPanel(one)!;
   const over = chainRide(one)!.state !== 'panel';
@@ -78,7 +81,8 @@ export function seatOf(one: Case, me: Address, now: number): ReviewCase['seat'] 
   const seat = panel.reviewers.indexOf(me);
   if (seat < 0) return 'not_needed';
   if (!panel.sealed[seat]) return over || now >= panel.sealBy ? 'missed' : 'seated';
-  return panel.votes[seat] === null && (now >= panel.openBy || chainRide(one)!.state === 'settled') ? 'missed' : 'seated';
+  if (panel.votes[seat] === null) return now >= panel.openBy || chainRide(one)!.state === 'settled' ? 'missed' : 'seated';
+  return one.panels.length - 1 > one.round || roundOf(panel, now) === 'failed' ? 'group_undecided' : 'seated';
 }
 
 /** Can the person still say yes, or do they hold a seat they have not used? */

@@ -29,9 +29,18 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
     seated: { title: t('sent.title'), lead: t('sent.lead'), body: [t('sent.wait', { when: when(item.closesAt) })] },
     not_needed: { title: t('notNeeded.title'), lead: t('notNeeded.lead'), body: [t('notNeeded.body')] },
     missed: { title: t('missed.title'), lead: t('missed.lead'), body: [t('missed.body')] },
+    group_undecided: { title: t('undecided.title'), lead: t('undecided.lead'), body: [t('undecided.body')] },
   }[seat];
   const title = !result ? open.title : decided ? t('result.title') : t('result.undecided');
   const lead = !result ? open.lead : decided ? t('result.lead', { amount }) : t('result.undecidedLead', { amount });
+  const mine = (refundCents: number, vote: VoteChoice): string => {
+    switch (seat) {
+      case 'missed': return t('result.missed');
+      case 'group_undecided': return t(decided ? 'result.otherGroup' : 'result.noGroup');
+      case 'seated': return vote === 'cannot_tell' ? t('result.cannot') : refundFor(fareCents, vote) === refundCents ? t('result.same') : t('result.other');
+      default: return t('result.notNeeded');
+    }
+  };
   const before = useRef(title);
   useEffect(() => {
     if (before.current !== title) announce(Platform.OS === 'web' ? lead : `${title}. ${lead}`);
@@ -52,9 +61,7 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
         <FactRow label={t('read.about')} value={kindName(item.kind)} />
         {myVote === null ? null : <FactRow label={t('sent.yours')} value={answerName(myVote)} strong />}
       </View>
-      {result && myVote !== null ? (
-        <Text>{seat === 'missed' ? t('result.missed') : seat !== 'seated' ? t('result.notNeeded') : myVote === 'cannot_tell' ? t('result.cannot') : refundFor(fareCents, myVote) === result.refundCents ? t('result.same') : t('result.other')}</Text>
-      ) : null}
+      {result && myVote !== null ? <Text>{mine(result.refundCents, myVote)}</Text> : null}
       {result ? null : open.body.map((text) => <Text key={text}>{text}</Text>)}
       {myVote === null ? null : <Notice title={t('sent.credit', { credit: CREDIT })}>{t('desk.practiceCredit')}</Notice>}
       {result ? null : <SkipWait rideId={item.id} />}

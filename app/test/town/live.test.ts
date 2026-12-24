@@ -242,10 +242,12 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         }
         for (let i = 0; i < 12 && !find(id).result; i += 1) await skip(id);
         const { result, fareCents, seat: after } = find(id);
-        expect(after).toBe(seat);
-        expect(shown).toEqual(['waiting', seat]); // no page says for a moment that they are not needed
+        // No page says for a moment that they are not needed. About once in a hundred times the group of this person cannot
+        // decide and another one does (groups.test.ts makes that happen); 'missed' would be a lost vote.
+        expect([['waiting', seat], ['waiting', 'seated', 'group_undecided']]).toContainEqual(shown);
+        expect(after).toBe(shown.at(-1));
         expect(result!.refundCents).toBeLessThanOrEqual(fareCents);
-        if (seat === 'seated' && result!.votes.length > 0) expect(result!.votes).toContain(5000);
+        if (after === 'seated') expect(result!.votes).toContain(5000);
         expect(s.review.credits()).toBe(100);
         expect(s.town.trouble()).toBeNull();
         expect(s.money.free()).toBe(10_000); // it costs a neighbor nothing

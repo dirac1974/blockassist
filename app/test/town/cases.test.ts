@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CaseFile } from '../../../town/protocol';
-import { checkCase, checkFile, nextMove } from '../../src/adapters/town/cases';
+import { checkCase, checkFile, nextMove, reviewCase } from '../../src/adapters/town/cases';
 import { NotGenuine, decodeRide } from '../../src/adapters/town/chain/accounts';
 import { addressOf, fromBase64, toBase64, type Address } from '../../src/adapters/town/chain/bytes';
 import { decodePanel, panelAddress, sealOf, type ChainPanel } from '../../src/adapters/town/chain/jury';
@@ -47,6 +47,39 @@ describe('a case', () => {
       { sketch: [{ x: 2, y: 0 }] }, { plannedSketch: [{ x: 0, y: -0.1 }] }, { statements: { rider: 'Words', driver: null } },
     ];
     for (const change of wrong) expect(() => checkFile({ ...file, ...change } as CaseFile), JSON.stringify(change)).toThrow(NotGenuine);
+  });
+});
+
+describe('a neighbor whose group could not decide', () => {
+  // Recorded from the real programs: in the first group only two votes were opened, 0 and 5000. Then a second group decided, and somebody there said 5000 too.
+  const first = decodePanel(account('failed', 1));
+  const me = first.reviewers[1]!;
+  const panelsAt = (step: 'sealed' | 'failed' | 'drawn_again' | 'opened') => [1, 2].flatMap((i) => (recorded.steps[step].accounts[i] ? [toBase64(account(step, i).data)] : []));
+  const at = (step: Parameters<typeof panelsAt>[0], who = me, round: 0 | 1 = 0): Case => ({
+    id, round, file, account: toBase64(account(step, 0).data), ballot: { vote: 2, salt: toBase64(new Uint8Array(32).fill(7)) }, left: false, ...NOTHING_DRAWN(), panels: panelsAt(step),
+    announced: { ...NOTHING_ANNOUNCED, disputed: { by: 'rider', askedCents: 500, at: 0 }, settled: step === 'opened' ? { how: 'panel', riderCents: 500, driverCents: 500, feeCents: 0, at: 0 } as never : null },
+  });
+  const shown = (one: Case, who = me, now = first.openBy + 60) => reviewCase(one, { offset: 0, lang: 'en', now: now * 1000 }, who)!;
+
+  it('sees that, as soon as it is certain and also after others have decided', () => {
+    expect(first.votes[1]).toBe(2); // their vote was opened: nothing is lost, and they have missed nothing
+    expect(shown(at('failed'), me, first.openBy - 1).seat).toBe('seated'); // others may still open theirs
+    expect(shown(at('failed')).seat).toBe('group_undecided');
+    expect(shown(at('drawn_again')).seat).toBe('group_undecided');
+    expect(shown(at('opened'))).toMatchObject({ seat: 'group_undecided', myVote: 5000, result: { votes: [0, 2500, 5000, 7500, 'cannot_tell'] } });
+    expect(shown(at('opened'), me, first.openBy - 1).seat).toBe('group_undecided'); // whatever the clock says: these votes are not from their group
+  });
+
+  it('is told apart from somebody whose vote was never opened, and from those whose votes were counted', () => {
+    expect(shown(at('opened', first.reviewers[2]!), first.reviewers[2]!).seat).toBe('missed');
+    const second = decodePanel(account('opened', 2));
+    for (const who of second.reviewers) expect(shown(at('opened', who!, 1), who!, second.openBy).seat).toBe('seated');
+  });
+
+  it('is never shown a vote of their own that this phone did not give', () => {
+    checkCase(at('failed'), ride.mint, me);
+    checkCase({ ...at('failed'), ballot: null }, ride.mint, me);
+    expect(() => checkCase({ ...at('failed'), ballot: { ...at('failed').ballot!, vote: 3 } }, ride.mint, me)).toThrow(NotGenuine);
   });
 });
 

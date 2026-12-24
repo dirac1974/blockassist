@@ -67,9 +67,10 @@ export interface ReviewCase {
   /**
    * 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them, or too
    * few said yes. 'missed': this phone was closed or offline when your answer had to be sent or opened, so it did not count.
-   * Practice without a chain seats at once.
+   * 'group_undecided': your answer came in time and was opened, but too few in your group gave an amount. If there is time,
+   * another group is asked, and the votes in `result` are theirs. Practice without a chain seats at once.
    */
-  seat: 'seated' | 'waiting' | 'not_needed' | 'missed';
+  seat: 'seated' | 'waiting' | 'not_needed' | 'missed' | 'group_undecided';
   myVote: VoteChoice | null;
   result: { refundCents: number; votes: VoteChoice[] } | null;
 }

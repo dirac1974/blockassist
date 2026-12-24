@@ -57,7 +57,7 @@ export default [
       assert.ok(kept?.ballot, 'the answer is not on this phone');
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
       await p.see('review-town-result', DECIDED);
-      await p.reads(/^You chose the same\.$|^You chose something else\.|^So a fixed rule/);
+      await p.reads(/^You chose the same\.$|^You chose something else\.|^Your answer is not one of these\. It came in time|^Your answer came in time/); // the last two if their group could not decide
       await p.reloadsTheSame('decided');
       await p.open('/community');
       await p.heading(/./).waitFor();
