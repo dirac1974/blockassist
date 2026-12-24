@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { availableActions, clockMs, newRide, nextDeadline, step, viewFor } from '../src';
 import type { Ride, RideEvent } from '../src';
-import { DRIVER, HOUR, SECOND, STATES, T0, accepts, booked, errorOf, must, reports, rideIn, seats, votes } from './helpers';
+import { AT, DRIVER, HOUR, SECOND, STATES, T0, accepts, booked, errorOf, must, panelIn, reports, rideIn, seats, votes } from './helpers';
 
 const tick: RideEvent = { type: 'tick' };
 
@@ -45,7 +45,7 @@ describe('the clock', () => {
   });
   it('takes an unanswered report through two empty panels to the fallback', () => {
     const ride = must(rideIn('agreeing'), tick, T0 + 10_000 * HOUR);
-    expect(ride.settlement).toMatchObject({ how: 'fallback', refundCents: 0, at: T0 + (24 + 12 + 12) * HOUR });
+    expect(ride.settlement).toMatchObject({ how: 'fallback', refundCents: 0, at: T0 + AT.last * HOUR });
     expect(ride.problem!.panel).toMatchObject({ round: 1, phase: 'closed' });
   });
   it('comes first when an event is late', () => {
@@ -83,7 +83,7 @@ describe('agreeing', () => {
   it('does not treat what someone asked for as a signed offer', () => {
     const ride = must(rideIn('ended'), reports('driver', { askedCents: 700 }), T0);
     expect(errorOf(ride, { type: 'accept_offer', by: 'rider', refundCents: 700 }, T0)).toBe('not_allowed_now');
-    expect(must(must(ride, { type: 'ask_panel', by: 'rider' }, T0), seats(0), T0).settlement!.refundCents).toBe(0);
+    expect(must(must(ride, { type: 'ask_panel', by: 'rider' }, T0), tick, T0 + AT.last * HOUR).settlement).toMatchObject({ how: 'fallback', refundCents: 0 });
   });
   it('accepts the latest offer of the other side', () => {
     let ride = rideIn('agreeing');
@@ -113,8 +113,10 @@ describe('agreeing', () => {
     ride = must(ride, { type: 'ask_panel', by: 'driver' }, T0);
     ride = must(ride, { type: 'statement', by: 'rider', text: ' ' }, T0);
     expect(ride.problem!.statement).toEqual({ rider: null, driver: 'The road was closed' });
-    ride = must(ride, seats(5), T0);
-    expect(errorOf(ride, { type: 'statement', by: 'rider', text: 'Wait' }, T0)).toBe('not_allowed_now');
+    ride = must(ride, tick, T0 + AT.draw * HOUR);
+    ride = must(ride, seats(5), T0 + AT.draw * HOUR);
+    expect(errorOf(ride, { type: 'statement', by: 'rider', text: 'Wait' }, T0 + AT.votes * HOUR - 1)).toBeNull();
+    expect(errorOf(ride, { type: 'statement', by: 'rider', text: 'Wait' }, T0 + AT.votes * HOUR)).toBe('not_allowed_now');
     expect(errorOf(rideIn('ended'), { type: 'statement', by: 'rider', text: 'Hello' }, T0)).toBe('not_allowed_now');
   });
 });
@@ -149,80 +151,115 @@ describe.each(['lost_item', 'car_condition', 'damage_or_mess', 'something_else']
 });
 
 describe('the panel', () => {
-  const voting = (n = 5, now = T0): Ride => must(rideIn('panel'), seats(n), now);
-  const cast = (ride: Ride, list: Parameters<typeof votes>[1][], now = T0): Ride => list.reduce((r, choice, i) => must(r, votes(i, choice), now), ride);
+  const V = T0 + AT.votes * HOUR; // when the first votes can come
+  const cast = (ride: Ride, list: Parameters<typeof votes>[1][], now = V, from = 0): Ride => list.reduce((r, choice, i) => must(r, votes(from + i, choice), now), ride);
+  const panelOf = (ride: Ride) => ride.problem!.panel!;
 
+  it('is drawn 25 hours after the report, whether a side asked early or nobody did', () => {
+    const waiting = { round: 0, phase: 'waiting', phaseEndsAt: T0 + AT.draw * HOUR, seats: [] };
+    expect(panelOf(must(rideIn('agreeing'), { type: 'ask_panel', by: 'rider' }, T0 + HOUR))).toEqual(waiting);
+    expect(panelOf(must(rideIn('agreeing'), tick, T0 + 24 * HOUR))).toEqual(waiting);
+    expect(panelOf(must(rideIn('agreeing'), tick, T0 + AT.draw * HOUR))).toEqual({ round: 0, phase: 'seating', phaseEndsAt: V, seats: [] });
+  });
+  it('gives out the seats when the time to say yes is over, not before', () => {
+    const chosen = must(panelIn('seating'), seats(5), T0 + 26 * HOUR);
+    expect(panelOf(chosen)).toMatchObject({ phase: 'seating', phaseEndsAt: V });
+    expect(errorOf(chosen, votes(0, 0), V - 1)).toBe('not_allowed_now');
+    expect(errorOf(chosen, seats(5), V - 1)).toBe('not_allowed_now');
+    expect(panelOf(must(chosen, tick, V))).toMatchObject({ phase: 'voting', phaseEndsAt: T0 + AT.votesEnd * HOUR });
+  });
   it('decides once everyone has answered', () => {
-    const ride = cast(voting(), [10000, 2500, 'cannot_tell', 2500, 5000], T0 + HOUR);
+    const ride = cast(panelIn('voting'), [10000, 2500, 'cannot_tell', 2500, 5000], V + HOUR);
     expect(ride.settlement).toStrictEqual({
-      how: 'panel', refundBps: 3750, refundCents: 533, driverCents: 887, at: T0 + HOUR, votes: [2500, 2500, 5000, 10000, 'cannot_tell'],
+      how: 'panel', refundBps: 3750, refundCents: 533, driverCents: 887, at: V + HOUR, votes: [2500, 2500, 5000, 10000, 'cannot_tell'],
     });
-    expect(ride.problem!.panel).toMatchObject({ phase: 'closed', phaseEndsAt: T0 + HOUR });
+    expect(panelOf(ride)).toMatchObject({ phase: 'closed', phaseEndsAt: V + HOUR });
   });
   it('decides at the deadline with whoever answered', () => {
-    const ride = cast(voting(), [0, 5000, 10000]);
+    const ride = cast(panelIn('voting'), [0, 5000, 10000]);
     expect(ride.state).toBe('panel');
-    expect(must(ride, tick, T0 + 48 * HOUR).settlement).toMatchObject({ how: 'panel', refundBps: 5000, at: T0 + 48 * HOUR });
+    expect(must(ride, tick, V + 48 * HOUR).settlement).toMatchObject({ how: 'panel', refundBps: 5000, at: V + 48 * HOUR });
   });
-  it('stops waiting when a decision has become impossible', () => {
-    const ride = cast(voting(), ['cannot_tell', 'cannot_tell', 'cannot_tell'], T0 + HOUR);
-    expect(ride.problem!.panel).toEqual({ round: 1, phase: 'seating', phaseEndsAt: T0 + 13 * HOUR, seats: [] });
+  it('stops waiting when a decision has become impossible, but the second draw is not earlier for it', () => {
+    const ride = cast(panelIn('voting'), ['cannot_tell', 'cannot_tell', 'cannot_tell'], V + HOUR);
+    expect(panelOf(ride)).toEqual({ round: 1, phase: 'waiting', phaseEndsAt: T0 + AT.redraw * HOUR, seats: [] });
   });
-  it('gives up after one redraw and pays what the driver had offered', () => {
+  it('gives up after one redraw, waits for the end of the 7 days and pays what the driver had offered', () => {
     let ride = must(must(rideIn('agreeing'), { type: 'offer', by: 'driver', refundCents: 355 }, T0), { type: 'ask_panel', by: 'rider' }, T0);
-    ride = must(must(ride, seats(5), T0), tick, T0 + 48 * HOUR);
-    expect(ride.problem!.panel!.round).toBe(1);
-    ride = must(must(ride, seats(4, 5), T0 + 49 * HOUR), tick, T0 + 97 * HOUR);
-    expect(ride.settlement).toStrictEqual({ how: 'fallback', refundBps: null, refundCents: 355, driverCents: 1065, at: T0 + 97 * HOUR });
+    ride = must(panelIn('voting', 5, ride), tick, T0 + AT.votesEnd * HOUR);
+    expect(panelOf(ride)).toMatchObject({ round: 1, phase: 'waiting' });
+    ride = panelIn('voting', 4, ride);
+    expect(panelOf(ride)).toMatchObject({ round: 1, phase: 'voting', phaseEndsAt: T0 + AT.votesAgainEnd * HOUR });
+    ride = must(ride, tick, T0 + AT.votesAgainEnd * HOUR);
+    expect(panelOf(ride)).toMatchObject({ round: 1, phase: 'failed', phaseEndsAt: T0 + AT.last * HOUR });
+    expect(errorOf(ride, seats(5), T0 + AT.votesAgainEnd * HOUR)).toBe('not_allowed_now');
+    expect(must(ride, tick, T0 + AT.last * HOUR).settlement).toStrictEqual({ how: 'fallback', refundBps: null, refundCents: 355, driverCents: 1065, at: T0 + AT.last * HOUR });
+  });
+  it('can decide in the second round', () => {
+    const second = panelIn('voting', 3, must(panelIn('seating'), tick, V));
+    expect(cast(second, [2500, 2500, 0], T0 + AT.votesAgain * HOUR, 5).settlement).toMatchObject({ how: 'panel', refundBps: 2500, at: T0 + AT.votesAgain * HOUR });
   });
   it('goes on without someone who steps aside, while enough are left', () => {
-    let ride = must(voting(4), { type: 'recuse', reviewerId: 'n0' }, T0);
-    expect(ride.problem!.panel!.seats.map((s) => s.reviewerId)).toEqual(['n1', 'n2', 'n3']);
-    expect(errorOf(ride, votes(0, 0), T0)).toBe('not_on_panel');
-    ride = must(ride, { type: 'recuse', reviewerId: 'n1' }, T0);
-    expect(ride.problem!.panel).toMatchObject({ round: 1, phase: 'seating' });
+    let ride = must(panelIn('voting', 4), { type: 'recuse', reviewerId: 'n0' }, V);
+    expect(panelOf(ride).seats.map((s) => s.reviewerId)).toEqual(['n1', 'n2', 'n3']);
+    expect(errorOf(ride, votes(0, 0), V)).toBe('not_on_panel');
+    ride = must(ride, { type: 'recuse', reviewerId: 'n1' }, V);
+    expect(panelOf(ride)).toMatchObject({ round: 1, phase: 'waiting' });
   });
-  it('too few seats: a redraw, then the fallback; an empty pool ends it at once', () => {
-    const second = must(rideIn('panel'), seats(2), T0 + HOUR);
-    expect(second.problem!.panel).toMatchObject({ round: 1, phaseEndsAt: T0 + 13 * HOUR });
-    expect(must(second, seats(2), T0 + 2 * HOUR).settlement!.how).toBe('fallback');
-    expect(must(rideIn('panel'), seats(0), T0 + HOUR).settlement).toMatchObject({ how: 'fallback', at: T0 + HOUR });
+  it.each([0, 1, 2])('seats nobody when only %i said yes', (n) => {
+    const ride = must(must(panelIn('seating'), seats(n), T0 + 26 * HOUR), tick, V);
+    expect(panelOf(ride)).toEqual({ round: 1, phase: 'waiting', phaseEndsAt: T0 + AT.redraw * HOUR, seats: [] });
+  });
+  it('is not drawn from lists that are too short, not even a second time', () => {
+    const noDraw: RideEvent = { type: 'no_draw' };
+    for (const ride of [rideIn('panel'), panelIn('seating')]) {
+      const failed = must(ride, noDraw, T0 + AT.draw * HOUR - (ride.problem!.panel!.phase === 'waiting' ? HOUR : 0));
+      expect(panelOf(failed)).toEqual({ round: 0, phase: 'failed', phaseEndsAt: T0 + AT.last * HOUR, seats: [] });
+      expect(errorOf(failed, noDraw, T0 + AT.draw * HOUR)).toBe('not_allowed_now');
+      expect(must(failed, { type: 'concede', by: 'driver' }, T0 + AT.last * HOUR - 1).settlement).toMatchObject({ how: 'conceded', driverCents: 0 });
+    }
+    for (const ride of [rideIn('agreeing'), panelIn('voting')]) expect(errorOf(ride, noDraw, ride.problem!.reportedAt)).toBe('not_allowed_now');
   });
   it('seats only people who can be there', () => {
-    const ride = rideIn('panel');
+    const ride = panelIn('seating');
+    const D = T0 + AT.draw * HOUR;
     const with_ = (...ids: string[]): RideEvent => ({ type: 'panel_seated', seats: ids.map((reviewerId) => ({ reviewerId, simulated: true })) });
-    expect(errorOf(ride, with_('a', 'b', 'rose'), T0)).toBe('wrong_person');
-    expect(errorOf(ride, with_('a', 'b', 'sam'), T0)).toBe('wrong_person');
-    expect(errorOf(ride, with_('a', 'b', 'b'), T0)).toBe('wrong_person');
-    expect(errorOf(ride, seats(6), T0)).toBe('not_allowed_now');
-    expect(errorOf(voting(), seats(5), T0)).toBe('not_allowed_now');
+    expect(errorOf(ride, with_('a', 'b', 'rose'), D)).toBe('wrong_person');
+    expect(errorOf(ride, with_('a', 'b', 'sam'), D)).toBe('wrong_person');
+    expect(errorOf(ride, with_('a', 'b', 'b'), D)).toBe('wrong_person');
+    expect(errorOf(ride, seats(6), D)).toBe('not_allowed_now');
+    expect(errorOf(rideIn('panel'), seats(5), T0)).toBe('not_allowed_now');
+    expect(errorOf(panelIn('voting'), seats(5), V)).toBe('not_allowed_now');
   });
   it('takes one answer per reviewer', () => {
-    const ride = must(voting(), { type: 'vote', reviewerId: 'n0', choice: 2500, reason: ' Too short ' }, T0);
-    expect(ride.problem!.panel!.seats[0]).toStrictEqual({ reviewerId: 'n0', simulated: true, acceptedAt: T0, vote: 2500, reason: 'Too short' });
-    expect(errorOf(ride, votes(0, 0), T0)).toBe('already_voted');
-    expect(errorOf(ride, { type: 'recuse', reviewerId: 'n0' }, T0)).toBe('already_voted');
-    expect(errorOf(ride, votes(9, 0), T0)).toBe('not_on_panel');
-    expect(errorOf(ride, { type: 'recuse', reviewerId: 'n9' }, T0)).toBe('not_on_panel');
-    expect(errorOf(ride, { type: 'vote', reviewerId: 'n1', choice: 1234 as never, reason: null }, T0)).toBe('invalid_amount');
-    expect(errorOf(ride, votes(1, 0), T0 + 48 * HOUR)).toBe('not_allowed_now');
+    const ride = must(panelIn('voting'), { type: 'vote', reviewerId: 'n0', choice: 2500, reason: ' Too short ' }, V);
+    expect(panelOf(ride).seats[0]).toStrictEqual({ reviewerId: 'n0', simulated: true, acceptedAt: V - 1, vote: 2500, reason: 'Too short' });
+    expect(errorOf(ride, votes(0, 0), V)).toBe('already_voted');
+    expect(errorOf(ride, { type: 'recuse', reviewerId: 'n0' }, V)).toBe('already_voted');
+    expect(errorOf(ride, votes(9, 0), V)).toBe('not_on_panel');
+    expect(errorOf(ride, { type: 'recuse', reviewerId: 'n9' }, V)).toBe('not_on_panel');
+    expect(errorOf(ride, { type: 'vote', reviewerId: 'n1', choice: 1234 as never, reason: null }, V)).toBe('invalid_amount');
+    expect(errorOf(ride, votes(1, 0), V + 48 * HOUR)).toBe('not_allowed_now');
   });
   it('is not open for answers in any other state', () => {
     for (const state of STATES) {
-      const ride = rideIn(state); // `panel` here is still finding reviewers
+      const ride = rideIn(state); // `panel` here is still waiting for the draw
       expect(errorOf(ride, votes(0, 0), T0)).toBe('not_allowed_now');
       expect(errorOf(ride, { type: 'recuse', reviewerId: 'n0' }, T0)).toBe('not_allowed_now');
-      if (state !== 'panel') expect(errorOf(ride, seats(5), T0)).toBe('not_allowed_now');
+      expect(errorOf(ride, seats(5), T0)).toBe('not_allowed_now');
     }
   });
-  it('never runs past the dispute deadline', () => {
-    const ride = rideIn('panel');
-    const late: Ride = { ...ride, problem: { ...ride.problem!, deadlineAt: T0 + 13 * HOUR } };
-    const secondTry = must(late, tick, T0 + 12 * HOUR);
-    expect(nextDeadline(secondTry)).toBe(T0 + 13 * HOUR);
-    expect(must(secondTry, tick, T0 + 13 * HOUR).settlement!.how).toBe('fallback');
-    const firstVote = must(late, seats(5), T0 + HOUR);
-    expect(must(firstVote, tick, T0 + 13 * HOUR).settlement).toMatchObject({ how: 'fallback', at: T0 + 13 * HOUR });
+  it('never decides at or after the end of the 7 days', () => {
+    const ride = panelIn('voting');
+    const late: Ride = cast({ ...ride, problem: { ...ride.problem!, deadlineAt: V + HOUR }, stateDeadlineAt: V + HOUR }, [10000, 10000, 10000]);
+    expect(must(late, tick, V + HOUR).settlement).toMatchObject({ how: 'fallback', refundCents: 0, at: V + HOUR });
+  });
+  it('goes on with a panel saved when the waits were shorter', () => {
+    const old = panelIn('seating');
+    const at = T0 + 13 * HOUR;
+    const saved: Ride = { ...old, problem: { ...old.problem!, panel: { ...panelOf(old), phaseEndsAt: at } }, stateDeadlineAt: at };
+    expect(panelOf(must(saved, tick, at))).toMatchObject({ round: 1, phase: 'waiting', phaseEndsAt: T0 + AT.redraw * HOUR });
+    expect(must(saved, tick, T0 + AT.last * HOUR).settlement!.how).toBe('fallback');
   });
 });
 
@@ -230,34 +267,37 @@ describe('conceding', () => {
   const concede = (by: 'rider' | 'driver'): RideEvent => ({ type: 'concede', by });
   const all = { rider: { refundBps: 0, refundCents: 0, driverCents: 1421 }, driver: { refundBps: 10_000, refundCents: 1421, driverCents: 0 } };
   const agreeing = must(rideIn('agreeing', T0, 1421), { type: 'offer', by: 'driver', refundCents: 355 }, T0);
-  const seating = must(agreeing, { type: 'ask_panel', by: 'driver' }, T0);
-  const voting = must(must(seating, seats(5), T0), votes(0, 5000), T0);
-  const again = must(must(seating, seats(2), T0), seats(5), T0);
+  const waiting = must(agreeing, { type: 'ask_panel', by: 'driver' }, T0);
+  const seating = panelIn('seating', 0, waiting);
+  const V = T0 + AT.votes * HOUR;
+  const voting = must(panelIn('voting', 5, waiting), votes(0, 5000), V);
+  const again = panelIn('voting', 5, must(seating, tick, V));
 
   it.each(['rider', 'driver'] as const)('by the %s gives the other one everything, at any point before the settlement', (by) => {
-    for (const ride of [agreeing, seating, voting, again]) {
-      expect(availableActions(ride, by, T0 + HOUR)).toContain('concede');
-      const over = must(ride, concede(by), T0 + HOUR);
-      expect(over.settlement).toStrictEqual({ how: 'conceded', ...all[by], at: T0 + HOUR, concededBy: by });
+    for (const [ride, hours] of [[agreeing, 1], [waiting, 1], [seating, AT.draw], [voting, AT.votes], [again, AT.votesAgain]] as const) {
+      const now = T0 + hours * HOUR;
+      expect(availableActions(ride, by, now)).toContain('concede');
+      const over = must(ride, concede(by), now);
+      expect(over.settlement).toStrictEqual({ how: 'conceded', ...all[by], at: now, concededBy: by });
       expect(over).toMatchObject({ state: 'settled', stateDeadlineAt: null });
       expect(over.problem!.panel?.phase ?? 'closed').toBe('closed');
     }
   });
   it('stops the panel', () => {
-    const over = must(voting, concede('rider'), T0);
-    expect(errorOf(over, votes(1, 10_000), T0)).toBe('not_allowed_now');
-    expect(errorOf(must(seating, concede('rider'), T0), seats(5), T0)).toBe('not_allowed_now');
-    expect(errorOf(over, concede('driver'), T0)).toBe('not_allowed_now');
+    const over = must(voting, concede('rider'), V);
+    expect(errorOf(over, votes(1, 10_000), V)).toBe('not_allowed_now');
+    expect(errorOf(must(seating, concede('rider'), V - 1), seats(5), V - 1)).toBe('not_allowed_now');
+    expect(errorOf(over, concede('driver'), V)).toBe('not_allowed_now');
   });
   it('is too late from the deadline on, when the neighbors have decided', () => {
-    const decided = [1, 2].reduce((ride, i) => must(ride, votes(i, 5000), T0), voting);
+    const decided = [1, 2].reduce((ride, i) => must(ride, votes(i, 5000), V), voting);
     const due = nextDeadline(decided)!;
     expect(must(decided, concede('driver'), due - 1).settlement!.how).toBe('conceded');
     expect(errorOf(decided, concede('driver'), due)).toBe('not_allowed_now');
   });
   it('is not possible without an open money question, or once safety is involved', () => {
     const note = must(rideIn('ended'), reports('rider', { askedCents: null }), T0);
-    for (const ride of [note, rideIn('ended'), must(voting, { type: 'safety_report', by: 'rider' }, T0)]) {
+    for (const ride of [note, rideIn('ended'), must(voting, { type: 'safety_report', by: 'rider' }, V)]) {
       for (const by of ['rider', 'driver'] as const) expect(errorOf(ride, concede(by), T0)).toBe('not_allowed_now');
     }
   });
@@ -271,10 +311,11 @@ describe('safety', () => {
     expect(must(ride, tick, T0 + 100_000 * HOUR)).toBe(ride);
   });
   it('keeps what was said and takes the case away from the neighbors', () => {
-    const before = must(must(rideIn('panel'), seats(5), T0), votes(0, 0), T0);
-    const ride = must(before, report, T0);
+    const V = T0 + AT.votes * HOUR;
+    const before = must(panelIn('voting'), votes(0, 0), V);
+    const ride = must(before, report, V);
     expect(ride.problem).toMatchObject({ kind: 'unsafe', panel: null, statement: before.problem!.statement, askedCents: before.problem!.askedCents });
-    expect(errorOf(ride, votes(1, 0), T0)).toBe('not_allowed_now');
+    expect(errorOf(ride, votes(1, 0), V)).toBe('not_allowed_now');
   });
   it('remembers where the ride was, and keeps the trip and its clock going', () => {
     const trip = rideIn('in_trip');
@@ -353,6 +394,7 @@ it('never changes the ride it was given', () => {
       expect(() => step(ride, event, T0)).not.toThrow();
     }
   }
-  const voting = freeze(must(rideIn('panel'), seats(5), T0));
-  expect(() => step(voting, votes(0, 0), T0)).not.toThrow();
+  const [seating, voting] = [freeze(panelIn('seating')), freeze(panelIn('voting'))];
+  expect(step(seating, seats(5), T0 + AT.draw * HOUR).ok).toBe(true);
+  expect(step(voting, votes(0, 0), T0 + AT.votes * HOUR).ok).toBe(true);
 });

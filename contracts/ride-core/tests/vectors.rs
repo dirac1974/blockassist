@@ -166,13 +166,16 @@ fn two_full_panels_fit_before_the_deadline() {
     let t = |key: &str| v["worst_case"][key].as_i64().unwrap_or_else(|| panic!("{key}"));
     use clocks::*;
     assert_eq!(t("agree_closed"), AGREE_WINDOW);
-    assert_eq!(t("round_0_seating_closed"), AGREE_WINDOW + PANEL_SEATING);
-    assert_eq!(t("round_0_voting_closed"), AGREE_WINDOW + PANEL_SEATING + PANEL_VOTING);
-    assert_eq!(t("round_1_seating_closed"), AGREE_WINDOW + 2 * PANEL_SEATING + PANEL_VOTING);
-    assert_eq!(t("round_1_voting_closed"), AGREE_WINDOW + 2 * (PANEL_SEATING + PANEL_VOTING));
-    assert_eq!(t("round_1_closed_with_opening"), AGREE_WINDOW + 2 * (PANEL_SEATING + PANEL_VOTING + PANEL_OPENING));
+    let first = FIRST_DRAW_AFTER;
+    let second = first + PANEL_SEATING + PANEL_VOTING + PANEL_OPENING + REDRAW_AFTER;
+    for (round, drawn) in [("round_0", first), ("round_1", second)] {
+        assert_eq!(t(&format!("{round}_drawn")), drawn);
+        assert_eq!(t(&format!("{round}_seating_closed")), drawn + PANEL_SEATING);
+        assert_eq!(t(&format!("{round}_voting_closed")), drawn + PANEL_SEATING + PANEL_VOTING);
+        assert_eq!(t(&format!("{round}_opening_closed")), drawn + PANEL_SEATING + PANEL_VOTING + PANEL_OPENING);
+    }
     assert_eq!(t("dispute_deadline"), DISPUTE_DEADLINE);
-    assert!(t("round_1_closed_with_opening") < DISPUTE_DEADLINE);
+    assert!(t("round_1_opening_closed") < DISPUTE_DEADLINE);
 }
 
 #[test]

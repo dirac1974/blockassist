@@ -35,14 +35,14 @@ export interface RideRules {
     quorum: number;
     maxRedraws: number;
     invitesPerSeat: number;
-    minEligiblePerSeat: number;
+    minList: number; // people on each of the two lists
+    firstDrawAfter: number; // seconds after the report
+    redrawAfter: number; // seconds after the first panel's last deadline
     choicesBps: readonly Bps[];
     maxOpenSeats: number;
-    maxSeatsPer30Days: number;
+    maxSeatsPer30Days: number; // only problems that are not settled yet
     minAccountAgeDays: number;
     minCompletedRides: number;
-    minDistinctPartners: number;
-    conflictLookbackDays: number;
     reviewerCreditCents: Cents;
   };
   suggestions: { shortDropoffMeters: number; veryLateSeconds: number };
