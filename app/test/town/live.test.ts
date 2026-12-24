@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { refundFor, type Ride } from '@blockassist/core';
 import { createLink } from '../../src/adapters/town/link';
 import type { TownServices } from '../../src/adapters/town';
+import type { ReviewCase } from '../../src/ports';
 import { describeServices } from '../sim/conformance';
 import { memoryStorage, signIn } from '../sim/helpers';
-import { TRIP, begun, book, openPhone, reach, until } from './phone';
+import { TRIP, begun, book, openPhone, reach, skipUntil, until } from './phone';
 
 /** The app against the real programs. Start the town first, then: TOWN_URL=http://127.0.0.1:8230/town npx vitest run test/town/live */
 const url = process.env.TOWN_URL;
 const link = createLink(url ?? 'http://127.0.0.1:1/town', fetch);
 
 const NO_SECOND_PHONE = 'the program knows nothing of a safety report, and the people of the town do not make any';
-const NO_PANEL = 'neighbors come with milestone 3';
 
 describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
   describeServices('the connected app', async () => {
@@ -39,8 +40,6 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
   }, {
     'does not say who asked for safety help': NO_SECOND_PHONE,
     'shows an ordinary trip while the person who reported is still in the car': NO_SECOND_PHONE,
-    'does not say who the reviewers are': NO_PANEL,
-    'lets a neighbor answer a case once, or step aside': NO_PANEL,
   });
 
   describe('money and problems', () => {
@@ -105,17 +104,47 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
       expect(await s.network.concede(id)).toMatchObject({ state: 'settled', settlement: { how: 'conceded', concededBy: 'rider', refundCents: 0, driverCents: fare } });
     });
 
-    it('splits by the fixed rule after seven days, because no neighbors are drawn here', async () => {
+    /** Skips from one thing to the next and notes every phase on the way. */
+    async function throughThePanel(id: string): Promise<{ ride: Ride; phases: string[] }> {
+      const phases: string[] = [];
+      for (let i = 0; i < 20; i += 1) {
+        const ride = s.network.ride(id)!;
+        const { round, phase } = ride.problem!.panel!;
+        if (phases.at(-1) !== `${round} ${phase}`) phases.push(`${round} ${phase}`);
+        if (ride.settlement) return { ride, phases };
+        const before = JSON.stringify(ride);
+        await skipUntil(s, id, () => JSON.stringify(s.network.ride(id)) !== before);
+      }
+      throw new Error(phases.join(', '));
+    }
+
+    it('lets five neighbors decide, and pays what their middle answer says', async () => {
       const { id, fare } = await ended();
-      const { bookedAt } = await report(id, 400);
-      expect(s.network.neighborsCanDecide()).toBe(false);
-      const asked = await s.network.act(id, { type: 'ask_panel', by: 'rider' });
-      expect(asked).toMatchObject({ state: 'panel', problem: { panel: { phase: 'failed', seats: [] } } });
-      const done = await reach(s, id, 'settled');
-      expect(done.settlement!.how).toBe('fallback');
-      expect(done.settlement!.refundCents + done.settlement!.driverCents).toBe(fare);
-      expect(done.settlement!.at - bookedAt).toBeGreaterThanOrEqual(7 * 24 * 3600_000);
+      await report(id, 400);
+      expect(s.network.neighborsCanDecide()).toBe(true);
+      const { problem } = await s.network.act(id, { type: 'ask_panel', by: 'rider' });
+      expect(problem!.panel).toEqual({ round: 0, phase: 'waiting', phaseEndsAt: problem!.reportedAt + 25 * 3600_000, seats: [] });
+      const { ride: { settlement, problem: over }, phases } = await throughThePanel(id);
+      expect(phases.slice(0, 2)).toEqual(['0 waiting', '0 seating']);
+      expect(phases.at(-1)).toMatch(/^[01] closed$/);
+      expect(settlement!.refundCents + settlement!.driverCents).toBe(fare);
+      if (settlement!.how === 'panel') {
+        const told = settlement!.votes!.filter((v) => v !== 'cannot_tell');
+        expect(told.length).toBeGreaterThanOrEqual(3);
+        expect(settlement!.refundCents).toBe(refundFor(fare, settlement!.refundBps!));
+      } else expect(settlement!.at - over!.reportedAt).toBe(7 * 24 * 3600_000);
+      await until(() => s.money.held() === 0);
+      expect(s.money.free()).toBe(10_000 - settlement!.driverCents);
       expect(s.town.trouble()).toBeNull();
+    });
+
+    it('stops the neighbors when the rider drops the problem', async () => {
+      const { id, fare } = await ended();
+      await report(id, 400);
+      await s.network.act(id, { type: 'ask_panel', by: 'rider' });
+      s.practice!.skipToNextDeadline(id);
+      await until(() => s.network.ride(id)!.problem!.panel!.phase === 'seating');
+      expect(await s.network.concede(id)).toMatchObject({ settlement: { how: 'conceded', driverCents: fare }, problem: { panel: { phase: 'closed' } } });
     });
 
     it('keeps a lost item a note: the fare is paid as if nothing had been said', async () => {
@@ -167,6 +196,66 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
       await s.network.act(id, { type: 'report', by: 'driver', kind: 'damage_or_mess', askedCents: 200, statement: 'Mud' });
       expect(await s.network.concede(id)).toMatchObject({ settlement: { how: 'conceded', concededBy: 'driver', driverCents: 0 } });
       expect(s.money.free()).toBe(10_000);
+    });
+  });
+
+  describe('the person as a neighbor', () => {
+    let s: TownServices;
+    afterEach(() => { s.stop(); });
+    const find = (id: string) => s.review.cases().find((c) => c.id === id)!;
+    const unanswered = () => s.review.cases().filter((c) => c.myVote === null && !c.result);
+
+    /** A case to answer. If the lot has not fallen on this person yet, goes on to the next problems. */
+    async function invited(): Promise<ReviewCase> {
+      for (let i = 0; i < 6; i += 1) {
+        const [first] = await until(() => (unanswered().length > 0 ? unanswered() : null), 3000).catch(() => []);
+        if (first) return first;
+        s.practice!.skipToNextDeadline(null);
+      }
+      throw new Error('never drawn');
+    }
+    async function skip(id: string): Promise<void> {
+      const before = JSON.stringify(find(id));
+      await skipUntil(s, id, () => JSON.stringify(find(id)) !== before);
+    }
+
+    it('says yes and answers with one tap; the phone sends, seals and opens', async () => {
+      const seats = new Set<string>();
+      for (let person = 0; person < 12 && !(seats.has('seated') && seats.has('not_needed')); person += 1) {
+        s?.stop();
+        s = await begun({ link });
+        const { id, closesAt } = await invited();
+        expect(closesAt - s.practice!.now()).toBeGreaterThan(11 * 3600_000);
+        await s.review.vote(id, 5000, null);
+        expect(find(id)).toMatchObject({ seat: 'waiting', myVote: 5000, result: null });
+        await skip(id);
+        const { seat } = find(id);
+        seats.add(seat);
+        for (let i = 0; i < 12 && !find(id).result; i += 1) await skip(id);
+        const { result, fareCents, seat: after } = find(id);
+        expect(after).toBe(seat);
+        expect(result!.refundCents).toBeLessThanOrEqual(fareCents);
+        if (seat === 'seated' && result!.votes.length > 0) expect(result!.votes).toContain(5000);
+        expect(s.review.credits()).toBe(100);
+        expect(s.town.trouble()).toBeNull();
+        expect(s.money.free()).toBe(10_000); // it costs a neighbor nothing
+      }
+      expect([...seats].sort()).toEqual(['not_needed', 'seated']);
+    });
+
+    it('answers a case while a ride of its own goes to neighbors: no skip passes over the answer', async () => {
+      s = await begun({ link });
+      const { id } = await invited();
+      await s.review.vote(id, 'cannot_tell', null);
+      s.practice!.setSpeed(60);
+      const mine = (await book(s)).id;
+      await reach(s, mine, 'in_trip');
+      await reach(s, mine, 'ended');
+      await s.network.act(mine, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+      if (s.network.ride(mine)!.state === 'agreeing') await s.network.act(mine, { type: 'ask_panel', by: 'rider' });
+      await reach(s, mine, 'settled');
+      expect(find(id).seat).not.toBe('missed');
+      expect(s.town.trouble()).toBeNull();
     });
   });
 });

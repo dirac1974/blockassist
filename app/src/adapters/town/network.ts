@@ -10,7 +10,7 @@ import { toBase64 } from './chain/bytes';
 import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
 import type { TownEngine } from './engine';
-import { NOTHING_ANNOUNCED, type Entry, type SavedCall, type SavedQuote, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, type Entry, type SavedCall, type SavedQuote, type World } from './world';
 
 const TOO_CLOSE = 200; // meters
 const QUOTES_KEPT = 4;
@@ -129,7 +129,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
           route, approach, quote, rider: meAsPerson(engine), driver: { ...person, id: driver },
           number: pinFromRandom(randomBytes(32)), account: null, heldCents: 0, announced: NOTHING_ANNOUNCED,
           drive: null, heard: null, heardN: 0, answeredN: 0, checked: null, wrongDigits: 0, report: null, said: [], stoppedAt: null,
-          unsafeAt: null, unsafeFrom: null, endedHere: null, intent: null, tells: [], seen: false,
+          unsafeAt: null, unsafeFrom: null, endedHere: null, intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
         };
         world().entries.push(entry);
         return entry.id;

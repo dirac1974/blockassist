@@ -1,7 +1,7 @@
 import { formatUsd, type Ride, type Role } from '@blockassist/core';
 import type { useT } from '@/i18n';
 import type { TimelineStep } from '@/ui';
-import { nameOf, otherSide, saidNo, turnOf } from './sides';
+import { nameOf, nobodyDrawn, otherSide, saidNo, turnOf } from './sides';
 
 type T = ReturnType<typeof useT<'problem'>>;
 
@@ -73,7 +73,7 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
     if (how === 'agreed') done(t('story.agreed', { amount }), at);
     if (how === 'conceded') done(whoGaveIn(ride, role, t), at);
     if (how === 'panel') done(t('story.decided', { amount }), at);
-    if (how === 'fallback') done(t('story.fallback', { amount }), at);
+    if (how === 'fallback') done(t(nobodyDrawn(panel) ? 'story.fallbackNone' : 'story.fallback', { amount }), at);
   }
   return steps;
 }

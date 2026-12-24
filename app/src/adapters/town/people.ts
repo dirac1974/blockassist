@@ -1,9 +1,8 @@
 import { clockMs, isCents } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
-import { RideError, SignInError, type Account, type Money, type PracticeControls, type PracticeTrip, type ReviewDesk, type SignIn } from '../../ports';
+import { RideError, SignInError, type Account, type Money, type PracticeControls, type PracticeTrip, type SignIn } from '../../ports';
 import { myPracticeCar } from '../sim/cast';
 import { againAt, askForCode, checkCode, endWait, openCode } from '../sim/codes';
-import { communityTotals } from '../sim/community';
 import { fingerprint, plainContact, shorten } from '../sim/contacts';
 import { heldCents } from '../sim/ledger';
 import { SavedDataUnreadable } from '../sim/storage';
@@ -12,6 +11,7 @@ import type { WalletService } from '../wallet/types';
 import type { TownEngine } from './engine';
 import { linesOf } from './lines';
 import type { Link } from './link';
+import type { Neighbor } from './neighbor';
 import { meAsPerson } from './network';
 import { bringBack, putAway } from './world';
 
@@ -119,16 +119,7 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
   };
 }
 
-/** Neighbors are not drawn here yet, so nobody is asked to decide. */
-export function createReviewDesk(): ReviewDesk {
-  const nothing = async (): Promise<never> => { throw new RideError('not_found'); };
-  return {
-    cases: () => [], vote: nothing, recuse: nothing, credits: () => 0,
-    community: () => communityTotals([]),
-  };
-}
-
-export function createPractice(engine: TownEngine, link: Link): PracticeControls {
+export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbor): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
   let skipping = false;
@@ -137,15 +128,35 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
 
   /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
-  async function skip(rideId: string): Promise<void> {
-    const shown = engine.find(rideId)?.account;
-    await engine.before(() => engine.refresh([rideId]));
-    if (engine.find(rideId)?.account !== shown) return; // it has already gone on, only the page did not know yet
+  async function skip(rideId: string | null): Promise<void> {
+    /** What the page says about it. A neighbor who said yes meanwhile, say, is not on it, and must not swallow the tap. */
+    const stands = () => {
+      const entry = rideId === null ? undefined : engine.find(rideId);
+      return JSON.stringify(entry ? engine.view(entry) : neighbor.review.cases().find((c) => c.id === rideId));
+    };
+    const go = (ride: string | null) => engine.before(async () => {
+      await link.ask('skip', { town: engine.townOf().number, ride });
+      await engine.refresh(ride === null ? [] : [ride]);
+      await neighbor.work();
+    });
+    const shown = stands();
+    await engine.before(async () => {
+      await engine.refresh(rideId === null ? [] : [rideId]);
+      await neighbor.work(); // whatever this phone still has to send goes first
+    });
+    if (stands() !== shown) return; // it has already gone on, only the page did not know yet
+    // An answer the person has given must be sent and opened in time, so no other skip passes over that.
+    for (let i = 0; i < 10; i += 1) {
+      const due = neighbor.next();
+      const own = rideId === null ? undefined : engine.find(rideId);
+      const until = rideId === null ? Infinity : (own ? engine.view(own)?.stateDeadlineAt : neighbor.review.cases().find((c) => c.id === rideId)?.closesAt) ?? 0;
+      if (!due || due.id === rideId || due.at >= until - engine.offset()) break;
+      await go(due.id);
+      if (stands() !== shown) return;
+    }
     for (let i = 0; i < 3; i += 1) {
-      await engine.before(async () => {
-        await link.ask('skip', { town: engine.townOf().number, ride: rideId });
-        await engine.refresh([rideId]);
-      });
+      await go(rideId);
+      if (rideId === null) return neighbor.seekNow();
       const entry = engine.find(rideId);
       const ride = entry && engine.view(entry);
       if (entry?.side !== 'driver' || ride?.state !== 'arrived' || engine.now() >= ride.arrivedAt! + clockMs('driverMayLeaveAfter')) return;

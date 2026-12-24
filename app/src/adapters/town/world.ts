@@ -1,5 +1,5 @@
 import type { Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Person, Place, ProblemKind, Role, RouteInfo } from '@blockassist/core';
-import type { Base64, Drive, Key, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
+import type { Base64, CaseFile, Drive, Key, NoDraw, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
 import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
 import type { OpenCode, Profile, Stamp, Wait } from '../sim/world';
@@ -28,8 +28,15 @@ export interface Announced {
   settled: { how: 'cancel' | 'rider' | 'clock' | 'agreement' | 'panel' | 'fallback' | 'concession'; by: Role | null; riderCents: Cents; driverCents: Cents; at: EpochMs } | null;
 }
 
+/** What is known of the neighbors of one ride. A panel is kept only after this app has repeated its draw. */
+export interface Drawn {
+  panels: Base64[]; // the panel accounts, by round
+  numbers: Partial<Record<0 | 1, Base64>>; // drand's, as told, to repeat the draws with
+  noDraw: NoDraw | null; // final: nobody, or nobody else, can be drawn
+}
+
 /** One ride this person is on. All times are chain time. */
-export interface Entry {
+export interface Entry extends Drawn {
   id: Key; // the address of the ride
   rideId: Base64;
   side: Role;
@@ -61,6 +68,20 @@ export interface Entry {
   seen: boolean;
 }
 
+/** What the person has answered to a case. The first one saved counts; see ballots.ts. */
+export interface Ballot { vote: number; salt: Base64 }
+
+/** A ride of two other people whose neighbors this person is one of, or was asked to be. */
+export interface Case extends Drawn {
+  id: Key; // the address of the ride
+  round: 0 | 1; // the one the person was drawn in
+  file: CaseFile | null; // null while only the draw has been told
+  account: Base64 | null; // the last genuine bytes of the ride
+  announced: Announced;
+  ballot: Ballot | null; // a copy for the screens
+  left: boolean; // stepped aside: nothing was sent, and it is not shown again
+}
+
 export interface SavedQuote {
   quote: FareQuote;
   route: RouteInfo;
@@ -86,6 +107,8 @@ export interface Part {
   freeCents: Cents; // as last read from the chain
   added: { at: EpochMs; cents: Cents }[]; // money that came from the town
   nextTrip: PracticeTrip;
+  cases: Case[]; // oldest first
+  creditCents: Cents; // practice thanks for answering
 }
 
 export interface SavedAccount { id: string; contact: string; known: string; address: Key; newKey?: true; part: Part | null }
@@ -102,8 +125,10 @@ export interface World extends Part {
 
 export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settled: null };
 
+export const NOTHING_DRAWN = (): Drawn => ({ panels: [], numbers: {}, noDraw: null });
+
 export const freshPart = (): Part => ({
-  me: null, town: null, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth',
+  me: null, town: null, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0,
 });
 export const freshWorld = (stamp: Stamp): World => ({ version: 1, stamp, accounts: [], signedIn: null, code: null, ...freshPart() });
 
@@ -138,14 +163,16 @@ export function bringBack(world: World, account: Omit<SavedAccount, 'part' | 'ne
 }
 
 /**
- * Two tabs know the same person. The newer state wins, but no ride and no decision under way that only the other one
- * knows of may get lost.
+ * Two tabs know the same person. The newer state wins, but no ride, no case and no decision under way that only the other
+ * one knows of may get lost.
  */
 export function merged(newer: World, older: World): World {
   if (newer.stamp.life !== older.stamp.life || newer.signedIn !== older.signedIn) return newer;
-  const missing = older.entries.filter((e) => !newer.entries.some((n) => n.id === e.id));
-  if (missing.length === 0) return newer;
-  return { ...newer, entries: [...newer.entries, ...missing] };
+  const missing = <T extends { id: string }>(from: T[], into: T[]): T[] => from.filter((x) => !into.some((n) => n.id === x.id));
+  const entries = missing(older.entries, newer.entries);
+  const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null);
+  if (entries.length + cases.length === 0) return newer;
+  return { ...newer, entries: [...newer.entries, ...entries], cases: [...newer.cases, ...cases] };
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });

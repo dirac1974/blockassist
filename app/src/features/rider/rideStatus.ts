@@ -1,5 +1,6 @@
 import { formatUsd, type Cents, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { nobodyDrawn } from '../problem/sides';
 
 /** A safety report on the way holds the fare, but the car drives on: until it stops, the person needs the ride's page. */
 export const heldOnTheWay = ({ state, held, endedAt }: Ride): boolean => state === 'safety_hold' && held?.from === 'in_trip' && endedAt === null;
@@ -21,7 +22,7 @@ export function useRideStatus(): (ride: Ride) => string {
     switch (ride.state) {
       case 'ended': return t('status.ended');
       case 'agreeing': return driverOffer(ride) !== null ? t('status.offer', { name }) : t('status.agreeing', { name });
-      case 'panel': return t(ride.problem?.panel?.phase === 'failed' ? 'status.panelFailed' : 'status.panel');
+      case 'panel': return t(nobodyDrawn(ride.problem?.panel) ? 'status.panelNone' : ride.problem?.panel?.phase === 'failed' ? 'status.panelFailed' : 'status.panel');
       case 'safety_hold': return t(heldOnTheWay(ride) ? 'status.now' : 'status.hold');
       case 'cancelled': return t('status.cancelled');
       case 'settled': {

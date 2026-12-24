@@ -55,3 +55,16 @@ export async function reach(s: TownServices, id: string, state: RideState): Prom
     return null;
   });
 }
+
+/** Taps "Skip ahead" until something is so. A tap counts for nothing while the skip before it is still under way. */
+export async function skipUntil(s: TownServices, id: string, done: () => boolean): Promise<void> {
+  let last = 0;
+  await until(() => {
+    if (done()) return true;
+    if (Date.now() - last > 250) {
+      last = Date.now();
+      s.practice!.skipToNextDeadline(id);
+    }
+    return false;
+  });
+}

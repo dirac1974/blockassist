@@ -1,5 +1,6 @@
 import { formatUsd, RULES, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { nobodyDrawn } from '../problem/sides';
 import { whyCancelled } from './Cancelled';
 import { oneStop, useWhen } from './when';
 
@@ -14,7 +15,7 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
       switch (ride.state) {
         case 'agreeing': return { title: t('settled.agreeing', { name }), why: t('settled.held') };
         case 'panel': return ride.problem?.panel?.phase === 'failed'
-          ? { title: t('settled.fallback'), why: oneStop(t('settled.ruleOpen', { time: when(ride.stateDeadlineAt ?? now, now) })) }
+          ? { title: t(nobodyDrawn(ride.problem.panel) ? 'settled.fallbackNone' : 'settled.fallback'), why: oneStop(t('settled.ruleOpen', { time: when(ride.stateDeadlineAt ?? now, now) })) }
           : { title: t('settled.panelOpen'), why: t('settled.held') };
         case 'safety_hold': return { title: t('settled.safety'), why: t('settled.safetyHelp') };
         default: return { title: t('settled.ended'), why: t('settled.endedHelp', { name, time: when(ride.stateDeadlineAt ?? now, now) }) };
@@ -40,7 +41,7 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
       case 'panel': return { title: t('settled.panel'), why: shares };
       case 'fallback': {
         const why = ride.startedAt === null ? t('settled.fallbackNever') : refundCents > 0 ? `${t('settled.fallbackOffer', { name })} ${shares}` : t('settled.fallbackHelp', { name });
-        return { title: t('settled.fallback'), why };
+        return { title: t(nobodyDrawn(ride.problem?.panel) ? 'settled.fallbackNone' : 'settled.fallback'), why };
       }
       case 'cancelled': {
         const key = ({ you: 'settled.byYou', driver: 'settled.byDriver', waited: 'settled.byDriver', nobody: 'settled.byNobody', clock: 'settled.byClock' } as const)[whyCancelled(ride)];

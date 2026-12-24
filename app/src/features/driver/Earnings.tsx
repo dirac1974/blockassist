@@ -6,6 +6,7 @@ import { daysFrom, longDay, useLanguage, useT } from '@/i18n';
 import { useEarnings, useMe, useMoney, useNow, useServices } from '@/state';
 import { Button, EmptyState, List, ListRow, Price, Screen, Section, Text, space } from '@/ui';
 import { SignInFirst } from '@/features/account/SignInFirst';
+import { nobodyDrawn } from '../problem/sides';
 import { sortRides } from './money';
 import { useWhen } from './when';
 
@@ -83,7 +84,7 @@ function ArrivingRow({ ride }: { ride: Ride }) {
 
 function HeldRow({ ride }: { ride: Ride }) {
   const { t, title, page } = useRow(ride);
-  const stage = ride.state === 'safety_hold' ? t('earnings.heldSafety') : ride.state === 'panel' ? t(ride.problem?.panel?.phase === 'failed' ? 'earnings.heldRule' : 'earnings.heldPanel') : t('earnings.heldAgree', { name: ride.rider.firstName });
+  const stage = ride.state === 'safety_hold' ? t('earnings.heldSafety') : ride.state === 'panel' ? t(nobodyDrawn(ride.problem?.panel) ? 'earnings.heldRuleNone' : ride.problem?.panel?.phase === 'failed' ? 'earnings.heldRule' : 'earnings.heldPanel') : t('earnings.heldAgree', { name: ride.rider.firstName });
   return <ListRow title={title} detail={stage} value={formatUsd(ride.quote.totalCents)} to={page} />;
 }
 

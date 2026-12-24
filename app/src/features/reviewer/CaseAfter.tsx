@@ -12,20 +12,26 @@ import { useKindName } from './useKindName';
 
 const CREDIT = formatUsd(RULES.panel.reviewerCreditCents, { short: true });
 
-/** After answering: first only thanks and a date, and the result once voting has ended. */
+/** After answering: first only thanks and a date, and the result once voting has ended. Says so if the answer does not count. */
 export function CaseAfter({ item }: { item: ReviewCase }) {
   const router = useRouter();
   const t = useT('reviewer');
   const shares = useT('problem');
   const when = useWhen();
   const kindName = useKindName();
-  const { result, myVote, fareCents } = item;
+  const { result, myVote, fareCents, seat } = item;
   const answerName = (v: VoteChoice) => (v === 'cannot_tell' ? t('vote.cannot') : `${shares(`share.${v}`)}, ${formatUsd(refundFor(fareCents, v))}`);
   const amount = formatUsd(result?.refundCents ?? 0);
   const decided = result !== null && result.votes.filter((v) => v !== 'cannot_tell').length >= RULES.panel.quorum;
 
-  const title = !result ? t('sent.title') : decided ? t('result.title') : t('result.undecided');
-  const lead = !result ? t('sent.lead') : decided ? t('result.lead', { amount }) : t('result.undecidedLead', { amount });
+  const open = {
+    waiting: { title: t('waiting.title'), lead: t('waiting.lead'), body: [t('waiting.when', { when: when(item.closesAt) }), t('waiting.phone')] },
+    seated: { title: t('sent.title'), lead: t('sent.lead'), body: [t('sent.wait', { when: when(item.closesAt) })] },
+    not_needed: { title: t('notNeeded.title'), lead: t('notNeeded.lead'), body: [t('notNeeded.body')] },
+    missed: { title: t('missed.title'), lead: t('missed.lead'), body: [t('missed.body')] },
+  }[seat];
+  const title = !result ? open.title : decided ? t('result.title') : t('result.undecided');
+  const lead = !result ? open.lead : decided ? t('result.lead', { amount }) : t('result.undecidedLead', { amount });
   const before = useRef(title);
   useEffect(() => {
     if (before.current !== title) announce(Platform.OS === 'web' ? lead : `${title}. ${lead}`);
@@ -47,9 +53,9 @@ export function CaseAfter({ item }: { item: ReviewCase }) {
         {myVote === null ? null : <FactRow label={t('sent.yours')} value={answerName(myVote)} strong />}
       </View>
       {result && myVote !== null ? (
-        <Text>{myVote === 'cannot_tell' ? t('result.cannot') : refundFor(fareCents, myVote) === result.refundCents ? t('result.same') : t('result.other')}</Text>
+        <Text>{seat === 'missed' ? t('result.missed') : seat !== 'seated' ? t('result.notNeeded') : myVote === 'cannot_tell' ? t('result.cannot') : refundFor(fareCents, myVote) === result.refundCents ? t('result.same') : t('result.other')}</Text>
       ) : null}
-      {result ? null : <Text>{t('sent.wait', { when: when(item.closesAt) })}</Text>}
+      {result ? null : open.body.map((text) => <Text key={text}>{text}</Text>)}
       {myVote === null ? null : <Notice title={t('sent.credit', { credit: CREDIT })}>{t('desk.practiceCredit')}</Notice>}
       {result ? null : <SkipWait rideId={item.id} />}
     </Screen>

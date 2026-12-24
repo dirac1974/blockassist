@@ -64,8 +64,12 @@ export interface ReviewCase {
   askedCents: number | null;
   offeredCents: number | null;
   closesAt: number;
-  /** 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them. Practice without a chain seats at once. */
-  seat: 'seated' | 'waiting' | 'not_needed';
+  /**
+   * 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them, or too
+   * few said yes. 'missed': this phone was closed or offline when your answer had to be sent or opened, so it did not count.
+   * Practice without a chain seats at once.
+   */
+  seat: 'seated' | 'waiting' | 'not_needed' | 'missed';
   myVote: VoteChoice | null;
   result: { refundCents: number; votes: VoteChoice[] } | null;
 }
@@ -154,7 +158,7 @@ export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 export interface PracticeControls {
   speed(): 1 | 10 | 60;
   setSpeed(x: 1 | 10 | 60): void;
-  skipToNextDeadline(rideId: string): void;
+  skipToNextDeadline(rideId: string | null): void; // null: to the next made-up problem neighbors are drawn for, where there are draws
   now(): number;
   nextTrip(): PracticeTrip;
   setNextTrip(x: PracticeTrip): void;
