@@ -65,6 +65,8 @@ Everything that decides who is invited is fixed before anybody can know the resu
 
 Anyone can repeat this from public data: `repeatDraw` in `sdk/src/draw.ts`. The admin and operator passed over are the ones at the time of the draw, so a check made after a change of role needs the earlier keys (`AdminChanged`, `OperatorChanged`).
 
+The first draw takes about 301,000 compute units and 624 bytes, a redraw about 308,000 and 656. A transaction may use 1,400,000 and 1,232.
+
 **What a caller can still choose**: whether to submit the beacon at all, and when. Not submitting does not help for long, because anyone can. Waiting changes the deadlines, not the people, with one exception: the number of the redraw's beacon follows from when the first draw landed. Nobody can know that beacon yet.
 
 Whoever takes over a role between the beacon and the draw is passed over as well. An admin and a listed accomplice could use that to take the accomplice out of the draw, and nobody else.
