@@ -10,7 +10,7 @@
 | `app/` ride app | Built in practice mode for web. Not run on a real phone or with a real screen reader |
 | Combined branch and backend repairs | Draft pull request #48. Covers #40 to #47, which broke when combined |
 | `rides` program | Draft pull request #49. Tested on a local validator only |
-| On-chain neighbor panel | Draft, not merged. Tested on a local validator only. The operator picks the reviewers; a random draw and an eligibility check are missing (`docs/architecture/jury.md`) |
+| On-chain neighbor panel | Draft, not merged. Tested on a local validator only. Reviewers are drawn at random, but an operator who fills the lists still decides; a check of who may be a reviewer is missing (`docs/architecture/jury.md`) |
 | Connecting the app to backend and program | Not started |
 
 Nothing is deployed and no real money is held. The sections below describe the state on 2026-12-13, before this work.
