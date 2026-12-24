@@ -195,6 +195,9 @@ export async function openTown(input: TownInput) {
   };
 
   const linkOf = (entry: Entry): Link => links.get(entry.ride.id)!;
+  /** The driver is at the car, and has not heard the digits yet or not whether they were right. The phone does that by itself. */
+  const waitsForPhone = (entry: Entry): boolean => entry.side === 'rider' && entry.ride.state === 'arrived' && entry.ride.pinAttempts < RULES.start.maxPinAttempts
+    && (linkOf(entry).digits === null || !entry.tasks.some((t) => t.do === 'type_number'));
   const find = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride);
 
   function follow(ride: Ride, event: RideEvent): Ride {
@@ -663,7 +666,7 @@ export async function openTown(input: TownInput) {
         const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
         if (tapped) {
           // Only here nothing can happen any more between the look and the skip.
-          if (justNow || tapped.after !== n) return void (skipped = 'news');
+          if (justNow || tapped.after !== n || waitsForPhone(entry)) return void (skipped = 'news');
           const { leg } = entry;
           const droveUntil = entry.side === 'driver' && leg?.done && (state === 'on_the_way' || state === 'in_trip') ? legEnd(leg) : 0;
           if (droveUntil > tapped.at || (mayLeaveAt > tapped.at && mayLeaveAt <= time())) return void (skipped = 'over');

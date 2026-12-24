@@ -181,6 +181,7 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
     const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
     for (let i = 0; i < MOST_STOPS; i += 1) {
       const { skipped } = await engine.before(() => link.ask('skip', { town: engine.townOf().number, ride: rideId, tapped: { after, at } }));
+      if (skipped === 'news') await engine.pause(50); // for what the town waits for
       if (skipped === 'over') return;
       after = await engine.before(look);
       const entry = engine.find(rideId);
