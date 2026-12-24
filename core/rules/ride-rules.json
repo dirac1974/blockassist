@@ -37,8 +37,8 @@
     "firstDrawAfter": 90000,
     "redrawAfter": 3600,
     "choicesBps": [0, 2500, 5000, 7500, 10000],
-    "maxOpenSeats": 2,
-    "maxSeatsPer30Days": 4,
+    "maxOpenSeats": 6,
+    "maxSeatsPer30Days": 12,
     "minAccountAgeDays": 30,
     "minCompletedRides": 5,
     "reviewerCreditCents": 100
