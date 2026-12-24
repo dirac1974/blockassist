@@ -37,7 +37,7 @@ describe('a tap that comes too late', () => {
   });
   afterEach(() => s.stop());
   const news = async () => {
-    const reply = await town.fetch('', { method: 'POST', headers: {}, body: JSON.stringify({ call: 'news', ask: { town: 1, after: 0, wait: false } }) } as Parameters<Fetch>[1]);
+    const reply = await town.fetch('', { method: 'POST', headers: {}, body: JSON.stringify({ call: 'news', ask: { town: town.number, after: 0, wait: false } }) } as Parameters<Fetch>[1]);
     return ((await reply.json()) as { ok: Calls['news']['answer'] }).ok;
   };
   const accept = (id: string) => town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
