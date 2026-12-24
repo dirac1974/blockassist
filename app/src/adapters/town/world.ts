@@ -66,6 +66,7 @@ export interface Entry extends Drawn {
   unsafeFrom: string | null;
   endedHere: EpochMs | null; // a trip under a safety report ends in the app only
   intent: Intent | null;
+  ended?: number; // when the last decision was made that is over, done or given up. A tab that still has it lets go of it
   /** Its booking has left this phone. From then on it is never forgotten, whatever the town says: it may still arrive. */
   sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
@@ -179,8 +180,16 @@ export function merged(newer: World, older: World): World {
   const missing = <T extends { id: string }>(from: T[], into: T[]): T[] => from.filter((x) => !into.some((n) => n.id === x.id));
   const entries = missing(older.entries, newer.entries);
   const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null);
-  if (entries.length + cases.length === 0) return newer;
-  return { ...newer, town: newer.town ?? older.town, entries: [...newer.entries, ...entries], cases: [...newer.cases, ...cases] };
+  const known = newer.entries.map((entry) => withDecision(entry, older.entries.find((e) => e.id === entry.id)));
+  if (entries.length + cases.length === 0 && known.every((e, i) => e === newer.entries[i])) return newer;
+  return { ...newer, town: newer.town ?? older.town, entries: [...known, ...entries], cases: [...newer.cases, ...cases] };
+}
+
+/** A tab that has read a ride just before the decision was saved knows the ride without it, and may still save more often. */
+function withDecision(entry: Entry, older: Entry | undefined): Entry {
+  if (!older?.intent || entry.intent || (entry.ended ?? -Infinity) >= older.intent.decidedAt) return entry;
+  const { intent, tells, sent } = older;
+  return { ...entry, intent, tells, ...(sent ? { sent } : {}) };
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });
