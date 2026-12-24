@@ -13,10 +13,12 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod draw;
 mod machine;
 mod money;
 mod panel;
 
+pub use draw::*;
 pub use machine::*;
 pub use money::*;
 pub use panel::*;
