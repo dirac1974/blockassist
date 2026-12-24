@@ -42,7 +42,7 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
       writeFileSync(join(dir, 'bin', name), text);
       chmodSync(join(dir, 'bin', name), 0o755);
     }
-    for (const p of ['escrow', 'rides']) writeFileSync(join(dir, 'so', `${p}.so`), 'x'.repeat(1000));
+    for (const p of ['escrow', ...LOCALNET_ONLY]) writeFileSync(join(dir, 'so', `${p}.so`), 'x'.repeat(1000));
     writeFileSync(join(dir, 'deploy.sh'), script);
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -63,19 +63,21 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
   it('plans the deployable programs on devnet with a loud jury warning', () => {
     const r = run('plan', DEVNET_RPC, ['escrow']);
     expect(r.status, r.out).toBe(0);
-    for (const text of [r.out, r.summary]) expect(text).toContain('nobody can decide a ride dispute');
+    for (const text of [r.out, r.summary]) expect(text).toContain('a dishonest operator decides every ride dispute');
     expect(r.out).toContain('::warning::');
   });
 
-  it.each(['plan', 'deploy'] as const)('refuses rides on devnet in %s, before reading a key or sending anything', (mode) => {
-    const r = run(mode, DEVNET_RPC, ['escrow', 'rides']);
+  const both = LOCALNET_ONLY.flatMap((p) => (['plan', 'deploy'] as const).map((mode) => [p, mode] as const));
+  it.each(both)('refuses %s on devnet in %s, before reading a key or sending anything', (program, mode) => {
+    const r = run(mode, DEVNET_RPC, ['escrow', program]);
     expect(r.status).toBe(1);
-    expect(r.out).toContain('::error::rides refused');
+    expect(r.out).toContain(`::error::${program} refused`);
+    expect(r.out).toContain('until there is a random draw of the reviewers and a check of who may be one');
     expect(r.calls).toBe('');
   });
 
-  it('refuses rides on a loopback tunnel to devnet', () => {
-    const r = run('deploy', LOCAL_RPC, ['rides'], DEVNET_GENESIS);
+  it.each(LOCALNET_ONLY)('refuses %s on a loopback tunnel to devnet', (program) => {
+    const r = run('deploy', LOCAL_RPC, [program], DEVNET_GENESIS);
     expect(r.status).toBe(1);
     expect(r.calls.trim()).toBe(`solana genesis-hash --url ${LOCAL_RPC}`);
   });
@@ -85,12 +87,12 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
     expect(run('deploy', rpc, ['rides']).status).toBe(1);
   });
 
-  it.each(['plan', 'deploy'] as const)('allows rides on a local validator in %s', (mode) => {
+  it.each(both)('allows %s on a local validator in %s', (program, mode) => {
     expect(isLocalnet(LOCAL_RPC, 'LocalGenesis')).toBe(true);
     // The stub knows no deployed program, so deploy stops at its closing `program show`.
-    const r = run(mode, LOCAL_RPC, ['rides']);
+    const r = run(mode, LOCAL_RPC, [program]);
     if (mode === 'plan') expect(r.status, r.out).toBe(0);
-    else expect(r.calls).toContain('solana program deploy so/rides.so');
+    else expect(r.calls).toContain(`solana program deploy so/${program}.so`);
     expect(r.out).not.toContain('::error::');
   });
 });
@@ -99,9 +101,8 @@ describe('deploy-devnet.yml', () => {
   const workflow = read('.github', 'workflows', 'deploy-devnet.yml');
   it('never offers a localnet-only program and names the reason', () => {
     const all = /^\s*ALL_PROGRAMS: '([^']*)'$/m.exec(workflow)![1].split(' ');
-    for (const p of LOCALNET_ONLY) {
-      expect(all).not.toContain(p);
-      expect(workflow).toContain(`${p}) echo "::error::${p} is refused on devnet`);
-    }
+    for (const p of LOCALNET_ONLY) expect(all).not.toContain(p);
+    const refused = /^\s*(.+)\) echo "::error::\$p is refused on devnet until there is a random draw [^\n]*exit 1 ;;$/m.exec(workflow)?.[1].split(' | ');
+    expect(refused).toEqual(LOCALNET_ONLY);
   });
 });
