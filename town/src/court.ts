@@ -295,6 +295,8 @@ export function createCourt(host: CourtHost) {
 
   return {
     knows, draw, mayClaim,
+    /** They have said yes to a panel that still needs them. */
+    isNeeded: (who: string): boolean => claims.some((c) => c.who === who && c.busyUntil > host.time()),
     /** The ride goes to neighbors now. */
     begin(entry: Entry): void {
       if (isParty(entry)) return void beacons.get(Number(beaconOf(entry)));

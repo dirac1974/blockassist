@@ -408,6 +408,8 @@ export async function openTown(input: TownInput) {
     }
     const entry = findMine(ride);
     if (!entry || entry.ride.held) throw new TownError('not_now');
+    // The program has never heard of the digits, so it would start the trip.
+    if (actions.some((a) => a.call === 'start_trip') && entry.ride.pinAttempts >= RULES.start.maxPinAttempts) throw new TownError('not_now');
   }
 
   /** The chain has taken these. The same thing now happens in the town, and the others hear of it. */
@@ -757,6 +759,8 @@ export async function openTown(input: TownInput) {
       const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
       await jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
     }),
+    /** Somebody still waits for the end of a ride here, or has promised to help decide one. */
+    hasOpenRides: (): boolean => broken === null && (world.entries.some((e) => e.ride.settlement === null) || court.isNeeded(me)),
     stop(): void {
       stopped = true;
       clearTimeout(timer);

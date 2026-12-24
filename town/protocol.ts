@@ -160,6 +160,7 @@ export interface Calls {
 export type Call = keyof Calls;
 
 export type ErrorCode =
+  | 'full' // only for join: as many people as the town can take have rides that are not over
   | 'bad_request' // not a call of this list, or not in its shape
   | 'no_town' // the service was started again, or never had this town
   | 'not_ours' // a message the town will not pay for

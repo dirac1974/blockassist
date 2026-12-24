@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rideCall } from '../../app/src/adapters/town/chain/rides';
+import { openChain } from '../src/chain';
 import { openPhone, type Phone } from './phone';
 
 let phone: Phone;
@@ -75,5 +77,38 @@ describe('a ride that does not happen', () => {
     await phone.town.skip({ ride: id });
     expect(await phone.said('digits')).toHaveLength(1);
     expect(await phone.act(id, { call: 'start_trip' })).toEqual({ sent: 'done' });
+  });
+
+  it('five wrong numbers: the trip cannot start any more, and the town goes on', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    while ((await phone.ride(id)).state === 'on_the_way') await phone.town.skip({ ride: id });
+    for (let i = 0; i < 5; i++) await phone.tell(id, { what: 'wrong_digits' });
+    await expect(phone.act(id, { call: 'start_trip' })).rejects.toThrow('not_now'); // the program would take it
+    expect((await phone.ride(id)).state).toBe('arrived');
+    expect(await phone.act(id, { call: 'cancel_ride' })).toEqual({ sent: 'done' });
+  });
+
+  it('a chain that says something else after a step of the person: the town stops at once', async () => {
+    const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const chain = openChain();
+    let changed = '';
+    phone = await openPhone({}, 7, false, {
+      chain: {
+        ...chain,
+        accounts: async (keys) => (await chain.accounts(keys)).map((a, i) => {
+          if (!a || keys[i] !== changed) return a;
+          const data = Buffer.from(a.data, 'base64');
+          data[201]! ^= 1; // the fare
+          return { ...a, data: data.toString('base64') };
+        }),
+      },
+    });
+    const id = await phone.takeRide();
+    const sign = await phone.sign([rideCall(phone.me, id, { call: 'open_dispute', cents: 100 })]);
+    changed = id;
+    await expect(phone.town.send(sign)).rejects.toThrow('broken');
+    silent.mockRestore();
   });
 });

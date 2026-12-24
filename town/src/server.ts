@@ -1,10 +1,13 @@
-import { createReadStream, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { readQuestion } from './asks';
 import type { Service } from './service';
 
 const MOST_BYTES = 2_000_000;
+const PATIENCE = 10_000; // for a whole question to arrive. An answer may take longer: news waits
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.wasm': 'application/wasm', '.pbf': 'application/x-protobuf',
@@ -36,7 +39,7 @@ async function bodyOf(request: IncomingMessage): Promise<string | null> {
 }
 
 /** The app and its town under one address, on this computer only. There is no way to open it to the network. */
-export function serve(service: Service, port: number, app: string): Promise<Server> {
+export function serve(service: Service, port: number, app: string, patience = PATIENCE): Promise<Server> {
   const root = resolve(app);
   const fileAt = (path: string): string | null => {
     const full = normalize(join(root, path));
@@ -57,7 +60,7 @@ export function serve(service: Service, port: number, app: string): Promise<Serv
     json(200, await service.ask(question));
   }
 
-  function file(request: IncomingMessage, response: ServerResponse, path: string): void {
+  async function file(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
     if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405).end(); return; }
     const found = fileAt(path) ?? (extname(path) ? null : fileAt('/index.html'));
     if (!found) {
@@ -65,13 +68,21 @@ export function serve(service: Service, port: number, app: string): Promise<Serv
       else response.writeHead(200, { 'content-type': TYPES['.html'] }).end(NO_APP);
       return;
     }
+    let opened;
+    try {
+      opened = await open(found);
+    } catch {
+      response.writeHead(500, { 'content-type': 'text/plain' }).end('This file of the app could not be read. Another program may be using it. Try again.');
+      return;
+    }
+    await using handle = opened;
     const lasting = path.startsWith('/_expo/static/') || path.startsWith('/assets/');
     response.writeHead(200, { 'content-type': TYPES[extname(found)] ?? 'application/octet-stream', 'cache-control': lasting ? 'public, max-age=31536000, immutable' : 'no-cache' });
     if (request.method === 'HEAD') response.end();
-    else createReadStream(found).pipe(response);
+    else await pipeline(handle.createReadStream({ autoClose: false }), response);
   }
 
-  const server = createServer((request, response) => {
+  async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const bound = (server.address() as { port: number }).port;
     response.setHeader('x-content-type-options', 'nosniff');
     response.setHeader('x-frame-options', 'DENY');
@@ -81,10 +92,16 @@ export function serve(service: Service, port: number, app: string): Promise<Serv
     try { path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname); } catch { response.writeHead(400).end(); return; }
     if (path === '/town') {
       if (!isFromHere(request, bound)) { response.writeHead(403).end(); return; }
-      town(request, response).catch(() => { response.destroy(); });
+      await town(request, response);
     } else {
-      file(request, response, path);
+      await file(request, response, path);
     }
+  }
+
+  // Every ride of everybody here ends with this process, so whatever goes wrong with one request stays with it.
+  const server = createServer({ requestTimeout: patience, headersTimeout: patience, connectionsCheckingInterval: Math.min(1000, patience) }, (request, response) => {
+    for (const side of [request, response]) side.on('error', () => {});
+    answer(request, response).catch(() => { response.destroy(); });
   });
   return new Promise((done, failed) => {
     server.once('error', failed);

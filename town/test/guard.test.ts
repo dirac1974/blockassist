@@ -64,6 +64,10 @@ describe('what the town pays for', () => {
     'two rides at once': () => app(good, rideCall(String(me), String(other), { call: 'confirm' })),
     'four calls': () => app(good, good, good, good),
     'nothing at all': () => app(),
+    'the same call of another program': () => app({ ...good, program: String(other) }),
+    'a message that somebody else pays for': () => read(messageBytes(String(other), blockhash, [good])),
+    'a message with a third signer hidden in the call': () => app({ ...good, accounts: [...good.accounts, { address: String(other), signs: true, changes: false }] }),
+    'a message the person did not sign': () => app({ ...good, accounts: good.accounts.map((a) => ({ ...a, signs: false, changes: a.signs })) }),
     'bytes left over': () => read(Buffer.concat([messageBytes(String(payer), blockhash, [good]), Buffer.of(0)])),
     'half a message': () => read(messageBytes(String(payer), blockhash, [good]).slice(0, 90)),
     'an unknown call': () => app({ ...good, data: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8) }),
@@ -97,6 +101,9 @@ describe('what the phone sends', () => {
     const elsewhere = { ...trip, terms: { ...trip.terms, dropoff: trip.terms.pickup } };
     await phone.tell(trip.ride, { what: 'trip', trip: elsewhere });
     await expect(phone.town.send(await phone.sign([booking]))).rejects.toThrow('not_now');
+    for (const terms of [{ rider: trip.terms.driver }, { driver: phone.me }, { driver: Keypair.generate().publicKey.toBase58() }]) {
+      await expect(phone.tell(trip.ride, { what: 'trip', trip: { ...trip, terms: { ...trip.terms, ...terms } } })).rejects.toThrow('not_now');
+    }
     expect(await phone.cents(phone.me)).toBe(100_00);
     await phone.tell(trip.ride, { what: 'trip', trip });
     expect(await phone.town.send(await phone.sign([booking]))).toEqual({ sent: 'done' });

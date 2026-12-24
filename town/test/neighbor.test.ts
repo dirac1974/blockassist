@@ -46,8 +46,10 @@ describe('the person is the neighbor', () => {
     const { file } = (await phone.said('invited'))[0]!;
     expect(Object.keys(file).sort()).toEqual(['actual', 'askedCents', 'kind', 'pickupLateMinutes', 'planned', 'plannedSketch', 'sketch', 'statements', 'when']);
 
+    expect(phone.town.hasOpenRides()).toBe(false); // asked, but nothing promised yet
     expect(await jury(phone, ride).claim()).toEqual({ sent: 'done' });
     expect(await jury(phone, ride).claim()).toMatchObject({ sent: 'refused' });
+    expect(phone.town.hasOpenRides()).toBe(true); // others count on this person, so the town may not end
     await phone.town.skip({ ride });
     const seat = await jury(phone, ride).seat();
     expect(seat).toBeGreaterThanOrEqual(0);
@@ -68,6 +70,7 @@ describe('the person is the neighbor', () => {
     expect(await phone.settledBy(ride)).toEqual([`panel ${back} ${fare - back}`]);
     expect([await phone.cents(ride), await phone.cents(phone.me), driver === rider]).toEqual([0, 100_01, false]);
     expect(await openClaims()).toEqual([]);
+    expect(phone.town.hasOpenRides()).toBe(false);
   });
 
   it('says yes and gets no seat, when enough others were drawn before', async () => {
