@@ -313,9 +313,12 @@ describe.runIf(!!RPC)('localnet integration', () => {
     expect((await sdk.fetchPool(connection, ids, 0n))?.postedAt).toBeNull();
     const eligibility = Uint8Array.from(sha('who may be a reviewer'));
     expect(await client.reviewSubmittedPool(sha256), 'not submitted yet').toBeNull();
-    await send([sdk.submitPoolIx(ids, { ...accounts, eligibility })], cranker, operator);
+    const submitted = await send([sdk.submitPoolIx(ids, { ...accounts, eligibility })], cranker, operator);
 
     const review = (await client.reviewSubmittedPool(sha256))!;
+    // Before the approver signs, everybody can see that lists are waiting, and which.
+    const waiting = { epoch: 0n, riders: 21, drivers: 21, operator: operator.publicKey, content: Uint8Array.from(review.content) };
+    expect(await events(submitted)).toEqual([{ program: 'jury', name: 'poolSubmitted', data: waiting }]);
     const texts = (keys: PublicKey[]) => keys.map(String).sort();
     expect([review.riders, review.drivers].map((c) => texts(c.joined))).toEqual([texts(riders), texts(drivers)]);
     expect(review).toMatchObject({ previous: null, notBefore: 0n, riders: { left: [], slowEnough: true }, drivers: { left: [], slowEnough: true } });

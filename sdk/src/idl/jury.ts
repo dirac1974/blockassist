@@ -1671,6 +1671,38 @@ export type Jury = {
         {
           "name": "previous",
           "optional": true
+        },
+        {
+          "name": "eventAuthority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -1908,6 +1940,19 @@ export type Jury = {
         157,
         92,
         217
+      ]
+    },
+    {
+      "name": "poolSubmitted",
+      "discriminator": [
+        254,
+        137,
+        29,
+        20,
+        68,
+        225,
+        220,
+        85
       ]
     },
     {
@@ -2642,6 +2687,39 @@ export type Jury = {
                 32
               ]
             }
+          },
+          {
+            "name": "content",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "poolSubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
+          },
+          {
+            "name": "riders",
+            "type": "u32"
+          },
+          {
+            "name": "drivers",
+            "type": "u32"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
           },
           {
             "name": "content",
