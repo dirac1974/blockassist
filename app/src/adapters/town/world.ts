@@ -71,6 +71,9 @@ export interface Entry extends Drawn {
   sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
   seen: boolean;
+  heardAt?: EpochMs; // a request: when this phone first had it, by the clock on the wall
+  /** The driver's phone, after the ride: rider, places, way, needs and salt are erased; see forget.ts. */
+  forgotten?: true;
 }
 
 /** What the person has answered to a case. The first one saved counts; see ballots.ts. */

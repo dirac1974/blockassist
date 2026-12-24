@@ -85,13 +85,16 @@ export function checkNews(item: NewsItem): void {
   must(fine, 'News that cannot be shown');
 }
 
-/** The account says exactly what both people agreed on. Called with everything that is read about a ride, every time. */
-export function checkRide(ride: ChainRide, { ride: address, terms, salt }: Pick<Trip, 'ride' | 'terms' | 'salt'>, mint: Address): void {
+/**
+ * The account says exactly what both people agreed on. Called with everything that is read about a ride, every time.
+ * `known`: the hash as it was proved before, for a driver whose phone has forgotten the terms.
+ */
+export function checkRide(ride: ChainRide, { ride: address, terms, salt }: Pick<Trip, 'ride' | 'terms' | 'salt'>, mint: Address, known?: Uint8Array): void {
   must(rideAddress(ride.rider, ride.rideId) === address, 'The ride of another address');
   must(ride.rider === terms.rider && ride.driver === terms.driver, 'Other people');
   must(ride.mint === mint, 'Other money');
   must(ride.fareCents === terms.fareCents, 'Another fare');
-  must(equalBytes(ride.termsHash, termsHash(fromBase64(salt), terms)), 'Other terms');
+  must(equalBytes(ride.termsHash, known ?? termsHash(fromBase64(salt), terms)), 'Other terms');
 }
 
 export function checkRequestShape(request: Request): void {

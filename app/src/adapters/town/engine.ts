@@ -4,7 +4,7 @@ import type { Account, Base64, Clock, Drive, News, NewsItem, Request, Sent, Tell
 import { RideError, type Unsubscribe } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
 import { createChance } from '../sim/chance';
-import { createSaver, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from '../sim/storage';
+import { cleanCopies, createSaver, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from '../sim/storage';
 import { STORAGE_KEY as PRACTICE_KEY } from '../sim/engine';
 import { forgetOld, forgetsAt } from '../sim/codes';
 import { isNewer } from '../sim/world';
@@ -18,6 +18,7 @@ import { JURY_CONFIG, decodePanel, decodePool, decodePoolsPosted, panelAddress, 
 import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
+import { forgetRiders } from './forget';
 import { linesOf } from './lines';
 import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw, type Lists } from './panels';
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
@@ -67,9 +68,10 @@ export async function openTownEngine(input: EngineInput) {
   const saver = createSaver(storage, TOWN_KEY, tellAll);
   const tab = chance.code();
   const saved = await readSaved(storage, TOWN_KEY);
-  const known = readWorld(saved);
+  const known = readWorld(saved, realNow());
   const damaged = known?.damaged ?? (saved ? [saved] : []);
   if (damaged.length > 0) await setAside(storage, TOWN_KEY, ...damaged);
+  else await cleanCopies(storage, TOWN_KEY);
   let world: World = known?.world ?? freshWorld({ revision: 0, by: tab, life: chance.code() });
   let trouble: Trouble | null = null;
   let stopped = false;
@@ -111,6 +113,7 @@ export async function openTownEngine(input: EngineInput) {
     if (stopped) return;
     forgetCodes();
     if (world.town) world.time = chainNow();
+    forgetRiders(world, world.time, realNow());
     world.stamp = { ...world.stamp, revision: world.stamp.revision + 1, by: tab };
     saver.save(JSON.stringify(world));
     tellAll();
@@ -136,7 +139,7 @@ export async function openTownEngine(input: EngineInput) {
   const myAddress = (): Address => world.accounts.find((a) => a.id === world.signedIn)?.address ?? '';
 
   function adopt(text: string | null): void {
-    const read = readWorld(text);
+    const read = readWorld(text, realNow());
     if (stopped || !read || read.damaged.length > 0) return;
     const other = read.world;
     if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
@@ -273,10 +276,10 @@ export async function openTownEngine(input: EngineInput) {
       return null;
     }
     const chain = decodeRide(ride);
-    checkRide(chain, { ride: entry.id, terms: entry.terms, salt: entry.salt }, mint);
+    const before = chainRide(entry);
+    checkRide(chain, { ride: entry.id, terms: entry.terms, salt: entry.salt }, mint, entry.forgotten && before?.termsHash);
     const heldCents = vault ? decodeDollars(vault, mint, entry.id) : 0;
     if (heldCents < (isOver(chain) ? chain.riderDueCents + chain.driverDueCents : chain.fareCents)) throw new NotGenuine('The fare is not there');
-    const before = chainRide(entry);
     if (before && !goesOnFrom(before, chain)) throw new NotGenuine('The past has changed');
     return { thing: entry, chain, bytes: toBase64(ride.data), heldCents };
   }
@@ -802,6 +805,7 @@ export async function openTownEngine(input: EngineInput) {
         else if (error instanceof NotGenuine) accuse(error);
         else if (failures > 1) setTrouble('gone');
         connected = connected && !(error instanceof TownError && error.code !== 'silent');
+        if (world.request) publish(); // nobody may ever say that it has lapsed
         looked();
         await pause(Math.min(4000, 400 * 2 ** failures));
       }
@@ -832,7 +836,7 @@ export async function openTownEngine(input: EngineInput) {
 
   const unwatch: Unsubscribe | undefined = input.watch?.(TOWN_KEY, adopt);
   begin();
-  if (forgetsAt(world) !== Infinity) publish();
+  if (forgetsAt(world) !== Infinity || (saved !== null && JSON.stringify(world) !== saved)) publish(); // what was forgotten while reading goes from the phone at once
 
   return {
     world: () => world,
