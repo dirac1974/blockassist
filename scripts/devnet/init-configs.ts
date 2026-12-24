@@ -1,8 +1,8 @@
 // DEVNET-001: initialise the escrow, marketplace, collateral and dispute configs on devnet with the
 // SDK builders. initialize_config must be signed by each program's current upgrade authority (the
 // deployer). The deployer only signs and pays: it is never admin, mediator or fee treasury.
-// Configs that already exist are left alone and printed. Registry has no config; rides is localnet-only
-// (cluster-policy.ts) and is not initialised here.
+// Configs that already exist are left alone and printed. Registry has no config; rides and jury are localnet-only
+// (cluster-policy.ts) and are not initialised here.
 //
 // Usage (from scripts/devnet, after `npm ci` here and in sdk/):
 //   npx tsx init-configs.ts --keypair <DEPLOYER_KEYPAIR_FILE> --admin <PK> --mediator <PK> \
