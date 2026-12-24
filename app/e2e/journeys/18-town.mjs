@@ -19,6 +19,9 @@ async function reportRude(p) {
   return { fare, now: async () => (await p.saved()).entries.find((e) => e.ride.id === id).ride };
 }
 
+/** However it ended: the driver may answer at any moment. */
+const OVER = /^A fixed rule settled it$| agreed$|whole fare back$/;
+
 export default [
   {
     name: 'Giving in with the test program: the driver gets the whole fare',
@@ -39,6 +42,7 @@ export default [
   {
     name: 'Seven days without an agreement with the test program: a fixed rule decides',
     town: true,
+    offline: true,
     async go(run) {
       for (let another = 1; ; another += 1) { // the driver may agree or give in before that; then somebody else rides
         const p = await run.person();
@@ -46,10 +50,10 @@ export default [
         const { fare, now } = await reportRude(p);
         for (let i = 0; i < 12 && (await now()).state !== 'settled'; i += 1) {
           if ((await now()).state === 'panel') {
-            await p.see('town-no-neighbors', 'No neighbors decide here yet');
+            await p.see(await p.heading('No neighbors could be drawn').count() ? 'town-no-neighbors' : 'town-before-the-draw', /^No neighbors could be drawn$|^Finding five neighbors$/);
             assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
           }
-          await p.changes(() => p.tap('Skip ahead'));
+          await p.changes(() => p.skipUnless(OVER));
         }
         const { settlement } = await now();
         if (settlement.how !== 'fallback') {

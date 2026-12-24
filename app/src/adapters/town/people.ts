@@ -1,4 +1,4 @@
-import { clockMs, isCents } from '@blockassist/core';
+import { clockMs, isCents, type Ride, type RideState } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
 import { RideError, SignInError, type Account, type Money, type PracticeControls, type PracticeTrip, type SignIn } from '../../ports';
 import { myPracticeCar } from '../sim/cast';
@@ -13,7 +13,7 @@ import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import type { Neighbor } from './neighbor';
 import { meAsPerson } from './network';
-import { bringBack, putAway } from './world';
+import { bringBack, putAway, type Entry } from './world';
 
 const MOST_AT_ONCE = 1000_00;
 
@@ -121,6 +121,9 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
   };
 }
 
+const MOST_STOPS = 15; // ten neighbors can each say something that no page shows
+const DRIVING: readonly unknown[] = ['searching', 'on_the_way', 'arrived', 'in_trip'] satisfies RideState[];
+
 export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbor): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
@@ -137,14 +140,33 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
     return ride?.state === 'arrived' && engine.now() < ride.arrivedAt! + clockMs('driverMayLeaveAfter');
   };
 
-  /** What the page says about a ride or a case. Only a change that can be seen there makes a tap on "Skip ahead" pointless. */
+  /**
+   * What a person can see of a ride. A tap on "Skip ahead" counts for the page it was made on, so it is dropped if that has
+   * changed since; news that no page shows, like the town's answer to a report just sent, must not swallow it.
+   */
+  const seen = (ride: Ride | null, entry: Entry): unknown => ride && [
+    ride.state, ride.settlement?.how, ride.problem?.offers.length, ride.problem?.statement, ride.problem?.panel?.round, ride.problem?.panel?.phase,
+    entry.heard, entry.wrongDigits, waitsAtPickup(entry.id),
+  ];
   const page = (rideId: string | null): string => {
     if (rideId === null) return neighbor.review.cases().map((c) => c.id).join();
     const entry = engine.find(rideId);
-    return JSON.stringify(entry ? [engine.view(entry), waitsAtPickup(rideId)] : neighbor.review.cases().find((c) => c.id === rideId) ?? null);
+    return JSON.stringify(entry ? seen(engine.view(entry), entry) : neighbor.review.cases().find((c) => c.id === rideId) ?? null);
   };
 
-  /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
+  /** The answer of this person that has to be sent or opened before the thing the page waits for, if there is one. */
+  const owedBefore = (rideId: string | null): string | null => {
+    const due = neighbor.next();
+    const own = rideId === null ? undefined : engine.find(rideId);
+    const until = rideId === null ? Infinity : (own ? engine.view(own)?.stateDeadlineAt : neighbor.review.cases().find((c) => c.id === rideId)?.closesAt) ?? 0;
+    return due && due.id !== rideId && due.at < until - engine.offset() ? due.id : null;
+  };
+
+  /**
+   * The town stops at everything that is told, also at what no page shows, like a neighbor's sealed answer. The person taps
+   * once, so after the trip this goes on until the page says something new; before that a page also changes with the time
+   * alone. At the pickup the rider reads out the digits first, but the driver wants the end of the ten minutes.
+   */
   async function skip(rideId: string | null, shown: string): Promise<void> {
     const go = (ride: string | null) => engine.before(async () => {
       await link.ask('skip', { town: engine.townOf().number, ride });
@@ -156,20 +178,14 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       await neighbor.work(); // whatever this phone still has to send goes first
     });
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
-    // An answer the person has given must be sent and opened in time, so no other skip passes over that.
-    for (let i = 0; i < 10; i += 1) {
-      const due = neighbor.next();
-      const own = rideId === null ? undefined : engine.find(rideId);
-      const until = rideId === null ? Infinity : (own ? engine.view(own)?.stateDeadlineAt : neighbor.review.cases().find((c) => c.id === rideId)?.closesAt) ?? 0;
-      if (!due || due.id === rideId || due.at >= until - engine.offset()) break;
-      await go(due.id);
-      if (page(rideId) !== shown) return;
-    }
     const atPickup = rideId !== null && waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
-    for (let i = 0; i < 3; i += 1) {
-      await go(rideId);
-      if (rideId === null) return neighbor.seekNow();
-      if (!atPickup || !waitsAtPickup(rideId)) return;
+    for (let i = 0; i < MOST_STOPS; i += 1) {
+      const owed = owedBefore(rideId); // no skip passes over that
+      await go(owed ?? rideId);
+      if (rideId === null && owed === null) return neighbor.seekNow();
+      const ride = rideId === null ? undefined : engine.find(rideId);
+      const driving = owed === null && ride !== undefined && DRIVING.includes(engine.view(ride)?.state);
+      if (atPickup ? !waitsAtPickup(rideId!) : driving || page(rideId) !== shown) return;
     }
   }
   return {

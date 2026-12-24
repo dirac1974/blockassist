@@ -140,6 +140,7 @@ export default [
       const fare = (await nextOffer(p)) / 100;
       await p.tap(/^Accept/);
       await p.tap('Skip ahead');
+      await p.heading('You are at the pickup').waitFor();
       await p.tap('I’m here');
       await type(p, await hearNumber(p));
       await p.heading(/minutes? to go$/).waitFor();

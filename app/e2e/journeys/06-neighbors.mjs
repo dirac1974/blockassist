@@ -12,17 +12,108 @@ function staysPrivate(text) {
   assert.ok(!/\b\d{1,2}:\d{2}\b/.test(text), `the case shows an exact time: ${text}`);
 }
 
+const ASKED = 'Your neighbors need a fair decision';
+
+/** With the town a case comes only when the lot falls on this person. "Skip ahead" on the list goes on to the next draw. */
+async function openCase(p) {
+  const cases = p.page.getByRole('listitem').locator('a, button, [role=button], [role=link]').filter({ visible: true });
+  if (p.run.town) {
+    await p.open('/review');
+    for (let i = 0; i < 60; i += 1) {
+      await p.control('Skip ahead').or(p.heading(ASKED)).first().waitFor();
+      if (await p.heading(ASKED).count()) break;
+      await p.tap('Skip ahead');
+      await Promise.race([p.heading(ASKED).waitFor().catch(() => {}), new Promise((done) => { setTimeout(done, 700); })]);
+    }
+  }
+  await p.heading(ASKED).waitFor();
+  await cases.first().click();
+  await p.heading('What would be fair?').waitFor();
+  return p.path();
+}
+
+/** With the town: says yes to a case until this person is one of the five, and shows what stands there otherwise. */
+async function oneOfTheFive(p) {
+  for (let i = 0; i < 8; i += 1) {
+    const path = await openCase(p);
+    await p.tap('Choose my answer');
+    await p.tap('Half back', 'radio');
+    await p.tap('Send my answer');
+    await p.tap('Yes, send it');
+    await p.see('review-said-yes', 'You said yes');
+    await p.reads('Thank you. There is nothing more to do now.');
+    await p.reloadsTheSame('said yes');
+    for (let j = 0; j < 4 && await p.heading('You said yes').count(); j += 1) await p.changes(() => p.skipUnless(/^Your answer is in$|^You were not needed this time$/));
+    if (await p.heading('Your answer is in').count()) return path;
+    if (await p.heading('You were not needed this time').count()) await p.see('review-not-needed', 'You were not needed this time');
+    for (let j = 0; j < 8 && !(await p.heading(DECIDED).count()); j += 1) await p.changes(() => p.skipUnless(DECIDED));
+    await p.reads(/^You were not one of the five\./);
+  }
+  return assert.fail('eight times not one of the five');
+}
+
 export default [
+  {
+    name: 'Neighbor with the test program: says yes, seals the answer, opens it, and sees the result',
+    town: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      await p.open('/review');
+      await p.see('review-nobody-asks', 'Neighbor reviews');
+      const path = await oneOfTheFive(p);
+      await p.see('review-sealed', 'Your answer is in');
+      await p.reads(/this phone opens your answer by itself/);
+      assert.ok(!/The middle|Rider gets back/.test(await p.allText()), 'other answers show before voting ends');
+      await p.reloadsTheSame('answer sealed');
+      const kept = await p.page.evaluate((id) => JSON.parse(localStorage.getItem('blockassist-town.world')).cases.find((c) => c.id === id), path.split('/').at(-1));
+      assert.ok(kept?.ballot, 'the answer is not on this phone');
+      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
+      await p.see('review-town-result', DECIDED);
+      await p.reads(/^You chose the same\.$|^You chose something else\.|^So a fixed rule/);
+      await p.reloadsTheSame('decided');
+      await p.open('/community');
+      await p.heading(/./).waitFor();
+      await p.inspect('town-community');
+      await p.reads(/Its number comes from an outside service, but the clock here runs in the past/);
+    },
+  },
+  {
+    name: 'Neighbor with the test program, in Spanish: from the invitation to "said yes"',
+    town: true,
+    async go(run) {
+      const p = await run.person({ way: 'dark' });
+      await moveIn(p);
+      const path = await openCase(p);
+      await p.open('/me');
+      await p.tap(/^Language/);
+      await p.tap('Español', 'radio');
+      Object.assign(p, { lang: 'es', names: ['Ana'] });
+      await p.open(path);
+      await p.see('review-case', '¿Qué sería justo?');
+      await p.tap('Elegir mi respuesta');
+      await p.tap('Devolver la mitad', 'radio');
+      await p.tap('Enviar mi respuesta');
+      await p.tap('Sí, enviarla');
+      await p.see('review-said-yes', 'Usted dijo que sí');
+      await p.open('/community');
+      await p.heading(/./).waitFor();
+      await p.inspect('town-community');
+    },
+  },
   {
     name: 'Neighbor: reads a case, votes, sees the result, and steps aside from another',
     async go(run) {
       const p = await run.person();
       await moveIn(p);
-      await p.tap(/^Your neighbors need a fair decision/);
-      await p.see('review-desk', 'Your neighbors need a fair decision');
       const waiting = p.page.getByRole('listitem').locator('a, button, [role=button], [role=link]').filter({ visible: true });
-      await waiting.nth(1).waitFor();
-      await waiting.first().click();
+      if (run.town) await openCase(p);
+      else {
+        await p.tap(/^Your neighbors need a fair decision/);
+        await p.see('review-desk', ASKED);
+        await waiting.nth(1).waitFor();
+        await waiting.first().click();
+      }
       await p.see('review-case', 'What would be fair?');
       staysPrivate(await p.allText());
       assert.equal(await p.page.locator('[role=main]').filter({ visible: true }).last().locator('image, img').count(), 0, 'the case shows a picture of somebody');
@@ -36,11 +127,11 @@ export default [
       await p.tap('Send my answer');
       await p.see('review-confirm', 'Send this answer?');
       await p.tap('Yes, send it');
-      await p.see('review-sent', 'Your answer is in');
+      await p.see(run.town ? 'review-said-yes' : 'review-sent', run.town ? 'You said yes' : 'Your answer is in');
       assert.ok(!/The middle|Rider gets back/.test(await p.allText()), 'other answers show before voting ends');
       await p.reloadsTheSame('answer sent');
 
-      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) await p.changes(() => p.tap('Skip ahead'));
+      for (let i = 0; i < 12 && !(await p.heading(DECIDED).count()); i++) await p.changes(() => p.skipUnless(DECIDED));
       await p.see('review-result', DECIDED);
       const text = await p.allText();
       const [, back, driver] = text.match(/Rider gets back \| (\$[\d.]+).*?Driver gets \| (\$[\d.]+)/) ?? assert.fail(`no split in: ${text}`);
@@ -51,11 +142,17 @@ export default [
       await p.open(first);
       await p.tap('Done');
       await p.heading('Where to?').waitFor();
-      await p.tap(/^Your neighbors need a fair decision/);
-      await p.heading('Your neighbors need a fair decision').waitFor();
-      await p.reads('Your ride credit so far');
-      await waiting.first().click();
-      await p.heading('What would be fair?').waitFor();
+      if (run.town) {
+        await p.open('/review');
+        await p.reads('Your ride credit so far');
+        await openCase(p);
+      } else {
+        await p.tap(/^Your neighbors need a fair decision/);
+        await p.heading(ASKED).waitFor();
+        await p.reads('Your ride credit so far');
+        await waiting.first().click();
+        await p.heading('What would be fair?').waitFor();
+      }
       const second = p.path();
       assert.notEqual(second, first);
       await p.tap('I know these people');

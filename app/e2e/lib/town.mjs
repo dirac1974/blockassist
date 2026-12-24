@@ -1,15 +1,15 @@
 // The test program on this computer, for one journey: the real rides and jury programs, and a town around them that is
-// founded for this journey and gone after it. It also serves the build, because the app looks for it under its own address.
+// founded for this journey and gone after it. `offline`: it gets no numbers from outside, so no neighbors can be drawn. It also serves the build, because the app looks for it under its own address.
 import { spawn } from 'node:child_process';
 
-export async function startTown({ folder, dist, port }) {
+export async function startTown({ folder, dist, port, offline = false }) {
   let program = null;
   let said = '';
   let away = false;
   async function start() {
     const begins = said.length;
     program = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts', String(port)], {
-      cwd: folder, env: { ...process.env, TOWN_APP: dist }, stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: folder, env: { ...process.env, TOWN_APP: dist, TOWN_OFFLINE: offline ? 'yes' : '' }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const stopped = new Promise((_, failed) => program.once('exit', (code) => failed(new Error(`The town stopped (${code}): ${said.trim()}`))));
     stopped.catch(() => {});
@@ -65,7 +65,7 @@ export function savedFromTown(world) {
       side,
       ride: {
         id, driver, state: unsafeAt === null ? STATES[Buffer.from(account, 'base64')[STATE_AT]] : 'safety_hold',
-        settlement: settled && { how: HOW[settled.how], refundCents: settled.riderCents, driverCents: settled.driverCents },
+        settlement: settled && { how: HOW[settled.how], ...(settled.how === 'concession' ? { concededBy: settled.by } : {}), refundCents: settled.riderCents, driverCents: settled.driverCents },
       },
     })),
   };

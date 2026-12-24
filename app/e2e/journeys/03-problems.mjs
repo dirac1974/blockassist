@@ -115,7 +115,7 @@ export default [
       await p.see('problem-finding-neighbors', 'Finding five neighbors');
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) {
         if (await p.heading('Your neighbors are deciding').count()) await p.see('problem-neighbors-deciding', 'Your neighbors are deciding');
-        await p.changes(() => p.tap('Skip ahead'));
+        await p.changes(() => p.skipUnless(DECIDED));
       }
       await p.see('problem-decided', DECIDED);
       const result = await shares(p);

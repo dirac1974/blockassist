@@ -41,7 +41,7 @@ async function runOne({ browser, journey, shared, shots, seed }) {
   const people = [];
   const person1 = () => people[0];
   let step = 'start';
-  const town = shared.town && await startTown({ ...shared.town, port: shared.town.port + shared.town.started++ });
+  const town = shared.town && await startTown({ ...shared.town, port: shared.town.port + shared.town.started++, offline: journey.offline });
   const url = town ? town.url : shared.url;
 
   const run = {
