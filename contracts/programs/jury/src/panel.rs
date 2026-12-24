@@ -105,16 +105,19 @@ pub(crate) fn draw_panel(ctx: &mut Context<DrawPanel>, round: u8, signature: [u8
 }
 
 impl DrawPanel<'_> {
-    // The one beacon that decides this round.
+    // The one beacon that decides this round. No draw before its time by the chain's own clock.
     #[inline(never)]
     fn beacon(&self, round: u8, now: i64) -> Result<u64> {
         let ride = &self.ride;
         if round == 0 {
-            return Ok(beacon_at(ride.disputed_at.saturating_add(FIRST_DRAW_AFTER)));
+            let earliest = ride.disputed_at.saturating_add(FIRST_DRAW_AFTER);
+            require!(now >= earliest, JuryError::TooEarly);
+            return Ok(beacon_at(earliest));
         }
         let previous = self.previous.as_ref().ok_or(JuryError::WrongPreviousPanel)?;
         require!(previous.is_for(ride.key(), ride) && previous.round + 1 == round, JuryError::WrongPreviousPanel);
-        require!(previous.voting_is_over(now), JuryError::StillVoting);
+        // Every vote is in by then.
+        require!(now >= previous.opening_deadline.saturating_add(REDRAW_AFTER), JuryError::TooEarly);
         require!(previous.verdict().is_none(), JuryError::HasVerdict);
         Ok(previous.redraw_beacon)
     }

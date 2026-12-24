@@ -47,11 +47,12 @@ The program sees keys. If one person holds two of them, the row for both applies
 | 7 | 42 | 70% | 95% | 94% |
 | 8 | 49 | 80% | 99% | 98% |
 
-- Each posting serves rides booked 3 days later. **So they decide most disputes after 24 days, hold half of the lists after 31 and more than half after 38.** That is sooner than the seven weeks named when the owner decided (`docs/decisions/DECISIONS.md`): that figure is right only if accomplices leave the lists as often as honest people do.
+- Each posting serves rides booked 3 days later. **So they decide most disputes about rides booked from day 24 on. From day 31 they hold half of the lists in use, from day 38 more than half.** That is sooner than the seven weeks named when the owner decided (`docs/decisions/DECISIONS.md`): that figure is right only if accomplices leave the lists as often as honest people do.
 - The size of the lists makes no difference, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
 - The clock starts with the first posting, which can come at any time if the last one is a week old. Accomplices who got into the lists before count as a head start.
-- The figures come from a simulation: the best path by trying every one, then 20,000 disputes for each row with the program's draw. Honest people say yes in 60% of cases and then vote in 90%; accomplices always do. Those two numbers are assumptions.
+- The figures come from a simulation of 20,000 disputes for each row. `contracts/ride-core/tests/take_over.rs` repeats it in CI with the program's own limit and draw: it tries every path for 20 + 20, the first four postings for 100 + 100, and 4,000 disputes for each row, to within 3 points. Honest people say yes in 60% of cases and then vote in 90%; accomplices always do. Those two numbers are assumptions.
 - **What this buys is time in public, not safety.** Lists, both signers and every change are on-chain. Somebody has to look, and riders have to stop booking or the admin has to act.
+- **None of this notices keys that are sold or lent.** Somebody who gets the keys of people already in the lists needs no posting.
 - **A repair is as slow as a take-over**, and needs both signatures too.
 
 Honest growth is slowed just as much: from 20 people to 100 takes 19 weeks. The first lists should therefore be as long as they can be.
@@ -95,7 +96,7 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 **How the lists change** (`pools.rs`)
 
 - **What they are compared with**: always the lists posted right before. The program takes no others. There is one draft at a time, and a draft that was thrown away leaves nothing behind, so several drafts do not add up.
-- **How it is checked**: each key is looked up in the list before while it is written, 20 to a transaction. The program keeps the number of keys that stayed. Joined and left follow from it and the two lengths. Tested with 1,000 riders and 1,000 drivers.
+- **How it is checked**: each key is looked up in the list before while it is written, 20 to a transaction. The program keeps the number of keys that stayed. Joined and left follow from it and the two lengths. Tested with 1,000 riders and 1,000 drivers, where submitting took about 41,000 compute units. The cost grows by 16 units a person, so by calculation the default of 200,000 is enough for about 12,000 people; beyond that a transaction has to ask for more.
 - **Rounding**: a tenth of the list before, rounded down, so never more than 10%. The smallest list, 20, allows two.
 - **Somebody who moves to the other list** counts as leaving one and joining the other.
 - **At least 20 must remain** in each list. In a list of 20, somebody can only leave if somebody else joins.
@@ -118,7 +119,7 @@ Everything that decides who is invited is fixed before anybody can know the resu
 
 Anyone can repeat this from public data: `repeatDraw` in `sdk/src/draw.ts`. Nothing else goes into the draw: not who calls, when, or who holds a role.
 
-In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
+In CI a first draw took up to 307,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
 
 **What a caller can still choose**: whether to submit the beacon at all, and when. Not submitting does not help for long, because anyone can. Waiting changes the deadlines, not the people, with one exception: the number of the redraw's beacon follows from when the first draw landed. Nobody can know that beacon yet.
 
@@ -135,6 +136,8 @@ In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up t
 | Together | 159 of the 168 hours in 7 days |
 
 The other 9 hours are for a first draw that lands late. If the clock is more than an hour behind, for example after a long halt, the problem is back.
+
+**No draw before its time by the chain's clock either.** `draw_panel` refuses a first draw less than 25 hours after the dispute, and a redraw less than an hour after the first panel's last deadline, even if the beacon is known. On a chain with the right time the beacon does not exist before then, so this matters only when the chain's clock is behind. A trial on a local chain that was 60 days behind showed that it was missing. Nobody loses a panel by it: a refused draw can be sent again, all deadlines run by the same clock, and the last possible times are the same, 101 hours after the dispute for either draw. The later the first draw lands after 25 hours, the less of the 9 hours is left for the redraw; after 34 hours it is a single second.
 
 **From 25 hours on the result is public before it is on-chain.** Either side can compute the panel once the beacon is out. Offers are closed by then: all a side can still do is ask for the panel, which anyone else can do too, or give up.
 
@@ -240,6 +243,7 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 24 | More than a tenth a week: several drafts, two postings in a week, a comparison with older lists, moving people between the lists | Each is counted against the latest posted lists, list by list | L `a tenth of each list ...`, `somebody who moves ...`, `is measured against the latest posted lists ...`, `takes effect when the approver signs ...`, `several drafts do not add up ...` |
 | 25 | Admin and operator get rid of the approver, or one of them becomes the approver | Only the approver can hand over the role, never to them | J `only the current approver proposes ...`, `never becomes the operator or the admin ...`; `admin.spec.ts` |
 | 26 | A dismissed operator and the approver post a draft that was still waiting | The draft must come from the present operator | L `an operator who was replaced ...` |
+| 27 | Drawing before the time while the chain's clock is behind | Refused by the chain's clock | D `not before 25 hours have passed ...`, `not before an hour after the first panel's last deadline ...` |
 
 Attack 14 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 

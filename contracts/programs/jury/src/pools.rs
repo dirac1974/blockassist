@@ -224,6 +224,10 @@ fn is_listed(pool: &Pool, data: &[u8], list: List, key: &Pubkey) -> bool {
     false
 }
 
+fn count_listed(pool: &Pool, data: &[u8], list: List, keys: &[Pubkey]) -> u32 {
+    keys.iter().filter(|key| is_listed(pool, data, list, key)).count() as u32
+}
+
 // Everything that takes effect, in a fixed order. `data` is the account of `pool`.
 fn content_hash(pool: &Pool, data: &[u8]) -> [u8; 32] {
     let keys = &data[KEYS_START..KEYS_START + KEY_LEN * pool.len() as usize];
@@ -260,7 +264,7 @@ pub(crate) fn add_to_pool(ctx: Context<AddToPool>, list: List, keys: Vec<Pubkey>
     if let Some(previous) = previous {
         let info = previous.to_account_info();
         let data = info.try_borrow_data()?;
-        let kept = keys.iter().filter(|key| is_listed(previous, &data, list, key)).count() as u32;
+        let kept = count_listed(previous, &data, list, &keys);
         match list {
             List::Riders => pool.kept_riders += kept,
             List::Drivers => pool.kept_drivers += kept,
@@ -403,6 +407,36 @@ mod tests {
         assert_eq!(found(List::Riders), [2, 4, 6, 8]);
         assert_eq!(found(List::Drivers), [1, 4, 9]);
         assert!(!is_listed(&pool(0, 0), &data, List::Riders, &Pubkey::from([2; 32])), "an empty list");
+    }
+
+    // Every list of up to eight people compared with every other one, so in every order of old and new
+    // keys. Some keys differ in their first byte, some in the last only.
+    #[test]
+    fn whoever_stays_is_counted_in_every_order_of_keys() {
+        let mut everybody = keys(&[1, 2, 128, 255]);
+        everybody.extend([0, 1, 127, 254].map(|last| {
+            let mut key = [128; 32];
+            key[31] = last;
+            Pubkey::from(key)
+        }));
+        everybody.sort();
+        let people = |set: usize| -> Vec<Pubkey> {
+            (0..everybody.len()).filter(|i| set >> i & 1 == 1).map(|i| everybody[i]).collect()
+        };
+        let sets = 1 << everybody.len();
+        for before in 0..sets {
+            // The other list holds exactly the people this one does not.
+            let (riders, drivers) = (people(before), people(sets - 1 - before));
+            let mut posted = pool(0, 1);
+            let mut data = vec![0; KEYS_START + everybody.len() * KEY_LEN];
+            append(&mut posted, &mut data, List::Riders, &riders).unwrap();
+            append(&mut posted, &mut data, List::Drivers, &drivers).unwrap();
+            for after in 0..sets {
+                let new = people(after);
+                assert_eq!(count_listed(&posted, &data, List::Riders, &new), (before & after).count_ones());
+                assert_eq!(count_listed(&posted, &data, List::Drivers, &new), (!before & after).count_ones());
+            }
+        }
     }
 
     #[test]

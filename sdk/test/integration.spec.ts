@@ -75,15 +75,15 @@ describe.runIf(!!RPC)('localnet integration', () => {
       init.push(sdk.marketplaceInitializeConfigIx(ids, { ...admin, feeTreasury: wallet.publicKey }));
     if (!(await sdk.fetchCollateralConfig(connection, ids))) init.push(sdk.collateralInitializeConfigIx(ids, admin));
     if (!(await sdk.fetchRidesConfig(connection, ids))) init.push(sdk.ridesInitializeConfigIx(ids, admin));
-    const newJury = !(await sdk.fetchJuryConfig(connection, ids));
-    if (newJury) {
-      const roles = { admin: wallet.publicKey, operator: operator.publicKey, approver: approver.publicKey };
-      init.push(sdk.juryInitializeConfigIx(ids, { authority: wallet.publicKey, ...roles }));
-    }
     if (!(await sdk.fetchDisputeConfig(connection, ids)))
       init.push(sdk.disputeInitializeConfigIx(ids, { ...admin, mediator: mediator.publicKey }));
     else init.push(sdk.setMediatorIx(ids, { admin: wallet.publicKey, mediator: mediator.publicKey }));
-    await send(init, wallet, ...(newJury ? [approver] : []));
+    await send(init, wallet);
+    // On its own: with the approver's signature all of them no longer fit into one transaction.
+    if (!(await sdk.fetchJuryConfig(connection, ids))) {
+      const roles = { admin: wallet.publicKey, operator: operator.publicKey, approver: approver.publicKey };
+      await send([sdk.juryInitializeConfigIx(ids, { authority: wallet.publicKey, ...roles })], wallet, approver);
+    }
     expect((await sdk.fetchDisputeConfig(connection, ids))?.mediator.equals(mediator.publicKey)).toBe(true);
     expect((await client.getUsdcMint()).equals(usdcMint)).toBe(true);
 
@@ -311,7 +311,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
     for (const ix of sdk.addToPoolIxs(ids, { ...accounts, riders, drivers })) await send([ix], cranker, operator);
     expect((await sdk.fetchPool(connection, ids, 0n))?.postedAt).toBeNull();
-    const eligibility = sha('who may be a reviewer');
+    const eligibility = Uint8Array.from(sha('who may be a reviewer'));
     expect(await client.reviewSubmittedPool(sha256), 'not submitted yet').toBeNull();
     await send([sdk.submitPoolIx(ids, { ...accounts, eligibility })], cranker, operator);
 

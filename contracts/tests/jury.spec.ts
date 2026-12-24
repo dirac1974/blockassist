@@ -5,8 +5,7 @@
 import * as anchor from '@coral-xyz/anchor';
 import { ComputeBudgetProgram, Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
-import { randomBytes } from 'crypto';
-import { DAY, FARE, HOUR, MINUTE, RideRef } from './ride-bench';
+import { DAY, FARE, HOUR, MINUTE, RideRef, fixedKeypair } from './ride-bench';
 import { DISPUTED_AT, FIRST, JuryBench, OPENING, REDRAW, SEATING, Sealed, VOTING } from './jury-bench';
 import { AnyProgram, airdrop, cpiEvents, expectError, juryApprover, juryOperator, pda, setupProtocol } from './helpers';
 
@@ -50,7 +49,7 @@ describe('jury', () => {
     const sealed: Sealed[] = [];
     for (const [seat, vote] of [1, 0, 4, 1, 2].entries()) {
       await b.wait((seat + 1) * HOUR);
-      const salt = randomBytes(32);
+      const salt = b.nextBytes();
       await b.commit(panel, five[seat], b.sealFor(panel, 0, five[seat].publicKey, vote, salt));
       sealed.push({ seat, vote, salt });
     }
@@ -76,7 +75,7 @@ describe('jury', () => {
       const r = await b.drawn();
       const panel = b.panel(r);
       const invited = b.invited(r);
-      const some = randomBytes(32);
+      const some = b.nextBytes();
       await b.claim(panel, invited[0]);
       await refused(b.commit(panel, invited[0], some), 'Unauthorized'); // claimed, not seated yet
       for (const i of [1, 2, 5, 6]) await b.claim(panel, invited[i]);
@@ -85,7 +84,7 @@ describe('jury', () => {
       for (const other of [attacker, operator, rider, driver, b.admin, invited[9]]) await refused(b.commit(panel, other, some), 'Unauthorized');
       await refused(b.commit(panel, invited[0], Buffer.alloc(32)), 'InvalidVote');
       await b.commit(panel, invited[0], some);
-      await refused(b.commit(panel, invited[0], randomBytes(32)), 'AlreadyVoted');
+      await refused(b.commit(panel, invited[0], b.nextBytes()), 'AlreadyVoted');
       await b.wait(VOTING - 1);
       await b.commit(panel, invited[1], some);
       await b.wait(1);
@@ -102,10 +101,10 @@ describe('jury', () => {
         await b.send([accept], five[0]);
         // The same goes for the admin and the approver.
         b.writeJuryConfig(2, 0, { operator: five[4].publicKey });
-        await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
+        await refused(b.commit(panel, five[4], b.nextBytes()), 'Unauthorized');
         for (const role of ['admin', 'approver']) {
           b.writeJuryConfig(2, 0, { [role]: five[4].publicKey });
-          await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
+          await refused(b.commit(panel, five[4], b.nextBytes()), 'Unauthorized');
         }
         b.writeJuryConfig();
         sealed.push(...(await b.castAll(panel, [null, null, null, null, 4], five)));
@@ -137,7 +136,7 @@ describe('jury', () => {
       await b.commit(panel, five[4], Buffer.from(commitments[0]));
       const [first] = sealed;
       await refused(b.openVote(panel, { ...first, vote: 4 }), 'InvalidVote');
-      await refused(b.openVote(panel, { ...first, salt: randomBytes(32) }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, salt: b.nextBytes() }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 1 }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 4 }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 5 }), 'InvalidVote');
@@ -225,7 +224,7 @@ describe('jury', () => {
       const [second, others] = [b.panel(r, 1), await b.seat(r, 1)];
       await refused(b.finalize(r, second), 'StillVoting');
       await refused(b.finalize(r), 'BelowQuorum');
-      await refused(b.commit(second, five[0], randomBytes(32)), 'Unauthorized');
+      await refused(b.commit(second, five[0], b.nextBytes()), 'Unauthorized');
       for (const s of await b.castAll(second, [4, 4, 4, 4, 4], others, 1)) await b.openVote(second, s);
       await b.finalize(r, second);
       await b.settles(r, FARE, 0);
@@ -370,7 +369,7 @@ describe('jury roles', () => {
   const provider = anchor.AnchorProvider.env();
   const jury = anchor.workspace.jury as AnyProgram;
   const admin = provider.wallet.publicKey;
-  const [next, stranger] = [Keypair.generate(), Keypair.generate()];
+  const [next, stranger] = [fixedKeypair('next holder of a role'), fixedKeypair('attacker')];
   const none = PublicKey.default;
 
   before(async () => {
