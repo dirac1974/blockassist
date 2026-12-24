@@ -135,13 +135,15 @@ describe('money', () => {
       (w) => { w.signedIn = 'somebody'; },
       (w) => { w.signedIn = null; }, // whose rides are these?
       (w) => { w.accounts = []; },
-      (w) => { w.accounts[0]!.part = structuredClone(w); },
     ];
-    expect(readWorld(JSON.stringify(savedWorld(storage)))).not.toBeNull();
+    expect(readWorld(JSON.stringify(savedWorld(storage)), Date.now())!.damaged).toEqual([]);
     for (const [i, break_] of broken.entries()) {
       const world = savedWorld(storage);
       break_(world);
-      expect(readWorld(JSON.stringify(world)), `${i}`).toBeNull();
+      const read = readWorld(JSON.stringify(world), Date.now())!;
+      expect(read.damaged, `${i}`).toHaveLength(1);
+      expect(read.damaged[0], `${i}`).toContain('"firstName":"Ana"');
+      expect([read.world.signedIn, read.world.me, read.world.money], `${i}`).toEqual([null, null, []]);
     }
   });
 });

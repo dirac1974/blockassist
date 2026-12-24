@@ -2,7 +2,7 @@ import type { Href } from 'expo-router';
 import { useEffect } from 'react';
 import type { Ride } from '@blockassist/core';
 import { useActiveRide, useMe, useServices } from '@/state';
-import { useWelcomePath } from '@/features/account/SignInFirst';
+import { useKeepPage } from '@/features/account/SignInFirst';
 import { clearDraft } from './draft';
 import { goingOn } from './rideStatus';
 
@@ -25,10 +25,10 @@ export function useElsewhere(): Href | null {
   const me = useMe();
   const riding = useActiveRide('rider');
   const { signIn } = useServices();
-  const welcome = useWelcomePath();
   const nobody = !me?.onboarded;
+  useKeepPage(nobody);
   const erased = nobody && !signIn.returning(); // right after "Start over" the tab with "Where to?" is still there, behind the page
   useEffect(() => { if (erased) clearDraft(); }, [erased]);
-  if (nobody) return welcome;
+  if (nobody) return '/welcome';
   return riding ? livePath(riding.id) : null;
 }

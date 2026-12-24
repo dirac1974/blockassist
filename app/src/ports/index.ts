@@ -98,17 +98,28 @@ export interface Account {
 
 // Getting in. Screens never learn which company does it, or that a wallet is made on the way.
 export type Contact = { kind: 'phone'; value: string } | { kind: 'email'; value: string };
-export type SignInProblem = 'bad_contact' | 'too_many_codes' | 'wrong_code' | 'code_expired' | 'no_connection';
+export type SignInProblem = 'bad_contact' | 'too_many_codes' | 'wrong_code' | 'code_expired' | 'no_connection' | 'phone_trouble'; // phone_trouble: this phone cannot read or keep what it has saved
 export interface SignIn {
-  /** Who is signed in on this phone. The contact is shortened: "(•••) •••-0134", "r•••@example.com". */
-  session(): { contact: string } | null;
-  /** A code that was asked for and not used yet; survives a reload. The contact is the full one, so that a mistyped number can be seen. */
+  /**
+   * Who is signed in on this phone. The contact is shortened: "(•••) •••-0134", "r•••@example.com".
+   * samePerson: nobody else was signed in here since. Only then may the app go on where the last person was.
+   */
+  session(): { contact: string; samePerson: boolean } | null;
+  /**
+   * A code that was asked for and not used yet; survives a reload. The contact is the full one, so that a mistyped
+   * number can be seen. Gone, and the full contact with it, once the code is used, too old, tried too often or cancelled.
+   */
   pending(): { contact: Contact; practiceCode: string | null; againAt: number } | null;
   /** Somebody has signed in on this phone before, or used the practice app before accounts existed. False after "Start over". */
   returning(): boolean;
-  /** Sends a code. In practice nothing is sent, and the code comes back here to be shown on the page. */
+  /**
+   * Sends a code. In practice nothing is sent, and the code comes back here to be shown on the page.
+   * Each contact has a wait of its own, so switching to another one and back gives no new tries. A real provider has to
+   * limit codes and tries for each contact itself: what this phone remembers can be erased by whoever holds it.
+   */
   start(contact: Contact): Promise<{ practiceCode: string | null; againAt: number }>; // throws SignInError
   confirm(code: string): Promise<{ isNew: boolean }>; // false: this account was used on this phone before
+  cancel(): Promise<void>; // the person has given up signing in: forgets the code and the full contact, not the wait
   signOut(): Promise<void>; // the account's rides and money stay for the next time
   subscribe(cb: () => void): Unsubscribe;
 }
@@ -128,6 +139,9 @@ export interface Money {
   lines(): MoneyLine[]; // newest first
   add(cents: number): Promise<void>; // practice money only; refused when capabilities().practice is false
   accountNumber(): string | null; // the public address, for "How your money is held" only
+  /** The key to the test money was damaged or gone when this person signed in. A new one was made, so the account number is another one. True until `newKeyRead`. */
+  newKey(): boolean;
+  newKeyRead(): Promise<void>;
   subscribe(cb: () => void): Unsubscribe;
 }
 

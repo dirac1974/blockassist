@@ -41,14 +41,28 @@ function inTime<T>(work: Promise<T>): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Keeps a copy of damaged data before anything new is saved in its place. */
-export async function setAside(storage: KeyValueStorage, key: string, text: string): Promise<void> {
+/** Keeps copies of damaged data before anything new is saved in its place. They join the ones that are there already. */
+export async function setAside(storage: KeyValueStorage, key: string, ...texts: string[]): Promise<void> {
+  const before = copiesIn(await readSaved(storage, backupKey(key)));
   try {
-    await inTime(storage.setItem(backupKey(key), text));
+    await inTime(storage.setItem(backupKey(key), JSON.stringify([...new Set([...before, ...texts].map(withoutContact))])));
   } catch (error) {
     throw new SavedDataUnreadable(error);
   }
 }
+
+/** The copies that were set aside, oldest first. Earlier versions kept a single one, as it was. */
+export function copiesIn(text: string | null): string[] {
+  if (!text) return [];
+  try {
+    const copies: unknown = JSON.parse(text);
+    if (Array.isArray(copies) && copies.every((c) => typeof c === 'string')) return copies;
+  } catch { /* an earlier version's copy of something that is not JSON */ }
+  return [text];
+}
+
+/** A whole saved world can hold the number or address somebody was just signing in with. Works also if it is cut off. */
+const withoutContact = (text: string): string => text.replace(/"value":"(?:[^"\\]|\\.?)*"?/g, '"value":""');
 
 /** Everything this app keeps about a person, whichever screen saved it. The language stays: it is needed to start again. */
 export const isPersonal = (key: string): boolean => key.startsWith('blockassist.') && key !== 'blockassist.language';

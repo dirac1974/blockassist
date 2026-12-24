@@ -1,15 +1,19 @@
-import { Redirect, usePathname, type Href } from 'expo-router';
+import { Redirect, usePathname } from 'expo-router';
+import { useEffect } from 'react';
 import { useServices } from '@/state';
-import { comeBackTo } from './comeBack';
+import { comeBackTo, keepPage } from './comeBack';
 
-/** The welcome page. It leads somebody who was here before back to the page that is open now. */
-export function useWelcomePath(): Href {
-  const next = comeBackTo(usePathname());
+/** While `nobody` is signed in: keeps the page that is open now, for when its owner comes back. */
+export function useKeepPage(nobody: boolean): void {
+  const path = usePathname();
   const { signIn } = useServices();
-  return next && signIn.returning() ? { pathname: '/welcome', params: { next } } : '/welcome';
+  useEffect(() => {
+    if (nobody && path !== '/welcome') keepPage(signIn.returning() ? comeBackTo(path) : null);
+  }, [nobody, path, signIn]);
 }
 
 /** Instead of a page that needs a person. */
 export function SignInFirst() {
-  return <Redirect href={useWelcomePath()} />;
+  useKeepPage(true);
+  return <Redirect href="/welcome" />;
 }

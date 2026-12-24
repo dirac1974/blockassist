@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Place } from '@blockassist/core';
-import type { Account, RideNetwork } from '@/ports';
-import { useMe } from '@/state';
+import type { Account, RideNetwork } from '../../ports';
+import { useMe } from '../../state';
 
 export type Quoted = Awaited<ReturnType<RideNetwork['quote']>>;
 

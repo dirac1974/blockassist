@@ -6,10 +6,11 @@ import type { MoneyLine } from '@/ports';
 import { ridePath } from '@/features/rider/gate';
 import { usePlaceWords } from '@/features/rider/places';
 import { capital } from '@/features/rider/when';
-import { useEarnings, useMe, useMoney, useNow, useRide, useServices } from '@/state';
+import { useEarnings, useMe, useMoney, useMyRides, useNow, useRide, useServices } from '@/state';
 import { Button, FactRow, List, ListRow, PracticeBox, Price, Screen, Section, Text, space } from '@/ui';
 import { AddMoney } from './AddMoney';
-import { change } from './moneyLines';
+import { change, onHold } from './moneyLines';
+import { NewKey } from './NewKey';
 import { SignInFirst } from './SignInFirst';
 
 const FIRST = 8;
@@ -21,16 +22,19 @@ export default function MyMoney() {
   const { practice } = useServices();
   const { free, held, lines } = useMoney();
   const { arrivingCents } = useEarnings();
+  const stopped = onHold(useMyRides('rider'));
   const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState(FIRST);
   if (!me?.onboarded) return <SignInFirst />;
   return (
     <>
       <Screen back={{ to: '/me' }} title={t('balance.title')}>
+        <NewKey />
         <Section title={t('balance.free')} gap={space.xs}><Price variant="hero" cents={free} /></Section>
         <View>
           <FactRow label={t('balance.held')} value={formatUsd(held)} money />
-          <Text variant="small" tone="soft">{t(held > 0 ? 'balance.heldWhy' : 'balance.heldNone')}</Text>
+          {stopped > 0 ? <Text variant="small">{t('balance.onHold', { amount: formatUsd(stopped) })}</Text> : null}
+          {stopped > 0 && held <= stopped ? null : <Text variant="small" tone="soft">{t(stopped > 0 ? 'balance.heldRest' : held > 0 ? 'balance.heldWhy' : 'balance.heldNone')}</Text>}
         </View>
         {me.mode === 'driver' || arrivingCents > 0 ? (
           <List><ListRow icon="car" title={t('balance.arriving')} detail={t('balance.arrivingWhy')} value={formatUsd(arrivingCents)} to="/drive/earnings" /></List>

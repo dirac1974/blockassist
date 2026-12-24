@@ -2,7 +2,7 @@ import { randomBytes as secure } from 'node:crypto';
 import { verify } from '@noble/ed25519';
 import { base58, hex } from '@scure/base';
 import { describe, expect, it } from 'vitest';
-import { createStandInWallets, testKeyOf } from '../../src/adapters/wallet/standIn';
+import { createStandInWallets, damagedKeyOf, testKeyOf } from '../../src/adapters/wallet/standIn';
 
 function phone(options: { practice?: boolean; bytes?: (n: number) => Uint8Array; full?: boolean } = {}) {
   const data = new Map<string, string>();
@@ -46,6 +46,23 @@ describe('the stand-in for a wallet service', () => {
     const { service, data } = phone({ full: true });
     expect((await service.open('a')).address()).toBe((await service.open('a')).address());
     expect(data.size).toBe(0);
+  });
+
+  it('replaces a damaged key only once the damaged one is kept', async () => {
+    const data = new Map([[testKeyOf('a'), 'damaged']]);
+    let full = true;
+    const service = createStandInWallets({
+      read: async (key) => data.get(key) ?? null, write: async (key, value) => { if (full && key === damagedKeyOf('a')) throw new Error('quota'); data.set(key, value); },
+      randomBytes: (n) => Uint8Array.from(secure(n)), practice: () => true,
+    });
+    const first = await service.open('a');
+    expect(data.get(testKeyOf('a'))).toBe('damaged');
+    expect((await service.open('a')).address()).toBe(first.address()); // until the app is closed
+    full = false;
+    const later = createStandInWallets({ read: async (key) => data.get(key) ?? null, write: async (key, value) => { data.set(key, value); }, randomBytes: (n) => Uint8Array.from(secure(n)), practice: () => true });
+    const next = await later.open('a');
+    expect(data.get(damagedKeyOf('a'))).toBe('damaged');
+    expect((await later.open('a')).address()).toBe(next.address());
   });
 
   it('never replaces a key it could not read', async () => {

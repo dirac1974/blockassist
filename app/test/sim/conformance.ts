@@ -248,6 +248,18 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(again.account.me()!.id).not.toBe(id);
     });
 
+    it('forgets who was signing in when they give up, and knows the same person again', async () => {
+      const { services: s, ...x } = await begin();
+      await s.signIn.signOut();
+      await s.signIn.start({ kind: 'phone', value: '702 555 0188' });
+      expect(s.signIn.pending()).not.toBeNull();
+      await s.signIn.cancel();
+      expect([s.signIn.pending(), s.signIn.session()]).toEqual([null, null]);
+      await x.signIn(s);
+      expect(s.signIn.session()).toMatchObject({ samePerson: true });
+      expect(s.money.newKey()).toBe(false);
+    });
+
     it('is honest about what it is', async () => {
       const { services } = await begin();
       const { practice } = services.network.capabilities();

@@ -9,7 +9,7 @@ function fake(refuse?: SignInProblem, left: number | null = null) {
   let open: ReturnType<SignIn['pending']> = null;
   const answer = () => { if (refuse) throw new SignInError(refuse, left); };
   const signIn: SignIn = {
-    session: () => null, pending: () => open, returning: () => false, signOut: async () => {}, subscribe: () => () => {},
+    session: () => null, pending: () => open, returning: () => false, cancel: async () => {}, signOut: async () => {}, subscribe: () => () => {},
     async start(contact) { asked.push(contact); answer(); open = { contact, practiceCode: '482913', againAt: 0 }; return open; },
     async confirm() { answer(); return { isNew: true }; },
   };
@@ -42,6 +42,7 @@ describe('asking for a code', () => {
   it('puts every refusal in words the page has', async () => {
     expect(await askForCode(fake('too_many_codes').signIn, PHONE)).toBe('often');
     expect(await askForCode(fake('no_connection').signIn, PHONE)).toBe('failed');
+    expect(await tryCode(fake('phone_trouble').signIn, '482913')).toEqual({ trouble: 'phone', left: null });
     expect(await askForCode(fake('bad_contact').signIn, PHONE)).toBe('wrong');
     expect(await askForCode(fake('bad_contact').signIn, { kind: 'email', value: 'a@b.co' })).toBe('email');
   });
