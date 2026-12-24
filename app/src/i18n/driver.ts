@@ -104,6 +104,13 @@ export const driver = dictionary(
     'locked.leaveAt': 'If the ride is still open at {time}, you may leave.',
     'locked.leave': 'Leave this ride',
 
+    'erased.title': 'We no longer have this pickup',
+    'erased.body': 'Your rider is still waiting, but you cannot find them with this app. Give up the ride, so they can ask for another driver.',
+    'erased.tripTitle': 'We no longer have the drop-off',
+    'erased.tripBody': 'Ask your rider where to go. When you are there, stop and tap the button.',
+    'erased.why': 'This phone thought the ride was over, so it erased the name and both addresses. Check that the clock on your phone is right.',
+    'erased.giveUp': 'Give up this ride',
+
     'trip.title': '{minutes} to go',
     'trip.there': 'You are at the drop-off',
     'trip.arrived': 'We have arrived',
@@ -318,6 +325,13 @@ export const driver = dictionary(
     'locked.waiting': 'Esperando a que {name} cierre el viaje',
     'locked.leaveAt': 'Si el viaje sigue abierto a {time}, puede irse.',
     'locked.leave': 'Dejar este viaje',
+
+    'erased.title': 'Ya no tenemos el punto de recogida',
+    'erased.body': 'Su pasajero sigue esperando, pero usted no puede encontrarlo con esta aplicación. Deje el viaje para que pueda pedir otro conductor.',
+    'erased.tripTitle': 'Ya no tenemos el destino',
+    'erased.tripBody': 'Pregunte a su pasajero adónde va. Al llegar, deténgase y toque el botón.',
+    'erased.why': 'Este teléfono creyó que el viaje había terminado y borró el nombre y las dos direcciones. Revise que la hora de su teléfono esté bien.',
+    'erased.giveUp': 'Dejar este viaje',
 
     'trip.title': 'Faltan {minutes}',
     'trip.there': 'Está en el destino',

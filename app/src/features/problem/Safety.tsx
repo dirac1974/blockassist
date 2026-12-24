@@ -39,6 +39,9 @@ export default function Safety() {
   // A report during the trip changes nothing in the car: the ride goes on, and so does its page.
   const riding = ride !== null && (ride.state === 'in_trip' || (ride.held?.from === 'in_trip' && ride.endedAt === null));
   const heldRiding = held && riding;
+  // On hold already, and not by this person: to explain here what a report does to the fare would tell them why it is.
+  // While somebody is still in the car, `viewFor` shows the other one an ordinary ride, so this cannot give it away.
+  const onHold = !!ride?.held && !held;
   const other = ride ? nameOf(ride, otherSide(role), t) : '';
   const goBack = () => {
     if (heldRiding) router.replace(role === 'driver' ? '/drive' : { pathname: '/ride/live/[id]', params: { id } });
@@ -72,14 +75,14 @@ export default function Safety() {
       {mayReport ? (
         <Section>
           <Button kind="secondary" label={t('danger.report')} onPress={() => setAsking(true)} />
-          <Text variant="small">{t('danger.reportBody', { amount })}</Text>
+          {onHold ? null : <Text variant="small">{t('danger.reportBody', { amount })}</Text>}
         </Section>
       ) : null}
       {ride ? (
         <ConfirmDialog
           open={asking && mayReport} // gone at once when the ride is on hold: closing later would scroll the new page
           title={t('danger.confirmTitle')}
-          body={t(riding ? 'danger.confirmRiding' : 'danger.confirmBody', { amount, name: other })}
+          body={t(onHold ? 'danger.confirmOnHold' : riding ? 'danger.confirmRiding' : 'danger.confirmBody', { amount, name: other })}
           confirmLabel={t('danger.confirmYes')}
           cancelLabel={t('danger.confirmNo')}
           loading={busy}

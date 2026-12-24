@@ -29,13 +29,31 @@ async function everyPage(p, paths) {
   return said;
 }
 
+/** The one button about safety that everybody has on that page, always. */
+const ASK = 'Report this as a safety problem';
+const REASON = /was reported|has reported|reported (a|this|the|by|as)|safety (report|problem)|for safety|trained person would have/i;
+/** What a report does to a fare. Beside a fare that is on hold, it is the reason. */
+const EXPLAINS = /(stays|goes|is) on hold|neighbors never see|say why|guess/i;
+
 /** Every page says that the fare is on hold, or nothing. None says that anybody reported anything, or that it is about safety. */
 function noReason(pages) {
   for (const [path, text] of Object.entries(pages)) {
-    // The safety page asks everybody the same question, and anybody may report. Those words are there without a report too.
-    const said = path.startsWith('/safety') ? text.replace(/Report this as a safety problem/g, '') : text;
-    assert.ok(!/was reported|has reported|reported (a|this|the|by|as)|safety (report|problem)|for safety|trained person would have/i.test(said), `${path} gives a reason: ${text}`);
+    const safety = path.startsWith('/safety');
+    const said = safety ? text.replace(ASK, '') : text; // once: a second time would be a sentence
+    assert.ok(!REASON.test(said), `${path} gives a reason: ${text}`);
+    if (safety) assert.ok(!EXPLAINS.test(said), `${path} explains what a report does to the fare: ${text}`);
   }
+}
+
+/** The way there that the page about the hold offers, up to the last question. Nothing is reported. */
+async function askedAgain(p, id, picture) {
+  await p.open(`/safety/${id}`);
+  await p.tap(ASK);
+  await p.see(picture, `${ASK}?`); // it has opened: before that, the page behind it would be read
+  const text = await p.allText();
+  assert.ok(!EXPLAINS.test(text), `the last question explains what a report does to the fare: ${text}`);
+  assert.match(text, /This cannot be undone\./, `the last question is not read: ${text}`);
+  await p.tap('Do not report it');
 }
 
 export default [
@@ -198,6 +216,7 @@ export default [
       for (const words of [`Nobody gets the $${fare.toFixed(2)} for now.`, 'We cannot say more here.', 'nobody looks at it']) assert.ok(after.includes(words), after);
       noReason(await everyPage(p, [...pages, '/me/balance']));
       await forgot(p, rider);
+      await askedAgain(p, id, 'driver-hold-safety');
       await p.open(`/problem/${id}`);
       await p.see('driver-hold', 'This fare is on hold');
       await p.open('/drive');
@@ -245,6 +264,7 @@ export default [
       await p.see('done-held-other', 'Your ride has ended');
       await p.reads(/We cannot say more here\./);
       noReason(await everyPage(p, [`/ride/done/${id}`, ...pages]));
+      await askedAgain(p, id, 'rider-hold-safety');
       await p.open(`/receipt/${id}`);
       await p.see('receipt-held-other', 'Receipt');
       await p.open(`/problem/${id}`);

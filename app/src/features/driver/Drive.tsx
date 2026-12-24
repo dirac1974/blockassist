@@ -5,6 +5,7 @@ import { useActiveRide, useDriverOnline, useLastDrive, useMe, useOffer, useServi
 import { Button, Screen, Text } from '@/ui';
 import { SignInFirst } from '@/features/account/SignInFirst';
 import { AtPickup } from './AtPickup';
+import { Erased } from './Erased';
 import { InTrip } from './InTrip';
 import { OfferPage } from './OfferPage';
 import { Offline } from './Offline';
@@ -12,7 +13,7 @@ import { OnTheWay } from './OnTheWay';
 import { FooterNote } from './parts';
 import { RideOver } from './RideOver';
 import { Waiting } from './Waiting';
-import { inTheCar } from './underWay';
+import { inTheCar, isErased } from './underWay';
 import { useTry } from './useTry';
 
 /** One page, one state, one thing to do. The state comes from the ride itself, so a reload shows the same page again. */
@@ -30,6 +31,7 @@ export default function Drive() {
   const { after, declined } = useAfterOffer(offer?.ride.id ?? null, online);
 
   if (!me?.onboarded) return <SignInFirst />;
+  if (active && isErased(active) && active.state !== 'arrived') return <Erased key={active.id} ride={active} />; // at the pickup, the word and the number still work
   if (active?.state === 'on_the_way') return <OnTheWay key={active.id} ride={active} />;
   if (active?.state === 'arrived') return <AtPickup key={active.id} ride={active} />;
   if (active && inTheCar(active)) return <InTrip key={active.id} ride={active} />;

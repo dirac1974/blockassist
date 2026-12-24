@@ -7,6 +7,7 @@ import { DriveMap } from './DriveMap';
 import { FooterNote, NeedsList, useSpoken } from './parts';
 import { RiderSpeech } from './RiderSpeech';
 import { useTry, type Try } from './useTry';
+import { isErased } from './underWay';
 import { atTime } from './when';
 
 /** First the word, so the right people meet. Then the number, which starts the ride. */
@@ -16,7 +17,7 @@ export function AtPickup({ ride }: { ride: Ride }) {
   const [asking, setAsking] = useState(false);
   const { network } = useServices();
   const leaving = useTry();
-  const name = ride.rider.firstName;
+  const name = useRiderName(ride);
   const shared = { ride, leaving, onLeave: () => setAsking(true) };
   return (
     <>
@@ -34,11 +35,17 @@ export function AtPickup({ ride }: { ride: Ride }) {
 
 interface StepProps { ride: Ride; leaving: Try; onLeave: () => void }
 
+/** "Your rider", if this phone has erased the name although the ride goes on. */
+function useRiderName({ rider }: Ride): string {
+  const t = useT('problem');
+  return rider.firstName || t('who.rider');
+}
+
 /** Beside the panel only: on a phone the word and the number need the whole page. */
 function usePickupMap(ride: Ride) {
   const t = useT('driver');
   const { wide } = useTheme();
-  return wide ? <DriveMap ride={ride} label={t('way.mapThere', { place: ride.pickup.name })} /> : undefined;
+  return wide && !isErased(ride) ? <DriveMap ride={ride} label={t('way.mapThere', { place: ride.pickup.name })} /> : undefined;
 }
 
 const mayLeaveAt = (ride: Ride): number => ride.arrivedAt! + RULES.clocks.driverMayLeaveAfter * 1000;
@@ -46,7 +53,7 @@ const useMayLeave = (ride: Ride): boolean => useNow() >= mayLeaveAt(ride);
 
 function ShowWord({ ride, leaving, onLeave, onHere }: StepProps & { onHere: () => void }) {
   const t = useT('driver');
-  const name = ride.rider.firstName;
+  const name = useRiderName(ride);
   const title = t('pickup.title', { name });
   const map = usePickupMap(ride);
   const mayLeave = useMayLeave(ride);
@@ -66,6 +73,7 @@ function ShowWord({ ride, leaving, onLeave, onHere }: StepProps & { onHere: () =
       <MatchSign word={ride.signWord ?? ''} flipId={`driver-${ride.id}`} label={t('pickup.sign', { word: ride.signWord ?? '' })} />
       <Text variant="lead">{t('pickup.check', { name, plate: ride.driver?.car.plate ?? '' })}</Text>
       <NeedsList needs={ride.needs} />
+      {isErased(ride) ? <Text>{t('erased.why')}</Text> : null}
       <LeaveRule ride={ride} text="pickup.leaveAt" />
     </Screen>
   );
@@ -96,7 +104,7 @@ function TypeNumber({ ride, onBack }: { ride: Ride; onBack: () => void }) {
   const says = useRiderSays(ride.id);
   const [digits, setDigits] = useState('');
   const { busy, error, run } = useTry();
-  const name = ride.rider.firstName;
+  const name = useRiderName(ride);
   const map = usePickupMap(ride);
   const { narrow } = useTheme();
   const left = RULES.start.maxPinAttempts - ride.pinAttempts;
@@ -115,7 +123,7 @@ function TypeNumber({ ride, onBack }: { ride: Ride; onBack: () => void }) {
 
 function Locked({ ride, leaving, onLeave }: StepProps) {
   const t = useT('driver');
-  const name = ride.rider.firstName;
+  const name = useRiderName(ride);
   const map = usePickupMap(ride);
   const mayLeave = useMayLeave(ride);
   useSpoken(t('locked.title'));

@@ -3,6 +3,16 @@ import { ASK, DAY, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, type,
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
+/** What the phone keeps if it took a ride under way for over, because its clock was wrong. */
+const erase = (p, id) => p.page.evaluate((mine) => {
+  const world = JSON.parse(localStorage.getItem('blockassist.practice'));
+  const entry = world.entries.find((e) => e.ride.id === mine);
+  const area = { id: '', name: '', detail: '', at: [-115.15, 36.15], kind: 'address' };
+  Object.assign(entry.ride, { rider: { id: '', firstName: '', photo: null, ridesCompleted: 0, ridesAllGood: 0 }, pickup: area, dropoff: area, route: { ...entry.ride.route, points: [] } });
+  entry.approach.points = [];
+  localStorage.setItem('blockassist.practice', JSON.stringify(world));
+}, id);
+
 const wrongNumber = (right, n) => String((Number(right) + n) % 10_000).padStart(4, '0');
 
 export default [
@@ -120,9 +130,53 @@ export default [
       await p.tap('Yes, leave');
       await p.see('drive-left', 'You left the pickup');
       await p.tap('Stop for now');
+
+      const driven = await driveOne(p);
+      await p.open(`/problem/${driven.id}`);
+      await p.see('drive-problem-wide', /./);
+      assert.equal(await p.page.getByTestId('ride-map').count(), 0, 'beside a driver’s problem there is a map of the ride');
+      await p.open('/drive');
+      await p.tap('Stop for now');
       await p.tab('Earnings');
       await p.heading('Earnings').waitFor();
-      assert.match(await p.allText(), /Earned so far \| \$0\.00/, 'cancelled rides earned something');
+      assert.match(await p.allText(), /Earned so far \| \$0\.00/, 'cancelled rides, or one not paid yet, earned something');
+    },
+  },
+  {
+    name: 'Driving: a phone that erased the pickup too early says so, and the ride can still be given up or ended',
+    async go(run) {
+      const p = await run.person({ way: 'small' });
+      await moveIn(p, { name: 'Omar', drives: true });
+      await p.tap('Go online');
+      await nextOffer(p);
+      await p.tap(/^Accept/);
+      await p.heading(/^\d+ minutes? to /).waitFor();
+      await erase(p, (await whoRides(p)).id);
+      await p.open('/drive');
+      await p.see('drive-erased', 'We no longer have this pickup');
+      await p.reads(/erased the name and both addresses/);
+      await p.open('/help');
+      assert.ok(!/ to \.| to $/m.test(await p.allText()), `Help names a place that is not there: ${await p.allText()}`);
+      await p.open('/drive');
+      await p.tap('Give up this ride');
+      await p.see('drive-erased-give-up', 'Give up this ride?');
+      await p.tap('Yes, give it up');
+      await p.heading('You gave up this ride').waitFor();
+      await p.tap(/Look for the next ride|See the new ride/);
+
+      await nextOffer(p);
+      await p.tap(/^Accept/);
+      await p.tap('Skip ahead');
+      await p.heading('You are at the pickup').waitFor();
+      await p.tap('I’m here');
+      const { id } = await whoRides(p);
+      await erase(p, id);
+      await p.open('/drive');
+      await p.see('drive-erased-word', 'Show your rider this word');
+      await type(p, await hearNumber(p));
+      await p.see('drive-erased-trip', 'We no longer have the drop-off');
+      await p.tap('We have arrived');
+      await p.heading('You earned').waitFor();
     },
   },
   {
