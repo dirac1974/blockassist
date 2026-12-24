@@ -137,7 +137,7 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
   let skipping = false;
-  let tapped: { rideId: string; shown: string } | null = null; // the last tap, while the skip before is under way
+  let tapped: { rideId: string; shown: string; at: number } | null = null; // the last tap, while the skip before is under way
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
@@ -167,19 +167,25 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
    * on until the page says something new; before that a page also changes with the time alone. At the pickup the rider reads
    * out the digits first, but the driver wants the end of the ten minutes.
    */
-  async function skip(rideId: string, shown: string): Promise<void> {
+  async function skip(rideId: string, shown: string, at: number): Promise<void> {
+    /** Resolves with the last news the page has for certain: what comes while the accounts are read may not be on it yet. */
+    const look = async (): Promise<number> => {
+      await engine.hearNow();
+      const { after } = world();
+      await engine.refresh([rideId]);
+      return after;
+    };
     await engine.quiet(rideId);
-    await engine.before(() => engine.hearNow().then(() => engine.refresh([rideId])));
+    let after = await engine.before(look);
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
     for (let i = 0; i < MOST_STOPS; i += 1) {
-      await engine.before(async () => {
-        await link.ask('skip', { town: engine.townOf().number, ride: rideId });
-        await engine.hearNow();
-        await engine.refresh([rideId]);
-      });
+      const { skipped } = await engine.before(() => link.ask('skip', { town: engine.townOf().number, ride: rideId, tapped: { after, at } }));
+      if (skipped === 'over') return;
+      after = await engine.before(look);
       const entry = engine.find(rideId);
-      if (atPickup ? !waitsAtPickup(rideId) : !entry || DRIVING.includes(engine.view(entry)?.state) || page(rideId) !== shown) return;
+      const driving = skipped === 'done' && DRIVING.includes(entry && engine.view(entry)?.state);
+      if (atPickup ? !waitsAtPickup(rideId) : !entry || driving || page(rideId) !== shown) return;
     }
   }
   return {
@@ -191,14 +197,14 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
     },
     /** A tap while the skip before is still under way waits for it, and the last one counts: it is for the page of now. It is dropped if that has changed since. */
     skipToNextDeadline(rideId) {
-      tapped = { rideId, shown: page(rideId) };
+      tapped = { rideId, shown: page(rideId), at: Math.floor(engine.now() - engine.offset()) };
       if (skipping) return;
       skipping = true;
       quietly((async () => {
         while (tapped) {
-          const { rideId: id, shown } = tapped;
+          const { rideId: id, shown, at } = tapped;
           tapped = null;
-          await skip(id, shown).catch(() => {});
+          await skip(id, shown, at).catch(() => {});
         }
       })().finally(() => { skipping = false; }));
     },
