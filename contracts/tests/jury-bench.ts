@@ -272,15 +272,15 @@ export class JuryBench extends RideBench {
     return this.address('claims', reviewer.toBuffer());
   }
 
-  async claim(panel: PublicKey, reviewer: Keypair): Promise<void> {
+  async claim(panel: PublicKey, reviewer: Keypair): Promise<{ units: number }> {
     const ix = await this.jury.methods.claimSeat().accountsPartial({ payer: this.payer.publicKey, reviewer: reviewer.publicKey, panel }).instruction();
-    await this.send([ix], this.payer, reviewer);
+    return this.measure([ix], this.payer, reviewer);
   }
 
   // By a stranger.
-  async release(panel: PublicKey, reviewer: PublicKey, ride: PublicKey): Promise<void> {
+  async release(panel: PublicKey, reviewer: PublicKey, ride: PublicKey): Promise<{ units: number }> {
     const accounts = { signer: this.attacker.publicKey, panel, ride, claims: this.claims(reviewer) };
-    await this.send([await this.jury.methods.releaseClaim().accountsPartial(accounts).instruction()], this.attacker);
+    return this.measure([await this.jury.methods.releaseClaim().accountsPartial(accounts).instruction()], this.attacker);
   }
 
   async seatPanel(r: RideRef, round = 0): Promise<void> {
