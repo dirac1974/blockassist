@@ -203,21 +203,23 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 
 **Approved by**: Owner for the direction (2026-12-23). Detailed rules: project lead, open to the owner's change.
 
-## 2026-12-23 — On-chain panel for rides: three departures approved, the rest open
+## 2026-12-23 — On-chain panel for rides: draft approved, random draw to follow
 
-**Status**: PARTLY APPROVED. No jury code is in the repository yet.
+**Status**: APPROVED as an unmerged, undeployed draft pull request. Not approved for merging, deployment or real money.
 
 **Approved by the owner (2026-12-23)**, for rides only:
 - D1: no mediator first. A ride dispute goes straight to five neighbors.
 - D2: no $50 minimum.
 - D8: a refund may be a share of the fare.
 
-**Still open**: the owner was asked about these three only. The existing draft program also differs from `docs/dispute/jury-spec.md` §13 as follows, and that was not in the question:
-- D5 and D6: there is no random draw and no published pool. The operator names the five reviewers, so an operator who seats five accounts of their own decides the refund.
+**Accepted for the draft only** (owner, 2026-12-23, asked separately because the first question had left them out):
+- D5 and D6: no random draw and no published pool yet. The operator names the five reviewers, so an operator who seats five accounts of their own decides the refund. **The random draw is built next.**
 - D3: nothing on-chain checks who may be a reviewer.
 - D4: no alternates. Three opened votes are enough and the middle one wins; one redraw, then the seven-day fallback.
 - D9: reviewers are not paid.
 
-**Until decided**: the practice app simulates the panel on the device only. A ride dispute on-chain ends only by a signed offer, by one side giving up, or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
+**Condition**: the program stays blocked from every cluster but a local validator until both the draw and a check on who may be a reviewer are in place.
 
-**Approved by**: Owner for D1, D2 and D8 (2026-12-23). Not yet for the rest.
+**Until then**: the practice app simulates the panel on the device only. A ride dispute on-chain ends only by a signed offer, by one side giving up, or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
+
+**Approved by**: Owner, 2026-12-23, within the limits above.
