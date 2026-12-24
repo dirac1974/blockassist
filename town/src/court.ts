@@ -310,7 +310,10 @@ export function createCourt(host: CourtHost) {
     if (nextAt > drawTimes(problem.reportedAt).last) giveUp(entry, 'too_late');
   }
 
-  /** All have sealed early, so the others open already. The person's phone waits until the time for sealing is over, whatever the seals say. */
+  /**
+   * All have sealed early, so the others open already. The person's phone waits until the time for sealing is over, whatever the
+   * seals say, and also if the others' votes have ended this round by then.
+   */
   const opensLater = (r: Round): boolean => r.opening && r.opened[r.reviewers.indexOf(me)] === null && host.time() < r.sealBy;
 
   // --- The town's side ---
@@ -337,6 +340,10 @@ export function createCourt(host: CourtHost) {
     due(entry: Entry): Due[] {
       const panel = phaseOf(entry);
       if (!panel) return [];
+      const toOpen: Due[] = roundsOf(entry).filter(opensLater).map((r) => ({ at: r.sealBy, ends: entry.ride.id, stops: true, run: () => {} }));
+      return [...toOpen, ...this.next(entry, panel)];
+    },
+    next(entry: Entry, panel: NonNullable<ReturnType<typeof phaseOf>>): Due[] {
       const at = panel.phaseEndsAt;
       const r = current(entry);
       const ends = entry.ride.id;
@@ -346,15 +353,13 @@ export function createCourt(host: CourtHost) {
       const stops = r.reviewers.includes(me) || r.claimed[r.invited.indexOf(me)] === true;
       const tasks: Due[] = r.tasks.map((t) => ({ at: t.at, run: () => { r.tasks = r.tasks.filter((x) => x !== t); return t.run(); } }));
       if (panel.phase === 'seating') return [...tasks, { at, ends, stops, run: () => giveSeats(entry, r) }];
-      if (opensLater(r)) tasks.push({ at: r.sealBy, ends, stops, run: () => {} });
       return [...tasks, r.opening ? { at: r.openBy, ends, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, ends, stops, run: () => openUp(entry, r) }];
     },
     over: (entry: Entry): void => release(entry, () => true),
     forget: (id: string): void => { rounds.delete(id); tries.delete(id); },
     /** Changes with everything a neighbor would want to stop for. */
     news(entry: Entry): string {
-      const r = current(entry);
-      return r ? `${r.opening} ${opensLater(r)}` : '';
+      return `${current(entry)?.opening} ${roundsOf(entry).some(opensLater)}`;
     },
     invites: (entry: Entry): boolean => current(entry)?.invited.includes(me) ?? false,
 

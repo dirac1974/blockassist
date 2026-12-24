@@ -139,6 +139,27 @@ describe('the person is the neighbor', () => {
     expect((await phone.settledBy(ride))[0]).toMatch(/^panel /);
   });
 
+  it('the others end the round before the phone may open: a skip still stops for it, and the vote is taken', async () => {
+    await open({ saysYes: (place, round) => round === 1 || (place >= 5 && place < 7), opens: () => true, votes: (_, round) => (round === 0 ? 'cannot_tell' : 7500) });
+    const { ride } = await invitation();
+    await jury(phone, ride).claim();
+    await phone.town.skip({ ride });
+    const [seat, salt] = [await jury(phone, ride).seat(), randomBytes(32)];
+    await jury(phone, ride).seal(2, salt);
+    await phone.pass(122);
+    const { votes, commitDeadline } = (await phone.panel(ride))!;
+    expect(votes.filter((v) => v !== null)).toHaveLength(1); // of three, so three amounts cannot come together any more
+    expect(await phone.now()).toBeLessThan(Number(commitDeadline));
+    const { n } = await phone.town.news({ after: 0, wait: false });
+    for (let i = 0; i < 5 && await phone.now() < Number(commitDeadline); i += 1) await phone.town.skip({ ride });
+    expect(await phone.now()).toBe(Number(commitDeadline));
+    expect((await phone.town.news({ after: 0, wait: false })).n).toBeGreaterThan(n);
+    expect(await jury(phone, ride).open(seat, 2, salt)).toEqual({ sent: 'done' });
+    expect((await phone.panel(ride))!.votes[seat]).toBe(2);
+    for (let i = 0; i < 20 && (await phone.settledBy(ride)).length === 0; i += 1) await phone.town.skip({ ride });
+    expect((await phone.settledBy(ride))[0]).toMatch(/^panel /); // the next ten decide
+  });
+
   it('after the computer was asleep the town does not pass over what the phone has to do', async () => {
     let real = START;
     await open({ ...roomForMe, votes: () => 7500 }, 7, { realNow: () => real });
