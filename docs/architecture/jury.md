@@ -118,7 +118,7 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 - **Somebody who had a seat when the dispute ended is treated like everybody else**: the claim goes, also if they voted. If a seat or a vote went on counting, staged disputes could use up everybody's month (§7, attack 21). The price is that the program no longer limits how many disputes one person decides in a month (§6).
 - Somebody with several keys in the lists gets round both limits.
 - **Twelve, because a dispute can be drawn twice.** While it is open, the claim of somebody who had a seat on its first panel goes on counting for the 30 days, also after that panel's last deadline. Whoever is fully busy with six at the first draws can still take six at the redraws. With a limit of six or eight in 30 days the redraw would be easier to block than the first draw.
-- **The record of claims** has room for twelve: 649 bytes, rent about 0.0054 SOL instead of 0.0027 for four, on a local validator. Whoever paid gets it back once every claim in it is 30 days old. A record of the former size cannot be read any more. Nothing was ever deployed, so there is none, and no migration.
+- **The record of claims** has room for twelve: 649 bytes instead of 265 for four. Rent, by calculation with the rate of Solana 1.18: 0.0054 SOL instead of 0.0027. Whoever paid gets it back once every claim in it is 30 days old. A record of the former size cannot be read any more. Nothing was ever deployed, so there is none, and no migration.
 
 **How the lists change** (`pools.rs`)
 
