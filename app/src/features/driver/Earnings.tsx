@@ -1,10 +1,11 @@
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { daysFrom, longDay, useLanguage, useT } from '@/i18n';
-import { useEarnings, useMe, useNow, useServices } from '@/state';
+import { useEarnings, useMe, useMoney, useNow, useServices } from '@/state';
 import { Button, EmptyState, List, ListRow, Price, Screen, Section, Text, space } from '@/ui';
+import { SignInFirst } from '@/features/account/SignInFirst';
 import { sortRides } from './money';
 import { useWhen } from './when';
 
@@ -12,14 +13,16 @@ const FIRST = 8;
 
 export default function Earnings() {
   const t = useT('driver');
+  const account = useT('account');
   const router = useRouter();
   const me = useMe();
   const { practice } = useServices();
+  const { free } = useMoney();
   const { yoursNowCents, arrivingCents, rides } = useEarnings();
   const { arriving, held, past } = sortRides(rides);
   const [shown, setShown] = useState(FIRST);
 
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   if (arriving.length + held.length + past.length === 0) {
     return (
       <Screen title={t('earnings.title')}>
@@ -32,7 +35,9 @@ export default function Earnings() {
     <Screen title={t('earnings.title')}>
       <Section title={t('earnings.now')} gap={space.xs}>
         <Price variant="hero" cents={yoursNowCents} />
+        <Text>{t('earnings.nowWhere')}</Text>
         {practice ? <Text variant="small">{t('practice.money')}</Text> : null}
+        <List><ListRow icon="money" title={account('balance.title')} detail={account('balance.free')} value={formatUsd(free)} to="/me/balance" /></List>
       </Section>
       <Section title={t('earnings.later')} gap={space.xs}>
         {arriving.length > 0 ? (

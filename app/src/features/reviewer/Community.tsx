@@ -1,9 +1,10 @@
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useCommunity, useMe } from '@/state';
 import { Button, FactRow, List, Notice, Screen, Section, Text, radius, space, useTheme } from '@/ui';
+import { SignInFirst } from '@/features/account/SignInFirst';
 
 const { clocks, panel } = RULES;
 const HOUR = 3600;
@@ -14,7 +15,7 @@ export default function Community() {
   const router = useRouter();
   const t = useT('reviewer');
   const me = useMe();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   const hours = (seconds: number) => t('community.rule.hours', { count: seconds / HOUR });
   const limits = (['group', 'final', 'safety', 'prices'] as const).map((id) => ({ id, title: t(`community.limit.${id}`), body: t(`community.limit.${id}Body`) }));
   return (

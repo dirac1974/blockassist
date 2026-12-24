@@ -2,8 +2,9 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
 import type { Ride, Role } from '@blockassist/core';
+import { SignInFirst } from '@/features/account/SignInFirst';
 import { useT } from '@/i18n';
-import { useMe, useRide } from '@/state';
+import { useMe, useRide, useSession } from '@/state';
 import { Button, EmptyState, Screen, Text, announce } from '@/ui';
 import { Agreeing } from './Agreeing';
 import { Deciding } from './Deciding';
@@ -93,6 +94,7 @@ function Missing() {
   const router = useRouter();
   const me = useMe();
   const t = useT('problem');
+  if (!useSession()) return <SignInFirst />;
   return (
     <Screen back>
       <EmptyState

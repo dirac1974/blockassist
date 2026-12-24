@@ -1,20 +1,13 @@
-import { Redirect, useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { clock, daysFrom, longDay, useLanguage, useT } from '@/i18n';
 import { useMe, useMyRides, useNow } from '@/state';
 import { Button, EmptyState, List, ListRow, Screen, Section } from '@/ui';
-import { donePath, livePath, problemPath, receiptPath } from './gate';
+import { SignInFirst } from '@/features/account/SignInFirst';
+import { ridePath } from './gate';
 import { usePlaceWords } from './places';
-import { goingOn, useRideStatus } from './rideStatus';
+import { useRideStatus } from './rideStatus';
 import { capital, oneStop } from './when';
-
-function pathFor(ride: Ride): Href {
-  const { id, state } = ride;
-  if (goingOn(ride)) return livePath(id);
-  if (state === 'ended' || state === 'safety_hold') return donePath(id);
-  if (state === 'agreeing' || state === 'panel') return problemPath(id);
-  return receiptPath(id);
-}
 
 export default function MyRides() {
   const t = useT('rider');
@@ -26,7 +19,7 @@ export default function MyRides() {
   const me = useMe();
   const rides = useMyRides('rider');
   const now = useNow();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
 
   if (rides.length === 0) {
     return (
@@ -52,7 +45,7 @@ export default function MyRides() {
             {list.map((ride) => (
               <ListRow
                 key={ride.id} title={words(ride.dropoff).name} detail={oneStop(t('rides.row', { time: clock(ride.bookedAt, lang), status: status(ride) }))}
-                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.settlement?.driverCents ?? ride.quote.totalCents)} to={pathFor(ride)}
+                value={ride.state === 'cancelled' ? undefined : formatUsd(ride.settlement?.driverCents ?? ride.quote.totalCents)} to={ridePath(ride)}
               />
             ))}
           </List>

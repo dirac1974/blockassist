@@ -1,10 +1,13 @@
 import { useRouter } from 'expo-router';
+import { SignInFirst } from '@/features/account/SignInFirst';
 import { useT } from '@/i18n';
+import { useSession } from '@/state';
 import { Button, Screen, Text } from '@/ui';
 
 export function UnknownRide() {
   const t = useT('rider');
   const router = useRouter();
+  if (!useSession()) return <SignInFirst />;
   return (
     <Screen
       title={t('unknown.title')}
