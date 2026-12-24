@@ -416,6 +416,39 @@ it('a town that is full says so, sends nothing, and lets the person in once ther
   expect((await book(s)).state).toBe('searching');
 });
 
+describe('an answer that takes long to check', () => {
+  it('does not put back what a newer answer has said meanwhile', async () => {
+    let waiting: (() => void) | null = null;
+    let hold = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      const answer = await next();
+      if (hold && call === 'history') {
+        hold = false;
+        await new Promise<void>((go) => { waiting = go; });
+      }
+      return answer;
+    }));
+    const first = (await book(s)).id;
+    town.move(first, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(first)!.state === 'ended');
+    const second = (await book(s)).id;
+    hold = true;
+    town.settle(first, 'settled', 'clock', town.driver); // how it ended has to be asked, and that takes long
+    await until(() => waiting);
+    town.move(second, 'on_the_way', town.driver, { acceptedAt: 1_800_000_400 });
+    s.practice!.skipToNextDeadline(second); // reads everything again, and faster
+    await until(() => s.network.ride(second)!.state === 'on_the_way');
+    const seen: string[] = [];
+    const stop = s.network.subscribe(() => seen.push(s.network.ride(second)!.state));
+    waiting!();
+    await wait(200);
+    stop();
+    expect(seen.filter((state) => state !== 'on_the_way')).toEqual([]);
+    expect(s.network.ride(second)!.state).toBe('on_the_way');
+    expect(s.town.trouble()).toBeNull();
+  });
+});
+
 describe('"Skip ahead"', () => {
   let skips = 0;
   const slowly = () => through(async (call, _ask, next) => {
@@ -504,5 +537,32 @@ describe('"Skip ahead"', () => {
     await until(() => s.network.ride(id)!.state === 'on_the_way');
     await wait(400);
     expect(skips).toBe(1);
+  });
+});
+
+describe('a report and the amount asked for, one after the other', () => {
+  it('a tap on "Skip ahead" between the two waits until both are sent, and then counts', async () => {
+    const calls: string[] = [];
+    let sends = 0;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call === 'skip') calls.push(`skip after ${sends}`);
+      if (call === 'send') {
+        await wait(sends >= 1 ? 150 : 0);
+        const answer = await next();
+        sends += 1;
+        return answer;
+      }
+      return next();
+    }));
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    const both = report.then(() => s.network.act(id, { type: 'offer', by: 'rider', refundCents: 300 }));
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    s.practice!.skipToNextDeadline(id);
+    await both;
+    await until(() => calls.length > 0);
+    expect(calls[0]).toBe('skip after 3'); // the booking, the report, the amount
   });
 });

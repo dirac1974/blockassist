@@ -10,7 +10,7 @@ import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn
 import { createDriverDesk } from './driver';
 import { TOWN_KEY, openTownEngine, type Trouble } from './engine';
 import { checkHello } from './genuine';
-import type { Link } from './link';
+import { TO_FOUND_A_TOWN, type Link } from './link';
 import { createNetwork } from './network';
 import { createAccount, createMoney, createPractice, createReviewDesk, createSignIn } from './people';
 
@@ -61,7 +61,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     review: createReviewDesk(),
     account: createAccount(engine, language, (accounts) => eraseTown(storage, accounts)),
     signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {})),
-      async (me) => { await link.ask('join', { me }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
+      async (me) => { await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),
     practice: createPractice(engine, link),
     places, router, locator,

@@ -150,11 +150,11 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
   };
 
   /**
-   * What a person can see of a ride. A tap on "Skip ahead" counts for the page it was made on, so it is dropped if that has
-   * changed since; news that no page shows, like the town's answer to a report just sent, must not swallow it.
+   * What a person can see of a ride and has not done themselves. A tap on "Skip ahead" counts for the page it was made on,
+   * so it is dropped if that has changed since. What this phone has just sent must not swallow it, nor news on no page.
    */
   const seen = (ride: Ride | null, entry: Entry): unknown => ride && [
-    ride.state, ride.settlement?.how, ride.problem?.offers.length, ride.problem?.statement, ride.problem?.panel?.round, ride.problem?.panel?.phase,
+    ride.state, ride.settlement?.how, ride.problem?.offers.filter((o) => o.by !== entry.side).length, ride.problem?.statement[entry.side === 'rider' ? 'driver' : 'rider'], ride.problem?.panel?.round, ride.problem?.panel?.phase,
     entry.heard, entry.wrongDigits, waitsAtPickup(entry.id),
   ];
   const page = (rideId: string): string => {
@@ -162,12 +162,21 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
     return JSON.stringify(entry ? seen(engine.view(entry), entry) : null);
   };
 
+  /** A report and the amount asked for are two messages. No time may pass before both are there. */
+  async function sending(rideId: string): Promise<void> {
+    for (let quiet = 0; quiet < 3;) {
+      quiet = engine.busy(rideId) ? 0 : quiet + 1;
+      await engine.pause(20);
+    }
+  }
+
   /**
    * The town stops at everything that is told, also at what no page shows. The person taps once, so after the trip this goes
    * on until the page says something new; before that a page also changes with the time alone. At the pickup the rider reads
    * out the digits first, but the driver wants the end of the ten minutes.
    */
   async function skip(rideId: string, shown: string): Promise<void> {
+    await sending(rideId);
     await engine.before(() => engine.refresh([rideId]));
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending

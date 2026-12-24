@@ -16,7 +16,7 @@ import { fromBase64, toBase64, type Address } from './chain/bytes';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { linesOf } from './lines';
-import { TownError, type Link } from './link';
+import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
 import { NOTHING_ANNOUNCED, freshPart, freshWorld, merged, otherKey, type Entry, type Part, type SavedCall, type World } from './world';
@@ -159,6 +159,9 @@ export async function openTownEngine(input: EngineInput) {
     }
   }
 
+  /** What is known of these. If that changes while an answer is being checked, the answer is old and must not be taken over. */
+  const standing = (some: readonly Entry[]): string => JSON.stringify([world.freeCents, some.map(({ id }) => { const now = find(id); return now && [now.account, now.heldCents]; })]);
+
   async function readAll(also: readonly string[]): Promise<void> {
     const { town } = world;
     if (!town) return;
@@ -168,6 +171,7 @@ export async function openTownEngine(input: EngineInput) {
     const entries = world.entries.filter((e) => live(e) || also.includes(e.id));
     for (let from = 0; from === 0 || from < entries.length; from += AT_A_TIME) {
       const some = entries.slice(from, from + AT_A_TIME);
+      const before = standing(some);
       const keys = [dollars, ...some.flatMap((e) => [e.id, dollarsAddress(town.mint, e.id)])];
       const answer = await link.ask('accounts', { town: town.number, keys });
       if (answer.accounts?.length !== keys.length) throw new NotGenuine('Not one answer for each account');
@@ -180,6 +184,7 @@ export async function openTownEngine(input: EngineInput) {
         if (unexplained) announced.set(entry.id, announcedIn(await link.ask('history', { town: town.number, ride: entry.id }), entry.id, chain));
       }
       if (stopped || mine !== turn) return;
+      if (standing(some) !== before) return readAll(also);
       if (entries.length <= AT_A_TIME && freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
       setClock(answer.clock);
       take(read, announced, freeCents, entries.length <= AT_A_TIME);
@@ -528,7 +533,7 @@ export async function openTownEngine(input: EngineInput) {
     if (opened.address() !== myAddress()) change(() => otherKey(world, opened.address()));
     const me = myAddress();
     checkHello(await link.ask('hello', {}));
-    const town = await link.ask('join', { me });
+    const town = await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN });
     checkTown(town, me);
     if (stopped || mine !== turn) return;
     wallet = opened;
@@ -624,6 +629,7 @@ export async function openTownEngine(input: EngineInput) {
     speed: (): 1 | 10 | 60 => clock?.said.speed ?? 1,
     trouble: () => trouble,
     busy: (id: string) => busy.has(id),
+    pause,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
