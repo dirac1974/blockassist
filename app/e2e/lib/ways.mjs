@@ -131,7 +131,8 @@ export async function forgot(p, { id, name, places, spots }) {
 }
 
 /** Opening the app erases riders from what the mode it is not in has saved, also if that cannot be read any more. */
-export async function cleansTheOther(p, key) {
+export async function cleansTheOther(p) {
+  const key = (await kept(p))['blockassist-town.world'] ? 'blockassist.practice' : 'blockassist-town.world';
   const text = '{"entries":[{"side":"driver","id":"ride-1","rider":{"id":"rider-1","firstName":"Rosalinda"},"salt":"abc"}],"half":';
   const before = await p.page.evaluate(([k, t]) => { const was = localStorage.getItem(k); localStorage.setItem(k, t); return was; }, [key, text]);
   await p.open('/me');

@@ -135,7 +135,7 @@ export default [
       await p.see('town-money', 'How your money is held', { money: true });
       await p.reads(/held by a program on this computer, not by the app\. Nobody checked who the neighbors here are\. We play them\./);
       assert.equal((await kept(p))['blockassist.practice'], before, 'the practice rides changed meanwhile');
-      await cleansTheOther(p, 'blockassist.practice');
+      await cleansTheOther(p);
 
       await p.open('/me');
       await p.see('town-me', 'Bea');

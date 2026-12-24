@@ -5,12 +5,16 @@ const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigati
 
 /** What the phone keeps if it took a ride under way for over, because its clock was wrong. */
 const erase = (p, id) => p.page.evaluate((mine) => {
-  const world = JSON.parse(localStorage.getItem('blockassist.practice'));
-  const entry = world.entries.find((e) => e.ride.id === mine);
+  const key = ['blockassist-town.world', 'blockassist.practice'].find((k) => localStorage.getItem(k));
+  const world = JSON.parse(localStorage.getItem(key));
+  const entry = world.entries.find((e) => (e.id ?? e.ride.id) === mine);
   const area = { id: '', name: '', detail: '', at: [-115.15, 36.15], kind: 'address' };
-  Object.assign(entry.ride, { rider: { id: '', firstName: '', photo: null, ridesCompleted: 0, ridesAllGood: 0 }, pickup: area, dropoff: area, route: { ...entry.ride.route, points: [] } });
+  const ride = entry.ride ?? entry; // with the town, the terms hold the places
+  Object.assign(ride, { rider: { id: '', firstName: '', photo: null, ridesCompleted: 0, ridesAllGood: 0 }, route: { ...ride.route, points: [] } });
+  Object.assign(entry.ride ?? entry.terms, { pickup: area, dropoff: area });
+  if (entry.terms) Object.assign(entry, { forgotten: true, salt: '', heard: null, drive: null });
   entry.approach.points = [];
-  localStorage.setItem('blockassist.practice', JSON.stringify(world));
+  localStorage.setItem(key, JSON.stringify(world));
 }, id);
 
 const wrongNumber = (right, n) => String((Number(right) + n) % 10_000).padStart(4, '0');
@@ -169,6 +173,7 @@ export default [
       await p.tap('Skip ahead');
       await p.heading('You are at the pickup').waitFor();
       await p.tap('I’m here');
+      await p.heading(/^Show \w+ this word$/).waitFor();
       const { id } = await whoRides(p);
       await erase(p, id);
       await p.open('/drive');
@@ -177,7 +182,7 @@ export default [
       await p.see('drive-erased-trip', 'We no longer have the drop-off');
       await p.tap('We have arrived');
       await p.heading('You earned').waitFor();
-      await cleansTheOther(p, 'blockassist-town.world');
+      await cleansTheOther(p);
     },
   },
   {
