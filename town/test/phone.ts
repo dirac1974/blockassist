@@ -16,7 +16,7 @@ import { openTown, SCREEN_OFFSET, type Town, type TownInput } from '../src/town'
 import { recorded } from './beacons';
 
 /** The same day every time: which beacons a town needs follows from its clock. */
-const START = Date.UTC(2026, 11, 20, 12);
+export const START = Date.UTC(2026, 11, 20, 12);
 const OPENS = (START - SCREEN_OFFSET) / 1000;
 
 const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
@@ -82,10 +82,12 @@ export async function openPhone(script: TownInput['script'] = {}, seed = 7, real
     },
     now: async () => (await town.info()).clock.now / 1000,
     async until(hours) {
-      const missing = OPENS + hours * 3600 - (await phone.now());
-      if (missing < 0) throw new Error('that moment has passed');
-      skipped += missing * 1000;
-      await town.blockhash();
+      const missing = async (): Promise<number> => OPENS + hours * 3600 - (await phone.now());
+      if (await missing() < 0) throw new Error('that moment has passed');
+      for (let left = await missing(); left > 0; left = await missing()) { // the town stops where the phone has something to do
+        skipped += left * 1000;
+        await town.blockhash();
+      }
     },
     said: async (what) => (await town.news({ after: 0, wait: false })).items.filter((i) => i.what === what) as never,
     async address(ride, round = 0) {

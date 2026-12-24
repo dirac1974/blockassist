@@ -1,4 +1,6 @@
+import { afterEach } from 'vitest';
 import type { Ride, RideState, Role } from '@blockassist/core';
+import type { Town } from '../../../town/protocol';
 import { createRouter } from '../../src/adapters/geo/router';
 import type { KeyValueStorage, WatchStorage } from '../../src/adapters/sim';
 import { createTownServices, type TownServices } from '../../src/adapters/town';
@@ -11,10 +13,26 @@ export interface Phone { link: Link; storage?: KeyValueStorage; watch?: WatchSto
 const noNetwork = { getJson: () => Promise.reject(new Error('no network in tests')), remote: false };
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
+const towns = new Set<number>();
+/** Every town runs a program of its own, so a test gives back what it has founded. A town that was not started for tests keeps them. */
+afterEach(async () => {
+  const url = process.env.TOWN_URL;
+  const mine = [...towns];
+  towns.clear();
+  if (url) await Promise.all(mine.map((town) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ call: 'leave', ask: { town } }) }).catch(() => {})));
+});
+const remembered = ({ ask }: Link): Link => ({
+  async ask(call, question, options) {
+    const answer = await ask(call, question, options);
+    if (call === 'join') towns.add((answer as Town).number);
+    return answer;
+  },
+});
+
 /** The app on a real clock, with secure randomness, as it runs in a browser. */
 export function openPhone({ link, storage = memoryStorage(), watch, language, realNow = Date.now, alone, pause = (ms) => wait(Math.min(ms, 20)) }: Phone): Promise<TownServices> {
   return createTownServices({
-    link, storage, watch, language, alone, random: Math.random, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), realNow,
+    link: remembered(link), storage, watch, language, alone, random: Math.random, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), realNow,
     places: offlinePlaces(), router: createRouter(noNetwork), locator: { current: async () => ({ status: 'unavailable' }) },
     pause,
   });

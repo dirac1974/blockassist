@@ -235,6 +235,30 @@ describe('how many people it takes', () => {
     await all.stop();
   }, 40_000);
 
+  it('a test gives its town back, also with a ride under way; a town for people does not let anybody end one', async () => {
+    const [forTests, forPeople] = [createService(readPrograms(), { most: 1, forTests: true }), createService(readPrograms(), { most: 1 })];
+    const drive = async (service: Service): Promise<number> => {
+      const { ok: { number } } = await service.ask({ call: 'join', ask: { me: someone() } }) as { ok: { number: number } };
+      await service.ask({ call: 'online', ask: { town: number, on: true, at: [-115.15, 36.12] } });
+      for (let asked = false; !asked; await new Promise((r) => setTimeout(r, 20))) {
+        await service.ask({ call: 'practice', ask: { town: number, speed: 60 } });
+        const { ok } = await service.ask({ call: 'news', ask: { town: number, after: 0, wait: false } }) as { ok: { items: { what: string }[] } };
+        asked = ok.items.some((i) => i.what === 'request');
+      }
+      return number;
+    };
+    const full = { error: { code: 'full' } };
+    const kept = await drive(forPeople);
+    expect(await forPeople.ask({ call: 'leave', ask: { town: kept } })).toEqual({ error: { code: 'not_now' } });
+    expect(await forPeople.ask({ call: 'join', ask: { me: someone() } })).toEqual(full);
+    const given = await drive(forTests);
+    expect(await forTests.ask({ call: 'join', ask: { me: someone() } })).toEqual(full);
+    expect(await forTests.ask({ call: 'leave', ask: { town: given } })).toEqual({ ok: null });
+    expect(await forTests.ask({ call: 'blockhash', ask: { town: given } })).toEqual({ error: { code: 'no_town' } });
+    expect(await forTests.ask({ call: 'join', ask: { me: someone() } })).toHaveProperty('ok');
+    await Promise.all([forTests.stop(), forPeople.stop()]);
+  }, 20_000);
+
   it('a town with an open ride stays', async () => {
     const phone = await openPhone();
     expect(phone.town.hasOpenRides()).toBe(false);

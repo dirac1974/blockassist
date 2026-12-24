@@ -16,7 +16,7 @@ import { RideError } from '../../app/src/ports';
 import type { Calls, Clock, DriverFound, ErrorCode, News, NewsItem, NextTrip, Sent, Skipped, Step, Tell, Told, Town as TownInfo, TownDriver, Trip, Words } from '../protocol';
 import { createBeacons, createNumbers, type Beacons } from './beacons';
 import type { Chain, Outcome } from './chain';
-import { createCourt, type NeighborScript } from './court';
+import { createCourt, type Due, type NeighborScript } from './court';
 import { found } from './found';
 import { readSigned, type Action } from './guard';
 import { differences, sends, signerOf, type OnChain } from './mirror';
@@ -126,13 +126,15 @@ export async function openTown(input: TownInput) {
   const rate = (): number => (beingAsked() ? 1 : clock.speed * Math.max(1, ...world.entries.map((e) => (e.ride.stateDeadlineAt === null ? 1 : hurry(e)))));
   const time = (): number => Math.floor(clock.at / SECOND) * SECOND; // the programs count whole seconds, so everybody does
 
+  let toldTime = 0; // the latest anybody was told. The programs never see an earlier one after that, or a vote opened in time would be refused
+  let inTurn = false;
+
   function wallClock(): number {
     const real = realNow();
     if (real < clock.realAt) clock.realAt = real; // the computer's clock was set back
     return real;
   }
 
-  interface Due { at: number; run: () => void | Promise<void>; ends?: string }
   const passed = new Map<string, number>(); // the last limit of each ride with neighbors, because nobody is told when it passes
   function upcoming(): Due | null {
     const due: Due[] = [];
@@ -158,7 +160,7 @@ export async function openTown(input: TownInput) {
       const real = wallClock();
       const speed = rate();
       const next = upcoming();
-      const reach = clock.at + (real - clock.realAt) * speed;
+      const reach = Math.max(toldTime, clock.at + (real - clock.realAt) * speed);
       if (!next || next.at > reach) {
         clock.at = Math.max(clock.at, reach);
         clock.realAt = real;
@@ -170,6 +172,10 @@ export async function openTown(input: TownInput) {
       }
       await next.run();
       if (next.ends) passed.set(next.ends, next.at);
+      if (next.stops) { // the computer may have been asleep for much longer
+        clock.realAt = real;
+        return true;
+      }
     }
   }
 
@@ -194,8 +200,11 @@ export async function openTown(input: TownInput) {
   const clockNow = (): Clock => {
     const speed = rate();
     const until = upcoming()?.at ?? null;
-    const reach = clock.at + (wallClock() - clock.realAt) * speed;
-    return { now: Math.floor(Math.min(reach, Math.max(clock.at, until ?? Infinity))), rate: speed, until, speed: clock.speed };
+    // In the middle of a turn the speed may still change, so nothing is added to the time the turn began with.
+    const reach = Math.max(toldTime, inTurn ? clock.at : clock.at + (wallClock() - clock.realAt) * speed);
+    const now = Math.floor(Math.min(reach, Math.max(clock.at, until ?? Infinity)));
+    toldTime = Math.max(toldTime, now);
+    return { now, rate: speed, until, speed: clock.speed };
   };
 
   function arm(): void {
@@ -575,6 +584,7 @@ export async function openTown(input: TownInput) {
   function exclusive<T>(work: () => T | Promise<T>): Promise<T> {
     const turn = last.then(async () => {
       if (broken || stopped) throw new TownError('broken');
+      inTurn = true;
       try {
         const due = await catchUp();
         justNow = due;
@@ -591,10 +601,13 @@ export async function openTown(input: TownInput) {
       } catch (error) {
         if (error instanceof TownError) throw error;
         if (error instanceof RideError) throw new TownError('not_now');
+        if (stopped) throw new TownError('broken'); // it was ended while this was under way
         broken = error instanceof Error ? error.message : String(error);
         console.error(`Town ${number} has stopped: ${broken}`);
         publish();
         throw new TownError('broken');
+      } finally {
+        inTurn = false;
       }
     });
     last = turn.catch(() => {});

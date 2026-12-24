@@ -129,9 +129,13 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
   let skipping = false;
   let tapped: { rideId: string | null; shown: string; at: number } | null = null; // the last tap, while the skip before is under way
+  let wished: Promise<unknown> = Promise.resolve(); // one after the other, or an earlier choice could arrive last and stay
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
-  const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
+  const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }): Promise<unknown> => {
+    wished = wished.catch(() => {}).then(() => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what })));
+    return wished;
+  };
 
   const chainNow = (): number => Math.floor(engine.now() - engine.offset());
 
@@ -208,7 +212,8 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
     setSpeed(x) {
       speed = x;
       engine.change(() => {});
-      quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
+      const mine = wish({ speed: x });
+      quietly(mine.then(() => engine.refresh()).finally(() => { if (wished === mine) speed = null; }));
     },
     /** A tap while the skip before is still under way waits for it, and the last one counts: it is for the page of now. It is dropped if that has changed since. */
     skipToNextDeadline(rideId) {
