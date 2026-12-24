@@ -39,7 +39,7 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 | `drand` (library) | `contracts/drand/src/lib.rs` | 171 (224) | none | **Checks a drand beacon: BLS signature on BN254, hash to curve (RFC 9380), one accepted encoding.** Own code based on alea-verifier (Apache-2.0, see `NOTICE`). Needs a reviewer who knows pairing cryptography. |
 | **Total** | | **5,632 (6,993)** | **90** | |
 
-Test code: `contracts/tests/*.ts`, 4,730 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,733 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
