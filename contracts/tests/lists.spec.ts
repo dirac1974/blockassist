@@ -215,24 +215,27 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     });
   });
 
-  it('old lists stay for 30 days after the next ones took over, then close in order, rent to the payer', async () => {
-    const tookOver = LATEST_AT + PUBLIC;
-    await b.at(tookOver + 30 * DAY - 1);
-    await refused(b.closePool(0, 1), 'TooEarly');
-    await b.wait(1);
-    await refused(b.closePool(0, null), 'TooEarly');
-    await refused(b.closePool(0, 2), 'TooEarly');
-    await refused(b.closePool(1, 2), 'TooEarly'); // pool 0 is still there
-    await refused(b.closePool(0, 1, attacker, attacker.publicKey), 'Unauthorized');
-    const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(b.pool(0))];
-    await b.closePool(0, 1);
-    expect((await b.lamports(payer.publicKey)) - before).to.equal(rent);
-    expect(await b.exists(b.pool(0))).to.equal(false);
-    await b.wait(8 * DAY);
-    await b.closePool(1, 2);
-    // The newest lists stay, however old they are: without them there would be no panel at all.
-    await b.wait(400 * DAY);
-    await refused(b.closePool(2, null), 'TooEarly');
+  // In a suite of its own: mocha runs a suite's tests before the suites inside it.
+  describe('closing', () => {
+    it('old lists stay for 30 days after the next ones took over, then close in order, rent to the payer', async () => {
+      const tookOver = LATEST_AT + PUBLIC;
+      await b.at(tookOver + 30 * DAY - 1);
+      await refused(b.closePool(0, 1), 'TooEarly');
+      await b.wait(1);
+      await refused(b.closePool(0, null), 'TooEarly');
+      await refused(b.closePool(0, 2), 'TooEarly');
+      await refused(b.closePool(1, 2), 'TooEarly'); // pool 0 is still there
+      await refused(b.closePool(0, 1, attacker, attacker.publicKey), 'Unauthorized');
+      const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(b.pool(0))];
+      await b.closePool(0, 1);
+      expect((await b.lamports(payer.publicKey)) - before).to.equal(rent);
+      expect(await b.exists(b.pool(0))).to.equal(false);
+      await b.wait(8 * DAY);
+      await b.closePool(1, 2);
+      // The newest lists stay, however old they are: without them there would be no panel at all.
+      await b.wait(400 * DAY);
+      await refused(b.closePool(2, null), 'TooEarly');
+    });
   });
 });
 
