@@ -67,7 +67,7 @@ Everything that decides who is invited is fixed before anybody can know the resu
 
 Anyone can repeat this from public data: `repeatDraw` in `sdk/src/draw.ts`. Nothing else goes into the draw: not who calls, when, or who is admin or operator.
 
-In CI a first draw took up to 302,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
+In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
 
 **What a caller can still choose**: whether to submit the beacon at all, and when. Not submitting does not help for long, because anyone can. Waiting changes the deadlines, not the people, with one exception: the number of the redraw's beacon follows from when the first draw landed. Nobody can know that beacon yet.
 
@@ -188,7 +188,8 @@ With 100 in each list, 16 staged disputes block nothing; it takes about 60 to bl
 
 - **What it costs**: at least $7 for each staged ride, locked while the ride is open. The two get it back, and the rent too. Only network fees are lost.
 - **What is needed**: the staged disputes must be drawn at about the same time as the real one, and again for its redraw 67 hours later.
-- **What it no longer does**: before release, 16 staged disputes blocked reviewers for up to 30 days after they had been conceded.
+- **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, 16 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and 32 in a month could block for the rest of it.
+- **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming.
 - **What would help**: longer lists; or a limit on how many disputes one person may have open, which would change the rules of `rides` and is a question for the owner (§9). New keys get round such a limit unless there is a check of who may ride.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.

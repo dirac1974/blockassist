@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-23 — RIDE-004, fixes after review
+
+**Commit SHA**: f1697afa63634d08f1ee43eee569af13ff26adde
+**Date**: 2026-12-23
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-004
+**Changes Made**: An operator who fills the lists still decides; nothing here changes that. (1) A reviewer's claim can be released by anyone as soon as its dispute has ended, also after a seat or a vote. Before, a rider and driver could block most real panels with staged disputes they had already conceded, for days, or for the rest of the month with more of them. While staged disputes are open the attack still works: 16 of them block about 98% of real panels on lists of 20 + 20 (`docs/architecture/jury.md` §7). (2) The admin and the operator are no longer passed over in the draw, so that a change of role cannot alter it; they still cannot claim or vote. (3) Both beacons come an hour after offers and votes have closed, in case Solana's clock is behind real time. (4) `contracts/check-frames.py` finds more cases, refuses a listing it does not understand, and has tests, among them the crashed `draw_panel`.
+**Test Results**: 203 Anchor, 74 Rust, 12 + 4 SDK tests on a validator, 147 SDK unit, 7 for the frame check, 50 deploy-script and 2 ops tests; the pull request names the CI jobs. 79 rules and event fields were removed or changed one at a time in CI, on this code; every one was noticed.
+**Deployment Status Update**: None. Nothing deployed or merged. `rides` and `jury` stay refused on every cluster but a local validator.
+**Issues / Blockers**: As in the entry below. The four seats in 30 days of `ride-rules.json` no longer limit how many disputes somebody decides in a month.
+**Grok Feedback / Questions**: New for the owner (`docs/architecture/jury.md` §9): a limit on open disputes per person, which would change the rules of `rides`, and whether finished disputes should count towards a month after all.
+
 ## 2026-12-23 — RIDE-004
 
 **Commit SHA**: bf076ae9fd1c5e23c36f66f8d90d450879b142d5
