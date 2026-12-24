@@ -21,6 +21,7 @@ import {
   cpiEvents,
   expectError,
   workspacePrograms,
+  juryApprover,
   mediator,
 } from './helpers';
 
@@ -32,7 +33,7 @@ function initArgs(program: ConfigProgram, admin: PublicKey, other: PublicKey): P
 }
 
 function initIx(p: AnyProgram, program: ConfigProgram, authority: PublicKey, usdcMint: PublicKey, args: PublicKey[], programData?: PublicKey) {
-  return p.methods.initializeConfig(...args).accountsPartial({
+  const call = p.methods.initializeConfig(...args).accountsPartial({
     authority,
     config: pda.config(p.programId),
     usdcMint,
@@ -40,6 +41,8 @@ function initIx(p: AnyProgram, program: ConfigProgram, authority: PublicKey, usd
     programData: programData ?? pda.programData(p.programId),
     systemProgram: SystemProgram.programId,
   });
+  // The first approver signs too.
+  return program === 'jury' ? call.accountsPartial({ approver: juryApprover.publicKey }).signers([juryApprover]) : call;
 }
 
 // Root hook: runs once before all suites in the run, while no config exists.
@@ -72,6 +75,12 @@ before(async () => {
   initOutcomes['jury:defaultOperator'] = initIx(p.jury, 'jury', wallet.publicKey, mint, [wallet.publicKey, PublicKey.default])
     .rpc()
     .then(() => undefined);
+  // The approver as operator, and as admin.
+  const [approver, ownOperator] = [juryApprover.publicKey, Keypair.generate().publicKey];
+  for (const [name, args] of Object.entries({ operator: [wallet.publicKey, approver], admin: [approver, ownOperator] }))
+    initOutcomes[`jury:approverIs:${name}`] = initIx(p.jury, 'jury', wallet.publicKey, mint, args)
+      .rpc()
+      .then(() => undefined);
   // SEC-F-003 at init: admin == mediator.
   initOutcomes['dispute:adminIsMediator'] = initIx(p.dispute, 'dispute', wallet.publicKey, mint, [wallet.publicKey, wallet.publicKey])
     .rpc()
@@ -126,6 +135,9 @@ describe('admin model', () => {
     });
     it('jury: refused with a default operator', async () => {
       await expectError(initOutcomes['jury:defaultOperator'], 'InvalidKey', ERR.jury.invalidKey);
+    });
+    it('jury: refused when the approver is also the operator or the admin', async () => {
+      for (const role of ['operator', 'admin']) await expectError(initOutcomes[`jury:approverIs:${role}`], 'ApproverNotSeparate', 6025);
     });
     it('rides: refused with a mint that does not have 6 decimals', async () => {
       for (const decimals of [2, 9]) await expectError(initOutcomes[`rides:${decimals}decimals`], 'WrongDecimals', 6016);

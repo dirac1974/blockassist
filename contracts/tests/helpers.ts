@@ -53,6 +53,7 @@ export const MIN_BOND = 10_000_000;
 export const mediator = Keypair.generate();
 export const feeTreasury = Keypair.generate();
 export const juryOperator = Keypair.generate();
+export const juryApprover = Keypair.generate();
 
 const seed = (s: string): Buffer => Buffer.from(s);
 
@@ -144,7 +145,13 @@ async function doSetupProtocol(provider: anchor.AnchorProvider): Promise<PublicK
   if (!(await p.jury.account.juryConfig.fetchNullable(pda.config(p.jury.programId)))) {
     await p.jury.methods
       .initializeConfig(wallet.publicKey, juryOperator.publicKey)
-      .accountsPartial({ authority: wallet.publicKey, program: p.jury.programId, programData: pda.programData(p.jury.programId) })
+      .accountsPartial({
+        authority: wallet.publicKey,
+        approver: juryApprover.publicKey,
+        program: p.jury.programId,
+        programData: pda.programData(p.jury.programId),
+      })
+      .signers([juryApprover])
       .rpc();
   }
   if (!(await p.dispute.account.disputeConfig.fetchNullable(pda.config(p.dispute.programId)))) {
