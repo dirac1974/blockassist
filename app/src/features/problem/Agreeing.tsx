@@ -6,7 +6,7 @@ import { useNeighborsCanDecide } from '@/state';
 import { Button, ConfirmDialog, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides, Said } from './BothSides';
 import { DangerRow } from './DangerRow';
-import { GiveIn } from './GiveIn';
+import { GiveIn, type GivingIn } from './GiveIn';
 import { OfferSheet } from './OfferSheet';
 import { pageOf } from './news';
 import { canAccept, nameOf, otherSide, saidNo, turnOf, wants } from './sides';
@@ -20,7 +20,7 @@ import { useThen } from './useThen';
 import { useWhen } from './when';
 
 /** The first day: the two people try to settle it themselves. */
-export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
+export function Agreeing({ ride, role, givingIn }: { ride: Ride; role: Role; givingIn: GivingIn }) {
   const t = useT('problem');
   const when = useWhen();
   const then = useThen();
@@ -94,7 +94,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
         ) : null}
         <BothSides ride={ride} role={role} onlyMine={no} />
         <Story ride={ride} role={role} />
-        <GiveIn ride={ride} role={role} />
+        <GiveIn ride={ride} role={role} givingIn={givingIn} />
         <DangerRow rideId={ride.id} />
       </Screen>
       <OfferSheet

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Person } from './person.mjs';
 import { preparePage } from './phone.mjs';
+import { compareWithChain } from './chain.mjs';
 import { chooseTown, startTown } from './town.mjs';
 import { privateIn } from './words.mjs';
 
@@ -37,6 +38,8 @@ async function runOne({ browser, journey, shared, shots, seed }) {
   const outside = new Set();
   const contexts = [];
   const pages = [];
+  const people = [];
+  const person1 = () => people[0];
   let step = 'start';
   const town = shared.town && await startTown({ ...shared.town, port: shared.town.port + shared.town.started++ });
   const url = town ? town.url : shared.url;
@@ -73,7 +76,9 @@ async function runOne({ browser, journey, shared, shots, seed }) {
         const page = await context.newPage();
         pages.push(page);
         watch(page);
-        return new Person(page, { run, lang, look: way, names, motion });
+        const person = new Person(page, { run, lang, look: way, names, motion });
+        people.push(person);
+        return person;
       };
       const person = await tab();
       person.secondTab = tab;
@@ -99,7 +104,7 @@ async function runOne({ browser, journey, shared, shots, seed }) {
   let timer;
   try {
     await Promise.race([
-      journey.go(run),
+      journey.go(run).then(async () => { if (town && !town.away()) await compareWithChain(person1(), town, run); }),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`took longer than ${LONGEST / 1000} seconds`)), LONGEST); }),
     ]);
   } catch (error) {

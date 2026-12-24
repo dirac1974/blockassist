@@ -1,10 +1,70 @@
 import assert from 'node:assert/strict';
-import { bookHome, moveIn, myMoney, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { bookHome, moveIn, myMoney, ON_THE_WAY, rideHome, skipTo } from '../lib/ways.mjs';
 
 // About the test program on this computer itself, so these run only with --town.
 const kept = (p) => p.page.evaluate(() => Object.fromEntries(['blockassist.practice', 'blockassist-town.world'].map((key) => [key, localStorage.getItem(key)])));
 
+/** Rides home and asks for a quarter back. */
+async function reportRude(p) {
+  const id = await rideHome(p);
+  const [fare] = await p.amounts();
+  await p.tap('Something went wrong');
+  await p.tap('No, everyone is all right');
+  await p.tap('The driver was rude');
+  await p.tap(/^A quarter back/, 'radio');
+  await p.tap('Next');
+  await p.tap('Next');
+  await p.tap(/^Send to/);
+  await p.heading(/^Waiting for/).waitFor();
+  return { fare, now: async () => (await p.saved()).entries.find((e) => e.ride.id === id).ride };
+}
+
 export default [
+  {
+    name: 'Giving in with the test program: the driver gets the whole fare',
+    town: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const { fare, now } = await reportRude(p);
+      await p.tap(/^Drop this problem/);
+      await p.tap('Yes, drop it');
+      await p.see('town-gave-in', 'You dropped the problem');
+      const { state, settlement } = await now();
+      assert.deepEqual([state, settlement.how, settlement.driverCents, settlement.refundCents], ['settled', 'conceded', fare, 0]);
+      const money = await myMoney(p);
+      assert.deepEqual([money.free, money.held], [10_000 - fare, 0]);
+    },
+  },
+  {
+    name: 'Seven days without an agreement with the test program: a fixed rule decides',
+    town: true,
+    async go(run) {
+      for (let another = 1; ; another += 1) { // the driver may agree or give in before that; then somebody else rides
+        const p = await run.person();
+        await moveIn(p, { phone: `702 555 02${String(10 + another)}` });
+        const { fare, now } = await reportRude(p);
+        for (let i = 0; i < 12 && (await now()).state !== 'settled'; i += 1) {
+          if ((await now()).state === 'panel') {
+            await p.see('town-no-neighbors', 'No neighbors decide here yet');
+            assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
+          }
+          await p.changes(() => p.tap('Skip ahead'));
+        }
+        const { settlement } = await now();
+        if (settlement.how !== 'fallback') {
+          assert.ok(another < 5, 'five drivers agreed before the seventh day');
+          continue;
+        }
+        await p.see('town-fixed-rule', 'A fixed rule settled it');
+        assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
+        assert.equal(settlement.refundCents + settlement.driverCents, fare);
+        const money = await myMoney(p);
+        assert.deepEqual([money.free, money.held], [10_000 - settlement.driverCents, 0]);
+        return;
+      }
+    },
+  },
   {
     name: 'Changing to the test program and back: nothing moves between the two',
     town: true,
