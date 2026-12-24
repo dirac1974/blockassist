@@ -28,10 +28,7 @@ export async function compareWithChain(p, town, run) {
   if (!before?.town || !before.signedIn || !before.me?.onboarded) return; // this journey ends with nobody signed in to the town
   run.step('comparing My money with the chain');
   for (let round = 1; ; round += 1) { // a ride may go on while the page opens
-    const asked = p.page.waitForRequest((r) => r.url().endsWith('/town') && (r.postData() ?? '').includes('"news"'));
-    await p.page.goto(`${town.url}/me/balance`);
-    await asked;
-    await p.still();
+    await p.knowing(() => p.open('/me/balance'));
     const [free, held] = await p.amounts();
     const world = await read();
     const me = world.accounts.find((a) => a.id === world.signedIn).address;

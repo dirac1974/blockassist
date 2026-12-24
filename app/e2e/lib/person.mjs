@@ -118,11 +118,16 @@ export class Person {
   async comeBackAfter(ms) {
     if (this.run.town) await this.townGoesOn(ms);
     await this.page.evaluate((x) => window.e2e.later(x), ms);
-    // The app asks for news once it has read every ride and the money again.
-    const caughtUp = this.run.town && this.page.waitForRequest((r) => r.url().endsWith('/town') && (r.postData() ?? '').includes('"news"')).catch(() => null);
-    await this.page.reload();
-    await caughtUp;
-    await this.still();
+    await this.knowing(() => this.page.reload());
+  }
+
+  /** Opens a page and, with the town, waits until the app has read every ride and the money again: then it asks for news. */
+  async knowing(open) {
+    const { town } = this.run;
+    const knows = town && !town.away() && this.page.waitForRequest((r) => r.url().endsWith('/town') && (r.postData() ?? '').includes('"news"')).catch(() => null);
+    await open();
+    await knows;
+    if (knows) await this.still();
   }
 
   /** The town has a clock of its own. A skip ends whenever there is something to tell, so it can take a few. */

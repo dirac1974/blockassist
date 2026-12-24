@@ -103,7 +103,7 @@ export async function nextRide(p, kind) {
 
 /** Opens My money and checks that its lines add up to what can be spent. */
 export async function myMoney(p) {
-  await p.open('/me/balance');
+  await p.knowing(() => p.open('/me/balance'));
   await p.heading('My money').waitFor();
   while (await p.has('Show older ones')) await p.changes(() => p.tap('Show older ones'));
   const text = await p.allText();
