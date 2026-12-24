@@ -3,9 +3,13 @@ import { ScrollView, View } from 'react-native';
 import { useT } from '@/i18n';
 import { Button, Notice, Text, space, useTheme } from '@/ui';
 import { useNotSaved } from './hooks';
+import { TownNotice } from './TownNotice';
 
-/** For the root layout, above every page. Closed by the person, it comes back only if saving works in between and then fails again. */
-export function NotSaved() {
+/** For the root layout, above every page: what is wrong with the phone or with what is behind the app. */
+export const NotSaved = () => <><TownNotice /><SavingFails /></>;
+
+/** Closed by the person, it comes back only if saving works in between and then fails again. */
+function SavingFails() {
   const t = useT('common');
   const { height } = useTheme();
   const failing = useNotSaved();

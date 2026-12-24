@@ -27,8 +27,10 @@ export function createMoney(engine: TownEngine, link: Link): Money {
       if (!isCents(cents, MOST_AT_ONCE) || cents === 0) throw new RideError('invalid_amount');
       const { number } = engine.townOf();
       await engine.before(async () => {
-        await link.ask('addDollars', { town: number, cents });
+        const before = world().freeCents;
+        const silent = await link.ask('addDollars', { town: number, cents }).then(() => null, (error: unknown) => error);
         await engine.refresh();
+        if (silent && world().freeCents < before + cents) throw silent;
       });
     },
     accountNumber() {

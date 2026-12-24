@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Person } from './person.mjs';
 import { preparePage } from './phone.mjs';
+import { chooseTown, startTown } from './town.mjs';
 import { privateIn } from './words.mjs';
 
 Error.stackTraceLimit = 40; // so that a failure names the line of the journey
@@ -11,10 +12,10 @@ const PATIENCE = 12_000; // for one step
 const LONGEST = 150_000; // for one journey
 const UMC = { latitude: 36.16029, longitude: -115.16774, accuracy: 20 }; // the hospital downtown
 
-export async function runAll({ launch, journeys, url, shots, seed, atOnce, bundled }) {
+export async function runAll({ launch, journeys, url, shots, seed, atOnce, bundled, town = null }) {
   mkdirSync(shots, { recursive: true });
   const require = createRequire(createRequire(import.meta.url).resolve('@axe-core/playwright'));
-  const shared = { url, bundled, seen: new Set(), pictures: new Set(), axeSource: readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') };
+  const shared = { url, bundled, town, seen: new Set(), pictures: new Set(), axeSource: readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') };
   const waiting = [...journeys];
   const results = [];
   const worker = async () => {
@@ -37,9 +38,12 @@ async function runOne({ browser, journey, shared, shots, seed }) {
   const contexts = [];
   const pages = [];
   let step = 'start';
+  const town = shared.town && await startTown({ ...shared.town, port: shared.town.port + shared.town.started++ });
+  const url = town ? town.url : shared.url;
 
   const run = {
-    url: shared.url,
+    url,
+    town, // null: plain practice
     axeSource: shared.axeSource,
     step(name) { step = name; },
     wrong(text) { wrong.push(text); },
@@ -63,7 +67,8 @@ async function runOne({ browser, journey, shared, shots, seed }) {
       contexts.push(context);
       context.setDefaultTimeout(PATIENCE);
       await context.addInitScript(preparePage, { seed: seed + contexts.length * 7919 + journey.name.length * 104729, startHeld: clock === 'held' });
-      await context.route((to) => to.origin !== shared.url, (route) => { outside.add(new URL(route.request().url()).origin); return route.abort(); });
+      if (town) await context.addInitScript(chooseTown);
+      await context.route((to) => to.origin !== url, (route) => { outside.add(new URL(route.request().url()).origin); return route.abort(); });
       const tab = async () => {
         const page = await context.newPage();
         pages.push(page);
@@ -78,7 +83,7 @@ async function runOne({ browser, journey, shared, shots, seed }) {
   };
 
   function watch(page) {
-    const blocked = (text, from) => !shared.bundled && /ERR_FAILED|Failed to fetch/.test(text) && !from.startsWith(shared.url); // we block these ourselves
+    const blocked = (text, from) => !shared.bundled && /ERR_FAILED|Failed to fetch/.test(text) && !from.startsWith(url); // we block these ourselves
     page.on('console', (message) => { if (message.type() === 'error' && !blocked(message.text(), message.location().url)) wrong.push(`console error: ${message.text().slice(0, 300)}`); });
     page.on('pageerror', (error) => wrong.push(`page error: ${String(error.stack ?? error).slice(0, 400)}`));
     page.on('response', (answer) => { if (answer.status() >= 400) wrong.push(`${answer.status()} for ${answer.url()}`); });
@@ -111,6 +116,10 @@ async function runOne({ browser, journey, shared, shots, seed }) {
     }
   }
   await Promise.all(contexts.map((c) => c.close().catch(() => {})));
+  if (town) {
+    await town.stop();
+    if (town.broke()) wrong.push(`the town stopped: ${town.broke()}`);
+  }
   return { name: journey.name, step, stopped, wrong: [...new Set(wrong)], pictures, seconds: (performance.now() - started) / 1000 };
 }
 

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { formatUsd, RULES, type Ride } from '@blockassist/core';
 import { miles, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
-import { useNow, useRide, useServices } from '@/state';
+import { useExplain, useNow, useRide, useServices, type Explained } from '@/state';
 import { Button, ListRow, Notice, Price, Screen, Text } from '@/ui';
 import { livePath, problemPath, receiptPath } from './gate';
 import { CarCheck, WordAndDriver } from './CarCheck';
@@ -41,15 +41,16 @@ function Answer({ ride }: { ride: Ride }) {
   const when = useWhen();
   const words = usePlaceWords();
   const [paying, setPaying] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Explained | true | null>(null);
+  const explain = useExplain();
 
   const pay = async () => {
     setPaying(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await network.act(ride.id, { type: 'all_good', by: 'rider' });
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(explain(error) ?? true);
       setPaying(false);
     }
   };
@@ -65,7 +66,7 @@ function Answer({ ride }: { ride: Ride }) {
       title={byClock ? t('done.clock') : short !== null ? t('done.short') : t('done.title')}
       footer={(
         <>
-          {failed ? <Failure title={t('done.failed')} help={t('done.failedHelp')} onClose={() => setFailed(false)} /> : null}
+          {failed ? <Failure title={(failed !== true && failed.title) || t('done.failed')} help={failed === true ? t('done.failedHelp') : failed.body} onClose={() => setFailed(null)} /> : null}
           <Button label={t('done.pay')} loading={paying} onPress={() => void pay()} />
           <Button kind="secondary" label={t('done.wrong')} onPress={() => router.push(problemPath(ride.id))} />
         </>

@@ -5,6 +5,7 @@ import { createGeo } from '../adapters/geo';
 import { createSimServices, isPersonal, type WatchStorage } from '../adapters/sim';
 import type { Lang } from '../i18n';
 import type { Services } from '../ports';
+import { townAddress, wantsTown } from './mode';
 import { createOpener } from './opener';
 
 let language: Lang = 'en';
@@ -30,6 +31,12 @@ function forgetTab(): void {
 }
 
 /** Opens the services once for the whole app. */
-export const opener = createOpener((startClean): Promise<Services> => createSimServices({
-  storage: AsyncStorage, random: Math.random, randomBytes: getRandomBytes, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
-}));
+export const opener = createOpener(async (startClean): Promise<Services> => {
+  const options = {
+    storage: AsyncStorage, random: Math.random, randomBytes: getRandomBytes, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
+  };
+  if (!await wantsTown()) return createSimServices(options);
+  // The person has chosen the test program on this computer. Loaded only then, and never given up for the other by itself.
+  const { createLink, createTownServices } = await import('../adapters/town');
+  return createTownServices({ ...options, link: createLink(townAddress()!, (url, init) => fetch(url, init)) });
+});

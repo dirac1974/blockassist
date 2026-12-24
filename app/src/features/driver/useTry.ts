@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { RideError } from '@/ports';
+import { useExplain } from '@/state';
 
 export interface Try {
   busy: boolean;
@@ -11,6 +12,7 @@ export interface Try {
 /** One action at a time: a second tap waits its turn, and a refusal becomes a plain sentence. */
 export function useTry(): Try {
   const t = useT('driver');
+  const explain = useExplain();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
@@ -26,7 +28,8 @@ export function useTry(): Try {
         await work();
         return true;
       } catch (e) {
-        setError(t(e instanceof RideError ? 'error.moved' : 'error.other'));
+        const why = explain(e);
+        setError(why ? [why.title, why.body].filter(Boolean).join('. ') : t(e instanceof RideError ? 'error.moved' : 'error.other'));
         return false;
       } finally {
         running.current = false;

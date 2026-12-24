@@ -1,4 +1,6 @@
 import type { Services } from '../../ports';
+import type { Instead } from '../../i18n';
+import { connected } from '../../i18n/connected';
 import type { Lang } from '../../i18n/dictionary';
 import type { SimOptions } from '../sim';
 import { createChance } from '../sim/chance';
@@ -6,7 +8,7 @@ import { readSaved } from '../sim/storage';
 import { createRoads } from '../sim/trips';
 import { createStandInWallets, testKeyOf } from '../wallet/standIn';
 import { createDriverDesk } from './driver';
-import { openTownEngine, type Trouble } from './engine';
+import { TOWN_KEY, openTownEngine, type Trouble } from './engine';
 import { checkHello } from './genuine';
 import type { Link } from './link';
 import { createNetwork } from './network';
@@ -17,6 +19,7 @@ export type { Trouble } from './engine';
 
 export interface TownOptions extends Pick<SimOptions, 'storage' | 'random' | 'randomBytes' | 'realNow' | 'places' | 'router' | 'locator' | 'watch' | 'forget'> {
   link: Link;
+  startClean?: boolean; // after the person said that what is saved may be erased
   language?: () => Lang;
   pause?: (ms: number) => Promise<void>;
 }
@@ -26,11 +29,17 @@ export interface TownState {
   trouble(): Trouble | null;
   /** After the town was started again: forget its rides and dollars, stay the same person, and join the new one. */
   startAgain(): void;
+  words: Instead; // for sentences that are true in plain practice only
 }
 
 export type TownServices = Services & { town: TownState; stop(): void; saved(): Promise<void> };
 
 const KEYS = 'blockassist-town.';
+
+async function eraseTown(storage: TownOptions['storage']): Promise<void> {
+  const keys = await storage.getAllKeys();
+  await Promise.all(keys.filter((k) => k.startsWith(TOWN_KEY) || k.startsWith(KEYS + testKeyOf(''))).map((k) => storage.removeItem(k)));
+}
 
 /** The app on the real programs, run by a small service on this computer. Test keys and test dollars only. */
 export async function createTownServices(options: TownOptions): Promise<TownServices> {
@@ -42,6 +51,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
   const forgetKeys = async (accounts: readonly string[]): Promise<void> => {
     await Promise.all(accounts.map((id) => storage.removeItem(KEYS + testKeyOf(id)).catch(() => {})));
   };
+  if (options.startClean) await eraseTown(storage);
   const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });
   return {
     network: createNetwork(engine, createRoads(places, router, createChance(random)), (town, pickup, needs, keep) => link.ask('findDriver', { town, pickup, needs, keep }), randomBytes),
@@ -54,7 +64,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     money: createMoney(engine, link),
     practice: createPractice(engine, link),
     places, router, locator,
-    town: { trouble: engine.trouble, startAgain: engine.startAgain },
+    town: { trouble: engine.trouble, startAgain: engine.startAgain, words: connected },
     stop: engine.stop,
     saved: engine.saved,
   };
