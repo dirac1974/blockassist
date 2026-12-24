@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createSimServices } from '../../src/adapters/sim';
 import { plainContact, shorten } from '../../src/adapters/sim/contacts';
 import { sixDigits } from '../../src/adapters/sim/codes';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { isTestKey } from '../../src/adapters/wallet/standIn';
 import type { Contact } from '../../src/ports';
-import { ANA, BEA, HOUR, MINUTE, SECOND, book, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, sharedStorage, signIn, useFakeTime } from './helpers';
+import { ANA, BEA, HOUR, MINUTE, SECOND, book, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, seeded, seededBytes, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -246,6 +247,34 @@ describe('several people on one phone', () => {
     await refused;
     expect(s.network.myRides('rider')).toEqual([]);
     expect(s.money.held()).toBe(0);
+  });
+
+  it('gives nobody the case that was being looked up for somebody else', async () => {
+    const waiting: (() => void)[] = [];
+    const base = await open();
+    base.stop();
+    const s = await createSimServices({
+      storage: memoryStorage(), random: seeded(1), randomBytes: seededBytes(1), realNow: Date.now, places: base.places, locator: base.locator,
+      router: { route: (from, to) => new Promise((resolve) => { waiting.push(() => resolve({ points: [from, to], meters: 3000, seconds: 400, source: 'live' })); }) },
+    });
+    const start = async (contact: Contact) => {
+      await signIn(s, contact);
+      await s.account.update({ firstName: 'X', onboarded: true });
+      await pass(SECOND); // less than an answer may take before an estimate is used instead
+    };
+    await start(ANA);
+    const hers = waiting.splice(0);
+    expect(hers.length).toBeGreaterThan(0);
+    await start(BEA);
+    const asked = waiting.length;
+    for (let left = hers; left.length > 0; left = waiting.splice(asked)) { // also what those answers ask for next
+      left.forEach((answer) => answer());
+      await pass(10);
+    }
+    expect(s.review.cases()).toEqual([]);
+    waiting.splice(0).forEach((answer) => answer());
+    await until(() => s.review.cases().length > 0); // her own does come
+    s.stop();
   });
 
   it('stays signed in after closing the app, with everybody else kept too', async () => {
