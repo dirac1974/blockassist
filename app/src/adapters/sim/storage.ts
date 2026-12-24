@@ -60,6 +60,22 @@ export async function cleanCopies(storage: KeyValueStorage, key: string): Promis
   } catch { /* tried again the next time the app is opened */ }
 }
 
+/**
+ * For the mode the app is not in: nobody opens what is saved there, so riders would stay in it until somebody does. `read`
+ * erases them. What cannot be read stays unreadable, only without them. If a tab in that mode saves meanwhile, it does this itself.
+ */
+export async function cleanSaved(storage: KeyValueStorage, key: string, read: (text: string) => { world: object; damaged: string[] } | null): Promise<void> {
+  try {
+    await cleanCopies(storage, key);
+    const text = await inTime(storage.getItem(key));
+    if (!text) return;
+    const known = read(text);
+    if (known && known.damaged.length > 0) await setAside(storage, key, ...known.damaged);
+    const clean = known ? JSON.stringify(known.world) : cleaned(text);
+    if (clean !== text && await inTime(storage.getItem(key)) === text) await inTime(storage.setItem(key, clean));
+  } catch { /* tried again the next time the app is opened */ }
+}
+
 /** The copies that were set aside, oldest first. Earlier versions kept a single one, as it was. */
 export function copiesIn(text: string | null): string[] {
   if (!text) return [];

@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 import { createGeo } from '../adapters/geo';
-import { createSimServices, isPersonal, type WatchStorage } from '../adapters/sim';
+import { cleanPractice, createSimServices, isPersonal, type WatchStorage } from '../adapters/sim';
 import type { Lang } from '../i18n';
 import type { Services } from '../ports';
 import { townAddress, wantsTown } from './mode';
@@ -34,13 +34,24 @@ function forgetTab(): void {
   }, 0);
 }
 
+/** Drives that were saved with the test program. Its code is loaded only if there is something. */
+async function cleanOther(): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys().catch(() => []);
+  if (keys.some((key) => key.startsWith('blockassist-town.world'))) await (await import('../adapters/town')).cleanTown(AsyncStorage, Date.now());
+}
+
 /** Opens the services once for the whole app. */
 export const opener = createOpener(async (startClean): Promise<Services> => {
   const options = {
     storage: AsyncStorage, random: Math.random, randomBytes: getRandomBytes, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
   };
-  if (!await wantsTown()) return createSimServices(options);
+  if (!await wantsTown()) {
+    const services = await createSimServices(options);
+    void cleanOther();
+    return services;
+  }
   // The person has chosen the test program on this computer. Loaded only then, and never given up for the other by itself.
   const { createLink, createTownServices } = await import('../adapters/town');
+  void cleanPractice(AsyncStorage, Date.now());
   return createTownServices({ ...options, alone, link: createLink(townAddress()!, (url, init) => fetch(url, init)) });
 });

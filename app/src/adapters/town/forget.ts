@@ -2,6 +2,7 @@ import { clockMs } from '@blockassist/core';
 import { NOBODY, NOT_KEPT, howFar, keepsWords, onlyArea, withoutWay } from '../sim/forget';
 import { NO_NEEDS } from '../sim/world';
 import { isOver } from './announced';
+import type { ChainRide, ChainState } from './chain/accounts';
 import { chainRide } from './view';
 import type { Entry, Part } from './world';
 
@@ -9,20 +10,42 @@ import type { Entry, Part } from './world';
 // who has a guess about the address could check it against the hash that stays on the chain for ever.
 
 const SECOND = 1000;
-const UNDER_WAY = ['on_the_way', 'arrived', 'in_trip'];
 
-/** `now`: chain time. A ride nobody has said yes to in time is over as well, also if the program has not closed it yet. */
-function lapsed(entry: Entry, now: number): boolean {
-  const chain = chainRide(entry);
-  return chain?.state === 'booked' && entry.intent === null && now >= chain.bookedAt * SECOND + clockMs('acceptTimeout');
-}
+// How long a ride can still go on after this phone last knew it in this state, with every clock of ride-rules.json that can
+// still run, because the rider's phone or the town may have moved it on meanwhile. The chain never runs slower than the clock
+// on the wall, so after that long on the wall it is over whatever anybody did.
+const STILL: Partial<Record<ChainState, number>> = {
+  in_trip: clockMs('tripTimeout'),
+  arrived: clockMs('noProgressTimeout') + clockMs('tripTimeout'),
+  on_the_way: 2 * clockMs('noProgressTimeout') + clockMs('tripTimeout'),
+  booked: clockMs('acceptTimeout') + 2 * clockMs('noProgressTimeout') + clockMs('tripTimeout'),
+};
+const stillGoing = ({ state }: ChainRide): number => STILL[state] ?? 0;
+/** And until nothing about its fare can be decided any more. A problem can be reported until the last moment before the payment. */
+const stillOpen = (chain: ChainRide): number =>
+  stillGoing(chain) + (chain.disputedAt === null ? Math.max(clockMs('payoutAfterEndedByPerson'), clockMs('payoutAfterEndedByTimeout')) : 0) + clockMs('disputeDeadline');
 
-function stands(entry: Entry, now: number): 'going' | 'over' | 'closed' {
+/** Under way on the chain, and somebody waits for the car or sits in it. */
+export const isUnderWay = (chain: ChainRide): boolean => ['on_the_way', 'arrived', 'in_trip'].includes(chain.state);
+
+/** `time`: chain time. `wall`: the clock on the wall. `lost`: no town to ask, so only that clock can tell. */
+interface When { time: number; wall: number; lost: boolean }
+
+function stands(entry: Entry, { time, wall, lost }: When): 'going' | 'over' | 'closed' {
   const chain = chainRide(entry);
   if (!chain) return 'going';
-  if (entry.unsafeAt !== null) return entry.unsafeFrom !== 'in_trip' || entry.endedHere !== null || chain.endedAt !== null ? 'closed' : 'going';
-  if (chain.state === 'booked') return lapsed(entry, now) ? 'closed' : 'going';
-  return UNDER_WAY.includes(chain.state) ? 'going' : isOver(chain) ? 'closed' : 'over';
+  if (isOver(chain)) return 'closed';
+  const alone = wall - entry.readAt!;
+  if (chain.state === 'booked') {
+    // Without a yes the request lapses. A yes that has left this phone may have arrived, whatever the town says and whatever
+    // time it says it is: that ride is given up only when the chain says so, or when it would be long over.
+    if (entry.intent !== null || entry.saidYes) return alone >= stillGoing(chain) ? 'closed' : 'going';
+    return time >= chain.bookedAt * SECOND + clockMs('acceptTimeout') || (lost && alone >= clockMs('acceptTimeout')) ? 'closed' : 'going';
+  }
+  const going = isUnderWay(chain) && !(lost && alone >= stillGoing(chain));
+  if (entry.unsafeAt !== null) return going && entry.unsafeFrom === 'in_trip' && entry.endedHere === null ? 'going' : 'closed';
+  if (going) return 'going';
+  return lost && alone >= stillOpen(chain) ? 'closed' : 'over';
 }
 
 function forgetRider(entry: Entry, closed: boolean): void {
@@ -37,17 +60,34 @@ function forgetRider(entry: Entry, closed: boolean): void {
   } satisfies Partial<Entry>);
 }
 
-/** After every change and when the app is opened. `now`: chain time; `wall`: the clock on the wall. */
-export function forgetRiders(part: Part, now: number, wall: number): void {
-  for (const entry of part.entries) {
-    if (entry.side !== 'driver') continue;
-    const how = stands(entry, now);
+/** After every change, once a minute, and when the app is opened. Returns whether anything went. */
+export function forgetRiders(part: Part, when: When): boolean {
+  const { wall } = when;
+  const drives = part.entries.filter((e) => e.side === 'driver');
+  const before = JSON.stringify([drives, part.request]);
+  for (const entry of drives) {
+    entry.readAt = Math.min(entry.readAt ?? wall, wall); // later than now: the phone's clock was set back, and it counts again from here
+    const how = stands(entry, when);
     if (how !== 'going') forgetRider(entry, how === 'closed');
   }
   const { request } = part;
-  if (!request) return;
-  request.heardAt ??= wall;
-  // The engine drops it when chain time is up. While the town does not answer, chain time stands still here, but the
-  // chain never runs slower than the clock on the wall.
-  if (wall - request.heardAt >= clockMs('acceptTimeout')) part.request = null;
+  if (request) {
+    request.heardAt = Math.min(request.heardAt ?? wall, wall);
+    // The engine drops it when chain time is up. While the town does not answer, chain time stands still here.
+    if (wall - request.heardAt >= clockMs('acceptTimeout')) part.request = null;
+  }
+  return JSON.stringify([drives, part.request]) !== before;
 }
+
+/** The same for somebody who is signed out. Nobody can answer a request then. */
+export function forgetAway(part: Part, wall: number): boolean {
+  const asked = part.request !== null;
+  part.request = null;
+  return forgetRiders(part, { time: part.time, wall, lost: true }) || asked;
+}
+
+/** Whether time alone can still make this part forget something. */
+export const willForget = ({ entries, request }: Part): boolean => request !== null || entries.some((e) => {
+  const chain = e.side === 'driver' && chainRide(e);
+  return chain && !isOver(chain);
+});

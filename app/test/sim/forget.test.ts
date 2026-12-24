@@ -5,8 +5,8 @@ import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { forgetRider, withoutRiders } from '../../src/adapters/sim/forget';
 import { backupKey } from '../../src/adapters/sim/storage';
 import { putAway, takeOut } from '../../src/adapters/sim/accounts';
-import type { Entry, World } from '../../src/adapters/sim/world';
-import type { SimServices } from '../../src/adapters/sim';
+import { freshPart, type Entry, type World } from '../../src/adapters/sim/world';
+import { cleanPractice, type SimServices } from '../../src/adapters/sim';
 import { BEA, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, open, pass, reach, reload, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
 // After a ride the driver's phone keeps no name of the rider, no place and no way, whatever page asks and wherever it is saved.
@@ -409,6 +409,59 @@ describe('what earlier versions have saved', () => {
     const once = structuredClone(entry);
     forgetRider(entry);
     expect(entry).toEqual(once);
+  });
+
+  it('is erased while the app is in the other mode', async () => {
+    const { world, ride, storage } = await oldWorld();
+    const { s: _s, storage: other, ride: going } = await drive('on_the_way');
+    await _s.saved();
+    _s.stop();
+    storage.data.set(STORAGE_KEY, JSON.stringify(world));
+    storage.data.set(backupKey(STORAGE_KEY), JSON.stringify([JSON.stringify(world)]));
+    await cleanPractice(storage, Date.now());
+    expect(tells(JSON.stringify(drives(storage)) + storage.data.get(backupKey(STORAGE_KEY))!, secretsOf(ride))).toEqual([]);
+    expect(savedWorld(storage)).toMatchObject({ signedIn: world.signedIn, stamp: world.stamp, me: { firstName: 'Ana' } });
+
+    await cleanPractice(other, Date.now()); // under way: it stays, until its clocks are over
+    expect(tells(JSON.stringify(drives(other)), secretsOf(going)).length).toBeGreaterThan(5);
+    const under = other.data.get(STORAGE_KEY)!;
+    await cleanPractice(other, Date.now() + 3 * HOUR);
+    expect(tells(JSON.stringify(drives(other)), secretsOf(going))).toEqual([]);
+
+    const away = JSON.parse(under) as World; // the same for somebody who is signed out
+    putAway(away, Date.now());
+    other.data.set(STORAGE_KEY, JSON.stringify(away));
+    const hersNow = () => JSON.stringify(savedWorld(other).accounts[0]!.part!.entries.filter((e) => e.side === 'driver'));
+    await cleanPractice(other, Date.now());
+    expect(tells(hersNow(), secretsOf(going)).length).toBeGreaterThan(5);
+    await cleanPractice(other, Date.now() + 3 * HOUR);
+    expect(tells(hersNow(), secretsOf(going))).toEqual([]);
+
+    // Somebody else has used the phone since: her drives are in her part, and one part cannot be read.
+    const [me] = world.accounts;
+    const { version, stamp, accounts, signedIn, code, waits, last, unclaimed, ...part } = structuredClone(world);
+    const broken = { ...me!, id: 'account-broken', known: `${me!.known}x`, part: { ...structuredClone(part), entries: [...part.entries, 5] } };
+    storage.data.delete(backupKey(STORAGE_KEY));
+    storage.data.set(STORAGE_KEY, JSON.stringify({ ...world, ...freshPart(Date.now()), signedIn: null, accounts: [{ ...me!, part }, broken] }));
+    await cleanPractice(storage, Date.now());
+    const [hers, bad] = savedWorld(storage).accounts;
+    expect(hers!.part!.entries.some((e) => e.side === 'driver')).toBe(true);
+    expect(tells(JSON.stringify(hers!.part!.entries), secretsOf(ride))).toEqual([]);
+    expect(bad!.part).toBeNull();
+    const aside = storage.data.get(backupKey(STORAGE_KEY))!;
+    expect(aside).toContain('account-broken');
+    expect(tells(aside, secretsOf(ride))).toEqual([]);
+
+    const half = JSON.stringify(world).slice(0, -3);
+    storage.data.set(STORAGE_KEY, half);
+    await cleanPractice(storage, Date.now());
+    expect(tells(storage.data.get(STORAGE_KEY)!, secretsOf(ride))).toEqual([]);
+
+    storage.data.set(STORAGE_KEY, JSON.stringify(world));
+    let looks = 0;
+    const busy = { ...storage, getItem: async (key: string) => ((looks += key === STORAGE_KEY ? 1 : 0) > 1 && key === STORAGE_KEY ? 'newer' : storage.getItem(key)) };
+    await cleanPractice(busy, Date.now());
+    expect(storage.data.get(STORAGE_KEY)).toBe(JSON.stringify(world)); // another tab has saved meanwhile: nothing is written over it
   });
 
   it('two people on one phone: the second never finds the first one’s riders', async () => {

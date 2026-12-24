@@ -2,12 +2,14 @@ import type { Locator, Places, Router, Services } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
 import { createStandInWallets, testKeyOf } from '../wallet/standIn';
 import { createAccount, createPractice, createReviewDesk } from './desks';
-import { openEngine } from './engine';
+import { STORAGE_KEY, openEngine } from './engine';
+import { forgetAway } from './forget';
 import { createMoney } from './money';
 import { createDriverDesk, createNetwork } from './network';
 import { createSignIn } from './signIn';
 import type { Script } from './sim';
-import { readSaved, type KeyValueStorage, type WatchStorage } from './storage';
+import { readWorld } from './readWorld';
+import { cleanSaved, readSaved, type KeyValueStorage, type WatchStorage } from './storage';
 import { createRoads } from './trips';
 import { createChance } from './chance';
 
@@ -33,6 +35,16 @@ export type SimServices = Services & {
   stop(): void; // no more timers and no more saving
   saved(): Promise<void>; // everything so far is in storage
 };
+
+/** Erases riders from what practice mode has saved, while the app is in the other mode. */
+export const cleanPractice = (storage: KeyValueStorage, realNow: number): Promise<void> => cleanSaved(storage, STORAGE_KEY, (text) => {
+  const known = readWorld(text, realNow);
+  if (!known) return null;
+  const { world } = known;
+  forgetAway(world, realNow, false);
+  for (const part of [...world.accounts.map((a) => a.part), world.unclaimed]) if (part) forgetAway(part, realNow, true);
+  return known;
+});
 
 /**
  * Practice mode: the whole ride network, played on this phone. Signing in proves nothing about who somebody is. No real cars, people or money.

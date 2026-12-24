@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Needs } from '@blockassist/core';
 import { areaOf } from '../../src/adapters/geo/areas';
 import { addressBytes, u64 } from '../../src/adapters/town/chain/bytes';
 import { toUnits } from '../../src/adapters/town/chain/rides';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
-import { forgetRiders } from '../../src/adapters/town/forget';
+import { cleanTown } from '../../src/adapters/town';
+import { forgetAway, forgetRiders } from '../../src/adapters/town/forget';
 import { createLink } from '../../src/adapters/town/link';
-import type { Entry, World } from '../../src/adapters/town/world';
+import { putAway, type Entry, type World } from '../../src/adapters/town/world';
 import type { TownServices } from '../../src/adapters/town';
 import { backupKey } from '../../src/adapters/sim/storage';
 import { memoryStorage } from '../sim/helpers';
@@ -130,16 +131,294 @@ describe('what a driver’s phone forgets with the programs', () => {
     await nothingLeft(s, id, told);
   });
 
-  it('and a yes that never arrived, once the time for it is over', async () => {
+  it('and a yes that was never sent, once the time for it is over', async () => {
+    const { s, id, told } = await offered();
+    town.lose = (call) => (call === 'blockhash' ? 'question' : null);
+    await expect(s.driver.acceptOffer(id)).rejects.toMatchObject({ code: 'no_answer' });
+    expect(driven()).toHaveLength(1);
+    town.pass(6 * 60);
+    await until(() => saved().entries[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
+  it('but not while nobody knows whether a yes has arrived, whatever time the town says it is', async () => {
     const { s, id, told } = await offered();
     town.lose = (call) => (call === 'send' ? 'question' : null);
     await expect(s.driver.acceptOffer(id)).rejects.toMatchObject({ code: 'not_known_yet' });
-    expect(driven()).toHaveLength(1);
-    ahead = 4 * MINUTE;
+    ahead = 4 * MINUTE; // too old to be sent again
     town.pass(6 * 60);
     await until(() => !saved().entries[0]!.intent);
+    await s.saved();
+    expect(JSON.stringify(driven())).toContain(told.salt);
+    town.lose = () => null;
+    town.move(id, 'on_the_way', told.terms.driver, { acceptedAt: seconds() }); // it had arrived after all
+    await until(() => s.network.ride(id)?.state === 'on_the_way');
+    expect(s.network.ride(id)).toMatchObject({ rider: { firstName: 'Rosa' }, pickup: { name: told.terms.pickup.name } });
+    expect(s.town.trouble()).toBeNull();
+  });
+
+  it('nor while the yes is being signed', async () => {
+    const { id } = await offered();
+    const world = saved();
+    const entry = { ...world.request!, intent: { call: { call: 'accept_ride' as const }, stateBefore: 'booked', message: null, signature: null, decidedAt: Date.now(), sentAt: Date.now() } };
+    const asked = { ...world, request: null, entries: [entry] };
+    forgetRiders(asked, { time: Infinity, wall: Date.now(), lost: false });
+    expect([asked.entries[0]!.id, asked.entries[0]!.rider.firstName]).toEqual([id, 'Rosa']);
+    forgetRiders({ ...asked, entries: [Object.assign(entry, { intent: null })] }, { time: Infinity, wall: Date.now(), lost: false });
+    expect(entry.rider.firstName).toBe('');
+  });
+
+  it('and a yes that never arrived, when the chain says that the request is closed', async () => {
+    const { s, id, told } = await offered();
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    await expect(s.driver.acceptOffer(id)).rejects.toMatchObject({ code: 'not_known_yet' });
+    ahead = 4 * MINUTE;
+    town.settle(id, 'cancelled', 'cancel', town.rider);
     await until(() => saved().entries[0]!.forgotten);
     await nothingLeft(s, id, told);
+  });
+
+  it('a request that comes after the person has stopped is not even saved', async () => {
+    const { s } = await offered();
+    await s.driver.setOnline(false);
+    const late = town.request();
+    town.say(late.ride, { what: 'request', request: late.told });
+    await until(() => saved().after >= town.items.at(-1)!.n);
+    await nothingLeft(s, late.ride, late.told);
+  });
+
+  it('what was read out and the way of the car go too, and a trip on hold that has ended on the chain', async () => {
+    const { s, id } = await driving('in_trip');
+    town.say(id, { what: 'digits', digits: '4711' });
+    town.say(id, { what: 'drives', to: 'dropoff', drive: { startAt: 1_800_000_000_000, driveMs: 60_000, holdShare: 0, holdMs: 0, stopShare: 1 } });
+    await until(() => driven()[0]?.heard && driven()[0]?.drive);
+    const full = structuredClone(saved());
+    await s.network.act(id, { type: 'end', by: 'driver' });
+    await s.saved();
+    const [entry] = driven();
+    expect([entry!.heard, entry!.drive, entry!.salt]).toEqual([null, null, '']);
+
+    Object.assign(full.entries[0]!, { unsafeAt: 1, unsafeFrom: 'in_trip', endedHere: null });
+    const when = { time: 0, wall: Date.now(), lost: false };
+    forgetRiders(full, when);
+    expect(full.entries[0]!.rider.firstName).toBe('Rosa'); // somebody is still in the car
+    full.entries[0]!.account = entry!.account; // the rider has ended the trip
+    forgetRiders(full, when);
+    expect(full.entries[0]!.rider.firstName).toBe('');
+  });
+});
+
+describe('without a town to ask, or signed out', () => {
+  const HOUR = 60 * MINUTE;
+  /** By ride-rules.json: two hours to the pickup, two hours there, and twelve in the car. */
+  const LAST = { on_the_way: 16, in_trip: 12 } as const;
+  const tellsOf = (told: Asked, where: unknown): string[] => secretsOf(told).filter((secret) => JSON.stringify(where).includes(secret));
+  const partOf = () => saved().accounts[0]!.part!;
+
+  it('a request goes with signing out, also one that an earlier version has left there', async () => {
+    const { s, told } = await offered();
+    await s.saved();
+    const { request } = saved();
+    expect(tellsOf(told, request)).not.toEqual([]);
+    await s.signIn.signOut();
+    await s.saved();
+    expect(partOf().request).toBeNull();
+    s.stop();
+    const world = saved();
+    const signedIn = Object.assign(structuredClone(world), { signedIn: world.accounts[0]!.id, request });
+    putAway(signedIn);
+    expect([signedIn.request, signedIn.accounts[0]!.part!.request]).toEqual([null, null]);
+    world.accounts[0]!.part!.request = request;
+    storage.data.set(TOWN_KEY, JSON.stringify(world));
+    const again = keep(await openPhone(phone()));
+    await again.saved();
+    expect(partOf().request).toBeNull();
+  });
+
+  it('a ride keeps its pickup until its last possible moment, and then loses it', async () => {
+    for (const state of ['on_the_way', 'in_trip'] as const) {
+      const { s, id, told } = await driving(state);
+      town.lose = () => 'question';
+      await until(() => s.town.trouble() === 'gone');
+      ahead = LAST[state] * HOUR - 5 * MINUTE;
+      await s.account.update({ firstName: 'Ana' }); // any change
+      await s.saved();
+      expect(tellsOf(told, driven()), `${state}: too early`).toHaveLength(secretsOf(told).length);
+      ahead += 6 * MINUTE;
+      await until(() => driven()[0]!.forgotten);
+      await nothingLeft(s, id, told);
+      s.stop();
+      town = createFakeTown();
+      storage = memoryStorage();
+      ahead = 0;
+    }
+  });
+
+  it('and when the app is opened the next day, signed in with no town, or signed out', async () => {
+    for (const out of [false, true]) {
+      const { s, told } = await driving('on_the_way');
+      if (out) await s.signIn.signOut();
+      await s.saved();
+      s.stop();
+      const entries = () => (out ? partOf().entries : saved().entries);
+      expect(tellsOf(told, entries())).not.toEqual([]);
+      town.lose = () => 'question';
+      ahead = 30 * HOUR;
+      const again = keep(await openPhone(phone()));
+      await until(() => entries()[0]!.forgotten);
+      expect(tellsOf(told, entries())).toEqual([]);
+      again.stop();
+      town = createFakeTown();
+      storage = memoryStorage();
+      ahead = 0;
+    }
+  });
+
+  it('and while the app stays open with nobody signed in', async () => {
+    const { s, told } = await driving('on_the_way');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await s.signIn.signOut();
+      ahead = 30 * HOUR;
+      await vi.advanceTimersByTimeAsync(61_000);
+      await s.saved();
+      expect(tellsOf(told, [partOf().entries, partOf().request])).toEqual([]); // `desk.at` is the practice home, for everybody
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the town is asked first: a phone whose clock jumps ahead does not lose a ride that is under way', async () => {
+    const { s, id, told } = await driving('on_the_way');
+    ahead = 40 * HOUR;
+    await s.account.update({ firstName: 'Ana' });
+    expect(s.network.ride(id)!.rider.firstName).toBe('Rosa');
+    await s.saved();
+    s.stop();
+    ahead = 90 * HOUR;
+    const again = keep(await openPhone(phone()));
+    await until(() => again.money.free() > 0 && town.asked.filter((a) => a.call === 'news').length > 5);
+    expect(again.network.ride(id)).toMatchObject({ state: 'on_the_way', rider: { firstName: 'Rosa' } });
+    town.lose = () => 'question'; // contact is lost only now, so the hours before do not count
+    await until(() => again.town.trouble() === 'gone');
+    await again.saved();
+    expect(tellsOf(told, driven())).toHaveLength(secretsOf(told).length);
+  });
+
+  it('a clock that was set back starts the wait again, and does not stretch it by the difference', async () => {
+    const { s, id, told } = await driving('in_trip');
+    town.lose = () => 'question';
+    await until(() => s.town.trouble() === 'gone');
+    ahead = -30 * 24 * HOUR;
+    await s.account.update({ firstName: 'Ana' });
+    ahead += 11 * HOUR;
+    await s.account.update({ firstName: 'Ana' });
+    expect(s.network.ride(id)!.rider.firstName).toBe('Rosa');
+    ahead += 2 * HOUR;
+    await until(() => driven()[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
+  it('a request goes in time too, with no town and a clock that was set back', async () => {
+    const { s, id, told } = await offered();
+    town.lose = () => 'question';
+    await until(() => s.town.trouble() === 'gone');
+    ahead = -24 * HOUR;
+    await s.account.update({ firstName: 'Ana' });
+    ahead += 4 * MINUTE;
+    await s.account.update({ firstName: 'Ana' });
+    await s.saved();
+    expect(saved().request).toBeNull();
+    await nothingLeft(s, id, told);
+  });
+
+  it('and a yes that was never sent', async () => {
+    const { s, id, told } = await offered();
+    town.lose = (call) => (call === 'blockhash' ? 'question' : null);
+    await expect(s.driver.acceptOffer(id)).rejects.toMatchObject({ code: 'no_answer' });
+    town.lose = () => 'question';
+    await until(() => s.town.trouble() === 'gone');
+    expect(tellsOf(told, driven())).not.toEqual([]);
+    ahead = 4 * MINUTE;
+    await s.account.update({ firstName: 'Ana' });
+    await until(() => driven()[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
+  it('the wait starts with the last thing the town confirmed, also when its news no longer comes', async () => {
+    const { s, id, told } = await driving('on_the_way');
+    town.lose = (call) => (call === 'news' ? 'question' : null);
+    await until(() => s.town.trouble() === 'gone');
+    ahead = HOUR;
+    await s.network.act(id, { type: 'driver_arrives', by: 'driver' });
+    town.lose = () => 'question';
+    ahead = 14.5 * HOUR; // more than 14 hours after the last news, less than 14 hours after the arrival
+    await s.account.update({ firstName: 'Ana' });
+    await s.saved();
+    expect(tellsOf(told, driven())).toHaveLength(secretsOf(told).length);
+    ahead = 15.1 * HOUR;
+    await until(() => driven()[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
+  it('and all of it while the app is in practice mode', async () => {
+    for (const out of [false, true]) {
+      const { s, told } = await driving('on_the_way');
+      if (out) await s.signIn.signOut();
+      await s.saved();
+      s.stop();
+      const entries = () => (out ? partOf().entries : saved().entries);
+      await cleanTown(storage, Date.now() + 15 * HOUR);
+      expect(tellsOf(told, entries()), 'still possible').not.toEqual([]);
+      const { stamp, signedIn } = saved();
+      await cleanTown(storage, Date.now() + 17 * HOUR);
+      expect(tellsOf(told, entries())).toEqual([]);
+      expect([saved().stamp, saved().signedIn]).toEqual([stamp, signedIn]);
+      town = createFakeTown();
+      storage = memoryStorage();
+    }
+  });
+
+  it('a yes nobody ever confirmed goes after the same time', async () => {
+    const { s, id, told } = await offered();
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    await expect(s.driver.acceptOffer(id)).rejects.toMatchObject({ code: 'not_known_yet' });
+    ahead = 16 * HOUR;
+    await s.account.update({ firstName: 'Ana' });
+    await s.saved();
+    expect(tellsOf(told, driven())).not.toEqual([]);
+    ahead = 17 * HOUR;
+    await until(() => driven()[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
+  it('what the rider wrote goes when nothing can be decided any more, ten days after the drop-off', async () => {
+    const { s, id } = await driving('in_trip');
+    await s.network.act(id, { type: 'end', by: 'driver' });
+    town.say(id, { what: 'problem', kind: 'wrong_place', askedCents: null, words: { en: 'I live at 12 Oak Street', es: 'Vivo en 12 Oak Street' } });
+    await until(() => s.network.ride(id)!.problem);
+    await s.signIn.signOut();
+    await s.saved();
+    s.stop();
+    for (const [days, there] of [[9, true], [10.1, false]] as const) {
+      ahead = days * 24 * HOUR;
+      const again = keep(await openPhone(phone()));
+      await again.saved();
+      expect(JSON.stringify(partOf().entries).includes('12 Oak Street'), `${days} days`).toBe(there);
+      again.stop();
+    }
+  });
+
+  it('a ride that turns out to go on after all can be given up without its pickup', async () => {
+    const { s, id } = await driving('on_the_way');
+    town.lose = () => 'question';
+    await until(() => s.town.trouble() === 'gone');
+    ahead = 17 * HOUR;
+    await until(() => driven()[0]!.forgotten);
+    town.lose = () => null;
+    await until(() => s.town.trouble() === null);
+    expect(s.network.activeRide('driver')).toMatchObject({ id, state: 'on_the_way', rider: { id: '', firstName: '' } });
+    expect((await s.network.act(id, { type: 'cancel', by: 'driver' })).state).toBe('cancelled');
   });
 });
 
@@ -237,13 +516,24 @@ describe('what an earlier version has saved', () => {
     for (const secret of secretsOf(told)) expect(copy).not.toContain(secret);
   });
 
+  it('nor in a copy that an earlier version made', async () => {
+    const { world, told } = await asBefore();
+    storage.data.set(TOWN_KEY, JSON.stringify(world));
+    storage.data.set(backupKey(TOWN_KEY), JSON.stringify([JSON.stringify(world)]));
+    const s = keep(await openPhone(phone()));
+    await s.saved();
+    const copy = storage.data.get(backupKey(TOWN_KEY))!;
+    expect(copy.length).toBeGreaterThan(50);
+    for (const secret of secretsOf(told)) expect(copy).not.toContain(secret);
+  });
+
   it('distances stay exact until the ride is closed, then to a tenth of a mile', async () => {
     const { world } = await asBefore();
     const [entry] = world.entries;
-    forgetRiders(world, 0, 0);
+    forgetRiders(world, { time: 0, wall: 0, lost: false });
     expect([entry!.terms.meters, entry!.route.meters, entry!.quote.meters]).toEqual([4747, 4747, 4747]);
     Object.assign(entry!, { unsafeAt: 1, unsafeFrom: 'ended' });
-    forgetRiders(world, 0, 0);
+    forgetRiders(world, { time: 0, wall: 0, lost: false });
     expect([entry!.terms.meters, entry!.route.meters, entry!.quote.meters]).toEqual([4667, 4667, 4667]);
   });
 
@@ -251,7 +541,8 @@ describe('what an earlier version has saved', () => {
     const { world } = await asBefore();
     const mine = { ...world.entries[0]!, side: 'rider' as const };
     world.entries = [structuredClone(mine)];
-    forgetRiders(world, Infinity, 0);
+    forgetRiders(world, { time: Infinity, wall: 0, lost: false });
+    forgetAway(world, 1e15);
     expect(world.entries).toEqual([mine]);
   });
 });

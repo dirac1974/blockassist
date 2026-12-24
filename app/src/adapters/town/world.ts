@@ -71,6 +71,9 @@ export interface Entry extends Drawn {
   sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
   seen: boolean;
+  /** The driver's phone: when it last knew that the ride stands as `account` says, by the clock on the wall. */
+  readAt?: EpochMs;
+  saidYes?: true; // the driver's yes was signed. It may have arrived, whatever the town says
   heardAt?: EpochMs; // a request: when this phone first had it, by the clock on the wall
   /** The driver's phone, after the ride: rider, places, way, needs and salt are erased; see forget.ts. */
   forgotten?: true;
@@ -152,6 +155,7 @@ export function putAway(world: World): void {
   const account = world.accounts.find((a) => a.id === world.signedIn);
   if (account) {
     world.desk.online = false;
+    world.request = null; // the rider who asked goes with it
     account.part = takeOut(world);
     world.last = account.id;
   }
