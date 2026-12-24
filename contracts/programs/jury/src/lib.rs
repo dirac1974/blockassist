@@ -175,8 +175,10 @@ pub mod jury {
 
     // The operator is done. The draft waits for the approver and cannot change any more.
     // eligibility: SHA-256 of the published statement of who may be a reviewer.
-    pub fn submit_pool(ctx: Context<SubmitPool>, eligibility: [u8; 32]) -> Result<()> {
-        pools::submit_pool(ctx, eligibility)
+    pub fn submit_pool(mut ctx: Context<SubmitPool>, eligibility: [u8; 32]) -> Result<()> {
+        let submitted = pools::submit_pool(&mut ctx, eligibility)?;
+        emit_cpi!(submitted);
+        Ok(())
     }
 
     // content: the hash of the lists, the statement and their number, worked out by the approver from

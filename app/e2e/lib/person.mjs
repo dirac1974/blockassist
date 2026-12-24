@@ -40,6 +40,21 @@ export class Person {
     this.taps += 1;
   }
 
+  /** Presses "Skip ahead", unless this heading is already there: then false. */
+  async skipUnless(heading, skip = 'Skip ahead') {
+    await this.control(skip).or(this.heading(heading)).first().waitFor();
+    this.run.step(`skip ahead to ${heading} on ${this.path()}`);
+    const [source, flags] = heading instanceof RegExp ? [heading.source, heading.flags] : [`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, ''];
+    const pressed = await this.page.evaluate(([words, how, button]) => {
+      const seen = (selector, text) => [...document.querySelectorAll(selector)].findLast((el) => text.test(el.textContent.trim()) && el.checkVisibility());
+      if (seen('[role=heading], h1, h2', new RegExp(words, how))) return false;
+      seen('[role=button], button', new RegExp(`^${button}$`))?.click();
+      return true;
+    }, [source, flags, skip]);
+    if (pressed) this.taps += 1;
+    return pressed;
+  }
+
   /** Taps a button that says it cannot be used yet, to see what it answers. */
   tapUnready(name) { return this.control(name, 'button').click({ force: true }); }
 
@@ -77,7 +92,7 @@ export class Person {
   /** Does something and waits until the page says something else. */
   async changes(act) {
     const before = await this.allText();
-    await act();
+    if (await act() === false) return; // nothing had to be done
     for (const end = Date.now() + 10_000; Date.now() < end;) {
       await this.still();
       const after = await this.allText();
