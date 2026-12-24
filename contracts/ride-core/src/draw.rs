@@ -15,10 +15,14 @@ pub type Sha256 = fn(&[&[u8]]) -> [u8; 32];
 pub const DRAND_GENESIS: i64 = 1_727_521_075;
 pub const DRAND_PERIOD: i64 = 3;
 
+/// Offers are open for 24 hours and votes until the panel's last deadline, by Solana's clock. That
+/// clock can run behind real time, by which the beacons are published. Nobody may see a beacon while
+/// offers or votes are still open, so each draw waits this much longer.
+const CLOCK_MARGIN: i64 = 60 * 60;
 /// The first panel is drawn from the first beacon this long after the dispute was opened.
-pub const FIRST_DRAW_AFTER: i64 = 24 * 60 * 60;
+pub const FIRST_DRAW_AFTER: i64 = crate::clocks::AGREE_WINDOW + CLOCK_MARGIN;
 /// The second one from the first beacon this long after the first panel's last deadline.
-pub const REDRAW_AFTER: i64 = 10 * 60;
+pub const REDRAW_AFTER: i64 = CLOCK_MARGIN;
 
 /// Invited per list, two for every seat.
 pub const INVITES_PER_LIST: usize = 5;

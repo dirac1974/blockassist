@@ -5,9 +5,9 @@
     "accept": "Whether a 64-bit number x may be used for a list of n people. The others would favour the start of the list.",
     "draws": "Positions in the riders' and drivers' lists, in the order drawn. Barred positions are skipped. Fewer than five only if too few people are left.",
     "seats": "`claimed`: invites that were accepted, 0..4 riders and 5..9 drivers in the order drawn. `seats`: who sits, by seat.",
-    "panel": "One dispute with three real beacons: the first draw 24 h after it; the redraw if the first draw lands at that second; and the last beacon a redraw can use, 101 h after the dispute."
+    "panel": "One dispute with three real beacons: the first draw 25 h after it; the redraw if the first draw lands at that second; and the last beacon a redraw can use, 101 h after the dispute."
   },
-  "limits": { "firstDrawAfter": 86400, "redrawAfter": 600, "invitesPerList": 5, "minList": 20, "publicBeforeBooking": 259200 },
+  "limits": { "firstDrawAfter": 90000, "redrawAfter": 3600, "invitesPerList": 5, "minList": 20, "publicBeforeBooking": 259200 },
   "rounds": [
     { "time": 0, "round": 1 },
     { "time": 1727521075, "round": 1 },
@@ -137,21 +137,21 @@
     { "claimed": [], "fifthSide": "driver", "seats": [] }
   ],
   "panel": {
-    "disputedAt": 1795913599,
+    "disputedAt": 1795909999,
     "first": {
       "time": 1795999999,
       "round": "22826309",
       "signature": "0b2a2bb9f496e663b9e10ca71c7af982ba4225c16741206b68888b70a920f35d07da581b2e5a4f061de687d421197f46b4e8a56c9626e7bab8e0396cd90e9acb"
     },
     "redraw": {
-      "time": 1796238199,
-      "round": "22905709",
-      "signature": "0fcfa934cb381e75ec33920a875e9f907d55a8a59dbb96b55a814aef28a8f3100d03d6796d882941cba8365c9e262fc8dbf780b2b2e1ae8b84e5f3aefea22cde"
+      "time": 1796241199,
+      "round": "22906709",
+      "signature": "1a2e26598e67a22288657fdd47b96951d2a7053c00a0f9982d53d6582b03ae531f60bf2ea8378a2373d9c7ec002a9b23a8d8fa6d78905718a6b685286cfd835b"
     },
     "last": {
-      "time": 1796277199,
-      "round": "22918709",
-      "signature": "14150ae38f517cb4ed1007b25f45580c35cb2da91bbd41688b06ade311ccfaa3232892f047b68c65612c0cba0f5a733eb2103f7d58b898eb6557a8ea4d8ab890"
+      "time": 1796273599,
+      "round": "22917509",
+      "signature": "21b0ee6b1b7e7034faaa1ed0484e6a06c87df29c2b4de1b2198a2efa3ad6b4a801874f568cb1d5d57bc0449cb6ef78de63d7006b14f3194adc87720db6778698"
     }
   }
 }
