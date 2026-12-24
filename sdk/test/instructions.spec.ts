@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BN } from '@coral-xyz/anchor';
-import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
+import { Keypair, PublicKey, Transaction, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
 import * as sdk from '../src/index.js';
 import { compiledIdl, type ProgramName } from '../src/programs.js';
@@ -24,9 +24,15 @@ const collateral = sdk.collateralPda(ids, assistant);
 const listing = sdk.listingPda(ids, listingId, assistant);
 // The customer rides, the assistant drives.
 const ride = sdk.ridePda(ids, customer, orderId);
-const reviewers = [k(), k(), k(), k(), k()];
+const reviewer = k();
+// In the order the program wants them.
+const listed = [1, 2, 3].map((n) => new PublicKey(new Uint8Array(32).fill(n)));
 const disputedAt = 1_700_000_000n;
-const dispute = { ride, disputedAt };
+const panel = { ride, disputedAt, round: 0 };
+const redraw = { ride, disputedAt, round: 1 };
+const epoch = 3n;
+const u64 = (n: bigint) => Buffer.from(new BigUint64Array([n]).buffer);
+const signature = new Uint8Array(64).fill(6);
 const disputedAtBytes = Buffer.alloc(8);
 disputedAtBytes.writeBigInt64LE(disputedAt);
 
@@ -45,6 +51,10 @@ const fields: Record<string, Uint8Array> = {
   'collateral.usdcMint': usdcMint.toBytes(),
   'panel.ride': ride.toBytes(),
   'panel.disputedAt': disputedAtBytes,
+  'panel.round': Uint8Array.of(0),
+  'pool.epoch': u64(epoch),
+  'config.poolsPosted': u64(epoch),
+  'claims.reviewer': reviewer.toBytes(),
   'ride.disputedAt': disputedAtBytes,
   'ride.rider': customer.toBytes(),
   'ride.rideId': orderId,
@@ -174,12 +184,36 @@ const cases: Case[] = [
   { program: 'jury', name: 'acceptOperator', build: () => sdk.acceptOperatorIx(ids, { newOperator: cranker }), args: {} },
   { program: 'jury', name: 'proposeAdmin', build: () => sdk.proposeAdminIx('jury', ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
   { program: 'jury', name: 'acceptAdmin', build: () => sdk.acceptAdminIx('jury', ids, { newAdmin: cranker }), args: {} },
-  { program: 'jury', name: 'openPanel', build: () => sdk.openPanelIx(ids, { payer: cranker, operator: mediator, ...dispute, reviewers }), args: { reviewers } },
-  { program: 'jury', name: 'redrawPanel', build: () => sdk.redrawPanelIx(ids, { operator: mediator, ...dispute, reviewers }), args: { reviewers } },
-  { program: 'jury', name: 'commitVote', build: () => sdk.commitVoteIx(ids, { reviewer: reviewers[0], ...dispute, commitment: hash }), args: { commitment: hash } },
-  { program: 'jury', name: 'openVote', build: () => sdk.openVoteIx(ids, { signer: cranker, ...dispute, seat: 2, vote: 4, salt: hash }), args: { seat: 2, vote: 4, salt: hash } },
-  { program: 'jury', name: 'finalizePanel', build: () => sdk.finalizePanelIx(ids, { signer: cranker, ...dispute }), args: {} },
-  { program: 'jury', name: 'closePanel', build: () => sdk.closePanelIx(ids, { signer: cranker, ...dispute, payer: admin }), args: {} },
+  { program: 'jury', name: 'startPool', build: () => sdk.startPoolIx(ids, { payer: cranker, operator: mediator, epoch }), args: {} },
+  {
+    program: 'jury',
+    name: 'addToPool',
+    build: () => sdk.addToPoolIxs(ids, { payer: cranker, operator: mediator, epoch, riders: [listed[2], listed[0], listed[1]], drivers: [] })[0],
+    args: { list: { riders: {} }, keys: listed },
+  },
+  { program: 'jury', name: 'postPool', build: () => sdk.postPoolIx(ids, { operator: mediator, epoch }), args: {} },
+  { program: 'jury', name: 'closePool', build: () => sdk.closePoolIx(ids, { signer: cranker, epoch, payer: admin }), args: {} },
+  { program: 'jury', name: 'closePool', build: () => sdk.closePoolIx(ids, { signer: mediator, epoch, payer: admin, draft: true }), args: {} },
+  {
+    program: 'jury',
+    name: 'drawPanel',
+    build: () => sdk.drawPanelIx(ids, { payer: cranker, ...panel, signature, pool: epoch, nextPool: null }),
+    args: { round: 0, signature },
+  },
+  {
+    program: 'jury',
+    name: 'drawPanel',
+    build: () => sdk.drawPanelIx(ids, { payer: cranker, ...redraw, signature, pool: epoch, nextPool: 4n }),
+    args: { round: 1, signature },
+  },
+  { program: 'jury', name: 'claimSeat', build: () => sdk.claimSeatIx(ids, { payer: cranker, reviewer, ...panel }), args: {} },
+  { program: 'jury', name: 'seatPanel', build: () => sdk.seatPanelIx(ids, { signer: cranker, ...panel }), args: {} },
+  { program: 'jury', name: 'releaseClaim', build: () => sdk.releaseClaimIx(ids, { signer: cranker, reviewer, ...panel }), args: {} },
+  { program: 'jury', name: 'closeClaims', build: () => sdk.closeClaimsIx(ids, { signer: cranker, reviewer, payer: admin }), args: {} },
+  { program: 'jury', name: 'commitVote', build: () => sdk.commitVoteIx(ids, { reviewer, ...panel, commitment: hash }), args: { commitment: hash } },
+  { program: 'jury', name: 'openVote', build: () => sdk.openVoteIx(ids, { signer: cranker, ...panel, seat: 2, vote: 4, salt: hash }), args: { seat: 2, vote: 4, salt: hash } },
+  { program: 'jury', name: 'finalizePanel', build: () => sdk.finalizePanelIx(ids, { signer: cranker, ...panel }), args: {} },
+  { program: 'jury', name: 'closePanel', build: () => sdk.closePanelIx(ids, { signer: cranker, ...panel, payer: admin }), args: {} },
   // admin
   ...(['escrow', 'marketplace', 'collateral', 'dispute', 'rides'] as const).flatMap((program): Case[] => [
     { program, name: 'proposeAdmin', build: () => sdk.proposeAdminIx(program, ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
@@ -318,16 +352,41 @@ describe('instruction builders', () => {
     const example = { ...ids, jury: new PublicKey(vectors.juryProgram) };
     expect(vectors.cases).toHaveLength(3);
     for (const c of vectors.cases) {
-      const panel = { ride: new PublicKey(c.ride), disputedAt: BigInt(c.disputedAt) };
+      const panel = { ride: new PublicKey(c.ride), disputedAt: BigInt(c.disputedAt), round: c.round };
       expect(sdk.panelPda(example, panel).toBase58()).toBe(c.panel);
       const salt = Buffer.from(c.salt, 'hex');
-      const bytes = sdk.voteCommitmentBytes(example, { ...panel, round: c.round, reviewer: new PublicKey(c.reviewer), vote: c.vote, salt });
+      const bytes = sdk.voteCommitmentBytes(example, { ...panel, reviewer: new PublicKey(c.reviewer), vote: c.vote, salt });
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(c.commitment);
     }
   });
 
-  it('a panel has five reviewers', () => {
-    expect(() => sdk.openPanelIx(ids, { payer: cranker, operator: mediator, ...dispute, reviewers: reviewers.slice(1) })).toThrow(/5 reviewers/);
+  it('a draw names the panel of the round before and the lists that came later', () => {
+    const accounts = (compiledIdl('jury').idl.instructions.find((i) => i.name === 'drawPanel')!.accounts as IdlAccount[]).map((a) => a.name);
+    const at = (ix: TransactionInstruction, name: string) => ix.keys[accounts.indexOf(name)].pubkey.toBase58();
+    const input = { payer: cranker, signature, pool: epoch };
+    const first = sdk.drawPanelIx(ids, { ...input, ...panel, nextPool: null });
+    // An account that is left out is passed as the program's own address.
+    for (const name of ['nextPool', 'previous']) expect(at(first, name)).toBe(ids.jury.toBase58());
+    const second = sdk.drawPanelIx(ids, { ...input, ...redraw, nextPool: 4n });
+    expect(at(second, 'previous')).toBe(sdk.panelPda(ids, panel).toBase58());
+    expect(at(second, 'pool')).toBe(sdk.poolPda(ids, 3n).toBase58());
+    expect(at(second, 'nextPool')).toBe(sdk.poolPda(ids, 4n).toBase58());
+    expect(() => sdk.drawPanelIx(ids, { ...input, ...panel, nextPool: null, signature: hash })).toThrow(/64 bytes/);
+  });
+
+  it('lists are split into transactions that fit, riders first, and refuse repeats', () => {
+    const people = Array.from({ length: sdk.POOL_KEYS_PER_IX + 1 }, k);
+    const input = { payer: cranker, operator: mediator, epoch, riders: people, drivers: people };
+    const ixs = sdk.addToPoolIxs(ids, input);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const calls = ixs.map((ix) => compiledIdl('jury').coder.instruction.decode(ix.data)!.data as any);
+    expect(calls.map((c) => [Object.keys(c.list)[0], c.keys.length])).toEqual([['riders', 20], ['riders', 1], ['drivers', 20], ['drivers', 1]]);
+    const sorted = people.map((key) => Buffer.from(key.toBytes()).toString('hex')).sort();
+    expect([...calls[0].keys, ...calls[1].keys].map((key: PublicKey) => Buffer.from(key.toBytes()).toString('hex'))).toEqual(sorted);
+    const tx = new Transaction({ feePayer: cranker, blockhash: PublicKey.default.toBase58(), lastValidBlockHeight: 0 }).add(ixs[0]);
+    // 1,232 bytes at most, two signatures included.
+    expect(tx.serializeMessage().length + 1 + 2 * 64).toBeLessThanOrEqual(1_232);
+    expect(() => sdk.addToPoolIxs(ids, { ...input, drivers: [people[0], people[0]] })).toThrow(/listed twice/);
   });
 
   it('payOut pays the ATA of the named side, or another account it names', () => {

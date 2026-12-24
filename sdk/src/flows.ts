@@ -1,5 +1,6 @@
 import { createAssociatedTokenAccountIdempotentInstruction } from '@solana/spl-token';
 import {
+  ComputeBudgetProgram,
   Connection,
   PublicKey,
   Transaction,
@@ -17,18 +18,22 @@ import {
   fetchDisputeConfig,
   fetchEscrow,
   fetchEscrowConfig,
+  fetchJuryConfig,
   fetchListing,
   fetchMarketplaceConfig,
   fetchPanel,
+  fetchPool,
   fetchRide,
   fetchRidesConfig,
   type CaseAccount,
   type EscrowAccount,
   type PanelAccount,
+  type PoolAccount,
   type RideAccount,
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
-import { DEFAULT_LISTING_DURATION_SECS, MIN_BOND_USDC_BASE } from './constants.js';
+import { DEFAULT_LISTING_DURATION_SECS, DRAW_COMPUTE_UNITS, MIN_BOND_USDC_BASE } from './constants.js';
+import { firstDrawBeacon, wasPublicBeforeBooking } from './draw.js';
 import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
 import { casePda, collateralPda, escrowPda, escrowVault, listingPda, panelPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
@@ -343,10 +348,56 @@ export class BlockAssistClient {
     return r;
   }
 
-  // The panel of the ride's current or last dispute; null if none was seated or its rent was returned.
+  // The latest panel of the ride's current or last dispute; null if none was drawn or its rent was
+  // returned.
   async getPanel(ride: PublicKey): Promise<PanelAccount | null> {
     const { disputedAt } = await this.getRide(ride);
-    return fetchPanel(this.connection, this.ids, panelPda(this.ids, { ride, disputedAt }), this.commitment);
+    const at = (round: number) => fetchPanel(this.connection, this.ids, panelPda(this.ids, { ride, disputedAt, round }), this.commitment);
+    return (await at(1)) ?? (await at(0));
+  }
+
+  // The lists a ride booked at bookedAt uses: the newest ones that were public 72 hours before. null
+  // means that no panel is possible, and that the 7-day fallback would decide a dispute.
+  async getPoolFor(bookedAt: bigint): Promise<PoolAccount | null> {
+    const config = await fetchJuryConfig(this.connection, this.ids, this.commitment);
+    if (!config) return null;
+    for (let epoch = config.poolsPosted - 1n; epoch >= config.oldestPool; epoch--) {
+      const pool = await fetchPool(this.connection, this.ids, epoch, this.commitment);
+      if (pool?.postedAt && wasPublicBeforeBooking(pool.postedAt, bookedAt)) return pool;
+    }
+    return null;
+  }
+
+  // Number of the drand beacon that decides the next draw for this ride. Fetch its signature from any
+  // evmnet relay once it is out; the program checks it, so the relay need not be trusted.
+  async getDrawBeacon(ride: PublicKey): Promise<{ round: number; beacon: bigint }> {
+    const { disputedAt } = await this.getRide(ride);
+    const panel = await this.getPanel(ride);
+    if (!panel) return { round: 0, beacon: firstDrawBeacon(disputedAt) };
+    if (panel.redrawBeacon === null) throw new Error('the panel was already drawn again once');
+    return { round: 1, beacon: panel.redrawBeacon };
+  }
+
+  // Anyone can send this; the caller has no say in who is drawn.
+  async drawPanel(p: { payer: PublicKey; ride: PublicKey; round: number; signature: Uint8Array }): Promise<FlowResult<{ panel: PublicKey }>> {
+    const { bookedAt, disputedAt } = await this.getRide(p.ride);
+    const [pool, config] = [await this.getPoolFor(bookedAt), await fetchJuryConfig(this.connection, this.ids, this.commitment)];
+    if (!pool || !config) throw new Error('no lists were public 72 hours before this ride was booked');
+    const next = pool.epoch + 1n;
+    const ref = { ride: p.ride, disputedAt, round: p.round };
+    return {
+      panel: panelPda(this.ids, ref),
+      instructions: [
+        ComputeBudgetProgram.setComputeUnitLimit({ units: DRAW_COMPUTE_UNITS }),
+        ix.drawPanelIx(this.ids, {
+          ...ref,
+          payer: p.payer,
+          signature: p.signature,
+          pool: pool.epoch,
+          nextPool: next < config.poolsPosted ? next : null,
+        }),
+      ],
+    };
   }
 
   // payer (rent only) and rider (fare) both sign; they may be the same key.

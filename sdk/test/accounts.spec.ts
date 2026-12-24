@@ -3,6 +3,7 @@ import { Keypair, PublicKey } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
 import {
   decodeCase,
+  decodeClaims,
   decodeCollateral,
   decodeEscrow,
   decodeDisputeConfig,
@@ -11,6 +12,7 @@ import {
   decodeJuryConfig,
   decodeMarketplaceConfig,
   decodePanel,
+  decodePool,
   decodeRide,
   decodeRidesConfig,
   ESCROW_STATUS_ORDER,
@@ -143,41 +145,84 @@ describe('account decoders (hand-built Borsh buffers)', () => {
     expect(decodeRide(ride(0, [none, none, none])).highestDriverOffer).toBeNull();
   });
 
-  it('Panel: votes not cast or not opened are null', () => {
+  it('Panel: what has not happened yet is null', () => {
     const [ride, payer] = [key(), key()];
-    const reviewers = [key(), key(), key(), key(), key()];
-    const data = Buffer.concat([
-      disc('Panel'),
-      ride.toBuffer(),
-      i64(100n),
-      payer.toBuffer(),
-      Buffer.from([1]),
-      ...reviewers.map((r) => r.toBuffer()),
-      ...[7, 8, 9, 0, 0].map(fill),
-      Buffer.from([0, 5, 255, 255, 255]),
-      i64(200n),
-      i64(300n),
-      Buffer.from([252]),
-    ]);
-    expect(decodePanel(data)).toEqual({
+    const invited = Array.from({ length: 9 }, key);
+    const none = Buffer.alloc(32);
+    const encode = (round: number, redrawBeacon: bigint) =>
+      Buffer.concat([
+        disc('Panel'),
+        ride.toBuffer(),
+        i64(100n),
+        Buffer.from([round]),
+        payer.toBuffer(),
+        u64(3n),
+        u64(22_826_309n),
+        u64(redrawBeacon),
+        ...invited.map((r) => r.toBuffer()),
+        none,
+        Buffer.from([1, 1, 0, 0, 0, 1, 0, 0, 0, 0]),
+        Buffer.from([1]),
+        ...[0, 1, 5].map((i) => invited[i].toBuffer()),
+        none,
+        none,
+        ...[7, 8, 9, 0, 0].map(fill),
+        Buffer.from([0, 5, 255, 255, 255]),
+        i64(200n),
+        i64(300n),
+        i64(400n),
+        Buffer.from([252]),
+      ]);
+    const panel = {
       ride,
       disputedAt: 100n,
+      round: 0,
       payer,
-      round: 1,
-      reviewers,
+      pool: 3n,
+      beacon: 22_826_309n,
+      redrawBeacon: 22_905_709n,
+      invited: [...invited, null],
+      claimed: [true, true, false, false, false, true, false, false, false, false],
+      fifthSeat: 'rider',
+      reviewers: [invited[0], invited[1], invited[5], null, null],
       commitments: [...[7, 8, 9].map((n) => Uint8Array.from(fill(n))), null, null],
       votes: [0, 5, null, null, null],
-      commitDeadline: 200n,
-      openingDeadline: 300n,
+      claimDeadline: 200n,
+      commitDeadline: 300n,
+      openingDeadline: 400n,
       bump: 252,
-    });
+    };
+    expect(decodePanel(encode(0, 22_905_709n))).toEqual(panel);
+    expect(decodePanel(encode(1, 0n))).toEqual({ ...panel, round: 1, redrawBeacon: null });
+  });
+
+  it('Pool: the lists follow the header', () => {
+    const [payer, a, b, c] = [key(), key(), key(), key()];
+    const encode = (postedAt: bigint) => {
+      const counts = Buffer.alloc(8);
+      counts.writeUInt32LE(2, 0);
+      counts.writeUInt32LE(1, 4);
+      const header = [disc('Pool'), u64(4n), payer.toBuffer(), counts, i64(postedAt), Buffer.from([251])];
+      return Buffer.concat([...header, ...[a, b, c].map((k) => k.toBuffer())]);
+    };
+    const pool = { epoch: 4n, payer, postedAt: 900n, riders: [a, b], drivers: [c], bump: 251 };
+    expect(decodePool(encode(900n))).toEqual(pool);
+    expect(decodePool(encode(0n))).toEqual({ ...pool, postedAt: null });
+  });
+
+  it('Claims: free entries are left out', () => {
+    const [reviewer, payer, panel] = [key(), key(), key()];
+    const free = Buffer.alloc(48);
+    const claim = Buffer.concat([panel.toBuffer(), i64(10n), i64(20n)]);
+    const data = Buffer.concat([disc('Claims'), reviewer.toBuffer(), payer.toBuffer(), free, claim, free, free, Buffer.from([250])]);
+    expect(decodeClaims(data)).toEqual({ reviewer, payer, latest: [{ panel, claimedAt: 10n, busyUntil: 20n }], bump: 250 });
   });
 
   it('JuryConfig', () => {
     const [admin, operator, pendingOperator] = [key(), key(), key()];
     const encode = (pending: Buffer) =>
-      Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), pending, Buffer.from([249])]);
-    const none = { admin, pendingAdmin: null, operator, pendingOperator: null, bump: 249 };
+      Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), pending, u64(7n), u64(2n), Buffer.from([249])]);
+    const none = { admin, pendingAdmin: null, operator, pendingOperator: null, poolsPosted: 7n, oldestPool: 2n, bump: 249 };
     expect(decodeJuryConfig(encode(Buffer.alloc(32)))).toEqual(none);
     expect(decodeJuryConfig(encode(pendingOperator.toBuffer()))).toEqual({ ...none, pendingOperator });
   });
