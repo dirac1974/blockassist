@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-012
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: Two privacy faults. (1) When a ride is over, the driver's phone erases the rider's name, both places, the way and what the rider needed, on the pages and in what it saves, in practice and with the test program, also in older saved data. The driver reads area, distance, rough time and amount, and "your rider". (2) A driver whose fare is on hold after a safety report no longer reads a reason, and neither does a rider when the driver reported. The hold itself is unchanged.
+**Test Results**: App 888 passed without a town, and the town folder 369 passed, 2 skipped with a live one. Core 546, town 154 passed, 1 skipped. Journeys: 60 of 60 in practice, 60 of 60 with the test program. The new rules were removed one at a time and every removal makes a test or a journey fail; three only after a test was corrected.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Practice mode still notes in the saved data who reported, because both sides live on one phone; no page shows it. Not checked on a real phone or by a native Spanish speaker.
+**Grok Feedback / Questions**: For the owner: the open points in the log entry of 2026-12-24 about what a driver's phone forgets.
+
 ## 2026-12-24 — RIDE-010
 
 **Commit SHA**: c2f8a03
