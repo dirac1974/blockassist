@@ -206,7 +206,7 @@ jobs:
           export ANCHOR_WALLET="$HOME/.config/solana/id.json"
           npm run test:integration
 
-      # A panel is drawn from a beacon a day after the dispute. This test starts its own validator with
+      # A panel is drawn from a beacon 25 hours after the dispute. This test starts its own validator with
       # the clock at the time of a recorded beacon.
       - name: SDK draw test
         working-directory: sdk

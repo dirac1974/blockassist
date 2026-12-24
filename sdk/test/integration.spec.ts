@@ -273,7 +273,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     expect((await balance(driver.publicKey)) - start[1]).toBe(fare - refund);
   }, T);
 
-  // The beacon that decides it comes a day later; draw-validator.spec.ts goes on from there.
+  // The beacon that decides it comes 25 hours later; draw-validator.spec.ts goes on from there.
   it('ride: a dispute that asks for a panel names its beacon, and has none without lists', async () => {
     const [rider, driver] = [customer, assistant];
     const fare = sdk.usdToBase('10');
@@ -288,7 +288,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
 
     const { bookedAt, disputedAt } = await client.getRide(ride);
     expect(await client.getPanel(ride)).toBeNull();
-    expect(await client.getDrawBeacon(ride)).toEqual({ round: 0, beacon: sdk.beaconAt(disputedAt + 86_400n) });
+    expect(await client.getDrawBeacon(ride)).toEqual({ round: 0, beacon: sdk.beaconAt(disputedAt + 25n * 3_600n) });
     expect(await client.getPoolFor(bookedAt)).toBeNull();
     const draw = { payer: cranker.publicKey, ride, round: 0, signature: new Uint8Array(64) };
     await expect(client.drawPanel(draw)).rejects.toThrow(/no lists were public/);
