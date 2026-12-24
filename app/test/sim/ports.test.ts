@@ -1,7 +1,7 @@
 import { step } from '@blockassist/core';
 import { describeServices } from './conformance';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import { PLACE, memoryStorage, onboarded, reload, savedWorld, open, until, useFakeTime } from './helpers';
+import { PLACE, memoryStorage, onboarded, reload, savedWorld, signIn, open, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -12,6 +12,7 @@ describeServices('practice mode', async () => {
     services,
     trip: { pickup: PLACE('home'), dropoff: PLACE('umc') },
     until: (done) => until(done),
+    signIn,
     async hearNumber(id) {
       await until(() => services.practice!.riderSays(id));
       return services.practice!.riderSays(id)!;

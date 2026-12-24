@@ -16,6 +16,7 @@ export interface Harness {
   hearNumber(rideId: string): Promise<string>;
   /** The driver of this ride, also a rider's trip under way, reports a safety problem. */
   otherAsksForSafety(rideId: string): Promise<Services>;
+  signIn(services: Services): Promise<unknown>;
   /** The same person after closing and opening the app. */
   reopen(): Promise<Services>;
   close(): void;
@@ -242,6 +243,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       const again = await x.reopen();
       expect(again.account.me()!.id).toBe(id);
       await again.account.reset();
+      await x.signIn(again);
       await again.account.update({ firstName: 'Bea', onboarded: true });
       expect(again.account.me()!.id).not.toBe(id);
     });

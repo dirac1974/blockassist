@@ -1,3 +1,5 @@
+import { isTestKey } from '../wallet/standIn';
+
 /** AsyncStorage fits this as it is. */
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;
@@ -52,9 +54,19 @@ export async function setAside(storage: KeyValueStorage, key: string, text: stri
 export const isPersonal = (key: string): boolean => key.startsWith('blockassist.') && key !== 'blockassist.language';
 
 /** Erases the saved data, any damaged copy of it, and whatever screens have saved for themselves. */
-export async function erase(storage: KeyValueStorage, key: string): Promise<void> {
-  const all = await inTime(storage.getAllKeys()).catch(() => []);
-  const keys = new Set([key, backupKey(key), ...all.filter(isPersonal)]);
+export async function erase(storage: KeyValueStorage, key: string, others: string[] = []): Promise<void> {
+  await remove(storage, new Set([key, backupKey(key), ...others, ...await personalKeys(storage)]));
+}
+
+/** Erases only what screens have saved for themselves, for somebody who leaves but may come back. */
+export async function eraseDrafts(storage: KeyValueStorage, key: string): Promise<void> {
+  const kept = [key, backupKey(key)];
+  await remove(storage, (await personalKeys(storage)).filter((k) => !kept.includes(k) && !isTestKey(k)));
+}
+
+const personalKeys = async (storage: KeyValueStorage): Promise<string[]> => (await inTime(storage.getAllKeys()).catch(() => [])).filter(isPersonal);
+
+async function remove(storage: KeyValueStorage, keys: Iterable<string>): Promise<void> {
   await Promise.all([...keys].map((k) => inTime(storage.removeItem(k)).catch(() => {})));
 }
 
@@ -85,10 +97,10 @@ export function createSaver(storage: KeyValueStorage, key: string, changed: () =
       waiting = text;
       writing ??= drain();
     },
-    async clear(): Promise<void> {
+    async clear(others: string[]): Promise<void> {
       waiting = null;
       await writing;
-      await erase(storage, key);
+      await erase(storage, key, others);
     },
     failing: (): boolean => failing,
     settled: (): Promise<void> => writing ?? Promise.resolve(),

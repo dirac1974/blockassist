@@ -5,7 +5,7 @@ import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { readWorld } from '../../src/adapters/sim/readWorld';
 import { SavedDataUnreadable, backupKey } from '../../src/adapters/sim/storage';
 import { createOpener } from '../../src/state/opener';
-import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, skipToPanel, stateOf, until, useFakeTime } from './helpers';
+import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, seededBytes, signIn, skipToPanel, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -163,6 +163,7 @@ describe('storage', () => {
       expect(again.network.myRides('rider')).toEqual([]);
       const damaged = break_(good);
       expect(storage.data.get(backupKey(STORAGE_KEY))).toBe(damaged || undefined); // kept, not lost
+      await signIn(again);
       await again.account.update({ firstName: 'Ana', onboarded: true });
       await rideTo(again, 'on_the_way');
     });
@@ -310,6 +311,7 @@ describe('storage', () => {
     expect(s.account.me()).toBeNull();
     await s.saved();
     expect([...storage.data.values()].join()).not.toContain('Quentin');
+    await signIn(s);
     await s.account.update({ firstName: 'Bea' });
     expect((await reload(s, { storage })).account.me()!.firstName).toBe('Bea');
     storage.data.set(backupKey(STORAGE_KEY), good);
@@ -328,9 +330,10 @@ describe('storage', () => {
 
   it('writes in order, also when the phone is slow', async () => {
     const memory = memoryStorage();
-    let delay = 900;
-    const slow = { ...memory, setItem: async (k: string, v: string) => { delay = Math.max(0, delay - 300); await new Promise((r) => setTimeout(r, delay)); await memory.setItem(k, v); } };
+    let delay = 0;
+    const slow = { ...memory, setItem: async (k: string, v: string) => { delay = Math.max(0, delay - 300); if (delay > 0) await new Promise((r) => setTimeout(r, delay)); await memory.setItem(k, v); } };
     const s = await onboarded({ storage: slow });
+    delay = 1200;
     for (const firstName of ['Bea', 'Cid', 'Dora']) await s.account.update({ firstName });
     await pass(3 * SECOND);
     expect(savedWorld(memory).me!.firstName).toBe('Dora');
@@ -416,7 +419,8 @@ describe('starting over', () => {
     const slowRouter = { route: () => new Promise<never>((_, reject) => { waiting.push(() => reject(new Error('late'))); }) };
     const base = await open();
     base.stop();
-    const s = await createSimServices({ storage: memoryStorage(), random: seeded(1), realNow: Date.now, places: base.places, locator: base.locator, router: slowRouter });
+    const s = await createSimServices({ storage: memoryStorage(), random: seeded(1), randomBytes: seededBytes(1), realNow: Date.now, places: base.places, locator: base.locator, router: slowRouter });
+    await signIn(s);
     await s.account.update({ firstName: 'Ana', onboarded: true });
     await s.driver.setOnline(true);
     const price = s.network.quote(PLACE('home'), PLACE('umc'), { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false });

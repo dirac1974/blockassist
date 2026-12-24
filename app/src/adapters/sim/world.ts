@@ -1,5 +1,5 @@
 import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride, Role, RouteInfo } from '@blockassist/core';
-import type { PracticeTrip } from '../../ports';
+import type { Contact, MoneyLine, PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
 
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
@@ -81,9 +81,8 @@ export interface Stamp {
 
 export const isNewer = (a: Stamp, b: Stamp): boolean => a.revision > b.revision || (a.revision === b.revision && a.by > b.by);
 
-export interface World {
-  version: 1;
-  stamp: Stamp;
+/** Everything that belongs to one person, their own practice clock included. */
+export interface Part {
   clock: { at: number; realAt: number; speed: 1 | 10 | 60 };
   serial: number;
   nextTrip: PracticeTrip;
@@ -93,6 +92,29 @@ export interface World {
   desk: { online: boolean; at: LngLat; offer: Entry | null; offerEndsAt: EpochMs | null; offerAt: EpochMs | null; missed: number };
   cases: { nextAt: EpochMs | null; told: string[]; creditCents: Cents };
   resolved: Resolved[];
+  money: MoneyLine[]; // oldest first, never shortened: the balance is their sum
+}
+
+/** Somebody who has signed in on this phone. The full number or address is never kept. */
+export interface SavedAccount {
+  id: string;
+  contact: string; // shortened, for screens
+  known: string; // to know the same contact again
+  address: string; // of the wallet
+  part: Part | null; // null while signed in: then it is in the world itself
+}
+
+/** A code that was asked for. The only place with the full contact, and only until the code is used or too old. */
+export interface OpenCode { contact: Contact; code: string; sentAt: EpochMs; triesLeft: number }
+
+/** The person signed in now, and what is kept for the others. Signed out, the part is an empty one. */
+export interface World extends Part {
+  version: 1;
+  stamp: Stamp;
+  accounts: SavedAccount[];
+  signedIn: string | null;
+  code: OpenCode | null;
+  unclaimed: Part | null; // from before there were accounts, for the first one that signs in
 }
 
 export const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
@@ -101,9 +123,7 @@ export const freshProfile = (id: string): Profile => ({
   id, firstName: '', savedPlaces: [PRACTICE_HOME], people: [], needs: NO_NEEDS, onboarded: false, mode: 'rider',
 });
 
-export const freshWorld = (realNow: number, stamp: Stamp): World => ({
-  version: 1,
-  stamp,
+export const freshPart = (realNow: number): Part => ({
   clock: { at: realNow, realAt: realNow, speed: 1 },
   serial: 0,
   nextTrip: 'smooth',
@@ -113,6 +133,11 @@ export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   desk: { online: false, at: PRACTICE_HOME.at, offer: null, offerEndsAt: null, offerAt: null, missed: 0 },
   cases: { nextAt: null, told: [], creditCents: 0 },
   resolved: [],
+  money: [],
+});
+
+export const freshWorld = (realNow: number, stamp: Stamp): World => ({
+  version: 1, stamp, accounts: [], signedIn: null, code: null, unclaimed: null, ...freshPart(realNow),
 });
 
 /** Somebody is in the car. After a safety report the trip goes on, although the fare is already on hold. */

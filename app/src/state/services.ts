@@ -1,5 +1,6 @@
 // The only file that chooses adapters. Everything else sees the ports.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getRandomBytes } from 'expo-crypto';
 import { createGeo } from '../adapters/geo';
 import { createSimServices, isPersonal, type WatchStorage } from '../adapters/sim';
 import type { Lang } from '../i18n';
@@ -30,5 +31,5 @@ function forgetTab(): void {
 
 /** Opens the services once for the whole app. */
 export const opener = createOpener((startClean): Promise<Services> => createSimServices({
-  storage: AsyncStorage, random: Math.random, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
+  storage: AsyncStorage, random: Math.random, randomBytes: getRandomBytes, realNow: Date.now, language: () => language, watch: watchTabs, startClean, forget: forgetTab, ...createGeo(),
 }));

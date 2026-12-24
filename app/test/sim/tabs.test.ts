@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
-import { HOUR, MINUTE, SECOND, book, onboarded, open, pass, rideTo, savedWorld, sharedStorage, stateOf, useFakeTime } from './helpers';
+import { HOUR, MINUTE, SECOND, book, onboarded, open, pass, rideTo, savedWorld, sharedStorage, signIn, stateOf, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -85,6 +85,7 @@ describe('two tabs at once', () => {
     await pass(SECOND);
     expect(forgot.sort()).toEqual(['a', 'b']);
     expect(memory.data.has('blockassist.trip')).toBe(false);
+    await signIn(a);
     await a.account.update({ firstName: 'Ana', onboarded: true });
     await pass(SECOND);
     expect(a.account.me()!.id).not.toBe(id);
@@ -97,6 +98,7 @@ describe('two tabs at once', () => {
     await rideTo(b, 'ended');
     await pass(HOUR / 60);
     await a.account.reset();
+    await signIn(b);
     await b.account.update({ firstName: 'Late' });
     await pass(MINUTE);
     for (const s of [a, b]) expect(s.network.myRides('rider')).toEqual([]);

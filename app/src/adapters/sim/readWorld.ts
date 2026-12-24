@@ -1,6 +1,9 @@
 import { RULES } from '@blockassist/core';
 import type { Place, ProblemKind, Ride, RideState, Settlement } from '@blockassist/core';
-import { onTrip, type Task, type World } from './world';
+import type { MoneyLine } from '../../ports';
+import { leaveUnclaimed } from './accounts';
+import { freeCents, heldCents, linesFor } from './ledger';
+import { onTrip, type Part, type Task, type World } from './world';
 
 /**
  * Null for anything that is not a complete saved world of this version. It checks every field a screen or the rules
@@ -9,22 +12,33 @@ import { onTrip, type Task, type World } from './world';
 export function readWorld(text: string | null): World | null {
   if (!text) return null;
   try {
-    const world: unknown = JSON.parse(text);
-    addNewFields(world);
+    const world = JSON.parse(text) as World; // or anything else: what does not look like one throws, or is refused below
+    const old = world.accounts === undefined;
+    if (old) addAccounts(world);
+    for (const part of partsOf(world)) addNewFields(part);
     if (!isWorld(world)) return null;
-    if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
-    world.quotes = world.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
-    // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
-    world.entries = world.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
+    for (const part of partsOf(world)) {
+      if (part.me) part.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
+      part.quotes = part.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
+      // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
+      part.entries = part.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
+    }
+    if (old) leaveUnclaimed(world);
     return world;
   } catch {
     return null;
   }
 }
 
+const partsOf = (world: World): Part[] => [world, ...world.accounts.flatMap((a) => a.part ?? []), ...(world.unclaimed ? [world.unclaimed] : [])];
+
+/** A world from before people signed in, and before there was money. */
+function addAccounts(world: World): void {
+  Object.assign(world, { accounts: [], signedIn: null, code: null, unclaimed: null, money: linesFor(world.entries, world.clock.at) });
+}
+
 /** Rides saved by an earlier version do not have the fields that were added later. Damaged ones are left for the checks. */
-function addNewFields(world: unknown): void {
-  const { entries, desk } = world as { entries: { ride: Ride }[]; desk: { offer: { ride: Ride } | null } };
+function addNewFields({ entries, desk }: Part): void {
   for (const { ride } of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
     const { problem } = ride;
     if (problem) problem.statementAt ??= { rider: null, driver: null };
@@ -130,9 +144,11 @@ const isProfile = has({
   people: (x) => isList(x, has({ name: isText, phone: isText })),
 });
 
-const worldFields = has({
-  version: (x) => x === 1,
-  stamp: has({ revision: isTime, by: isText, life: isText }),
+const LINES: Record<MoneyLine['kind'], true> = { added: true, held: true, returned: true, fare_paid: true, fare_earned: true };
+const isLines: Check = (x) => isList(x, has({ id: isText, at: isTime, kind: isOneOf(LINES), cents: (c) => Number.isSafeInteger(c) && isTime(c), rideId: orNull(isText) }));
+const isMoney: Check = (x) => isLines(x) && freeCents(x as MoneyLine[]) >= 0 && heldCents(x as MoneyLine[]) >= 0;
+
+const partFields: Record<string, Check> = {
   clock: has({ at: isTime, realAt: isTime, speed: (x) => [1, 10, 60].includes(x as number) }),
   serial: isTime,
   nextTrip: isOneOf({ smooth: true, short: true, late: true, no_driver: true }),
@@ -142,6 +158,21 @@ const worldFields = has({
   desk: has({ at: isSpot, offer: orNull(isEntry), offerEndsAt: orNull(isTime), offerAt: orNull(isTime) }),
   cases: has({ nextAt: orNull(isTime), told: (x) => isList(x, isText), creditCents: isTime }),
   resolved: (x) => isList(x, has({ how: isText, hours: isNumber, bps: isNumber })),
+  money: isMoney,
+};
+
+const worldFields = has({
+  version: (x) => x === 1,
+  stamp: has({ revision: isTime, by: isText, life: isText }),
+  ...partFields,
+  accounts: (x) => isList(x, has({ id: isText, contact: isText, known: isText, address: isText, part: orNull(has(partFields)) })),
+  signedIn: orNull(isText),
+  code: orNull(has({ contact: has({ kind: isOneOf({ phone: true, email: true }), value: isText }), code: isText, sentAt: isTime, triesLeft: isTime })),
+  unclaimed: orNull(has(partFields)),
 });
 
-const isWorld = (x: unknown): x is World => worldFields(x);
+/** What belongs to somebody is in one place: in the world while they are signed in, else in their account. */
+const isInPlace = ({ accounts, signedIn }: World): boolean =>
+  accounts.every((a) => (a.part === null) === (a.id === signedIn)) && (signedIn === null || accounts.some((a) => a.id === signedIn));
+
+const isWorld = (x: unknown): x is World => worldFields(x) && isInPlace(x as World);

@@ -6,6 +6,7 @@ import { PRACTICE_HOME } from '../../src/adapters/geo/places.data';
 import { createSimServices, type KeyValueStorage, type WatchStorage, type Script, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import type { World } from '../../src/adapters/sim/world';
+import type { Contact, Services } from '../../src/ports';
 
 export const SECOND = 1000;
 export const MINUTE = 60 * SECOND;
@@ -58,6 +59,11 @@ export function seeded(seed: number): () => number {
   };
 }
 
+export function seededBytes(seed: number): (length: number) => Uint8Array {
+  const random = seeded(seed + 1_000_000);
+  return (length) => Uint8Array.from({ length }, () => Math.floor(random() * 256));
+}
+
 const noNetwork = { getJson: () => Promise.reject(new Error('no network in tests')), remote: false };
 export const offlinePlaces = () => createPlaces(noNetwork);
 export const PLACE = (id: string): Place => (id === 'home' ? PRACTICE_HOME : offlinePlaces().suggestions().find((p) => p.id === id)!);
@@ -77,15 +83,24 @@ export interface Options { storage?: KeyValueStorage; seed?: number; script?: Sc
 
 export async function open({ storage = memoryStorage(), seed = 1, script, language, watch, startClean, forget }: Options = {}): Promise<SimServices> {
   const services = await createSimServices({
-    storage, script, language, watch, startClean, forget, random: seeded(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
+    storage, script, language, watch, startClean, forget, random: seeded(seed), randomBytes: seededBytes(seed), realNow: Date.now, places: offlinePlaces(), router: createRouter(noNetwork),
     locator: { current: async () => ({ status: 'unavailable' }) },
   });
   running.push(services);
   return services;
 }
 
+export const ANA: Contact = { kind: 'phone', value: '(702) 555-0134' };
+export const BEA: Contact = { kind: 'email', value: 'bea@example.com' };
+
+export async function signIn(s: Services, contact: Contact = ANA): Promise<{ isNew: boolean }> {
+  const { practiceCode } = await s.signIn.start(contact);
+  return s.signIn.confirm(practiceCode!);
+}
+
 export async function onboarded(options: Options = {}, mode: Role = 'rider'): Promise<SimServices> {
   const s = await open(options);
+  await signIn(s);
   await s.account.update({ firstName: 'Ana', onboarded: true, mode });
   return s;
 }

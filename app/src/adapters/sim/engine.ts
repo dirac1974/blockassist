@@ -7,8 +7,11 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, erase, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
+import { createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { readWorld } from './readWorld';
+import { testKeyOf } from '../wallet/standIn';
+import { writeSettlement } from './ledger';
+import { codeEndsAt, isOpen } from './codes';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
 import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry } from './world';
@@ -117,7 +120,9 @@ export async function openEngine(input: EngineInput) {
   function catchUp(): boolean {
     const { clock } = world;
     const real = wallClock();
-    for (let happened = false; ; happened = true) {
+    const expired = world.code !== null && !isOpen(world.code, real);
+    if (expired) world.code = null; // and with it the full number or address
+    for (let happened = expired; ; happened = true) {
       const speed = rate();
       const next = upcoming();
       const reach = clock.at + (real - clock.realAt) * speed;
@@ -177,6 +182,7 @@ export async function openEngine(input: EngineInput) {
 
   function put(entry: Entry, ride: Ride): void {
     if (ride === entry.ride) return;
+    if (!entry.ride.settlement) writeSettlement(world.money, ride, entry.side);
     const stage = stageOf(entry.ride);
     const where = entry.side === 'driver' ? positionOf(entry, sim.time()) : null;
     entry.ride = ride;
@@ -286,10 +292,11 @@ export async function openEngine(input: EngineInput) {
   function arm(): void {
     clearTimeout(timer);
     const next = upcoming();
-    if (stopped || !next) return;
+    if (stopped || (!next && !world.code)) return;
     const passed = wallClock() - world.clock.realAt;
-    const wait = Math.ceil((next.at - world.clock.at) / rate() - passed);
-    timer = setTimeout(wake, Math.min(LONGEST_NAP, Math.max(0, wait)));
+    const wait = next ? Math.ceil((next.at - world.clock.at) / rate() - passed) : LONGEST_NAP;
+    const codeEnds = world.code ? codeEndsAt(world.code) - realNow() : LONGEST_NAP;
+    timer = setTimeout(wake, Math.min(LONGEST_NAP, Math.max(0, Math.min(wait, codeEnds))));
   }
 
   function wake(): void {
@@ -308,16 +315,32 @@ export async function openEngine(input: EngineInput) {
     if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
     const startedOver = other.stamp.life !== world.stamp.life;
-    if (startedOver) shown = 0;
+    const left = world.signedIn !== null && other.signedIn !== world.signedIn;
+    if (startedOver || other.signedIn !== world.signedIn) shown = 0;
     world = other;
     looking = { offer: false, story: false };
     announce();
-    if (startedOver) input.forget?.();
+    if (startedOver || left) input.forget?.();
+  }
+
+  /** For work that puts another person's part in place, or an empty one. Everybody hears of it once, when all of it is there. */
+  function changePerson<T>(work: () => T): T {
+    const before = world.signedIn;
+    const result = change(() => {
+      const done = work();
+      shown = 0;
+      looking = { offer: false, story: false }; // answers to earlier questions are for somebody else
+      world.stamp = { ...world.stamp, revision: world.stamp.revision + 1000 }; // wins over whatever another tab does at this moment
+      catchUp();
+      return done;
+    });
+    if (before !== null) input.forget?.();
+    return result;
   }
 
   function startOver(): void {
-    // Far ahead, so that no tab with the old state can bring it back.
-    world = freshWorld(realNow(), { revision: world.stamp.revision + 1000, by: tab, life: chance.code() });
+    // Far ahead, also of `changePerson`, so that no tab with the old state can bring it back.
+    world = freshWorld(realNow(), { revision: world.stamp.revision + 1_000_000, by: tab, life: chance.code() });
     shown = 0;
     looking = { offer: false, story: false }; // answers to earlier questions are for a world that is gone
   }
@@ -346,13 +369,16 @@ export async function openEngine(input: EngineInput) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    /** Lets a slow answer from before `startOver` be recognized. */
-    era: (): string => world.stamp.life,
+    changePerson,
+    /** Lets a slow answer be recognized that was asked for before `startOver`, or for somebody else. */
+    era: (): string => `${world.stamp.life}/${world.signedIn ?? ''}`,
+    eraseDrafts: (): Promise<void> => eraseDrafts(storage, STORAGE_KEY),
     dropOffer,
     async reset(): Promise<void> {
       clearTimeout(timer);
+      const keys = world.accounts.map((a) => testKeyOf(a.id));
       startOver();
-      await saver.clear();
+      await saver.clear(keys);
       publish();
       input.forget?.();
     },

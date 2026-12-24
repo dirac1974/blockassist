@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { Car, Ride, Role, RouteInfo } from '@blockassist/core';
 import { useLanguage } from '../i18n';
-import type { Account, DriverDesk, PracticeControls, PracticeTrip, ReviewCase, ReviewDesk, RideNetwork, Services } from '../ports';
+import type { Account, DriverDesk, Money, MoneyLine, PracticeControls, PracticeTrip, ReviewCase, ReviewDesk, RideNetwork, Services, SignIn } from '../ports';
 import { useServices } from './ServicesProvider';
 import { createReader, tickerOf, type Reader } from './store';
 
@@ -14,7 +14,9 @@ function useRead<T>(read: (services: Services) => T, key: string, ticking = fals
 }
 
 const subscriber = (services: Services, ticking: boolean) => (cb: () => void) => {
-  const offs = [services.network.subscribe(cb), services.account.subscribe(cb), ...(ticking ? [tickerOf(services).subscribe(cb)] : [])];
+  const { network, account, signIn, money } = services;
+  const sources = new Set([network.subscribe, account.subscribe, signIn.subscribe, money.subscribe]); // one and the same in practice
+  const offs = [...[...sources].map((subscribe) => subscribe(cb)), ...(ticking ? [tickerOf(services).subscribe(cb)] : [])];
   return () => offs.forEach((off) => off());
 };
 
@@ -29,6 +31,13 @@ export const useRiderPin = (id: string): string | null => useRead((s) => s.netwo
 
 /** False: a problem on a ride booked now would go to a fixed rule, not to neighbors. */
 export const useNeighborsCanDecide = (): boolean => useRead((s) => s.network.neighborsCanDecide(), '');
+
+/** Who is signed in on this phone, with the contact shortened. */
+export const useSession = (): ReturnType<SignIn['session']> => useRead((s) => s.signIn.session(), '');
+/** The code that is waited for, until it is used or too old. */
+export const usePending = (): ReturnType<SignIn['pending']> => useRead((s) => s.signIn.pending(), '');
+export const useMoney = (): { free: number; held: number; lines: MoneyLine[]; accountNumber: ReturnType<Money['accountNumber']> } =>
+  useRead(({ money }) => ({ free: money.free(), held: money.held(), lines: money.lines(), accountNumber: money.accountNumber() }), '');
 
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
 /** True while this phone fails to keep the latest changes. */
