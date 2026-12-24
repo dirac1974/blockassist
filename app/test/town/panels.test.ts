@@ -87,9 +87,14 @@ describe('repeating the draw', () => {
       () => repeatDraw({ ...first!, beacon: first!.beacon + 1 }, null, ride, numbers[0], lists()), // a later number, picked by somebody
       () => repeatDraw({ ...second!, beacon: second!.beacon + 1 }, first!, ride, numbers[1], lists()),
       () => repeatDraw(second!, null, ride, numbers[1], lists()),
+      () => repeatDraw(first!, null, { ...ride, disputedAt: ride.disputedAt! + 1 }, numbers[0], lists()), // right in itself, for a report at another time
       () => repeatDraw({ ...first!, openBy: first!.openBy - 60 }, null, ride, numbers[0], lists()),
+      () => repeatDraw({ ...first!, sealBy: first!.sealBy - 3600 }, null, ride, numbers[0], lists()), // votes opened earlier than anybody expects
+      () => repeatDraw({ ...second!, openBy: second!.openBy - 60 }, first!, ride, numbers[1], lists()),
     ];
     for (const draw of wrong) expect(draw).toThrow(WrongDraw);
+    expect(() => repeatDraw(first!, null, ride, numbers[0].slice(0, 63), lists())).toThrow('No number');
+    expect(() => repeatDraw({ ...first!, redrawBeacon: first!.redrawBeacon! + 1 }, null, ride, numbers[0], lists())).toThrow('Another number for the second draw');
   });
 
   it('refuses other lists than those that were public three days before the booking', () => {
@@ -101,6 +106,8 @@ describe('repeating the draw', () => {
       { posted: 0 }, { posted: 2 }, { posted: 2, next: { ...used, epoch: 1 } }, // newer lists were in force
     ];
     for (const change of wrong) expect(() => repeatDraw(first!, null, ride, numbers[0], lists(change))).toThrow(WrongDraw);
+    expect(() => repeatDraw(first!, null, ride, numbers[0], lists({ posted: 2, used: { ...used, epoch: 1 } }))).toThrow('not public in time'); // the last ones, but not those of the panel
+    expect(() => repeatDraw(first!, null, ride, numbers[0], lists({ used: { ...used, riders: used.riders.slice(0, RULES.panel.minList - 1) } }))).toThrow('too short');
     repeatDraw(first!, null, ride, numbers[0], lists({ posted: 2, next: { ...used, epoch: 1, postedAt: ride.bookedAt } })); // newer, but not for this ride
   });
 

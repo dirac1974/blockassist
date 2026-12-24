@@ -22,7 +22,7 @@ async function openCase(p) {
     for (let i = 0; i < 60; i += 1) {
       await p.control('Skip ahead').or(p.heading(ASKED)).first().waitFor();
       if (await p.heading(ASKED).count()) break;
-      await p.tap('Skip ahead');
+      await p.skipUnless(ASKED); // the invitation may come at this very moment
       await Promise.race([p.heading(ASKED).waitFor().catch(() => {}), new Promise((done) => { setTimeout(done, 700); })]);
     }
   }
