@@ -447,7 +447,7 @@ describe('"Skip ahead"', () => {
     await s.driver.acceptOffer(ride);
     s.practice!.skipToNextDeadline(ride);
     await until(() => skips === 1);
-    expect((await s.network.act(ride, { type: 'arrive', by: 'driver' })).state).toBe('arrived');
+    expect((await s.network.act(ride, { type: 'driver_arrives', by: 'driver' })).state).toBe('arrived');
     await wait(500);
     expect(skips).toBe(1); // more would take the ten minutes at the pickup away
   });

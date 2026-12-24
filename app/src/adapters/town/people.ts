@@ -139,24 +139,30 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
 
+  /** This person is the driver at the pickup, and may not leave yet. */
+  const waitsAtPickup = (rideId: string): boolean => {
+    const entry = engine.find(rideId);
+    const ride = entry?.side === 'driver' ? engine.view(entry) : null;
+    return ride?.state === 'arrived' && engine.now() < ride.arrivedAt! + clockMs('driverMayLeaveAfter');
+  };
+
   /** What the page says about a ride. Only a change that can be seen there makes a tap on "Skip ahead" pointless. */
   const page = (rideId: string): string => {
     const entry = engine.find(rideId);
-    return JSON.stringify(entry ? engine.view(entry) : null);
+    return JSON.stringify(entry ? [engine.view(entry), waitsAtPickup(rideId)] : null);
   };
 
   /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
   async function skip(rideId: string, shown: string): Promise<void> {
     await engine.before(() => engine.refresh([rideId]));
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
+    const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
     for (let i = 0; i < 3; i += 1) {
       await engine.before(async () => {
         await link.ask('skip', { town: engine.townOf().number, ride: rideId });
         await engine.refresh([rideId]);
       });
-      const entry = engine.find(rideId);
-      const ride = entry && engine.view(entry);
-      if (entry?.side !== 'driver' || ride?.state !== 'arrived' || engine.now() >= ride.arrivedAt! + clockMs('driverMayLeaveAfter')) return;
+      if (!atPickup || !waitsAtPickup(rideId)) return;
     }
   }
   return {
