@@ -57,8 +57,9 @@ export type CollateralEventName = ProgramEvent<'collateral'>['name'];
 export type DisputeEventName = ProgramEvent<'dispute'>['name'];
 export type RegistryEventName = ProgramEvent<'registry'>['name'];
 export type RidesEventName = ProgramEvent<'rides'>['name'];
+export type JuryEventName = ProgramEvent<'jury'>['name'];
 
-const ALL: ProgramName[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides'];
+const ALL: ProgramName[] = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides', 'jury'];
 const INVOKE = /^Program (\S+) invoke \[\d+\]$/;
 const EXIT = /^Program (\S+) (success|failed)/;
 const DATA = 'Program data: ';

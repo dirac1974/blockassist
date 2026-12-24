@@ -32,6 +32,9 @@ const RUST = {
   ridesConfig: 'HhP6oUCGR57o9Bt3pmN7ZNhLmKxB8Wgg57M5ocWr5WMz',
   ride: 'EAkESzEwgKMF5YvANgcvDHemcdxi1gVNd7D1cqWphFFj',
   rideVault: '3V3JyxfRkcK3CkQnwQGeanEu6b5bDdTSnFghsNYk8qeG',
+  juryConfig: '2qndkWyG86YattDfdhQX8TaAyuferKuWPZ4UMcWubriH',
+  panel: '4pVxVKPGpuHhE7kbxgeVB2G5HupqJLcbwpLEuGyESNrt',
+  juryResolver: '5rcj2XrUcsF43zxdgDAVnRYCX78QA3tsFAdd9aP5G6rQ',
   escrowProgramData: 'FcSvQF4a863JCekVtd71QmnpL8uBPGe342L6vBRp8g2m',
 };
 
@@ -61,6 +64,9 @@ describe('PDA helpers', () => {
       ridesConfig: sdk.configPda(ids.rides),
       ride,
       rideVault: sdk.rideVault(mint, ride),
+      juryConfig: sdk.configPda(ids.jury),
+      panel: sdk.panelPda(ids, { ride, disputedAt: 1_700_000_000n }),
+      juryResolver: sdk.juryResolverPda(ids),
       escrowProgramData: sdk.programDataPda(ids.escrow),
     };
     expect(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.toBase58()]))).toEqual(RUST);
@@ -68,7 +74,7 @@ describe('PDA helpers', () => {
 
   it('seed strings match the constants in the Rust sources', () => {
     const programs = join(__dirname, '..', '..', 'contracts', 'programs');
-    const src = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides']
+    const src = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides', 'jury']
       .map((p) => readFileSync(join(programs, p, 'src', 'lib.rs'), 'utf8'))
       .join('\n');
     const rustSeeds = new Set([...src.matchAll(/_SEED: &\[u8\] = b"(\w+)"/g)].map((m) => m[1]));
@@ -101,6 +107,9 @@ describe('PDA helpers', () => {
     expect(constant(dispute, 'MIN_EVIDENCE_WINDOW_SECS')).toBe(BigInt(sdk.MIN_EVIDENCE_WINDOW_SECS));
     expect(constant(dispute, 'RULING_RESERVE_SECS')).toBe(BigInt(sdk.RULING_RESERVE_SECS));
     expect(constant(read('rides'), 'BASE_UNITS_PER_CENT')).toBe(sdk.BASE_UNITS_PER_CENT);
+    expect(constant(read('jury'), 'VOTE_CANNOT_TELL')).toBe(BigInt(sdk.VOTE_CANNOT_TELL));
+    expect(constant(read('jury'), 'VOTE_NOT_OPENED')).toBe(BigInt(sdk.VOTE_NOT_OPENED));
+    expect(read('jury')).toContain(`VOTE_DOMAIN: &[u8] = b"${sdk.VOTE_DOMAIN}"`);
   });
 
   it('rejects ids that are not 32 bytes', () => {

@@ -26,6 +26,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
   const assistant = Keypair.generate();
   const mediator = Keypair.generate();
   const cranker = Keypair.generate();
+  const operator = Keypair.generate();
   let usdcMint: PublicKey;
 
   const send = (ixs: TransactionInstruction[], ...signers: Keypair[]) => client.send(ixs, signers);
@@ -72,6 +73,8 @@ describe.runIf(!!RPC)('localnet integration', () => {
       init.push(sdk.marketplaceInitializeConfigIx(ids, { ...admin, feeTreasury: wallet.publicKey }));
     if (!(await sdk.fetchCollateralConfig(connection, ids))) init.push(sdk.collateralInitializeConfigIx(ids, admin));
     if (!(await sdk.fetchRidesConfig(connection, ids))) init.push(sdk.ridesInitializeConfigIx(ids, admin));
+    if (!(await sdk.fetchJuryConfig(connection, ids)))
+      init.push(sdk.juryInitializeConfigIx(ids, { authority: wallet.publicKey, admin: wallet.publicKey, operator: operator.publicKey }));
     if (!(await sdk.fetchDisputeConfig(connection, ids)))
       init.push(sdk.disputeInitializeConfigIx(ids, { ...admin, mediator: mediator.publicKey }));
     else init.push(sdk.setMediatorIx(ids, { admin: wallet.publicKey, mediator: mediator.publicKey }));
@@ -270,8 +273,44 @@ describe.runIf(!!RPC)('localnet integration', () => {
     expect((await balance(driver.publicKey)) - start[1]).toBe(fare - refund);
   }, T);
 
+  it('ride: five neighbors decide a dispute with sealed votes', async () => {
+    const [rider, driver] = [customer, assistant];
+    const fare = sdk.usdToBase('10');
+    const termsHash = sha('panel terms');
+    const o = await client.bookRide({ payer: rider.publicKey, rider: rider.publicKey, driver: driver.publicKey, fare, termsHash });
+    await send(o.instructions, rider);
+    const { ride } = o;
+    const by = (kp: Keypair) => ({ signer: kp.publicKey, ride });
+    await send([sdk.acceptRideIx(ids, { driver: driver.publicKey, ride, fare, termsHash }), sdk.markArrivedIx(ids, by(driver))], driver);
+    await send([sdk.startTripIx(ids, by(rider)), sdk.endTripIx(ids, by(rider))], rider);
+    await send([sdk.openRideDisputeIx(ids, { ...by(rider), asked: fare }), sdk.askPanelIx(ids, by(rider))], rider);
+
+    const five = Array.from({ length: 5 }, () => Keypair.generate());
+    const { disputedAt } = await client.getRide(ride);
+    const dispute = { ride, disputedAt };
+    const reviewers = five.map((kp) => kp.publicKey);
+    expect(await client.getPanel(ride)).toBeNull();
+    await send([sdk.openPanelIx(ids, { payer: cranker.publicKey, operator: operator.publicKey, ...dispute, reviewers })], cranker, operator);
+    const votes = [0, 3, 3, 4, sdk.VOTE_CANNOT_TELL];
+    const salts = votes.map(() => sdk.randomBytes32());
+    for (const [i, kp] of five.entries()) {
+      const bytes = sdk.voteCommitmentBytes(ids, { ...dispute, round: 0, reviewer: kp.publicKey, vote: votes[i], salt: salts[i] });
+      const commitment = createHash('sha256').update(bytes).digest();
+      await send([sdk.commitVoteIx(ids, { reviewer: kp.publicKey, ...dispute, commitment })], cranker, kp);
+    }
+    await send(votes.map((vote, seat) => sdk.openVoteIx(ids, { ...dispute, signer: cranker.publicKey, seat, vote, salt: salts[seat] })), cranker);
+    expect((await client.getPanel(ride))?.votes).toEqual(votes);
+
+    const ev = await events(await send([sdk.finalizePanelIx(ids, { ...dispute, signer: cranker.publicKey })], cranker));
+    expect(ev.map((e) => `${e.program}.${e.name}`)).toEqual(['rides.rideMoved', 'rides.rideSettled', 'jury.panelDecided']);
+    expect(ev[1].data).toEqual({ ride, by: sdk.RideSettledBy.Panel, riderAmount: (fare * 3n) / 4n, driverAmount: fare / 4n });
+    expect(ev[2].data).toEqual({ ride, round: 0, votes: Uint8Array.from(votes), riderBps: 7_500 });
+    await send([sdk.closePanelIx(ids, { ...dispute, signer: cranker.publicKey, payer: cranker.publicKey })], cranker);
+    expect(await client.getPanel(ride)).toBeNull();
+  }, T);
+
   it('pause: entry refused, exits still work, admin-only, PauseChanged emitted', async () => {
-    const setPaused = async (program: sdk.AdminProgram, paused: boolean) =>
+    const setPaused = async (program: sdk.PausableProgram, paused: boolean) =>
       send((await client.setPaused({ program, admin: wallet.publicKey, paused })).instructions, wallet);
     const o = await listingAndEscrow(sdk.usdToBase('2'));
     const start = await balance(customer.publicKey);

@@ -1,6 +1,7 @@
 import type { BN } from '@coral-xyz/anchor';
 import type { Commitment, Connection, PublicKey } from '@solana/web3.js';
 import type { ProgramIds } from './config.js';
+import { VOTE_NOT_OPENED } from './constants.js';
 import { configPda } from './pda.js';
 import { compiledIdl, type ProgramName } from './programs.js';
 
@@ -204,7 +205,31 @@ export interface RideAccount {
   bump: number;
 }
 
-// Every config: admin, pendingAdmin (null when no transfer is proposed), paused (entry actions only).
+// The five neighbors who divide one disputed fare.
+export interface PanelAccount {
+  ride: PublicKey;
+  disputedAt: bigint;
+  payer: PublicKey;
+  round: number;
+  reviewers: PublicKey[];
+  // Sealed votes by seat; null until cast.
+  commitments: (Uint8Array | null)[];
+  // Opened votes by seat: 0..4 a refund choice, VOTE_CANNOT_TELL, or null while not opened.
+  votes: (number | null)[];
+  commitDeadline: bigint;
+  openingDeadline: bigint;
+  bump: number;
+}
+
+export interface JuryConfigAccount {
+  admin: PublicKey;
+  pendingAdmin: PublicKey | null;
+  // Seats panels; cannot vote or move money.
+  operator: PublicKey;
+  bump: number;
+}
+
+// The other configs: admin, pendingAdmin (null when no transfer is proposed), paused (entry actions only).
 export interface AdminConfig {
   admin: PublicKey;
   pendingAdmin: PublicKey | null;
@@ -385,6 +410,27 @@ export function decodeRide(data: Uint8Array): RideAccount {
   };
 }
 
+export function decodePanel(data: Uint8Array): PanelAccount {
+  const r = decodeRaw('jury', 'panel', data);
+  return {
+    ride: r.ride,
+    disputedAt: big(r.disputedAt),
+    payer: r.payer,
+    round: r.round,
+    reviewers: r.reviewers,
+    commitments: r.commitments.map((c: number[]) => (c.every((b) => b === 0) ? null : bytes(c))),
+    votes: r.votes.map((v: number) => (v === VOTE_NOT_OPENED ? null : v)),
+    commitDeadline: big(r.commitDeadline),
+    openingDeadline: big(r.openingDeadline),
+    bump: r.bump,
+  };
+}
+
+export function decodeJuryConfig(data: Uint8Array): JuryConfigAccount {
+  const r = decodeRaw('jury', 'juryConfig', data);
+  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), operator: r.operator, bump: r.bump };
+}
+
 function adminFields(r: Raw): AdminConfig {
   return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), paused: r.paused };
 }
@@ -440,6 +486,10 @@ export const fetchAssistantProfile = (c: Connection, ids: ProgramIds, address: P
   fetchDecoded(c, address, ids.registry, decodeAssistantProfile, commitment);
 export const fetchRide = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
   fetchDecoded(c, address, ids.rides, decodeRide, commitment);
+export const fetchPanel = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.jury, decodePanel, commitment);
+export const fetchJuryConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.jury), ids.jury, decodeJuryConfig, commitment);
 export const fetchEscrowConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
   fetchDecoded(c, configPda(ids.escrow), ids.escrow, decodeEscrowConfig, commitment);
 export const fetchMarketplaceConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>

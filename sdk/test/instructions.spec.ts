@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BN } from '@coral-xyz/anchor';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
@@ -21,6 +22,11 @@ const collateral = sdk.collateralPda(ids, assistant);
 const listing = sdk.listingPda(ids, listingId, assistant);
 // The customer rides, the assistant drives.
 const ride = sdk.ridePda(ids, customer, orderId);
+const reviewers = [k(), k(), k(), k(), k()];
+const disputedAt = 1_700_000_000n;
+const dispute = { ride, disputedAt };
+const disputedAtBytes = Buffer.alloc(8);
+disputedAtBytes.writeBigInt64LE(disputedAt);
 
 // On-chain field values the IDL's account-field seeds refer to (e.g. "escrow.orderId").
 const fields: Record<string, Uint8Array> = {
@@ -35,6 +41,9 @@ const fields: Record<string, Uint8Array> = {
   'listing.usdcMint': usdcMint.toBytes(),
   'case.usdcMint': usdcMint.toBytes(),
   'collateral.usdcMint': usdcMint.toBytes(),
+  'panel.ride': ride.toBytes(),
+  'panel.disputedAt': disputedAtBytes,
+  'ride.disputedAt': disputedAtBytes,
   'ride.rider': customer.toBytes(),
   'ride.rideId': orderId,
   'ride.usdcMint': usdcMint.toBytes(),
@@ -157,6 +166,17 @@ const cases: Case[] = [
     args: { to: { driver: {} } },
   },
   { program: 'rides', name: 'closeRide', build: () => sdk.closeRideIx(ids, { signer: cranker, ride, usdcMint, payer: admin }), args: {} },
+  // jury
+  { program: 'jury', name: 'initializeConfig', build: () => sdk.juryInitializeConfigIx(ids, { authority: admin, admin, operator: cranker }), args: { admin, operator: cranker } },
+  { program: 'jury', name: 'setOperator', build: () => sdk.setOperatorIx(ids, { admin, operator: cranker }), args: { operator: cranker } },
+  { program: 'jury', name: 'proposeAdmin', build: () => sdk.proposeAdminIx('jury', ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
+  { program: 'jury', name: 'acceptAdmin', build: () => sdk.acceptAdminIx('jury', ids, { newAdmin: cranker }), args: {} },
+  { program: 'jury', name: 'openPanel', build: () => sdk.openPanelIx(ids, { payer: cranker, operator: mediator, ...dispute, reviewers }), args: { reviewers } },
+  { program: 'jury', name: 'redrawPanel', build: () => sdk.redrawPanelIx(ids, { operator: mediator, ...dispute, reviewers }), args: { reviewers } },
+  { program: 'jury', name: 'commitVote', build: () => sdk.commitVoteIx(ids, { reviewer: reviewers[0], ...dispute, commitment: hash }), args: { commitment: hash } },
+  { program: 'jury', name: 'openVote', build: () => sdk.openVoteIx(ids, { signer: cranker, ...dispute, seat: 2, vote: 4, salt: hash }), args: { seat: 2, vote: 4, salt: hash } },
+  { program: 'jury', name: 'finalizePanel', build: () => sdk.finalizePanelIx(ids, { signer: cranker, ...dispute }), args: {} },
+  { program: 'jury', name: 'closePanel', build: () => sdk.closePanelIx(ids, { signer: cranker, ...dispute, payer: admin }), args: {} },
   // admin
   ...(['escrow', 'marketplace', 'collateral', 'dispute', 'rides'] as const).flatMap((program): Case[] => [
     { program, name: 'proposeAdmin', build: () => sdk.proposeAdminIx(program, ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
@@ -193,18 +213,18 @@ function seedBytes(seed: { kind: string; value?: number[]; path?: string }, args
   return keyOf(seed.path!).toBytes();
 }
 
-const plainArgs = (a: Record<string, unknown>) =>
-  Object.fromEntries(
-    Object.entries(a).map(([key, v]) => [
-      key,
-      v instanceof Uint8Array ? Array.from(v) : typeof v === 'bigint' ? v.toString() : v instanceof PublicKey ? v.toBase58() : v,
-    ]),
-  );
+function plain(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(plain);
+  if (v instanceof Uint8Array) return Array.from(v);
+  if (typeof v === 'bigint' || BN.isBN(v)) return v.toString();
+  return v instanceof PublicKey ? v.toBase58() : v;
+}
+const plainArgs = (a: object) => Object.fromEntries(Object.entries(a).map(([key, v]) => [key, plain(v)]));
 
 describe('instruction builders', () => {
   it('cover every client-facing instruction in the IDLs', () => {
     const built = new Set(cases.map((c) => `${c.program}.${c.name}`));
-    for (const program of ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides'] as ProgramName[]) {
+    for (const program of ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides', 'jury'] as ProgramName[]) {
       for (const ix of compiledIdl(program).idl.instructions) {
         const id = `${program}.${ix.name}`;
         expect(built.has(id) || NO_BUILDER.has(id), `${id} has no builder`).toBe(true);
@@ -221,13 +241,7 @@ describe('instruction builders', () => {
     expect(Array.from(ix.data.subarray(0, 8))).toEqual(idlIx.discriminator);
     const decoded = compiledIdl(c.program).coder.instruction.decode(ix.data);
     expect(decoded?.name).toBe(c.name);
-    const decodedArgs = Object.fromEntries(
-      Object.entries((decoded?.data ?? {}) as Record<string, unknown>).map(([key, v]) => [
-        key,
-        v instanceof PublicKey ? v.toBase58() : BN.isBN(v) ? v.toString() : v,
-      ]),
-    );
-    expect(decodedArgs).toEqual(plainArgs(c.args));
+    expect(plainArgs(decoded?.data ?? {})).toEqual(plainArgs(c.args));
 
     // account metas
     const accounts = idlIx.accounts as IdlAccount[];
@@ -292,6 +306,17 @@ describe('instruction builders', () => {
     expect(keys).toContain(sdk.collateralLockPda(ids, collateral, caseKey).toBase58());
     expect(keys).toContain(sdk.resolverPda(ids).toBase58());
     expect(keys).not.toContain(listing.toBase58());
+  });
+
+  it('a sealed vote hashes to the value computed in Rust', () => {
+    const rider = new PublicKey(new Uint8Array(32).fill(1));
+    const reviewer = new PublicKey(new Uint8Array(32).fill(2));
+    const bytes = sdk.voteCommitmentBytes(ids, { ride: sdk.ridePda(ids, rider, orderId), disputedAt, round: 1, reviewer, vote: 4, salt: hash });
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe('bc91c62e8c3618d246cc23a28973458e7f3df24d3816bc8b08da822b0b76cb0d');
+  });
+
+  it('a panel has five reviewers', () => {
+    expect(() => sdk.openPanelIx(ids, { payer: cranker, operator: mediator, ...dispute, reviewers: reviewers.slice(1) })).toThrow(/5 reviewers/);
   });
 
   it('payOut pays the ATA of the named side, or another account it names', () => {

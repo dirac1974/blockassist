@@ -8,7 +8,9 @@ import {
   decodeDisputeConfig,
   decodeEscrowConfig,
   decodeListing,
+  decodeJuryConfig,
   decodeMarketplaceConfig,
+  decodePanel,
   decodeRide,
   decodeRidesConfig,
   ESCROW_STATUS_ORDER,
@@ -139,6 +141,42 @@ describe('account decoders (hand-built Borsh buffers)', () => {
       });
     });
     expect(decodeRide(ride(0, [none, none, none])).highestDriverOffer).toBeNull();
+  });
+
+  it('Panel: votes not cast or not opened are null', () => {
+    const [ride, payer] = [key(), key()];
+    const reviewers = [key(), key(), key(), key(), key()];
+    const data = Buffer.concat([
+      disc('Panel'),
+      ride.toBuffer(),
+      i64(100n),
+      payer.toBuffer(),
+      Buffer.from([1]),
+      ...reviewers.map((r) => r.toBuffer()),
+      ...[7, 8, 9, 0, 0].map(fill),
+      Buffer.from([0, 5, 255, 255, 255]),
+      i64(200n),
+      i64(300n),
+      Buffer.from([252]),
+    ]);
+    expect(decodePanel(data)).toEqual({
+      ride,
+      disputedAt: 100n,
+      payer,
+      round: 1,
+      reviewers,
+      commitments: [...[7, 8, 9].map((n) => Uint8Array.from(fill(n))), null, null],
+      votes: [0, 5, null, null, null],
+      commitDeadline: 200n,
+      openingDeadline: 300n,
+      bump: 252,
+    });
+  });
+
+  it('JuryConfig', () => {
+    const [admin, operator] = [key(), key()];
+    const data = Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), Buffer.from([249])]);
+    expect(decodeJuryConfig(data)).toEqual({ admin, pendingAdmin: null, operator, bump: 249 });
   });
 
   it('RidesConfig', () => {

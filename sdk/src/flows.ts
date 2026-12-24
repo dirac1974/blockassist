@@ -19,17 +19,19 @@ import {
   fetchEscrowConfig,
   fetchListing,
   fetchMarketplaceConfig,
+  fetchPanel,
   fetchRide,
   fetchRidesConfig,
   type CaseAccount,
   type EscrowAccount,
+  type PanelAccount,
   type RideAccount,
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
 import { DEFAULT_LISTING_DURATION_SECS, MIN_BOND_USDC_BASE } from './constants.js';
 import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
-import { casePda, collateralPda, escrowPda, escrowVault, listingPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
+import { casePda, collateralPda, escrowPda, escrowVault, listingPda, panelPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
 
 export type FlowResult<T = object> = T & { instructions: TransactionInstruction[] };
 
@@ -341,6 +343,12 @@ export class BlockAssistClient {
     return r;
   }
 
+  // The panel of the ride's current or last dispute; null if none was seated or its rent was returned.
+  async getPanel(ride: PublicKey): Promise<PanelAccount | null> {
+    const { disputedAt } = await this.getRide(ride);
+    return fetchPanel(this.connection, this.ids, panelPda(this.ids, { ride, disputedAt }), this.commitment);
+  }
+
   // payer (rent only) and rider (fare) both sign; they may be the same key.
   async bookRide(p: {
     payer: PublicKey;
@@ -408,7 +416,7 @@ export class BlockAssistClient {
 
   // Paused flag per program (null when that config is not initialised). A paused program refuses
   // only entry actions; every exit, refund and settlement keeps working.
-  async pauseStatus(): Promise<Record<ix.AdminProgram, boolean | null>> {
+  async pauseStatus(): Promise<Record<ix.PausableProgram, boolean | null>> {
     const [escrow, marketplace, collateral, dispute, rides] = await Promise.all([
       fetchEscrowConfig(this.connection, this.ids, this.commitment),
       fetchMarketplaceConfig(this.connection, this.ids, this.commitment),
@@ -425,7 +433,7 @@ export class BlockAssistClient {
     };
   }
 
-  async setPaused(p: { program: ix.AdminProgram; admin: PublicKey; paused: boolean }): Promise<FlowResult> {
+  async setPaused(p: { program: ix.PausableProgram; admin: PublicKey; paused: boolean }): Promise<FlowResult> {
     return { instructions: [ix.setPausedIx(p.program, this.ids, { admin: p.admin, paused: p.paused })] };
   }
 

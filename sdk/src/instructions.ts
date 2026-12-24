@@ -7,11 +7,12 @@
 // Not exposed (no client calls them directly): escrow resolve_dispute (resolver PDA, via dispute
 // rule), marketplace accept_listing (escrow PDA, via escrow accept_listing), collateral
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
-// rides resolve_dispute (nobody can call it until a jury program exists).
+// rides resolve_dispute (the jury's resolver PDA, via jury finalize_panel).
 
 import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
 import { RideParty } from './accounts.js';
 import type { ProgramIds } from './config.js';
+import { VOTE_DOMAIN } from './constants.js';
 import { assertU64 } from './money.js';
 import {
   assertBytes32,
@@ -25,7 +26,9 @@ import {
   eventAuthorityPda,
   escrowVault,
   listingFeeVault,
+  juryResolverPda,
   listingPda,
+  panelPda,
   programDataPda,
   registryProfilePda,
   resolverPda,
@@ -33,6 +36,7 @@ import {
   rideVault,
   usdcAta,
   type Bytes32,
+  type DisputeRef,
 } from './pda.js';
 import { buildInstruction, type ProgramName } from './programs.js';
 
@@ -59,11 +63,14 @@ export function acceptAdminIx(program: AdminProgram, ids: ProgramIds, p: { newAd
   return buildInstruction(program, ids, 'acceptAdmin', {}, { newAdmin: p.newAdmin, config: configPda(ids[program]) });
 }
 
+// Programs with a pause switch. The jury has none: a dispute that is already open must go on.
+export type PausableProgram = Exclude<AdminProgram, 'jury'>;
+
 // Pause blocks only entry actions of that program (see docs/architecture/escrow-state-machine.md
 // section 11): escrow init/fund/accept, marketplace create/accept, collateral deposit, dispute
 // open_case, rides book_ride. Exits, refunds, delivery, disputes and settlement are never paused.
 export function setPausedIx(
-  program: AdminProgram,
+  program: PausableProgram,
   ids: ProgramIds,
   p: { admin: PublicKey; paused: boolean },
 ): TransactionInstruction {
@@ -681,5 +688,115 @@ export function closeRideIx(
     payer: p.payer,
     vaultUsdc: rideVault(p.usdcMint, p.ride),
     payerUsdc: p.payerUsdc ?? null,
+  });
+}
+
+// ---------------------------------------------------------------- jury
+
+export function juryInitializeConfigIx(
+  ids: ProgramIds,
+  p: { authority: PublicKey; admin: PublicKey; operator: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'initializeConfig', { admin: p.admin, operator: p.operator }, {
+    authority: p.authority,
+    config: configPda(ids.jury),
+    program: ids.jury,
+    programData: programDataPda(ids.jury),
+  });
+}
+
+export function setOperatorIx(ids: ProgramIds, p: { admin: PublicKey; operator: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'setOperator', { operator: p.operator }, { admin: p.admin, config: configPda(ids.jury) });
+}
+
+function fiveReviewers(reviewers: PublicKey[]): PublicKey[] {
+  if (reviewers.length !== 5) throw new Error(`a panel has 5 reviewers, got ${reviewers.length}`);
+  return reviewers;
+}
+
+// payer: pays the panel's rent and gets it back from close_panel.
+export function openPanelIx(
+  ids: ProgramIds,
+  p: { payer: PublicKey; operator: PublicKey; reviewers: PublicKey[] } & DisputeRef,
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'openPanel', { reviewers: fiveReviewers(p.reviewers) }, {
+    payer: p.payer,
+    operator: p.operator,
+    config: configPda(ids.jury),
+    ride: p.ride,
+    panel: panelPda(ids, p),
+  });
+}
+
+// Once, after a round with fewer than three answers.
+export function redrawPanelIx(
+  ids: ProgramIds,
+  p: { operator: PublicKey; reviewers: PublicKey[] } & DisputeRef,
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'redrawPanel', { reviewers: fiveReviewers(p.reviewers) }, {
+    operator: p.operator,
+    config: configPda(ids.jury),
+    ride: p.ride,
+    panel: panelPda(ids, p),
+  });
+}
+
+// The bytes whose SHA-256 is the sealed vote. salt: 32 fresh random bytes, kept until the vote is
+// opened; without it the vote cannot be opened, and a guessable one gives the vote away.
+export function voteCommitmentBytes(
+  ids: ProgramIds,
+  p: DisputeRef & { round: number; reviewer: PublicKey; vote: number; salt: Bytes32 },
+): Uint8Array {
+  return Uint8Array.from([
+    ...new TextEncoder().encode(VOTE_DOMAIN),
+    ...panelPda(ids, p).toBytes(),
+    p.round,
+    ...p.reviewer.toBytes(),
+    p.vote,
+    ...assertBytes32(p.salt, 'salt'),
+  ]);
+}
+
+export function commitVoteIx(
+  ids: ProgramIds,
+  p: DisputeRef & { reviewer: PublicKey; commitment: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'commitVote', { commitment: assertBytes32(p.commitment, 'commitment') }, {
+    reviewer: p.reviewer,
+    config: configPda(ids.jury),
+    panel: panelPda(ids, p),
+  });
+}
+
+// Anyone who knows the salt, after voting has ended.
+export function openVoteIx(
+  ids: ProgramIds,
+  p: DisputeRef & { signer: PublicKey; seat: number; vote: number; salt: Bytes32 },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'openVote', { seat: p.seat, vote: p.vote, salt: assertBytes32(p.salt, 'salt') }, {
+    signer: p.signer,
+    panel: panelPda(ids, p),
+  });
+}
+
+// Anyone: settles the ride by the median of the opened votes.
+export function finalizePanelIx(ids: ProgramIds, p: DisputeRef & { signer: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'finalizePanel', {}, {
+    signer: p.signer,
+    ride: p.ride,
+    panel: panelPda(ids, p),
+    resolver: juryResolverPda(ids),
+    ridesEventAuthority: eventAuthorityPda(ids.rides),
+    ridesProgram: ids.rides,
+  });
+}
+
+// Anyone, once the dispute is over, also if the ride is closed or booked again. payer: Panel.payer.
+export function closePanelIx(ids: ProgramIds, p: DisputeRef & { signer: PublicKey; payer: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'closePanel', {}, {
+    signer: p.signer,
+    panel: panelPda(ids, p),
+    ride: p.ride,
+    payer: p.payer,
   });
 }

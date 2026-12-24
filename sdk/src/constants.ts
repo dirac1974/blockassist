@@ -11,6 +11,7 @@ export const SEEDS = {
   lock: 'lock',
   assistant: 'assistant',
   ride: 'ride',
+  panel: 'panel',
 } as const;
 
 // Anchor's emit_cpi! event authority seed (anchor-lang, not a program constant); one PDA per program.
@@ -33,3 +34,7 @@ export const MIN_EVIDENCE_WINDOW_SECS = 24 * 60 * 60;
 export const RULING_RESERVE_SECS = 24 * 60 * 60;
 // rides: every amount is a whole number of cents. Clocks and fares are in core/rules/ride-rules.json.
 export const BASE_UNITS_PER_CENT = 10_000n;
+// jury: votes 0..4 are a refund of 0, 25, 50, 75 or 100%.
+export const VOTE_DOMAIN = 'blockassist:vote:1';
+export const VOTE_CANNOT_TELL = 5;
+export const VOTE_NOT_OPENED = 255;
