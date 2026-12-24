@@ -136,8 +136,8 @@ const DRIVING: readonly unknown[] = ['searching', 'on_the_way', 'arrived', 'in_t
 export function createPractice(engine: TownEngine, link: Link): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
-  let skips = 0; // under way or waiting
-  let lastSkip: Promise<void> = Promise.resolve();
+  let skipping = false;
+  let tapped: { rideId: string; shown: string } | null = null; // the last tap, while the skip before is under way
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
@@ -162,21 +162,13 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
     return JSON.stringify(entry ? seen(engine.view(entry), entry) : null);
   };
 
-  /** A report and the amount asked for are two messages. No time may pass before both are there. */
-  async function sending(rideId: string): Promise<void> {
-    for (let quiet = 0; quiet < 3;) {
-      quiet = engine.busy(rideId) ? 0 : quiet + 1;
-      await engine.pause(20);
-    }
-  }
-
   /**
    * The town stops at everything that is told, also at what no page shows. The person taps once, so after the trip this goes
    * on until the page says something new; before that a page also changes with the time alone. At the pickup the rider reads
    * out the digits first, but the driver wants the end of the ten minutes.
    */
   async function skip(rideId: string, shown: string): Promise<void> {
-    await sending(rideId);
+    await engine.quiet(rideId);
     await engine.before(() => engine.refresh([rideId]));
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
@@ -196,12 +188,18 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
       engine.change(() => {});
       quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
     },
-    /** A tap while the skip before is still under way waits for it. It then counts only if the page has not changed since. */
+    /** A tap while the skip before is still under way waits for it, and the last one counts: it is for the page of now. It is dropped if that has changed since. */
     skipToNextDeadline(rideId) {
-      if (skips > 1) return;
-      skips += 1;
-      const shown = page(rideId);
-      lastSkip = lastSkip.then(() => skip(rideId, shown)).catch(() => {}).finally(() => { skips -= 1; });
+      tapped = { rideId, shown: page(rideId) };
+      if (skipping) return;
+      skipping = true;
+      quietly((async () => {
+        while (tapped) {
+          const { rideId: id, shown } = tapped;
+          tapped = null;
+          await skip(id, shown).catch(() => {});
+        }
+      })().finally(() => { skipping = false; }));
     },
     now: engine.now,
     nextTrip: () => world().nextTrip,

@@ -46,6 +46,7 @@ export interface EngineInput {
 export type TownEngine = Awaited<ReturnType<typeof openTownEngine>>;
 
 const AT_A_TIME = 9; // rides in one question: two accounts each, and this person's own, make at most 20
+const STEP_WAITS = 500; // looks, 20 ms apart: how long a person's next step waits for the one before
 const TRIES = [300, 1000, 2500]; // milliseconds between looking again whether something has arrived
 const TOO_OLD = 3 * 60_000; // a message can arrive only while its block is young, about 90 seconds. After twice that it cannot any more
 const LONG_POLL = 30_000;
@@ -267,11 +268,24 @@ export async function openTownEngine(input: EngineInput) {
     link.ask('tell', { town: townOf().number, id: `${entry.id}/${id}`, ride: entry.id, tell: what });
 
   /**
+   * Waits until this phone has sent everything for this ride. A page can already show the next step while the one before is
+   * still finishing. A report and the amount asked for are two messages, and nothing may come in between. False if it takes too long.
+   */
+  async function quiet(id: string, most = Infinity): Promise<boolean> {
+    let looks = 0;
+    for (let i = 0; looks < 3 && i < most; i += 1) {
+      looks = busy.has(id) ? 0 : looks + 1;
+      await pause(20);
+    }
+    return looks === 3;
+  }
+
+  /**
    * One step of a ride: look at it as it is now, let `mayI` refuse, save the decision, sign and send. Resolves when the
    * account shows that it has happened. 'not_known_yet': it was sent and nobody answered; the app goes on looking.
    */
   async function carry(id: string, call: SavedCall, mayI: (ride: Ride) => void, tells: readonly { id: string; tell: Tell }[] = []): Promise<Entry> {
-    if (busy.has(id)) throw new RideError('not_known_yet');
+    while (busy.has(id)) if (!(await quiet(id, STEP_WAITS))) throw new RideError('not_known_yet');
     busy.add(id);
     try {
       await proved;
@@ -628,7 +642,7 @@ export async function openTownEngine(input: EngineInput) {
     endHeldTrips,
     speed: (): 1 | 10 | 60 => clock?.said.speed ?? 1,
     trouble: () => trouble,
-    busy: (id: string) => busy.has(id),
+    quiet,
     pause,
     subscribe(listener: () => void) {
       listeners.add(listener);
