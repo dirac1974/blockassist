@@ -6,15 +6,19 @@ export const LOCALNET_ONLY: readonly string[] = ['rides', 'jury'];
 // What must exist before a ride program may leave localnet (docs/decisions/DECISIONS.md, 2026-12-23).
 // null: it does not exist. Otherwise the spec file in contracts/tests with a suite of exactly that
 // name. LIMIT: the check sees that such a suite is there and not skipped, not that it proves
-// anything. Whoever changes this list has to read the suite, and the owner decides.
+// anything.
+//
+// The last entry has no suite and stays null: draw and lists do not lift the block by themselves. It
+// goes only after the owner has written the decision into docs/decisions/DECISIONS.md.
 export type Safeguards = Readonly<Record<string, string | null>>;
 export const RIDE_SAFEGUARDS: Safeguards = {
   'a random draw of the reviewers': 'contracts/tests/draw.spec.ts',
-  'a check of who may be a reviewer': null,
+  'two signatures and slow changes for the lists of reviewers': 'contracts/tests/lists.spec.ts',
+  "the owner's decision to lift this block": null,
 };
 
 export const RIDE_WARNING =
-  'the jury operator fills the lists that reviewers are drawn from, so a dishonest operator still decides ride disputes. ' +
+  'whoever holds the keys of the jury operator and approver fills the lists that reviewers are drawn from, and so decides ride disputes. ' +
   'rides and jury must not be deployed to any cluster but localnet until these exist: ' +
   Object.entries(RIDE_SAFEGUARDS).flatMap(([name, suite]) => (suite === null ? [name] : [])).join(', ');
 
