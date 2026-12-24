@@ -17,21 +17,29 @@ const TABLE: [(u32, u32, u32); 8] =
 
 /// Size of each list, accomplices in it in %, and for each number of staged disputes the real ones
 /// that the accomplices decide and those that end without a verdict, in %. They hold votes back.
-type Staged = (u32, u32, [(usize, u32, u32); 4]);
+type Staged = (u32, u32, [(usize, u32, u32); 5]);
 const STAGED: [Staged; 6] = [
-    (20, 0, [(0, 0, 0), (8, 0, 6), (16, 0, 66), (24, 0, 97)]),
-    (20, 10, [(0, 3, 0), (8, 8, 3), (16, 23, 40), (24, 22, 72)]),
-    (20, 20, [(0, 17, 0), (8, 35, 1), (16, 68, 12), (24, 71, 26)]),
-    (20, 30, [(0, 40, 0), (8, 62, 0), (16, 90, 2), (24, 95, 4)]),
-    (100, 20, [(0, 18, 0), (16, 21, 0), (60, 49, 6), (120, 67, 28)]),
-    (100, 30, [(0, 39, 0), (16, 44, 0), (60, 75, 1), (120, 90, 8)]),
+    (20, 0, [(0, 0, 0), (16, 0, 0), (24, 0, 1), (40, 0, 34), (60, 0, 98)]),
+    (20, 10, [(0, 3, 0), (16, 3, 0), (24, 4, 1), (40, 16, 19), (60, 21, 74)]),
+    (20, 20, [(0, 17, 0), (16, 18, 0), (24, 22, 0), (40, 55, 6), (60, 70, 27)]),
+    (20, 30, [(0, 40, 0), (16, 41, 0), (24, 48, 0), (40, 80, 1), (60, 95, 5)]),
+    (100, 20, [(0, 18, 0), (60, 18, 0), (120, 23, 0), (200, 51, 7), (300, 67, 29)]),
+    (100, 30, [(0, 39, 0), (60, 39, 0), (120, 47, 0), (200, 76, 2), (300, 91, 8)]),
 ];
 
 /// The same with accomplices in 20% of the lists, for other limits than MAX_OPEN_SEATS: size, limit,
-/// staged disputes, decided, no verdict. The source of `docs/architecture/staged-disputes.md`, a
-/// study: neither a limit on disputes nor other claims have been decided.
-const OTHER_LIMITS: [(u32, usize, usize, u32, u32); 6] =
-    [(20, 2, 40, 59, 40), (20, 4, 16, 26, 0), (20, 6, 16, 18, 0), (20, 6, 40, 55, 6), (100, 6, 120, 23, 0), (100, 6, 200, 51, 7)];
+/// staged disputes, decided, no verdict. Two was the limit before. For the comparison in
+/// `docs/architecture/staged-disputes.md`.
+const OTHER_LIMITS: [(u32, usize, usize, u32, u32); 8] = [
+    (20, 2, 8, 35, 1),
+    (20, 2, 16, 68, 12),
+    (20, 2, 24, 71, 26),
+    (20, 2, 40, 59, 40),
+    (20, 4, 16, 26, 0),
+    (20, 4, 40, 71, 23),
+    (100, 2, 60, 49, 6),
+    (100, 2, 120, 67, 28),
+];
 
 fn sha256(parts: &[&[u8]]) -> [u8; 32] {
     parts.iter().fold(Hasher::new(), |hasher, part| hasher.chain_update(part)).finalize().into()
