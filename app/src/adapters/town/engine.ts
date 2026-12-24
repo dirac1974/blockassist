@@ -84,6 +84,7 @@ export async function openTownEngine(input: EngineInput) {
   const busy = new Set<string>(); // rides with something under way in this tab
   const unproved = new Map<string, number>(); // rides with a panel whose draw cannot be repeated yet, and since when
   let chores: () => Promise<void> = async () => {}; // what the phone does by itself for cases that were answered
+  const lines = new Map<string, symbol[]>(); // steps that wait for their turn, by ride
 
   // --- Time ---
 
@@ -408,13 +409,26 @@ export async function openTownEngine(input: EngineInput) {
     return looks === 3;
   }
 
+  /** Waits until nothing is under way for this ride, and takes it. Steps that wait go in the order they were made: of two offers, the later one has to arrive last. */
+  async function myTurn(id: string): Promise<void> {
+    const line = lines.get(id) ?? [];
+    lines.set(id, line);
+    const me = Symbol(id);
+    line.push(me);
+    try {
+      while (busy.has(id) || line[0] !== me) if (!(await quiet(id, STEP_WAITS))) throw new RideError('not_known_yet');
+      busy.add(id);
+    } finally {
+      line.splice(line.indexOf(me), 1);
+    }
+  }
+
   /**
    * One step of a ride: look at it as it is now, let `mayI` refuse, save the decision, sign and send. Resolves when the
    * account shows that it has happened. 'not_known_yet': it was sent and nobody answered; the app goes on looking.
    */
   async function carry(id: string, call: SavedCall, mayI: (ride: Ride) => void, tells: readonly { id: string; tell: Tell }[] = []): Promise<Entry> {
-    while (busy.has(id)) if (!(await quiet(id, STEP_WAITS))) throw new RideError('not_known_yet');
-    busy.add(id);
+    await myTurn(id);
     try {
       await proved;
       townOf();
