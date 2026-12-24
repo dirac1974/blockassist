@@ -19,6 +19,7 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 |---|---|---|
 | `docs/rides/SPEC.md` | Binding specification of the ride app. | PM |
 | `docs/rides/FEATURES.md` | Features added, kept, removed and missing, with reasons. | PM |
+| `docs/rides/TOWN.md` | The app on the real programs on one computer: how it works, what it proves and what it does not. | PM |
 | `docs/architecture/rides.md` | The `rides` program: states, clocks, money, trust limits, tests. | Lead Smart Contract Engineer |
 | `docs/architecture/jury.md` | The `jury` program (draft): random draw from lists with two signatures, sealed votes on a disputed ride, trust limits, tests. | Lead Smart Contract Engineer |
 | `docs/architecture/staged-disputes.md` | A study, nothing decided: what could be done about disputes staged to keep reviewers busy. | Lead Smart Contract Engineer |
