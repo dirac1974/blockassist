@@ -42,6 +42,7 @@ it.skipIf(!process.env.TOWN_URL).each<[string, (VoteChoice | null)[], VoteChoice
         }
         if (seats.includes('not_needed')) continue; // the lot gave the third seat to nobody
         expect(seats).toEqual(['waiting', 'seated', 'group_undecided']);
+        if (find().result!.votes.length === 0) continue; // drawn so late that there was no time for a second group
         expect(find()).toMatchObject({ seat: 'group_undecided', myVote: 5000, result: { votes } });
         expect(s.town.trouble()).toBeNull();
         return;

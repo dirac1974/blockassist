@@ -72,6 +72,8 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     throw new Error('never drawn');
   }
   const onward = async (s: TownServices, id: string, done: (c: ReviewCase) => boolean) => skipUntil(s, id, () => { const c = find(s, id); return !!c && done(c); });
+  /** At the end: the vote was opened. Whether the group could decide is up to the others. */
+  const OPENED = /^(seated|group_undecided)$/;
   /** New people, until one of them has said yes and got one of the five seats. */
   async function seated(vote: 2500 | 7500, between?: Between, instead?: Parameters<typeof listener>[1]) {
     for (let person = 0; person < 40; person += 1) {
@@ -131,7 +133,7 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(sent('commit_vote').length).toBeLessThanOrEqual(1);
     expect(new Set([...sent('commit_vote'), ...ears.sent('commit_vote')].map(toBase64)).size).toBe(1);
     expect(ears.sent('open_vote').map((a) => toBase64(a.slice(2)))).toEqual([salt]);
-    expect(find(again, id)!.seat).toBe('seated');
+    expect(find(again, id)!.seat).toMatch(OPENED);
   });
 
   it('leaves nothing of an answer that did not count, and takes the next one', async () => {
@@ -244,7 +246,7 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
       return LOST;
     });
     await onward(s, id, (c) => c.result !== null);
-    expect(find(s, id)!.seat).toBe('seated');
+    expect(find(s, id)!.seat).toMatch(OPENED);
     expect(new Set(sent('commit_vote').map(toBase64)).size).toBe(1);
     expect([...lost].sort()).toContain('commit_vote');
   });

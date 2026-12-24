@@ -72,12 +72,8 @@ export default [
     async go(run) {
       const p = await run.person();
       await moveIn(p);
-      const path = await oneOfTheFive(p);
       const UNDECIDED = 'Your group could not decide';
-      for (let i = 0; i < 8 && !(await p.heading(UNDECIDED).count()); i += 1) await p.changes(() => p.skipUnless(UNDECIDED));
-      await p.see('review-group-undecided', UNDECIDED);
-      await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
-      await p.reloadsTheSame('group undecided');
+      let path = '';
       const speak = async (now, words, next, short, name) => {
         await p.open('/me');
         await p.tap(now);
@@ -87,9 +83,21 @@ export default [
         await p.heading(words).waitFor();
         await p.inspect(name);
       };
-      await speak(/^Language/, 'Su grupo no pudo decidir', 'Español', 'es', 'review-group-undecided');
-      await speak(/^Idioma/, UNDECIDED, 'English', 'en', 'review-group-undecided');
-      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
+      for (let turn = 0; turn < 5; turn += 1) {
+        path = await oneOfTheFive(p);
+        for (let i = 0; i < 8 && !(await p.heading(UNDECIDED).count()); i += 1) await p.changes(() => p.skipUnless(UNDECIDED));
+        await p.see('review-group-undecided', UNDECIDED);
+        await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+        if (turn === 0) {
+          await p.reloadsTheSame('group undecided');
+          await speak(/^Language/, 'Su grupo no pudo decidir', 'Español', 'es', 'review-group-undecided');
+          await speak(/^Idioma/, UNDECIDED, 'English', 'en', 'review-group-undecided');
+        }
+        for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
+        if (await p.heading('The neighbors decided').count()) break;
+        await p.see('review-no-other-group', 'Too few neighbors could tell'); // drawn so late that there was no time to ask others
+        await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+      }
       await p.see('review-other-group', 'The neighbors decided');
       await p.reads(/^Your answer is not one of these\. It came in time/);
       assert.ok(!/You chose/.test(await p.allText()), 'the page compares the answer with those of another group');
