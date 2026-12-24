@@ -675,6 +675,49 @@ describe('"Begin again" after the town was started again', () => {
     expect(ids(world({ town: null }, 'another key'))).toEqual([null, []]);
   });
 
+  it('a decision that only the older of two tabs knows is kept, unless the newer one is through with it', () => {
+    const world = (ride: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), entries: [{ id: 'ride', intent: null, tells: [], ...ride }] as unknown as World['entries'] });
+    const decided = { intent: { decidedAt: 1000 }, tells: [{ id: 'trip' }], sent: true };
+    const now = (newer: object) => merged(world(newer), world(decided)).entries;
+    expect(now({})).toEqual([{ id: 'ride', ...decided }]);
+    expect(now({ ended: 999 })).toEqual([{ id: 'ride', ended: 999, ...decided }]);
+    expect(now({ ended: 1000 })).toEqual([{ id: 'ride', ended: 1000, intent: null, tells: [] }]);
+    expect(now({ intent: { decidedAt: 2000 } })).toEqual([{ id: 'ride', intent: { decidedAt: 2000 }, tells: [] }]);
+  });
+
+  it('writes down when a decision is over, whether it was done or refused', async () => {
+    let no = false;
+    const s = await start('rider', through(async (call, _ask, next) => (no && call === 'send' ? { json: async () => ({ ok: { sent: 'refused', program: RIDES, error: 6000 } }) } : next())));
+    const { id } = await book(s);
+    await s.saved();
+    const booked = saved().entries[0]!;
+    expect(booked).toMatchObject({ intent: null, ended: expect.any(Number) });
+    ahead = 1000;
+    no = true;
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_allowed_now'));
+    await s.saved();
+    expect(saved().entries[0]).toMatchObject({ intent: null });
+    expect(saved().entries[0]!.ended).toBeGreaterThanOrEqual(booked.ended! + 1000);
+  });
+
+  it('a tab that is opened at the moment of a booking does not stop it', async () => {
+    const ends = await Promise.all(Array.from({ length: 20 }, async (_, i) => { // the ride is saved first, and the decision only after a look at the chain
+      const own = createFakeTown();
+      const shared = sharedStorage();
+      const link = createLink('http://localhost:8230/town', async (url, init) => {
+        await wait(init.body.includes('"accounts"') ? 25 : 2);
+        return own.fetch(url, init);
+      });
+      const one = keep(await begun({ link, ...shared.tab() }));
+      await one.saved();
+      const booking = book(one).then((ride) => ride.state, (error: { code: string }) => error.code);
+      await wait(2 * i);
+      keep(await openPhone({ link, ...shared.tab() }));
+      return `${await booking} ${own.rides.size}`;
+    }));
+    expect(new Set(ends)).toEqual(new Set(['searching 1']));
+  });
+
   it('is still wanted after a reload before the new town has answered', async () => {
     const s = await start('rider', (url, init) => town.fetch(url, init));
     await book(s);
