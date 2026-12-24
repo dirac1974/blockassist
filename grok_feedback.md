@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-23 — RIDE-006
+
+**Commit SHA**: b55417c
+**Date**: 2026-12-23
+**Agent**: Claude (Core Engineer)
+**Task ID**: RIDE-006
+**Changes Made**: The practice app's panel follows the same rules as the jury program. `core/src/draw.ts` and `panel.ts` make the same draw and are checked against `core/rules/draw-vectors.json`. The first panel is drawn 25 hours after the report, the second one 92 hours after it. If neither decides, or a list has fewer than 20 people, a fixed rule settles the ride 7 days after the report; the price page says so before booking. Being on a list takes a checked identity, 30 days and 5 rides. The limit of four in 30 days counts only unsettled problems. Removed, because the program cannot check them: three different ride partners, and no recent ride with either side. Sentences in English and Spanish, FEATURES and SPEC follow.
+**Test Results**: 546 core tests with full coverage, 445 app tests, 35 ride-core tests, 30 browser journeys. The pull request names the CI jobs.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The app still simulates the panel on the device, with random numbers of its own, and does not call the program. What still differs is listed in the pull request. Nothing checks whether a neighbor knows one of the two people.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-23 — RIDE-004, fixes after review
 
 **Commit SHA**: f1697afa63634d08f1ee43eee569af13ff26adde

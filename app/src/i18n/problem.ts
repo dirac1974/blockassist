@@ -114,8 +114,8 @@ export const problem = dictionary(
     'turn.neighbors': 'Ask the neighbors to decide',
     'short.title': 'Neighbors cannot decide this one',
     'short.why': 'Too few people are on the lists we draw from.',
-    'short.rule': 'If you two do not agree, a fixed rule settles it {when}: the driver is paid, minus the most money the driver had offered to give back.',
-    'short.ruleNotStarted': 'If you two do not agree, a fixed rule settles it {when}: a ride that never started is paid back in full.',
+    'short.rule': 'If you two do not agree, a fixed rule settles it by {when}: the driver is paid, minus the most money the driver had offered to give back.',
+    'short.ruleNotStarted': 'If you two do not agree, a fixed rule settles it by {when}: a ride that never started is paid back in full.',
     'then.neighbors': 'five neighbors decide',
     'then.rule': 'a fixed rule decides',
 
@@ -126,7 +126,7 @@ export const problem = dictionary(
     'accept.no': 'Not yet',
 
     'ask.title': 'Ask five neighbors to decide?',
-    'ask.body': 'Ten neighbors are drawn by lot {draw}. Five of them read what happened and what you both wrote, without names, faces or addresses. They decide by {when}. If they cannot, ten others are drawn. It is settled {last} at the latest.',
+    'ask.body': 'Ten neighbors are drawn by lot {draw}. Five of them read both sides, without names or addresses, and decide by {when}. If they cannot, others are drawn. It ends by {last}.',
     'ask.closes': 'If you ask them, all offers close right away. You and {name} can no longer agree on an amount yourselves.',
     'ask.closesOffer': 'If you ask them, all offers close right away. You can no longer accept the {amount} from {name}.',
     'ask.closesAsk': 'If you ask them, all offers close right away. You can no longer settle this by giving {name} {amount} back.',
@@ -158,8 +158,8 @@ export const problem = dictionary(
     'panel.sealed': 'Nobody on the ride sees any answer until voting ends.',
     'panel.again': 'The first group could not decide, so ten other neighbors were drawn by lot. You do not have to do anything.',
     'panel.failed': 'Your neighbors could not decide',
-    'panel.failedTwice': 'Two groups were drawn, and neither could decide. A fixed rule settles it {when}.',
-    'panel.failedLists': 'Too few people are on the lists we draw from. A fixed rule settles it {when}.',
+    'panel.failedTwice': 'Two groups were drawn, and neither could decide. A fixed rule settles it by {when}.',
+    'panel.failedLists': 'Too few people are on the lists we draw from. A fixed rule settles it by {when}.',
 
     'news.wrote': '{name} wrote: {text}',
 
@@ -431,7 +431,7 @@ export const problem = dictionary(
     'accept.no': 'Todavía no',
 
     'ask.title': '¿Pedir que decidan cinco vecinos?',
-    'ask.body': 'Diez vecinos se eligen por sorteo {draw}, y cinco de ellos leen lo que pasó y lo que escribieron los dos, sin nombres, caras ni direcciones. Deciden a más tardar {when}, y si no pueden, se eligen otros diez. Todo queda resuelto {last}, como máximo.',
+    'ask.body': 'Diez vecinos se eligen por sorteo {draw}, y cinco de ellos leen lo que dicen los dos, sin nombres ni direcciones. Deciden a más tardar {when}, y si no pueden, se eligen otros. Todo termina {last}, como máximo.',
     'ask.closes': 'Si les pide que decidan, todas las ofertas se cierran enseguida. Usted y {name} ya no podrán acordar una cantidad entre ustedes.',
     'ask.closesOffer': 'Si les pide que decidan, todas las ofertas se cierran enseguida. Ya no podrá aceptar los {amount} de {name}.',
     'ask.closesAsk': 'Si les pide que decidan, todas las ofertas se cierran enseguida. Ya no podrá resolverlo devolviendo {amount} a {name}.',

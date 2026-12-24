@@ -137,20 +137,25 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       <Screen key="price" back title={title} map={tripMap} footer={(
           <>
             {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
-            {short > 0 && practice ? <Button label={t('price.addMoney')} icon="plus" onPress={() => setOpen('money')} />
-              : <Button label={t('price.book')} loading={booking} onPress={() => void book()} />}
+            {short > 0 && practice ? <Button label={t('price.addMoney')} icon="plus" onPress={() => setOpen('money')} /> : (
+              <>
+                {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}
+                <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
+              </>
+            )}
           </>
         )}
       >
         {short > 0 ? <Notice live kind="warn" title={t('price.short', { amount: formatUsd(short) })}>{t('price.shortHelp', { price: formatUsd(quote.totalCents), free: formatUsd(free) })}</Notice> : null}
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
-        {ends}
+        {neighbors ? ends : null}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>
           <Text>{t('price.held')}</Text>
         </View>
+        {neighbors ? null : ends /* the line above the button takes room, and the price must stay in sight */}
         {neighbors ? null : <Notice title={t('price.noNeighbors')}>{t('price.noNeighborsHelp', { days: RULES.clocks.disputeDeadline / (24 * 3600) })}</Notice>}
         <View>
           <FactRow label={t('price.reach')} value={about(pickupMinutes)} />

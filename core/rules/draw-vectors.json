@@ -3,11 +3,12 @@
     "purpose": "Shared cases for the random draw of a ride panel: contracts/ride-core/src/draw.rs and sdk/src/draw.ts. Written by a separate Python program from the approved design (docs/decisions/DECISIONS.md), never exported from an implementation. The seats were worked out by hand.",
     "rounds": "The first drand evmnet beacon published at or after `time` (Unix seconds).",
     "accept": "Whether a 64-bit number x may be used for a list of n people. The others would favour the start of the list.",
+    "slowChanges": "One list of `before` people replaced by one of `after`, with `kept` people in both. At most a tenth of `before`, rounded down, may join and as many may leave.",
     "draws": "Positions in the riders' and drivers' lists, in the order drawn. Barred positions are skipped. Fewer than five only if too few people are left.",
     "seats": "`claimed`: invites that were accepted, 0..4 riders and 5..9 drivers in the order drawn. `seats`: who sits, by seat.",
     "panel": "One dispute with three real beacons: the first draw 25 h after it; the redraw if the first draw lands at that second; and the last beacon a redraw can use, 101 h after the dispute."
   },
-  "limits": { "firstDrawAfter": 90000, "redrawAfter": 3600, "invitesPerList": 5, "minList": 20, "publicBeforeBooking": 259200 },
+  "limits": { "firstDrawAfter": 90000, "redrawAfter": 3600, "invitesPerList": 5, "minList": 20, "publicBeforeBooking": 259200, "betweenPostings": 604800 },
   "rounds": [
     { "time": 0, "round": 1 },
     { "time": 1727521075, "round": 1 },
@@ -22,6 +23,22 @@
     { "x": "18446744073709551615", "n": 64, "ok": true },
     { "x": "18446744073709551615", "n": 20, "ok": false },
     { "x": "18446744073709551599", "n": 20, "ok": true }
+  ],
+  "slowChanges": [
+    { "before": 20, "after": 20, "kept": 20, "ok": true },
+    { "before": 20, "after": 20, "kept": 18, "ok": true },
+    { "before": 20, "after": 20, "kept": 17, "ok": false },
+    { "before": 20, "after": 22, "kept": 20, "ok": true },
+    { "before": 20, "after": 23, "kept": 20, "ok": false },
+    { "before": 22, "after": 20, "kept": 20, "ok": true },
+    { "before": 23, "after": 20, "kept": 20, "ok": false },
+    { "before": 29, "after": 31, "kept": 29, "ok": true },
+    { "before": 29, "after": 32, "kept": 29, "ok": false },
+    { "before": 30, "after": 33, "kept": 30, "ok": true },
+    { "before": 100, "after": 100, "kept": 90, "ok": true },
+    { "before": 100, "after": 99, "kept": 89, "ok": false },
+    { "before": 1000, "after": 1100, "kept": 1000, "ok": true },
+    { "before": 1000, "after": 1101, "kept": 1000, "ok": false }
   ],
   "draws": [
     {

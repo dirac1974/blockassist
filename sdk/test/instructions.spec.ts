@@ -179,9 +179,11 @@ const cases: Case[] = [
   },
   { program: 'rides', name: 'closeRide', build: () => sdk.closeRideIx(ids, { signer: cranker, ride, usdcMint, payer: admin }), args: {} },
   // jury
-  { program: 'jury', name: 'initializeConfig', build: () => sdk.juryInitializeConfigIx(ids, { authority: admin, admin, operator: cranker }), args: { admin, operator: cranker } },
+  { program: 'jury', name: 'initializeConfig', build: () => sdk.juryInitializeConfigIx(ids, { authority: admin, admin, operator: cranker, approver: mediator }), args: { admin, operator: cranker } },
   { program: 'jury', name: 'proposeOperator', build: () => sdk.proposeOperatorIx(ids, { admin, newOperator: cranker }), args: { newOperator: cranker } },
   { program: 'jury', name: 'acceptOperator', build: () => sdk.acceptOperatorIx(ids, { newOperator: cranker }), args: {} },
+  { program: 'jury', name: 'proposeApprover', build: () => sdk.proposeApproverIx(ids, { approver: mediator, newApprover: cranker }), args: { newApprover: cranker } },
+  { program: 'jury', name: 'acceptApprover', build: () => sdk.acceptApproverIx(ids, { newApprover: cranker }), args: {} },
   { program: 'jury', name: 'proposeAdmin', build: () => sdk.proposeAdminIx('jury', ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
   { program: 'jury', name: 'acceptAdmin', build: () => sdk.acceptAdminIx('jury', ids, { newAdmin: cranker }), args: {} },
   { program: 'jury', name: 'startPool', build: () => sdk.startPoolIx(ids, { payer: cranker, operator: mediator, epoch }), args: {} },
@@ -191,7 +193,8 @@ const cases: Case[] = [
     build: () => sdk.addToPoolIxs(ids, { payer: cranker, operator: mediator, epoch, riders: [listed[2], listed[0], listed[1]], drivers: [] })[0],
     args: { list: { riders: {} }, keys: listed },
   },
-  { program: 'jury', name: 'postPool', build: () => sdk.postPoolIx(ids, { operator: mediator, epoch }), args: {} },
+  { program: 'jury', name: 'submitPool', build: () => sdk.submitPoolIx(ids, { operator: mediator, epoch, eligibility: hash }), args: { eligibility: hash } },
+  { program: 'jury', name: 'approvePool', build: () => sdk.approvePoolIx(ids, { approver: mediator, epoch, content: hash }), args: { content: hash } },
   { program: 'jury', name: 'closePool', build: () => sdk.closePoolIx(ids, { signer: cranker, epoch, payer: admin }), args: {} },
   { program: 'jury', name: 'closePool', build: () => sdk.closePoolIx(ids, { signer: mediator, epoch, payer: admin, draft: true }), args: {} },
   {
@@ -357,6 +360,18 @@ describe('instruction builders', () => {
       const salt = Buffer.from(c.salt, 'hex');
       const bytes = sdk.voteCommitmentBytes(example, { ...panel, reviewer: new PublicKey(c.reviewer), vote: c.vote, salt });
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(c.commitment);
+    }
+  });
+
+  it('new lists are compared with the ones posted right before; only the first have none', () => {
+    const add = (at: bigint) => sdk.addToPoolIxs(ids, { payer: cranker, operator: mediator, epoch: at, riders: listed, drivers: [] })[0];
+    const submit = (at: bigint) => sdk.submitPoolIx(ids, { operator: mediator, epoch: at, eligibility: hash });
+    const approve = (at: bigint) => sdk.approvePoolIx(ids, { approver: mediator, epoch: at, content: hash });
+    for (const [name, build] of Object.entries({ addToPool: add, submitPool: submit, approvePool: approve })) {
+      const accounts = (compiledIdl('jury').idl.instructions.find((i) => i.name === name)!.accounts as IdlAccount[]).map((a) => a.name);
+      const previous = (at: bigint) => build(at).keys[accounts.indexOf('previous')].pubkey.toBase58();
+      expect(previous(3n), name).toBe(sdk.poolPda(ids, 2n).toBase58());
+      expect(previous(0n), name).toBe(ids.jury.toBase58());
     }
   });
 

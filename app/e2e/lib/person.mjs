@@ -88,7 +88,7 @@ export class Person {
   /** Reloads and checks that the page says exactly the same as before. The clock must be held. */
   async reloadsTheSame(what) {
     this.run.step(`reload: ${what}`);
-    await this.page.waitForTimeout(1100); // the app reads its clock once a second: after a skip of a day, "Today" has to become "Yesterday" first
+    await this.page.waitForTimeout(1100); // the app reads its clock once a second, and a skip can be days long
     await this.still();
     const [before, path] = [await this.allText(), this.path()];
     await this.page.reload();

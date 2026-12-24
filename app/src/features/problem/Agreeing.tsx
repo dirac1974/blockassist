@@ -85,7 +85,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
             <SplitBar fareCents={fare} refundCents={cents} viewer={role} />
           </View>
         )}
-        {myTurn || no ? null : <SkipWait rideId={ride.id} />}
+        {(myTurn || no) && neighbors ? null : <SkipWait rideId={ride.id} />}
         {neighbors ? null : (
           <Notice title={t('short.title')}>{`${t('short.why')} ${ride.startedAt === null ? t('short.ruleNotStarted', settledBy) : t('short.rule', settledBy)}`}</Notice>
         )}

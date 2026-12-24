@@ -62,7 +62,7 @@ export default [
       await p.tap('Yes, ask the neighbors');
       await p.heading('Finding five neighbors').waitFor();
       await p.reloadsTheSame('finding neighbors');
-      await skipTo(p, /Your neighbors are deciding|Too few/);
+      await skipTo(p, /^Your neighbors are deciding$|^A fixed rule settled it$/);
       await p.reloadsTheSame('neighbors deciding');
       if (await p.has('Skip ahead')) await skipTo(p, DECIDED);
       await p.reloadsTheSame('decided');

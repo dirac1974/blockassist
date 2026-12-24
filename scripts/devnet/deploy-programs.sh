@@ -34,8 +34,8 @@ summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STE
 # Keep equal to LOCALNET_ONLY and PUBLIC_GENESIS in cluster-policy.ts (a test compares them).
 localnet_only='rides jury'
 
-warning="The jury operator fills the lists that reviewers are drawn from, so a dishonest operator still decides ride disputes."
-policy="rides and jury are refused on every cluster but localnet until there is a check of who may be a reviewer (docs/architecture/jury.md)."
+warning="Whoever holds the keys of the jury operator and approver fills the lists that reviewers are drawn from, and so decides ride disputes."
+policy="rides and jury are refused on every cluster but localnet until the owner decides otherwise (docs/architecture/jury.md)."
 echo "::warning::$warning $policy"
 summary "> **WARNING** $warning $policy"
 summary ""

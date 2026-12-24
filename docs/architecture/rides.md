@@ -13,7 +13,7 @@ It holds one fixed fare for one ride between one rider and one driver, and divid
 
 Two weaknesses matter more than the rest of this page:
 
-- **One operator fills the lists of reviewers.** `resolve_dispute` takes its verdict from the jury program (`jury.md`). It draws the reviewers at random from lists that its operator alone writes, so an operator who fills them with accounts of their own still decides. Nothing checks who may be a reviewer yet.
+- **Two key holders fill the lists of reviewers.** `resolve_dispute` takes its verdict from the jury program (`jury.md`). It draws the reviewers at random from lists that its operator writes and its approver signs, so the two together can still fill them with accounts of their own: at once with the first lists, later within weeks (`jury.md` §1). No program can check who may be a reviewer; both signers vouch for it.
 - **Users do not govern anything on-chain today.** The upgrade key can replace this code (§6).
 
 ## 2. States
@@ -105,7 +105,7 @@ The fallback favours the driver. Without a verdict, a driver who ends a started 
 | Who | Can | Cannot |
 |---|---|---|
 | Upgrade key | Replace the code, and so move every fare | Nothing is out of reach until the key is frozen or behind a time lock |
-| Jury operator, through the jury program | Fill the lists that reviewers are drawn from, and so decide most fares in `Panel` if enough of the keys are theirs; or post no lists, so that the fallback applies | Pay a third party; touch a ride in any other state |
+| Jury operator and approver together, through the jury program | Fill the lists that reviewers are drawn from, a tenth a week, and so decide most fares in `Panel` in the end. Each alone can stop new lists; without any lists the fallback applies | Pay a third party; touch a ride in any other state |
 | Upgrade key of the jury program | Decide every fare in `Panel` | The same |
 | Admin | Stop new bookings; hand over the role in two steps | Touch a booked ride |
 | USDC issuer | Freeze the vault or an account: payouts wait for the thaw | Change what is owed |
@@ -119,11 +119,11 @@ Also outside the program: a ride's location or conduct is never proved on-chain;
 
 The ID is a constant, so no admin can appoint another resolver, and there is no build flag for tests. **It is a placeholder** (ADV-F-014), and rides trusts whatever runs there: whoever holds that key could deploy a program of their own. Real IDs come before any deployment outside localnet. `set-program-ids.ts --check`, whose tests run in CI, fails if the constant differs from the jury's `declare_id!` or cannot be read, also behind a `cfg` attribute.
 
-Both programs stay on localnet until there is a random draw of the reviewers and a check of who may be one (`docs/decisions/DECISIONS.md`, 2026-12-23). The draw exists as a draft, the check does not:
+Both programs stay on localnet until the owner decides otherwise (`docs/decisions/DECISIONS.md`, 2026-12-23). The random draw and the two signatures on the lists exist as drafts and do not change that by themselves:
 
 - `scripts/devnet/deploy-programs.sh` and `.github/workflows/deploy-devnet.yml` refuse `rides` and `jury` on every cluster but a local validator.
 - `scripts/devnet/verify-deploy.ts` fails if anything is found at either ID on another cluster. Both scripts look at the genesis hash as well as the URL, because a loopback URL can be a tunnel.
-- The ID check fails if either program is taken off that list before both safeguards exist.
+- The ID check fails if either program is taken off that list while a safeguard or the owner's decision is missing.
 
 These are guards in our own tooling. They do not stop somebody else from deploying a copy. Both programs are audited together.
 
@@ -152,7 +152,7 @@ Test names are from `contracts/tests/rides.spec.ts`.
 | 11 | A side gives away its ATA to keep the sponsor's rent locked | After 30 days the money can go to any account of that side | `after 30 days anyone can pay a side ...` |
 | 12 | Conceding for somebody else | Only the two sides can sign, each for itself | `either side can give up everything ...` |
 
-Not defended on-chain: a dishonest jury operator (§1), the driver who ends a started trip at once and gets no verdict (§5), a rider and driver who are the same person with two wallets (they only move their own money), and anything the upgrade key does.
+Not defended on-chain: a dishonest jury operator and approver (§1), the driver who ends a started trip at once and gets no verdict (§5), a rider and driver who are the same person with two wallets (they only move their own money), and anything the upgrade key does.
 
 ## 10. Not tested
 
