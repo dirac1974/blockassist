@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,22 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
     expect(r.out).toContain(`::error::${program} refused`);
     expect(r.out).toContain('until there is a random draw of the reviewers and a check of who may be one');
     expect(r.calls).toBe('');
+  });
+
+  it('knows every program in the repository', () => {
+    const known = /^known_programs='([^']*)'$/m.exec(script)?.[1].split(' ');
+    expect(known?.sort()).toEqual(readdirSync(join(repo, 'contracts', 'programs')).sort());
+  });
+
+  // A path to the same files must not pass for another program, wherever it stands in the list.
+  const disguised = ['./jury', './rides', 'jury/', '../so/jury', 'JURY', 'rides jury', '', 'oracle'];
+  it.each(disguised)('refuses the name "%s" before doing anything, also on a local validator', (name) => {
+    for (const [mode, rpc] of [['plan', DEVNET_RPC], ['deploy', DEVNET_RPC], ['deploy', LOCAL_RPC]] as const) {
+      const r = run(mode, rpc, ['escrow', name]);
+      expect(r.status, r.out).toBe(2);
+      expect(r.out).toBe(`::error::unknown program '${name}' (known: escrow marketplace collateral dispute registry rides jury)\n`);
+      expect(r.calls + r.summary).toBe('');
+    }
   });
 
   it.each(LOCALNET_ONLY)('refuses %s on a loopback tunnel to devnet', (program) => {

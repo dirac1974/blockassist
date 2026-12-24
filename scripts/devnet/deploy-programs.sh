@@ -18,6 +18,17 @@ rpc=${4:?rpc_url}
 shift 4
 [ "$#" -gt 0 ] || { echo "::error::no programs given"; exit 2; }
 
+# Exact names only: "./jury" would find the same files and pass a check that looks for "jury".
+known_programs='escrow marketplace collateral dispute registry rides jury'
+is_in() { # <name> <list>
+  local name
+  for name in $2; do [ "$1" != "$name" ] || return 0; done
+  return 1
+}
+for p in "$@"; do
+  is_in "$p" "$known_programs" || { echo "::error::unknown program '$p' (known: $known_programs)"; exit 2; }
+done
+
 summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi; }
 
 # Keep equal to LOCALNET_ONLY and PUBLIC_GENESIS in cluster-policy.ts (a test compares them).
@@ -39,14 +50,10 @@ is_localnet() {
   esac
 }
 for p in "$@"; do
-  case " $localnet_only " in
-    *" $p "*)
-      is_localnet || {
-        echo "::error::$p refused: this is not a local validator. $policy"
-        exit 1
-      }
-      ;;
-  esac
+  if is_in "$p" "$localnet_only" && ! is_localnet; then
+    echo "::error::$p refused: this is not a local validator. $policy"
+    exit 1
+  fi
 done
 
 deployer="$keys/deployer.json"

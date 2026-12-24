@@ -276,9 +276,15 @@ function rustId(expr: string): string | undefined {
   return bytes?.length === 32 && bytes.every((n) => n <= 255) ? b58encode(Uint8Array.from(bytes)) : undefined;
 }
 
+// The limit of this is stated at RIDE_SAFEGUARDS.
+function hasSuite(root: string, name: string, file: string | null): boolean {
+  if (file === null || !/^contracts\/tests\/[\w-]+\.spec\.ts$/.test(file) || !existsSync(join(root, file))) return false;
+  return readFileSync(join(root, file), 'utf8').split(/\r?\n/).some((line) => line.trimStart().startsWith(`describe('${name}',`));
+}
+
 // Why rides and jury may not leave localnet yet, if the policy would let them.
 export function localnetErrors(root: string, localnetOnly = LOCALNET_ONLY, safeguards: Safeguards = RIDE_SAFEGUARDS): string[] {
-  const missing = Object.entries(safeguards).filter(([, proof]) => proof === null || !existsSync(join(root, proof)));
+  const missing = Object.entries(safeguards).filter(([name, file]) => !hasSuite(root, name, file));
   if (missing.length === 0) return [];
   return ['rides', 'jury']
     .filter((p) => !localnetOnly.includes(p))

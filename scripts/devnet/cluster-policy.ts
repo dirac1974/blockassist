@@ -4,7 +4,9 @@
 export const LOCALNET_ONLY: readonly string[] = ['rides', 'jury'];
 
 // What must exist before a ride program may leave localnet (docs/decisions/DECISIONS.md, 2026-12-23).
-// null: it does not exist. Otherwise the path, from the repository root, of the test that proves it.
+// null: it does not exist. Otherwise the spec file in contracts/tests with a suite of exactly that
+// name. LIMIT: the check sees that such a suite is there and not skipped, not that it proves
+// anything. Whoever changes this list has to read the suite, and the owner decides.
 export type Safeguards = Readonly<Record<string, string | null>>;
 export const RIDE_SAFEGUARDS: Safeguards = {
   'a random draw of the reviewers': null,

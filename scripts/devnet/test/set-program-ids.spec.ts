@@ -254,7 +254,9 @@ describe('set-program-ids on a temp copy of the repo', () => {
 
   describe('rides and jury stay on localnet', () => {
     const [draw, eligibility] = Object.keys(RIDE_SAFEGUARDS);
-    const proof = 'contracts/tests/rides.spec.ts';
+    const proof = 'contracts/tests/safeguards.spec.ts';
+    const suites = (...lines: string[]): void => writeFileSync(join(root, proof), lines.join('\n'));
+    const suite = (name: string): string => `describe('${name}', () => {`;
 
     it('today: both are localnet-only, and neither safeguard exists', () => {
       expect(LOCALNET_ONLY).toEqual(['rides', 'jury']);
@@ -265,10 +267,20 @@ describe('set-program-ids on a temp copy of the repo', () => {
     it('asks for the draw and the eligibility check before either may leave', () => {
       const asks = (p: string, missing: string): string => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${missing}`;
       expect(localnetErrors(root, [])).toEqual([asks('rides', `${draw}, ${eligibility}`), asks('jury', `${draw}, ${eligibility}`)]);
+      suites(suite(draw), suite(eligibility));
       expect(localnetErrors(root, ['rides'], { [draw]: proof, [eligibility]: null })).toEqual([asks('jury', eligibility)]);
-      // A proof that is not in the repository proves nothing.
-      expect(localnetErrors(root, ['jury'], { [draw]: 'contracts/tests/no-such.spec.ts', [eligibility]: proof })).toEqual([asks('rides', draw)]);
       expect(localnetErrors(root, [], { [draw]: proof, [eligibility]: proof })).toEqual([]);
+    });
+
+    it('is not satisfied by any file that happens to exist', () => {
+      const missing = (file: string): number => localnetErrors(root, [], { [draw]: file, [eligibility]: file }).length;
+      suites(suite(draw), suite(eligibility));
+      expect(missing(proof)).toBe(0);
+      for (const other of ['contracts/tests/rides.spec.ts', 'contracts/tests/no-such.spec.ts', 'contracts/tests', 'README.md', `./${proof}`]) expect(missing(other), other).toBe(2);
+      for (const bad of [suite(draw).replace('describe', 'describe.skip'), `// ${suite(draw)}`, suite(`${draw} and more`)]) {
+        suites(bad, suite(eligibility));
+        expect(missing(proof), bad).toBe(2);
+      }
     });
 
     it('prints the warning on every check', () => {
