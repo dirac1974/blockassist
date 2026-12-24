@@ -1,0 +1,5 @@
+{
+  "salt": "32 bytes, each of them 5",
+  "text": "[\"blockassist terms 1\",1420,\"8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR\",\"4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM\",[-115.1234,36.1,\"Señor Peña’s Café\",\"2075 E Flamingo Rd\"],[-115.09,36.115,\"Desert Springs Hospital\",\"\"],8123,840,[false,true,false,false],7]",
+  "hash": "92f4d9a55dd0ba1b43c22f6f17a40f95afac2f0aaa3234c5260ba7fa9a3bbfcf"
+}
