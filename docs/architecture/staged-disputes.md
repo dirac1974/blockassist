@@ -39,7 +39,7 @@ Two pairs are held back. Ten pairs, twenty free keys, get through even a limit o
 | **More claims per person at once** | Helpers need more staged disputes in proportion. Six instead of two: three times as many | Honest people must really take six; it is unpaid work. Accomplices may sit on more real panels at once too |
 | **Longer first lists** | The same: 100 + 100 needs five times as many as 20 + 20 | The people have to be found, and vouched for. A tenth a week is slow: 20 to 100 takes 19 weeks |
 | **Booking, or asking for a panel, only with an account of some age** | Delays an attack once. The registry already records when a profile was made | Anybody can make fifty profiles today and use them in a month. An honest newcomer has no panel until then. If operator and approver had to vouch for riders, new keys would no longer be free, but two people would decide who may ride |
-| **A panel costs a fee, lost for good, that goes to the reviewers** | The only one that costs an attacker money: at $2, 16 staged disputes cost $32, and as much again for the redraw. Honest reviewers would earn it | It has to come out of the fare, which is all the program holds. A rider who wins a $7 dispute would get $5. A gang with many real disputes, or one of $250, still gains. Reviewers are not paid so far (D9) |
+| **A panel costs a fee, lost for good, that goes to the reviewers** | The only one that costs an attacker money: at $2, the 40 staged disputes that decide half on 20 + 20 cost $80 (16 and $32 with two claims at once), and as much again for the redraw. Honest reviewers would earn it | It has to come out of the fare, which is all the program holds. A rider who wins a $7 dispute would get $5. A gang with many real disputes, or one of $250, still gains. Reviewers are not paid so far (D9) |
 
 More claims at once, with accomplices in 20% of the lists (decided / no verdict):
 
@@ -63,7 +63,7 @@ Once nearly everybody honest is busy, the share decided falls again, because mor
 - **It raises the price, it does not stop the attack.** The money still comes back. On 20 + 20, 40 staged disputes ($280) are enough for more than half.
 - **It works only as far as people really take six.** If they stop at three, it is worth three: 16 staged disputes then give 43 / 3% on 20 + 20, and 24 give 68 / 12%. The simulation assumes they say yes as often as before and still vote in 90%.
 - **Reviewers pay for it.** During an attack each does up to three times the unpaid work, on disputes nobody means.
-- **Accomplices get more too.** Four in each list of 20 can hold 48 seats at once instead of 16. Somebody who claims seats and never votes can spoil six panels at a time instead of two.
+- **Accomplices get more too.** Four in each list of 20 can hold 48 seats at once instead of 16. Somebody who claims and never votes takes a seat on up to six panels at a time instead of two. A panel fails only if fewer than three vote (`jury.md` §7 has figures).
 - **It does nothing against accomplices as such**: with 30% of the lists they decide 40% without any staged dispute.
 
 **What it changed**: `MAX_OPEN_SEATS` and `MAX_SEATS_PER_30_DAYS` in `contracts/ride-core/src/draw.rs`, the same two numbers in `core/rules/ride-rules.json` (a test compares them), and the record of claims, which has room for twelve instead of four.
