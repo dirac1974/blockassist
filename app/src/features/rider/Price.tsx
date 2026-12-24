@@ -141,12 +141,13 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       >
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
-        {ends}
+        {neighbors ? ends : null}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>
           <Text>{t('price.held')}</Text>
         </View>
+        {neighbors ? null : ends /* the line above the button takes room, and the price must stay in sight */}
         {neighbors ? null : <Notice title={t('price.noNeighbors')}>{t('price.noNeighborsHelp', { days: RULES.clocks.disputeDeadline / (24 * 3600) })}</Notice>}
         <View>
           <FactRow label={t('price.reach')} value={about(pickupMinutes)} />
