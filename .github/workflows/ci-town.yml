@@ -2,9 +2,9 @@ name: CI - Town
 
 on:
   push:
-    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', '.github/workflows/ci-town.yml']
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
   pull_request:
-    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', '.github/workflows/ci-town.yml']
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
 
 permissions:
   contents: read
@@ -39,6 +39,12 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: npm run typecheck
       - run: npm test
+      - name: The app's side against a running town
+        run: |
+          node --import tsx src/main.ts 8230 > town.log 2>&1 &
+          for second in $(seq 30); do grep -q 'The town is running' town.log && break; sleep 1; done
+          cd ../app
+          TOWN_URL=http://127.0.0.1:8230/town npx vitest run test/town || { cat ../town/town.log; exit 1; }
 
   audits:
     runs-on: ubuntu-latest
