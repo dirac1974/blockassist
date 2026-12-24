@@ -137,6 +137,8 @@ In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up t
 
 The other 9 hours are for a first draw that lands late. If the clock is more than an hour behind, for example after a long halt, the problem is back.
 
+**No draw before its time by the chain's clock either.** `draw_panel` refuses a first draw less than 25 hours after the dispute, and a redraw less than an hour after the first panel's last deadline, even if the beacon is known. On a chain with the right time the beacon does not exist before then, so this matters only when the chain's clock is behind. A trial on a local chain that was 60 days behind showed that it was missing. Nobody loses a panel by it: a refused draw can be sent again, all deadlines run by the same clock, and the last possible times are the same, 101 hours after the dispute for either draw. The later the first draw lands after 25 hours, the less of the 9 hours is left for the redraw; after 34 hours it is a single second.
+
 **From 25 hours on the result is public before it is on-chain.** Either side can compute the panel once the beacon is out. Offers are closed by then: all a side can still do is ask for the panel, which anyone else can do too, or give up.
 
 If fewer than five of a list can be drawn, fewer are invited. With 20 or more in each list that takes a redraw and many barred people.
@@ -218,6 +220,7 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 1 | Operator and approver fill the lists with accounts of their own, or the approver does not look | **It does not fail**, it takes weeks (§1) | None |
 | 2 | Picking a person for a ride | No instruction takes one | D `no instruction takes a reviewer ...` |
 | 3 | A made-up, altered or older beacon, or a second encoding of the right one | Signature, number and encoding are checked | D `takes one beacon only ...`; `contracts/drand/src/tests.rs` |
+| 3a | Drawing before the time while the chain's clock is behind | Refused by the chain's clock | D `not before 25 hours have passed ...`, `not before an hour after the first panel's last deadline ...` |
 | 4 | Drawing again until the result suits | One address per dispute and round, one beacon for each | D `draws once for each round ...`, `ten other people, from the one beacon ...` |
 | 5 | Posting new lists once a dispute is likely, or using old ones | Only lists public 72 hours before booking; the next one must be shown | D `uses the lists that were public 72 hours before booking ...` |
 | 6 | Changing or closing lists in use | Fixed once posted; closed oldest first, 30 days after they were replaced | L `nothing changes after posting ...`, `old lists stay for 30 days ...` |

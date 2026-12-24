@@ -4,10 +4,10 @@
 // These tests show what two signatures and slow changes stop. They do not show that the people in a
 // list are suitable: the program cannot check that.
 
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
 import { DAY } from './ride-bench';
-import { BOOKED_AT, ELIGIBILITY, JuryBench, NO_KEY, PUBLIC, changed, keysOf, sorted, sortedPeople } from './jury-bench';
+import { BOOKED_AT, ELIGIBILITY, JuryBench, NO_KEY, PLACES, PUBLIC, keysOf, sorted } from './jury-bench';
 
 type Lists = [riders: PublicKey[], drivers: PublicKey[]];
 
@@ -27,7 +27,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
   const saved = new Map<number, Awaited<ReturnType<typeof account>>>();
 
   before(async () => {
-    await b.start({ riders: sortedPeople(24), drivers: sortedPeople(20) });
+    await b.start({ riders: b.newPeople(24), drivers: b.newPeople(20) });
     const keys = (await read(1)).subarray(-32 * 44);
     const all = Array.from({ length: 44 }, (_, i) => new PublicKey(keys.subarray(32 * i, 32 * i + 32)));
     [riders, drivers] = [all.slice(0, 24), all.slice(24)];
@@ -35,7 +35,9 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
   });
 
   // Every test starts right after pool 1 was posted, with no draft, whatever the one before left behind.
-  beforeEach(async () => {
+  // Its keys are its own too, so it does the same alone.
+  beforeEach(async function () {
+    b.nameBytes(this.currentTest!.title);
     for (const [epoch, info] of saved) b.context.setAccount(b.pool(epoch), info);
     for (const epoch of [2, 3]) await b.removePool(epoch);
     b.writeJuryConfig();
@@ -43,7 +45,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
   });
 
   // Lists that wait for the approver as pool 2, and what the approver signs for.
-  async function waiting(lists: Lists = [changed(riders, 2, 2), changed(drivers, 1, 2)]): Promise<{ lists: Lists; content: Buffer }> {
+  async function waiting(lists: Lists = [b.changed(riders, 2, 2), b.changed(drivers, 1, 2)]): Promise<{ lists: Lists; content: Buffer }> {
     await b.draft(2, ...lists);
     await b.submitPool(2);
     return { lists, content: b.content(2, ...lists) };
@@ -100,15 +102,15 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
 
     it('a tenth of each list may join and a tenth leave, counted for each list alone', async () => {
       await submitted([riders, drivers]);
-      await submitted([changed(riders, 2, 2), changed(drivers, 2, 2)]);
-      await submitted([changed(riders, 0, 2), changed(drivers, 0, 2)]);
+      await submitted([b.changed(riders, 2, 2), b.changed(drivers, 2, 2)]);
+      await submitted([b.changed(riders, 0, 2), b.changed(drivers, 0, 2)]);
       const tooFast: Lists[] = [
-        [changed(riders, 3, 0), drivers],
-        [changed(riders, 0, 3), drivers],
-        [riders, changed(drivers, 3, 3)],
-        [riders, changed(drivers, 0, 3)],
+        [b.changed(riders, 3, 0), drivers],
+        [b.changed(riders, 0, 3), drivers],
+        [riders, b.changed(drivers, 3, 3)],
+        [riders, b.changed(drivers, 0, 3)],
         // Nobody joins one list for the other's share.
-        [riders, changed(drivers, 1, 3)],
+        [riders, b.changed(drivers, 1, 3)],
       ];
       for (const lists of tooFast) await submitted(lists, 'TooManyChanges');
     });
@@ -133,7 +135,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       await refused(b.addToPool(3, 'riders', sorted([...withBoth, both])), 'InvalidList');
       await discard(3);
       // Leaving the drivers only.
-      await b.draft(3, withBoth, changed(drivers, 1, 1));
+      await b.draft(3, withBoth, b.changed(drivers, 1, 1));
       await b.submitPool(3);
       const pool = await b.jury.account.pool.fetch(b.pool(3));
       expect([pool.keptRiders, pool.keptDrivers]).to.deep.equal([25, 19]);
@@ -144,7 +146,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       const add = (previous: PublicKey | null) => b.addToPool(2, 'riders', riders.slice(0, 1), operator, previous);
       const wrong = [b.pool(0), null, b.pool(2)];
       for (const previous of wrong) await refused(add(previous), 'WrongPreviousPool');
-      const copy = Keypair.generate().publicKey;
+      const copy = b.nextKeypair().publicKey;
       b.context.setAccount(copy, { lamports: 1_000_000_000, data: await read(1), owner: SystemProgram.programId, executable: false });
       await refused(add(copy), 'AccountOwnedByWrongProgram');
       await b.addToPool(2, 'riders', riders);
@@ -157,16 +159,43 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       await b.approvePool(2, content);
     });
 
+    it('who leaves and who joins may sort anywhere: only their number counts', async () => {
+      const reversed = (keys: PublicKey[]) => [...keys].reverse();
+      for (const place of PLACES) {
+        for (const from of ['first', 'last']) {
+          // changed() takes people off the front; for the last ones, the list is cut at its other end.
+          const change = (keys: PublicKey[], n: number) => {
+            const newcomers = b.changed(keys, 0, n, place).filter((key) => !keys.includes(key));
+            return sorted([...(from === 'first' ? keys : reversed(keys)).slice(n), ...newcomers]);
+          };
+          await submitted([change(riders, 2), change(drivers, 2)]);
+          await submitted([change(riders, 3), drivers], 'TooManyChanges');
+          await submitted([riders, change(drivers, 3)], 'TooManyChanges');
+        }
+      }
+    });
+
     it('several drafts do not add up: each is compared with the posted lists, and waits its own week', async () => {
       const { lists } = await posted();
-      const once = changed(lists[0], 2, 2);
-      await b.draft(3, once, lists[1]);
-      await b.submitPool(3);
-      await refused(b.approvePool(3, b.content(3, once, lists[1])), 'TooEarly');
-      await discard(3);
-      // Another tenth on top of the draft that was thrown away.
-      await b.draft(3, changed(once, 2, 2), lists[1]);
-      await refused(b.submitPool(3), 'TooManyChanges');
+      const [latest, others] = lists;
+      for (const place of PLACES) {
+        const once = b.changed(latest, 2, 2, place);
+        await b.draft(3, once, others);
+        await b.submitPool(3);
+        await refused(b.approvePool(3, b.content(3, once, others)), 'TooEarly');
+        await discard(3);
+        // Another tenth on top of the draft that was thrown away: two more of the posted people go.
+        const isPosted = (key: PublicKey) => latest.some((k) => k.equals(key));
+        const stayed = once.filter(isPosted);
+        const newcomers = once.filter((key) => !isPosted(key));
+        await b.draft(3, sorted([...b.changed(stayed, 2, 2, place), ...newcomers]), others);
+        await refused(b.submitPool(3), 'TooManyChanges');
+        await discard(3);
+        // Two others in place of the draft's newcomers are no further change.
+        await b.draft(3, b.changed(stayed, 0, 2, place), others);
+        await b.submitPool(3);
+        await discard(3);
+      }
     });
   });
 
@@ -187,7 +216,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     it('nothing changes between submitting and approving', async () => {
       await waiting();
       const before = await read(2);
-      await refused(b.addToPool(2, 'drivers', keysOf(sortedPeople(1))), 'PoolSubmitted');
+      await refused(b.addToPool(2, 'drivers', keysOf(b.newPeople(1))), 'PoolSubmitted');
       await refused(b.submitPool(2), 'PoolSubmitted');
       expect((await read(2)).equals(before)).to.equal(true);
     });
@@ -210,7 +239,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     it('an approval signed for one draft is useless for the next one', async () => {
       const { lists, content } = await waiting();
       await discard(2);
-      await waiting([lists[0], changed(drivers, 1, 2)]);
+      await waiting([lists[0], b.changed(drivers, 1, 2)]);
       await b.at(A_WEEK_LATER);
       await refused(b.approvePool(2, content), 'WrongContent');
     });
@@ -218,7 +247,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     it('an operator who was replaced gets nothing through, even with the approver', async () => {
       const { content } = await waiting();
       await b.at(A_WEEK_LATER);
-      b.writeJuryConfig(2, 0, { operator: Keypair.generate().publicKey });
+      b.writeJuryConfig(2, 0, { operator: b.nextKeypair().publicKey });
       await refused(b.approvePool(2, content), 'Unauthorized');
     });
 
@@ -247,7 +276,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     it('nothing changes after posting, not even with both signatures', async () => {
       const { content } = await posted();
       const before = await read(2);
-      await refused(b.addToPool(2, 'drivers', keysOf(sortedPeople(1))), 'PoolSubmitted');
+      await refused(b.addToPool(2, 'drivers', keysOf(b.newPeople(1))), 'PoolSubmitted');
       await refused(b.submitPool(2), 'PoolSubmitted');
       await refused(b.approvePool(2, content), 'PoolPosted');
       await refused(discard(2), 'TooEarly');
@@ -283,7 +312,7 @@ describe('long lists of reviewers', () => {
   const { operator } = b;
 
   it('1,000 riders and 1,000 drivers: 100 may change in each list, 101 may not', async () => {
-    const lists = { riders: sortedPeople(COUNT), drivers: sortedPeople(COUNT) };
+    const lists = { riders: b.newPeople(COUNT), drivers: b.newPeople(COUNT) };
     await b.start(lists);
     const [riders, drivers] = [keysOf(b.riders), keysOf(b.drivers)];
     // The bench replaced two people in each list.
@@ -298,12 +327,12 @@ describe('long lists of reviewers', () => {
     expect(now.filter((key) => riders.some((k) => k.equals(key))).length).to.equal(COUNT - 2);
     expect(then.filter((key) => drivers.some((k) => k.equals(key))).length).to.equal(COUNT - 2);
 
-    await b.draft(2, changed(now, 100, 100), changed(then, 100, 100));
+    await b.draft(2, b.changed(now, 100, 100), b.changed(then, 100, 100));
     const { units } = await b.submitPool(2);
     console.log(`      submitting 1,000 + 1,000 people takes ${units} compute units`);
     expect(units).to.be.lessThan(100_000);
     await b.closePool(2, null, operator);
-    await b.draft(2, now, changed(then, 101, 101));
+    await b.draft(2, now, b.changed(then, 101, 101));
     await b.refusedByJury(b.submitPool(2), 'TooManyChanges');
   });
 });
