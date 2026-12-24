@@ -6,7 +6,7 @@ import { toBase64 } from '../../src/adapters/town/chain/bytes';
 import { RIDES } from '../../src/adapters/town/chain/programs';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
-import type { World } from '../../src/adapters/town/world';
+import { freshWorld, merged, type World } from '../../src/adapters/town/world';
 import { ANA, NEEDS, memoryStorage, sharedStorage, signIn } from '../sim/helpers';
 import { createFakeTown, dollarsData, rideData, someone, type FakeTown } from './fakeTown';
 import { TRIP, begun, book, openPhone, until, type Phone } from './phone';
@@ -571,6 +571,8 @@ describe('"Begin again" after the town was started again', () => {
     const { one, two, tab } = await twoTabs();
     await book(one);
     await until(() => two.network.activeRide('rider'));
+    town.pass(500_000); // the clock of the old town is far ahead of the new one's
+    await until(() => [one, two].every((s) => s.practice!.now() > 1_800_000_400_000));
     town = createFakeTown(78);
     await until(() => one.town.trouble() === 'restarted' && two.town.trouble() === 'restarted');
     one.town.startAgain();
@@ -578,6 +580,7 @@ describe('"Begin again" after the town was started again', () => {
     await until(() => [one, two].every((s) => s.town.trouble() === null && s.money.free() === 10_000));
     await wait(300);
     expect([look(one), look(two)]).toEqual([fresh, fresh]);
+    for (const s of [one, two]) expect(s.practice!.now()).toBeLessThan(1_800_000_060_000);
     const { id } = await book(one);
     await until(() => two.network.activeRide('rider')?.id === id);
     const [a, b] = [look(one), look(two)];
@@ -628,6 +631,19 @@ describe('"Begin again" after the town was started again', () => {
     town = createFakeTown(78); // and if it is really started again later, the person is asked again
     await until(() => s.town.trouble() === 'restarted');
     expect(s.town.startingAgain()).toBe(false);
+  });
+
+  it('what two tabs know is put together only for one key in one town', () => {
+    const world = (change: Partial<World>, address = 'key'): World => ({
+      ...freshWorld({ revision: 1, by: 'a', life: 'x' }), signedIn: 'ana', accounts: [{ id: 'ana', contact: '', known: '', address, part: null }], ...change,
+    });
+    const at = (number: number) => ({ number }) as World['town'];
+    const older = world({ town: at(77), entries: [{ id: 'ride' }] as World['entries'] });
+    const ids = (newer: World) => { const { town: where, entries } = merged(newer, older); return [where?.number ?? null, entries.map((e) => e.id)]; };
+    expect(ids(world({ town: at(77) }))).toEqual([77, ['ride']]);
+    expect(ids(world({ town: at(78) }))).toEqual([78, []]);
+    expect(ids(world({ town: null }))).toEqual([77, ['ride']]); // a tab that has not joined yet
+    expect(ids(world({ town: null }, 'another key'))).toEqual([null, []]);
   });
 
   it('is still wanted after a reload before the new town has answered', async () => {
