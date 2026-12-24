@@ -1,7 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { Clock, Drive, DriverFound, Hello, NewsItem, Request, Town, Trip } from '../../../../town/protocol';
 import { PROBLEMS, has, isList, isNeeds, isPlace, isRoute, isText, isYesNo, orNull, person } from '../sim/readWorld';
-import { NotGenuine, type ChainRide } from './chain/accounts';
+import { isOver } from './announced';
+import { CHAIN_STATES, NotGenuine, type ChainRide } from './chain/accounts';
 import { addressBytes, addressOf, equalBytes, fromBase64, utf8, type Address } from './chain/bytes';
 import { JURY, RIDES, rideAddress } from './chain/programs';
 import { termsHash } from './terms';
@@ -102,4 +103,13 @@ export function checkRequest(request: Request, ride: ChainRide, heldCents: numbe
   must(equalBytes(ride.rideId, fromBase64(rideId)), 'Another number');
   must(heldCents === ride.fareCents, 'The fare is not held');
   must(route.meters === terms.meters && route.seconds === terms.seconds && route.points.length >= 2, 'Another way');
+}
+
+const STEPS = ['bookedAt', 'acceptedAt', 'arrivedAt', 'startedAt', 'endedAt', 'disputedAt', 'settledAt'] as const;
+const OFFERS = ['riderOfferCents', 'driverOfferCents', 'highestDriverOfferCents'] as const;
+/** A ride only goes on: what has happened stays, at the same time. An older answer that comes late is no news. */
+export function goesOnFrom(before: ChainRide, now: ChainRide): boolean {
+  return CHAIN_STATES.indexOf(now.state) >= CHAIN_STATES.indexOf(before.state) && (!isOver(before) || now.state === before.state)
+    && STEPS.every((step) => before[step] === null || before[step] === now[step]) && OFFERS.every((offer) => before[offer] === null || now[offer] !== null)
+    && (now.highestDriverOfferCents ?? 0) >= (before.highestDriverOfferCents ?? 0);
 }

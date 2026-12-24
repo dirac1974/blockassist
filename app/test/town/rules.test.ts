@@ -7,7 +7,7 @@ import { NotGenuine, type ChainRide } from '../../src/adapters/town/chain/accoun
 import { addressBytes, u64, type Address } from '../../src/adapters/town/chain/bytes';
 import { JURY, RIDES } from '../../src/adapters/town/chain/programs';
 import { toUnits } from '../../src/adapters/town/chain/rides';
-import { checkFound, checkHello, checkNews, checkRequest, checkRide, checkTown, genesisOf } from '../../src/adapters/town/genuine';
+import { checkFound, checkHello, checkNews, checkRequest, checkRide, checkTown, genesisOf, goesOnFrom } from '../../src/adapters/town/genuine';
 import { createLink } from '../../src/adapters/town/link';
 import type { Entry } from '../../src/adapters/town/world';
 import { createFakeTown, eventData, someone } from './fakeTown';
@@ -67,6 +67,20 @@ describe('a ride', () => {
     expect(() => checkRequest(null as never, chain(), fareCents, me, town.mint)).toThrow('Not a request');
     expect(() => checkRequest({ ...told, rider: { firstName: 'Rosa' } as never }, chain(), fareCents, me, town.mint)).toThrow('Not a request');
   });
+});
+
+describe('a ride only goes on', () => {
+  const now: ChainRide = {
+    ...chain(), state: 'agreeing', acceptedAt: 1, arrivedAt: 2, startedAt: 3, endedAt: 4, disputedAt: 5, riderOfferCents: 600, driverOfferCents: 200, highestDriverOfferCents: 300,
+  };
+  const paid: ChainRide = { ...now, state: 'settled', settledAt: 9 };
+  it.each<[string, ChainRide, Partial<ChainRide>]>([
+    ['the same', now, {}], ['another offer', now, { driverOfferCents: 100 }], ['a higher offer', now, { driverOfferCents: 400, highestDriverOfferCents: 400 }], ['neighbors', now, { state: 'panel' }], ['the end', now, { state: 'settled', settledAt: 9 }],
+  ])('to %s', (_what, from, change) => { expect(goesOnFrom(from, { ...from, ...change })).toBe(true); });
+  it.each<[string, ChainRide, Partial<ChainRide>]>([
+    ['an earlier state', now, { state: 'ended' }], ['a step undone', now, { disputedAt: null }], ['a step at another time', now, { startedAt: 2 }], ['another booking', now, { bookedAt: 1 }],
+    ['an offer taken back', now, { riderOfferCents: null }], ['a lower highest offer', now, { highestDriverOfferCents: 200 }], ['another end', paid, { state: 'cancelled' }], ['no end', paid, { state: 'panel' }],
+  ])('and not to %s', (_what, from, change) => { expect(goesOnFrom(from, { ...from, ...change })).toBe(false); });
 });
 
 describe('a message', () => {

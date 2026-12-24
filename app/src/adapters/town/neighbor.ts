@@ -157,7 +157,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       if (!saidYes()) {
         // Nothing of the vote has been sent: it is sealed only by somebody who has a seat.
         await ballots.drop(key, me);
-        throw sent ?? new RideError('no_answer');
+        throw sent ?? new RideError('not_allowed_now'); // the time to say yes ran out just now
       }
       note(find(caseId)!, ballot);
       if (ballot.vote !== mine) throw new RideError('already_voted');

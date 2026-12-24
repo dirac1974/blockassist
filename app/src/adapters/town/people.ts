@@ -124,29 +124,38 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
 export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbor): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
-  let skipping = false;
+  let skips = 0; // under way or waiting
+  let lastSkip: Promise<void> = Promise.resolve();
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
 
+  /** This person is the driver at the pickup, and may not leave yet. */
+  const waitsAtPickup = (rideId: string): boolean => {
+    const entry = engine.find(rideId);
+    const ride = entry?.side === 'driver' ? engine.view(entry) : null;
+    return ride?.state === 'arrived' && engine.now() < ride.arrivedAt! + clockMs('driverMayLeaveAfter');
+  };
+
+  /** What the page says about a ride or a case. Only a change that can be seen there makes a tap on "Skip ahead" pointless. */
+  const page = (rideId: string | null): string => {
+    if (rideId === null) return neighbor.review.cases().map((c) => c.id).join();
+    const entry = engine.find(rideId);
+    return JSON.stringify(entry ? [engine.view(entry), waitsAtPickup(rideId)] : neighbor.review.cases().find((c) => c.id === rideId) ?? null);
+  };
+
   /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
-  async function skip(rideId: string | null): Promise<void> {
-    /** What the page says about it. A neighbor who said yes meanwhile, say, is not on it, and must not swallow the tap. */
-    const stands = () => {
-      const entry = rideId === null ? undefined : engine.find(rideId);
-      return JSON.stringify(entry ? engine.view(entry) : neighbor.review.cases().find((c) => c.id === rideId));
-    };
+  async function skip(rideId: string | null, shown: string): Promise<void> {
     const go = (ride: string | null) => engine.before(async () => {
       await link.ask('skip', { town: engine.townOf().number, ride });
       await engine.refresh(ride === null ? [] : [ride]);
       await neighbor.work();
     });
-    const shown = stands();
     await engine.before(async () => {
       await engine.refresh(rideId === null ? [] : [rideId]);
       await neighbor.work(); // whatever this phone still has to send goes first
     });
-    if (stands() !== shown) return; // it has already gone on, only the page did not know yet
+    if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     // An answer the person has given must be sent and opened in time, so no other skip passes over that.
     for (let i = 0; i < 10; i += 1) {
       const due = neighbor.next();
@@ -154,14 +163,13 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       const until = rideId === null ? Infinity : (own ? engine.view(own)?.stateDeadlineAt : neighbor.review.cases().find((c) => c.id === rideId)?.closesAt) ?? 0;
       if (!due || due.id === rideId || due.at >= until - engine.offset()) break;
       await go(due.id);
-      if (stands() !== shown) return;
+      if (page(rideId) !== shown) return;
     }
+    const atPickup = rideId !== null && waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
     for (let i = 0; i < 3; i += 1) {
       await go(rideId);
       if (rideId === null) return neighbor.seekNow();
-      const entry = engine.find(rideId);
-      const ride = entry && engine.view(entry);
-      if (entry?.side !== 'driver' || ride?.state !== 'arrived' || engine.now() >= ride.arrivedAt! + clockMs('driverMayLeaveAfter')) return;
+      if (!atPickup || !waitsAtPickup(rideId)) return;
     }
   }
   return {
@@ -171,10 +179,12 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       engine.change(() => {});
       quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
     },
+    /** A tap while the skip before is still under way waits for it. It then counts only if the page has not changed since. */
     skipToNextDeadline(rideId) {
-      if (skipping) return;
-      skipping = true;
-      quietly(skip(rideId).finally(() => { skipping = false; }));
+      if (skips > 1) return;
+      skips += 1;
+      const shown = page(rideId);
+      lastSkip = lastSkip.then(() => skip(rideId, shown)).catch(() => {}).finally(() => { skips -= 1; });
     },
     now: engine.now,
     nextTrip: () => world().nextTrip,
