@@ -129,11 +129,13 @@ describe('claims', () => {
     await claim(13);
     expect(await counted(person)).to.deep.equal(panels.slice(0, 12).map((key, i) => String(i === 4 ? panels[13] : key)));
 
-    // Each claim goes by itself, in any order.
+    // Each claim goes by itself, in any order: the first six because too few came, the others once their dispute ends.
     const [held, released] = [[5, 0, 11, 13, 2, 7, 9, 1, 10, 3, 8, 6], [] as number[]];
     for (const [i, n] of held.entries()) {
-      await refused(b.release(panels[n], person.publicKey, rides[n].key), 'NothingToRelease');
-      await b.act('concede', driver, rides[n]);
+      if (n >= 6) {
+        await refused(b.release(panels[n], person.publicKey, rides[n].key), 'NothingToRelease');
+        await b.act('concede', driver, rides[n]);
+      }
       released.push((await b.release(panels[n], person.publicKey, rides[n].key)).units);
       expect(await counted(person)).to.have.members(held.slice(i + 1).map((left) => String(panels[left])));
     }
