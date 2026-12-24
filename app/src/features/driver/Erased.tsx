@@ -29,15 +29,16 @@ export function Erased({ ride }: { ride: Ride }) {
       footer={(
         <>
           <FooterNote error={error} />
-          <Button label={t(driving ? 'trip.arrived' : 'erased.giveUp')} loading={busy} onPress={() => (driving ? act('end') : setAsking(true))} />
+          <Button label={t(driving ? 'trip.arrived' : 'erased.giveUp')} loading={busy} onPress={() => setAsking(true)} />
         </>
       )}
     >
       <Text variant="lead">{t(driving ? 'erased.tripBody' : 'erased.body')}</Text>
       <Text>{t('erased.why')}</Text>
       <ConfirmDialog
-        open={asking} danger title={t('way.cancelTitle')} body={t('cancelled.byMeBody')}
-        confirmLabel={t('way.cancelYes')} cancelLabel={t('way.cancelNo')} onConfirm={() => act('cancel')} onClose={() => setAsking(false)}
+        open={asking} danger={!driving} title={t(driving ? 'trip.earlyTitle' : 'way.cancelTitle')} body={t(driving ? 'erased.tripAsk' : 'cancelled.byMeBody')}
+        confirmLabel={t(driving ? 'trip.earlyYes' : 'way.cancelYes')} cancelLabel={t(driving ? 'trip.earlyNo' : 'way.cancelNo')}
+        onConfirm={() => act(driving ? 'end' : 'cancel')} onClose={() => setAsking(false)}
       />
     </Screen>
   );

@@ -181,6 +181,11 @@ export default [
       await type(p, await hearNumber(p));
       await p.see('drive-erased-trip', 'We no longer have the drop-off');
       await p.tap('We have arrived');
+      await p.see('drive-erased-end', 'End the ride here?');
+      await p.tap('Keep driving');
+      await p.heading('We no longer have the drop-off').waitFor();
+      await p.tap('We have arrived');
+      await p.tap('Yes, end it here');
       await p.heading('You earned').waitFor();
       await cleansTheOther(p);
     },

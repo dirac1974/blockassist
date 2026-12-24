@@ -108,6 +108,7 @@ export const driver = dictionary(
     'erased.body': 'Your rider is still waiting, but you cannot find them with this app. Give up the ride, so they can ask for another driver.',
     'erased.tripTitle': 'We no longer have the drop-off',
     'erased.tripBody': 'Ask your rider where to go. When you are there, stop and tap the button.',
+    'erased.tripAsk': 'This phone cannot tell how far it still is. If your rider does not want to get out here, keep driving.',
     'erased.why': 'This phone thought the ride was over, so it erased the name and both addresses. Check that the clock on your phone is right.',
     'erased.giveUp': 'Give up this ride',
 
@@ -330,6 +331,7 @@ export const driver = dictionary(
     'erased.body': 'Su pasajero sigue esperando, pero usted no puede encontrarlo con esta aplicación. Deje el viaje para que pueda pedir otro conductor.',
     'erased.tripTitle': 'Ya no tenemos el destino',
     'erased.tripBody': 'Pregunte a su pasajero adónde va. Al llegar, deténgase y toque el botón.',
+    'erased.tripAsk': 'Este teléfono no puede saber cuánto falta. Si su pasajero no quiere bajarse aquí, siga manejando.',
     'erased.why': 'Este teléfono creyó que el viaje había terminado y borró el nombre y las dos direcciones. Revise que la hora de su teléfono esté bien.',
     'erased.giveUp': 'Dejar este viaje',
 
