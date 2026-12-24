@@ -62,7 +62,7 @@ townchain: LiteSVM + rides.so + jury.so
 | One tap to vote | Claim, wait 12 h, get a seat or not, sealed vote, open | The choice waits on the phone, which sends the rest. **The port lacks "you said yes, seats are not given out yet"** |
 | Being asked to decide | A real draw picks 5 of 24 riders | The town opens practice problems until the person is drawn, and says so. It never bends the draw |
 
-**Fees and rent** (measured in LiteSVM): booking 0.0021 SOL, a panel 0.0024, each reviewer's record 0.0010, two people's money accounts 0.0015 together. Ride and panel rent come back on closing. The town pays; the person never sees SOL.
+**Fees and rent** (measured in LiteSVM): booking 0.0021 SOL, a panel 0.0024, each reviewer's record 0.0020 (0.0010 before it had room for twelve claims), two people's money accounts 0.0015 together. Ride and panel rent come back on closing. The town pays; the person never sees SOL.
 
 **Reload in the middle.** Before sending, the app saves what it is about to do, with the ride id. After a reload it reads the ride: if the step is there, it is done; otherwise it sends again. Tried: the same bytes twice, "AlreadyProcessed"; the same booking signed anew, "already in use"; starting twice, "InvalidState". Moving the clock makes unsent signatures void ("BlockhashNotFound"), so the app signs again after checking that nothing changed.
 
