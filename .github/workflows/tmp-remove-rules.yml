@@ -1,0 +1,112 @@
+# Temporary: removed again in the next commit.
+name: TEMP - Remove one rule at a time
+
+on:
+  pull_request:
+    paths:
+      - 'contracts/remove-rules.py'
+
+permissions:
+  contents: read
+
+env:
+  SOLANA_VERSION: '1.18.26'
+  ANCHOR_VERSION: '0.30.1'
+  # anchor-cli 0.30.1's own Cargo.lock pins time 0.3.29, which does not build on rustc >= 1.80,
+  # and there is no prebuilt 0.30.1 release binary. 1.79.0 also drives IDL generation.
+  RUST_TOOLCHAIN: '1.79.0'
+  # anchor 0.30.1 IDL generation builds with --cfg procmacro2_semver_exempt and needs a nightly
+  # that still has proc_macro::SourceFile (removed mid-2025); unset, it installs latest nightly.
+  IDL_TOOLCHAIN: 'nightly-2025-04-01'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Install IDL toolchain
+        run: rustup toolchain install "$IDL_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts -> target
+          cache-all-crates: true
+          save-if: false
+
+      - name: Cache Solana CLI and platform tools
+        id: solana-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/solana/install
+            ~/.cache/solana
+          key: solana-${{ runner.os }}-${{ env.SOLANA_VERSION }}
+
+      - name: Install Solana CLI
+        if: steps.solana-cache.outputs.cache-hit != 'true'
+        run: sh -c "$(curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install)"
+
+      - name: Add Solana to PATH
+        run: echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Anchor CLI
+        id: anchor-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.anchor-cli
+          key: anchor-cli-${{ runner.os }}-${{ env.ANCHOR_VERSION }}-rust-${{ env.RUST_TOOLCHAIN }}
+
+      # Direct install instead of avm: Anchor.toml pins the same version, so the CLI never calls avm,
+      # and avm 0.30.1 would run this same `cargo install --locked` from source.
+      - name: Install Anchor CLI
+        if: steps.anchor-cache.outputs.cache-hit != 'true'
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor --tag "v${ANCHOR_VERSION}" \
+            anchor-cli --locked --root "$HOME/.anchor-cli"
+
+      - name: Add Anchor to PATH
+        run: echo "$HOME/.anchor-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          rustc --version
+          solana --version
+          anchor --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+          cache-dependency-path: contracts/yarn.lock
+
+      - name: Install JS dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Generate throwaway CI wallet
+        run: |
+          mkdir -p ~/.config/solana
+          solana-keygen new --no-bip39-passphrase --silent --force --outfile ~/.config/solana/id.json
+          solana config set --url localhost
+
+      - name: Build
+        run: |
+          anchor build --no-idl
+          mkdir -p target/idl && cp idl/*.json target/idl/
+          sudo apt-get install -y --no-install-recommends faketime
+      - run: npm ci
+        working-directory: sdk
+      - name: Remove one rule at a time
+        run: python3 remove-rules.py ${{ matrix.shard }} 16
