@@ -30,9 +30,9 @@
 //     other key or program can divide it; the jury itself is only as honest as its operator.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
-//   - Not covered when no panel decides (the operator need not seat one): after the rider has signed the start, a driver who ends
-//     the trip at once and offers nothing back is owed the whole fare on day 7. A rider's dispute
-//     only delays that. Do not put real money in.
+//   - Not covered when no panel decides (the operator need not seat one): after the rider has
+//     signed the start, a driver who ends the trip at once and offers nothing back is owed the
+//     whole fare on day 7. A rider's dispute only delays that. Do not put real money in.
 //
 // Privacy: accounts and events hold keys, amounts, times and one salted terms hash. Never put an
 // address, name, plate, start code or message on-chain; an unsalted hash of any of them can be
@@ -64,9 +64,10 @@ pub const RIDE_VERSION: u8 = 1;
 // How long after settling only the side itself may choose a token account other than its ATA.
 pub const ANY_ACCOUNT_AFTER: i64 = 30 * 24 * 60 * 60;
 
-// The jury program (programs/jury, kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ), whose resolver PDA gives the verdict. Hard-coded, so that no
-// admin can appoint another resolver. Whatever program runs at this ID decides disputed fares: it
-// is a placeholder until both programs get real IDs, which must happen before any deployment.
+// The jury program (programs/jury, kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ), whose resolver PDA
+// gives the verdict. Hard-coded, so that no admin can appoint another resolver. Whatever program
+// runs at this ID decides disputed fares: it is a placeholder until both programs get real IDs,
+// which must happen before any deployment.
 pub const JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
     11, 16, 152, 231, 68, 17, 253, 65, 166, 120, 230, 243, 109, 186, 98, 35, 95, 124, 113, 51, 224,
     196, 159, 136, 127, 36, 152, 255, 70, 150, 104, 162,
