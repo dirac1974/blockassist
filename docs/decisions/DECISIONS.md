@@ -273,3 +273,21 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Choices by the project lead**: people sign in with a phone number or an email address and a code. The wallet is made without being mentioned; people see dollars. Screens use the ports `SignIn` and `Money`; a real service replaces `WalletService` in `app/src/adapters/wallet/`.
 
 **Approved by**: Owner for the three steps and their order. The choices are open to the owner's change.
+
+## 2026-12-24 — Six open cases for a neighbor instead of two; a safety hold is to be designed
+
+**Status**: (1) APPROVED for a draft pull request. (2) APPROVED as a design only. Neither is approved for merging, deployment or real money.
+
+**Context**: Before asking, the owner was told that the seven weeks named earlier for a take-over of the lists were wrong: about four weeks if both signers are dishonest, and with staged disputes most disputes about rides booked from day 10 on, on lists of 20 + 20 (`docs/architecture/staged-disputes.md`).
+
+**Approved by the owner**:
+1. The draft `jury` program lets a neighbor hold six open cases at once instead of two. The owner was told that this makes the attack about three times harder and does not stop it.
+2. A hold on the fare in the `rides` program after a safety report is designed and shown to the owner. Nothing of it is built before the owner has seen the design and agreed.
+
+**Choice by the project lead, open to the owner's change**: the second limit, four unsettled cases in 30 days, becomes twelve. With four nobody could hold six; twelve keeps the present ratio of two to one.
+
+**Recommended to the owner, not decided**: first lists of about 100 riders and 100 drivers. The program's minimum stays 20 and 20.
+
+**Still open, for the owner**: who the second approver is, whether the seven-day rule should still favour the driver when no panel was possible, reviewer pay (D9), the order and time of merging, and any spending.
+
+**Approved by**: Owner, 2026-12-24, for the two numbered points.
