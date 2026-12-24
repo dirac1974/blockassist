@@ -20,6 +20,7 @@ export interface RideNetwork {
   /** The same price for other needs: how soon a driver who can take them gets there. */
   pickupFor(quoteId: string, needs: Needs): Promise<{ pickupMinutes: number }>;
   /** `pickupMinutes` is what the person was shown, and becomes the promise. If it no longer holds: 'pickup_changed', and `pickupFor` has the new one. */
+  // Also throws 'not_enough_money' and 'signed_out'.
   book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string; pickupMinutes: number }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
   concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
@@ -93,6 +94,37 @@ export interface Account {
   subscribe(cb: () => void): Unsubscribe;
 }
 
+// Getting in. Screens never learn which company does it, or that a wallet is made on the way.
+export type Contact = { kind: 'phone'; value: string } | { kind: 'email'; value: string };
+export type SignInProblem = 'bad_contact' | 'too_many_codes' | 'wrong_code' | 'code_expired' | 'no_connection';
+export interface SignIn {
+  /** Who is signed in on this phone. The contact is shortened: "(•••) •••-0134", "r•••@example.com". */
+  session(): { contact: string } | null;
+  /** Sends a code. In practice nothing is sent, and the code comes back here to be shown on the page. */
+  start(contact: Contact): Promise<{ practiceCode: string | null; againAt: number }>; // throws SignInError
+  confirm(code: string): Promise<{ isNew: boolean }>; // false: this account was used on this phone before
+  signOut(): Promise<void>; // the account's rides and money stay for the next time
+  subscribe(cb: () => void): Unsubscribe;
+}
+export class SignInError extends Error { constructor(public code: SignInProblem, public attemptsLeft: number | null = null) { super(code); } }
+
+// The person's own dollars. A fare moves to "held" when a ride is booked, and from there to whoever it is due to.
+export interface MoneyLine {
+  id: string;
+  at: number;
+  kind: 'added' | 'held' | 'returned' | 'fare_paid' | 'fare_earned';
+  cents: number; // never negative; `kind` says which way it went
+  rideId: string | null;
+}
+export interface Money {
+  free(): number; // cents that can be spent now
+  held(): number; // cents set aside for rides that are not settled
+  lines(): MoneyLine[]; // newest first
+  add(cents: number): Promise<void>; // practice money only; refused when capabilities().practice is false
+  accountNumber(): string | null; // the public address, for "How your money is held" only
+  subscribe(cb: () => void): Unsubscribe;
+}
+
 // What happens on the next practice ride. It goes back to 'smooth' once a ride has used it.
 export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 
@@ -108,7 +140,7 @@ export interface PracticeControls {
 }
 
 export interface Services {
-  network: RideNetwork; driver: DriverDesk; review: ReviewDesk; places: Places; router: Router; locator: Locator; account: Account;
+  network: RideNetwork; driver: DriverDesk; review: ReviewDesk; places: Places; router: Router; locator: Locator; account: Account; signIn: SignIn; money: Money;
   practice: PracticeControls | null;
 }
 

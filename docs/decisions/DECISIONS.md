@@ -262,3 +262,13 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Condition**: `rides` and `jury` stay blocked from every cluster but a local validator. These protections do not lift that by themselves; the owner decides.
 
 **Approved by**: Owner, 2026-12-23.
+
+## 2026-12-23 — Accounts, connection to the programs, invitations: in this order
+
+**Decision** (owner, 2026-12-23): three steps, in order. (1) Sign-up and wallets with test money, using a stand-in for the wallet service. (2) Connect the app to the ride and jury programs on a test computer. (3) A plain "invite a friend" link.
+
+**Limits told to the owner**: no real money, no account with a wallet service and no payment. A real service needs an account in the owner's name. No cash rewards for invitations: they attract fake accounts, which could also be used to get onto the reviewer lists.
+
+**Choices by the project lead**: people sign in with a phone number or an email address and a code. The wallet is made without being mentioned; people see dollars. Screens use the ports `SignIn` and `Money`; a real service replaces `WalletService` in `app/src/adapters/wallet/`.
+
+**Approved by**: Owner for the three steps and their order. The choices are open to the owner's change.
