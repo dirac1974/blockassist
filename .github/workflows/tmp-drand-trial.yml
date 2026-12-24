@@ -63,4 +63,4 @@ jobs:
           objdump=$(find -L ~/.cache/solana ~/.local/share/solana -name 'llvm-objdump' | head -1)
           "$objdump" -d --no-show-raw-insn trial/target/sbf-solana-solana/release/drand_trial.so | python3 trial/stack.py
       - name: Bankrun
-        run: SBF_OUT_DIR=$PWD/trial/target/deploy BPF_OUT_DIR=$PWD/trial/target/deploy node trial/run.cjs /tmp/points.json
+        run: RUST_LOG=error SBF_OUT_DIR=$PWD/trial/target/deploy BPF_OUT_DIR=$PWD/trial/target/deploy node trial/run.cjs /tmp/points.json

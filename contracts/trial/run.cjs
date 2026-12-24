@@ -19,7 +19,7 @@ const hex = (v) => Buffer.from(v, 'hex');
       ComputeBudgetProgram.setComputeUnitPrice({ microLamports: ++n }),
       new TransactionInstruction({ programId, keys: [], data: Buffer.concat([Buffer.from([op]), ...data]) }),
     );
-    tx.recentBlockhash = ctx.lastBlockhash;
+    tx.recentBlockhash = (await ctx.banksClient.getLatestBlockhash())[0];
     tx.feePayer = ctx.payer.publicKey;
     tx.sign(ctx.payer);
     const { result, meta } = await ctx.banksClient.tryProcessTransaction(tx);
