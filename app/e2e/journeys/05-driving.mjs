@@ -72,7 +72,12 @@ export default [
       await moveIn(p, { name: 'Omar', drives: true });
       await p.tap('Go online');
       const accept = async () => { await nextOffer(p); await p.tap('Accept this ride'); };
-      const arrive = async () => { await p.tap('Skip ahead'); await p.tap('I’m here'); await p.heading(/^Show \w+ this word$/).waitFor(); };
+      const arrive = async () => {
+        await p.tap('Skip ahead');
+        await p.heading('You are at the pickup').waitFor(); // before that, the app asks whether it is true
+        await p.tap('I’m here');
+        await p.heading(/^Show \w+ this word$/).waitFor();
+      };
 
       await accept();
       await arrive();

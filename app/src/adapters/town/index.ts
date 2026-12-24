@@ -4,7 +4,7 @@ import { connected } from '../../i18n/connected';
 import type { Lang } from '../../i18n/dictionary';
 import type { SimOptions } from '../sim';
 import { createChance } from '../sim/chance';
-import { readSaved } from '../sim/storage';
+import { backupKey, readSaved } from '../sim/storage';
 import { createRoads } from '../sim/trips';
 import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { createDriverDesk } from './driver';
@@ -36,9 +36,12 @@ export type TownServices = Services & { town: TownState; stop(): void; saved(): 
 
 const KEYS = 'blockassist-town.';
 
-async function eraseTown(storage: TownOptions['storage']): Promise<void> {
-  const keys = await storage.getAllKeys();
-  await Promise.all(keys.filter((k) => k.startsWith(TOWN_KEY) || k.startsWith(KEYS + testKeyOf(''))).map((k) => storage.removeItem(k)));
+/** By their names, so that also keys and damaged copies go of which no account knows any more. */
+async function eraseTown(storage: TownOptions['storage'], accounts: readonly string[] = []): Promise<void> {
+  const keys = await storage.getAllKeys().catch(() => []);
+  const known = accounts.flatMap((id) => [testKeyOf(id), damagedKeyOf(id)]).map((key) => KEYS + key);
+  const ours = keys.filter((k) => k.startsWith(TOWN_KEY) || k.startsWith(KEYS + testKeyOf('')));
+  await Promise.all([...new Set([...ours, ...known, TOWN_KEY, backupKey(TOWN_KEY)])].map((k) => storage.removeItem(k).catch(() => {})));
 }
 
 /** The app on the real programs, run by a small service on this computer. Test keys and test dollars only. */
@@ -48,9 +51,6 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
   const wallets = createStandInWallets({
     read: (key) => readSaved(storage, KEYS + key), write: (key, value) => storage.setItem(KEYS + key, value), randomBytes, practice: () => true,
   });
-  const forgetKeys = async (accounts: readonly string[]): Promise<void> => {
-    await Promise.all(accounts.flatMap((id) => [testKeyOf(id), damagedKeyOf(id)]).map((key) => storage.removeItem(KEYS + key).catch(() => {})));
-  };
   if (options.startClean) await eraseTown(storage);
   const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });
   return {
@@ -59,7 +59,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
       online: (town, on, at) => link.ask('online', { town, on, at }), decline: (town, ride) => link.ask('decline', { town, ride }),
     }, language, pause),
     review: createReviewDesk(),
-    account: createAccount(engine, language, forgetKeys),
+    account: createAccount(engine, language, (accounts) => eraseTown(storage, accounts)),
     signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {})),
       async (me) => { await link.ask('join', { me }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),

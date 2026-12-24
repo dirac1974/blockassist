@@ -12,6 +12,7 @@ export interface Intent {
   message: Base64 | null; // as signed; null if a new signature is needed
   signature: Base64 | null;
   sentAt: EpochMs; // on the clock on the wall
+  refused?: true; // so says the town. It is not sent again, but only the chain can tell that it has not happened
 }
 /** `RideCall` without the bytes that are worked out again from the terms, and the booking. */
 export type SavedCall =
@@ -57,6 +58,8 @@ export interface Entry {
   unsafeFrom: string | null;
   endedHere: EpochMs | null; // a trip under a safety report ends in the app only
   intent: Intent | null;
+  /** Its booking has left this phone. From then on it is never forgotten, whatever the town says: it may still arrive. */
+  sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
   seen: boolean;
 }

@@ -9,6 +9,7 @@ import { chainRide, driveNow } from './view';
 import { toBase64 } from './chain/bytes';
 import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
+import { checkFound } from './genuine';
 import type { TownEngine } from './engine';
 import { NOTHING_ANNOUNCED, type Entry, type SavedCall, type SavedQuote, type World } from './world';
 
@@ -57,6 +58,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
   async function findCar(pickup: Place, needs: Needs, keep: string | null): Promise<Pick<SavedQuote, 'driver' | 'person' | 'approach' | 'pickupMinutes' | 'needs'>> {
     const found = await engine.before(() => link(engine.townOf().number, pickup, needs, keep));
     if (!found) return { needs, driver: null, person: null, approach: null, pickupMinutes: 10 };
+    await engine.before(async () => checkFound(found, engine.me()));
     const { driver, person, approach, pickupMinutes } = found;
     return { needs, driver, person, approach, pickupMinutes };
   }
@@ -136,14 +138,16 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
       });
       const { terms, salt, route, approach } = engine.find(id)!;
       try {
-        const entry = await engine.carry(id, { call: 'book_ride' }, () => {}, [{ id: 'trip', tell: { what: 'trip', trip: { ride: id, terms, salt, route, approach } } }]);
+        const entry = await engine.carry(id, { call: 'book_ride' }, () => {
+          if (activeRide(engine, 'rider')) throw new RideError('already_active'); // one that was given up for lost has just turned up
+        }, [{ id: 'trip', tell: { what: 'trip', trip: { ride: id, terms, salt, route, approach } } }]);
         engine.change(() => {
           world().quotes = [];
           world().nextTrip = 'smooth';
         });
         return viewOf(entry);
       } catch (error) {
-        engine.change(() => { world().entries = world().entries.filter((e) => e.id !== id || e.account || e.intent); });
+        engine.change(() => { world().entries = world().entries.filter((e) => e.id !== id || e.account || e.intent || e.sent); });
         throw error;
       }
     },

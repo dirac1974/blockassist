@@ -1,4 +1,4 @@
-import type { Role } from '@blockassist/core';
+import { refundFor, type Role } from '@blockassist/core';
 import type { Step } from '../../../../town/protocol';
 import { NotGenuine, type ChainRide } from './chain/accounts';
 import { fromBase64, type Address } from './chain/bytes';
@@ -32,8 +32,25 @@ export function announcedIn(steps: readonly Step[], address: Address, chain: Cha
   const fits = (settled !== null) === isOver(chain)
     && (disputed !== null) === (chain.disputedAt !== null)
     && latest('rider') === chain.riderOfferCents && latest('driver') === chain.driverOfferCents
-    && (!settled || (settled.riderCents + settled.driverCents === chain.fareCents
+    && (!settled || (settled.riderCents + settled.driverCents === chain.fareCents && isRight(settled, chain)
       && [0, settled.riderCents].includes(chain.riderDueCents) && [0, settled.driverCents].includes(chain.driverDueCents)));
   if (!fits) throw new NotGenuine('The announcements do not fit the account');
   return found;
+}
+
+const VERDICTS = Array.from({ length: 9 }, (_, i) => i * 1250); // the middle of five answers, or between two of them
+
+/** What the rider gets back follows from how the ride ended. The program divides no fare in any other way. */
+function isRight({ how, by, riderCents }: NonNullable<Announced['settled']>, chain: ChainRide): boolean {
+  const { fareCents, state, startedAt, disputedAt, riderOfferCents, driverOfferCents, highestDriverOfferCents } = chain;
+  if ((how === 'cancel') !== (state === 'cancelled')) return false;
+  if (['agreement', 'concession', 'panel', 'fallback'].includes(how) !== (disputedAt !== null)) return false;
+  switch (how) {
+    case 'cancel': return riderCents === fareCents && startedAt === null;
+    case 'rider': case 'clock': return riderCents === 0;
+    case 'agreement': return riderCents === riderOfferCents || riderCents === driverOfferCents;
+    case 'concession': return by !== null && riderCents === (by === 'driver' ? fareCents : 0);
+    case 'panel': return VERDICTS.some((bps) => refundFor(fareCents, bps) === riderCents);
+    case 'fallback': return riderCents === (startedAt === null ? fareCents : highestDriverOfferCents ?? 0);
+  }
 }

@@ -1,0 +1,373 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Call, Calls, ErrorCode } from '../../../town/protocol';
+import type { TownServices } from '../../src/adapters/town';
+import type { ChainRide } from '../../src/adapters/town/chain/accounts';
+import { toBase64 } from '../../src/adapters/town/chain/bytes';
+import { RIDES } from '../../src/adapters/town/chain/programs';
+import { TOWN_KEY } from '../../src/adapters/town/engine';
+import { createLink, type Fetch } from '../../src/adapters/town/link';
+import type { World } from '../../src/adapters/town/world';
+import { memoryStorage, sharedStorage } from '../sim/helpers';
+import { createFakeTown, dollarsData, rideData, someone, type FakeTown } from './fakeTown';
+import { begun, book, openPhone, until, type Phone } from './phone';
+
+// What a town could gain by not telling the truth: a fare paid twice, a ride that vanishes, a signature it should not get.
+
+const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+const THREE_MINUTES = 3 * 60_000;
+
+let town: FakeTown;
+let storage: ReturnType<typeof memoryStorage>;
+let ahead = 0; // of the clock on the wall
+const open: TownServices[] = [];
+const through = (change: (call: Call, ask: unknown, next: () => ReturnType<Fetch>) => ReturnType<Fetch>): Fetch => (url, init) => {
+  const { call, ask } = JSON.parse(init.body) as { call: Call; ask: unknown };
+  return change(call, ask, () => town.fetch(url, init));
+};
+const phone = (fetch: Fetch = town.fetch): Phone => ({ link: createLink('http://localhost:8230/town', fetch), storage, realNow: () => Date.now() + ahead });
+const keep = (s: TownServices): TownServices => { open.push(s); return s; };
+const start = async (mode: 'rider' | 'driver' = 'rider', fetch?: Fetch) => keep(await begun(phone(fetch), mode));
+const saved = (): World => JSON.parse(storage.data.get(TOWN_KEY)!) as World;
+const truth = () => { town.lie = (_call, _ask, answer) => answer; };
+const lie = <C extends Call>(at: C, change: (answer: Calls[C]['answer'], ask: Calls[C]['ask']) => unknown) => {
+  town.lie = (call, ask, answer) => ((call as string) === at ? change(answer as never, ask as never) : answer) as never;
+};
+const showsRide = (id: string, account: (ride: ChainRide) => object | null) => lie('accounts', (t, { keys }) => ({
+  ...t, accounts: t.accounts.map((a, i) => (keys[i] === id ? account(town.rides.get(id)!) : a)),
+}));
+const as = (change: Partial<ChainRide>) => (ride: ChainRide) => ({ owner: RIDES, data: toBase64(rideData({ ...ride, ...change })) });
+const code = (what: string) => ({ code: what });
+
+beforeEach(() => { town = createFakeTown(); storage = memoryStorage(); ahead = 0; });
+afterEach(() => { for (const s of open.splice(0)) s.stop(); });
+
+describe('a booking that was sent is never forgotten', () => {
+  const answersOnce = (reply: object) => {
+    let n = 0;
+    return through(async (call, _ask, next) => {
+      const answer = await next();
+      return call === 'send' && n++ === 0 ? { json: async () => reply } : answer;
+    });
+  };
+  it.each<[string, object]>([
+    ...(['not_now', 'not_ours', 'no_town', 'bad_request'] satisfies ErrorCode[]).map((c): [string, object] => [c, { error: { code: c } }]),
+    ['refused', { ok: { sent: 'refused', program: RIDES, error: 6000 } }],
+  ])('it has arrived and the town answers "%s": the ride is there, once', async (_name, reply) => {
+    const s = await start('rider', answersOnce(reply));
+    expect((await book(s)).state).toBe('searching');
+    await expect(book(s)).rejects.toMatchObject(code('already_active'));
+    expect(town.rides.size).toBe(1);
+    expect(s.money.held()).toBe(950);
+  });
+
+  it('it has arrived, and the town refuses it and hides it: the missing money gives it away, nothing else is booked, and it turns up by itself', async () => {
+    const s = await start();
+    town.lie = (call, _ask, answer) => (call === 'send' ? { sent: 'refused', program: RIDES, error: 6000 }
+      : call === 'accounts' ? { ...answer, accounts: (answer as Calls['accounts']['answer']).accounts.map((a) => (a?.owner === RIDES ? null : a)) } : answer) as never;
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    expect(s.town.trouble()).toBe('wrong');
+    await expect(book(s)).rejects.toMatchObject(code('not_genuine'));
+    truth();
+    town.pass(1);
+    await until(() => s.network.activeRide('rider')?.state === 'searching');
+    expect(town.rides.size).toBe(1);
+  });
+
+  it('it is refused and is not on the chain: not sent again, and another booking has to wait until it cannot arrive any more', async () => {
+    let sends = 0;
+    const s = await start('rider', through((call, _ask, next) => (call === 'send' && sends++ === 0
+      ? Promise.resolve({ json: async () => ({ ok: { sent: 'refused', program: RIDES, error: 6000 } }) }) : next())));
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    town.pass(1);
+    await wait(100);
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    expect(sends).toBe(1);
+    ahead = THREE_MINUTES - 5000;
+    town.pass(1);
+    await wait(100);
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    ahead = THREE_MINUTES + 5000;
+    town.pass(1);
+    await until(() => saved().entries.every((e) => !e.intent));
+    expect((await book(s)).state).toBe('searching');
+    expect(s.network.myRides('rider')).toHaveLength(1);
+  });
+
+  it('it arrives after three minutes of silence: it is seen although the town does not mention it, and no second one is booked', async () => {
+    const s = await start();
+    let block = true;
+    town.lose = (call) => (block && call === 'send' ? 'question' : null);
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    const [late] = town.sent();
+    ahead = THREE_MINUTES + 5000;
+    await until(() => saved().entries.length === 1 && !saved().entries[0]!.intent);
+    block = false;
+    lie('news', (t) => ({ ...t, changed: [] }));
+    await phone().link.ask('send', late!);
+    await expect(book(s)).rejects.toMatchObject(code('already_active'));
+    expect(town.rides.size).toBe(1);
+    expect([s.money.free(), s.money.held()]).toEqual([9050, 950]);
+    await s.saved();
+    s.stop();
+    const next = keep(await openPhone(phone()));
+    expect((await until(() => next.network.activeRide('rider'))).state).toBe('searching');
+  });
+
+  it('it has arrived, the answers are lost, and the town wants a new signature: the first one counts', async () => {
+    let sends = 0;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call === 'accounts' && sends === 1) throw new TypeError('Failed to fetch');
+      if (call !== 'send') return next();
+      sends += 1;
+      if (sends === 2) return { json: async () => ({ ok: { sent: 'sign_again' } }) };
+      const answer = await next();
+      if (sends === 1) throw new TypeError('Failed to fetch');
+      return answer;
+    }));
+    await book(s).catch(() => {});
+    await until(() => s.network.activeRide('rider')?.state === 'searching');
+    expect(town.rides.size).toBe(1);
+    expect(s.network.myRides('rider')).toHaveLength(1);
+  });
+
+  it.each(['blockhash', 'tell'] as const)('two tabs send the same booking, one is slow at "%s": both show the one ride', async (slow) => {
+    const shared = sharedStorage();
+    let n = 0;
+    const link = createLink('http://localhost:8230/town', through(async (call, _ask, next) => {
+      if (call === slow) await wait(n++ === 0 ? 400 : 5);
+      return next();
+    }));
+    const one = keep(await begun({ link, ...shared.tab() }));
+    await one.saved();
+    const two = keep(await openPhone({ link, ...shared.tab() }));
+    await until(() => two.money.free() > 0);
+    const wakes = setInterval(() => town.pass(0), 10);
+    try {
+      expect((await book(one)).state).toBe('searching');
+      await until(() => two.network.activeRide('rider')?.state === 'searching');
+    } finally {
+      clearInterval(wakes);
+    }
+    expect(town.rides.size).toBe(1);
+    expect([one, two].map((s) => [s.money.free(), s.money.held()])).toEqual([[9050, 950], [9050, 950]]);
+  });
+
+  it('is saved before it leaves, also on a phone that saves slowly', async () => {
+    const { setItem } = storage;
+    storage.setItem = async (key, value) => { await wait(30); return setItem(key, value); };
+    const s = await start();
+    let known: string | null | undefined;
+    town.lose = (call) => {
+      if (call === 'send') known ??= saved().entries[0]?.intent?.signature ?? null;
+      return null;
+    };
+    await book(s);
+    expect(known).toBe(town.sent()[0]!.signature);
+  });
+});
+
+describe('nothing is signed or sent', () => {
+  it('while something is wrong with the town, also not on the second try', async () => {
+    const s = await start();
+    const { id } = await book(s);
+    const troubles: unknown[] = [];
+    town.lie = (call, _ask, answer) => {
+      if (call === 'send') { troubles.push(s.town.trouble()); return { sent: 'sign_again' } as never; }
+      if (troubles.length > 0 && call === 'accounts') return { ...answer, accounts: (answer as Calls['accounts']['answer']).accounts.map((a) => a && { ...a, owner: someone('x') }) } as never;
+      return answer;
+    };
+    const signed = town.sent().length;
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_known_yet'));
+    await wait(300);
+    expect(troubles).toEqual([null]);
+    expect(town.sent()).toHaveLength(signed + 1);
+    expect(s.town.trouble()).toBe('wrong');
+  });
+
+  it('for what the ride no longer allows: the app looks before it signs', async () => {
+    const s = await start();
+    const { id } = await book(s);
+    lie('news', (t) => ({ ...t, changed: [], items: [] })); // the town does not mention that the trip has begun
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    town.move(id, 'arrived', town.driver, { arrivedAt: 1_800_000_000 });
+    town.move(id, 'in_trip', town.rider, { startedAt: 1_800_000_000 });
+    const { length } = town.sent();
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_allowed_now'));
+    expect(town.sent()).toHaveLength(length);
+  });
+
+  it('for a step that got no answer for three minutes: the person decides again', async () => {
+    const s = await start();
+    const { id } = await book(s);
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_known_yet'));
+    ahead = THREE_MINUTES + 5000;
+    town.pass(1);
+    await until(() => !saved().entries[0]!.intent);
+    const { length } = town.sent();
+    town.lose = () => null;
+    town.pass(1);
+    await wait(100);
+    expect(town.sent()).toHaveLength(length);
+    expect(s.network.ride(id)!.state).toBe('searching');
+    expect((await s.network.act(id, { type: 'cancel', by: 'rider' })).state).toBe('cancelled');
+  });
+
+  it('for a fare that does not follow from the way, although it is booked and in the terms', async () => {
+    const s = await start('driver');
+    await s.driver.setOnline(true);
+    const { ride, told } = town.request(undefined, { fareCents: 5000 });
+    town.say(ride, { what: 'request', request: told });
+    await until(() => town.asked.some((a) => a.call === 'accounts' && (a.ask as { keys: string[] }).keys.includes(ride)));
+    await wait(60);
+    expect(s.driver.currentOffer()).toBeNull();
+  });
+});
+
+describe('the past stays', () => {
+  const [early, late] = [1_800_000_000, 1_800_000_050];
+  it.each<[string, (ride: ChainRide) => object | null]>([
+    ['the ride as it was before', as({ state: 'booked', acceptedAt: null })],
+    ['the state of before', as({ state: 'booked' })],
+    ['a step that never happened', as({ state: 'arrived', acceptedAt: null, arrivedAt: late })],
+    ['another time for a step', as({ acceptedAt: early + 1 })],
+    ['another time for the booking', as({ bookedAt: early - 500 })],
+  ])('a town that shows %s is wrong', async (_what, account) => {
+    const s = await start();
+    const { id } = await book(s);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: early });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    const before = s.network.ride(id);
+    showsRide(id, account);
+    town.move(id, 'on_the_way', town.driver);
+    await until(() => s.town.trouble() === 'wrong');
+    expect(s.network.ride(id)).toEqual(before);
+    truth();
+    await until(() => s.town.trouble() === null);
+    expect(s.network.ride(id)).toEqual(before);
+  });
+
+  it('money that is gone without a ride for it is noticed, and money that comes is not', async () => {
+    const s = await start();
+    await s.money.add(2000);
+    await until(() => s.money.free() === 12_000);
+    expect(s.town.trouble()).toBeNull();
+    lie('accounts', (t) => ({ ...t, accounts: t.accounts.map((a, i) => (i === 0 ? { owner: a!.owner, data: toBase64(dollarsData(town.mint, (town.asked.find((x) => x.call === 'join')!.ask as { me: string }).me, 100)) } : a)) }));
+    await expect(book(s)).rejects.toMatchObject(code('not_genuine'));
+    expect(s.money.free()).toBe(12_000);
+    expect(town.sent()).toEqual([]);
+  });
+
+  it.each([['the dollars', { mint: someone('other dollars') }], ['the payer', { payer: someone('other payer') }], ['the calendar', { screenOffset: 86_400_000 }]])('a town that changes %s is another one', async (_what, change) => {
+    const s = await start();
+    await book(s);
+    await s.saved();
+    s.stop();
+    lie('join', (t) => ({ ...t, ...change }));
+    const next = keep(await openPhone(phone()));
+    await until(() => next.town.trouble() === 'wrong');
+    await expect(book(next)).rejects.toMatchObject(code('not_genuine'));
+    expect(town.sent()).toHaveLength(1);
+  });
+
+  it('"wrong" stays until the town has proved everything again, whatever news comes in between', async () => {
+    const s = await start();
+    const { id } = await book(s);
+    await wait(100); // it is waiting for news now
+    const joins = () => town.asked.filter((a) => a.call === 'join').length;
+    const before = joins();
+    showsRide(id, () => null);
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_genuine'));
+    truth();
+    let proved: number | null = null;
+    s.network.subscribe(() => { if (s.town.trouble() === null) proved ??= joins(); });
+    town.pass(1);
+    await until(() => s.town.trouble() === null);
+    expect(proved).toBe(before + 1);
+  });
+});
+
+describe('what the town says is looked at before it is saved', () => {
+  it.each<[string, (t: Calls['findDriver']['answer']) => unknown]>([
+    ['with an address that is none', (t) => ({ ...t, driver: 'nope' })],
+    ['who is the rider', (t) => ({ ...t, driver: (town.asked.find((a) => a.call === 'join')!.ask as { me: string }).me })],
+    ['without a car', (t) => ({ ...t, person: { ...t!.person, car: null } })],
+    ['from nowhere', (t) => ({ ...t, approach: { points: 'x', meters: 'a', seconds: 'b' } })],
+  ])('a driver %s', async (_what, change) => {
+    const s = await start();
+    lie('findDriver', change);
+    await expect(book(s)).rejects.toMatchObject(code('not_genuine'));
+    expect(saved().quotes).toEqual([]);
+    truth();
+    await until(() => s.town.trouble() === null);
+    expect((await book(s)).state).toBe('searching');
+  });
+
+  it('news in another shape', async () => {
+    const s = await start();
+    const { id } = await book(s);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    town.say(id, { what: 'problem', kind: 'made_up', askedCents: 'x', words: { en: { a: 1 }, es: null } } as never);
+    await until(() => s.town.trouble() === 'wrong');
+    await s.saved();
+    expect(saved().entries[0]).toMatchObject({ report: null, said: [] });
+    s.stop();
+    expect(keep(await openPhone(phone())).network.ride(id)!.state).toBe('on_the_way');
+  });
+});
+
+describe('damage on the phone', () => {
+  async function damaged(change: (world: World) => void): Promise<TownServices> {
+    const s = await start();
+    await book(s);
+    await s.saved();
+    s.stop();
+    const world = saved();
+    change(world);
+    storage.data.set(TOWN_KEY, JSON.stringify(world));
+    return keep(await openPhone(phone()));
+  }
+  const another = (world: World) => { world.accounts.push({ ...world.accounts[0]!, id: 'account-2', known: 'x', part: { me: null, entries: 5 } as never }); };
+
+  it('to one person’s part takes nothing from the one who is signed in', async () => {
+    const s = await damaged(another);
+    expect(s.network.activeRide('rider')?.state).toBe('searching');
+    expect(s.account.me()!.firstName).toBe('Ana');
+    expect(storage.data.get(`${TOWN_KEY}.damaged`)).toContain('account-2');
+    await until(() => s.money.free() === 9050);
+    await s.account.update({ firstName: 'Ana' });
+    await s.saved();
+    expect(saved().accounts).toMatchObject([{}, { id: 'account-2', part: null }]);
+  });
+
+  it('to the part of the one who is signed in signs them out, and leaves account and key', async () => {
+    const s = await damaged((world) => { world.entries = 5 as never; });
+    expect(s.signIn!.session()).toBeNull();
+    expect(s.signIn!.returning()).toBe(true);
+    expect([...storage.data.keys()].filter((k) => k.includes('testkey'))).toHaveLength(1);
+  });
+
+  it('is erased with everything else when starting over', async () => {
+    const s = await damaged((world) => { another(world); world.accounts = world.accounts.slice(1); }); // the key of an account nobody knows any more
+    storage.data.set('blockassist-town.on', 'yes');
+    await s.account.reset();
+    await s.saved();
+    expect([...storage.data.keys()].filter((k) => k.includes('testkey') || k.includes('damaged'))).toEqual([]);
+    expect(storage.data.get('blockassist-town.on')).toBe('yes');
+  });
+});
+
+it('a town that is full says so, sends nothing, and lets the person in once there is room', async () => {
+  let full = true;
+  const fetch = through(async (call, _ask, next) => (call === 'join' && full ? { json: async () => ({ error: { code: 'full' } }) } : next()));
+  const s = keep(await openPhone(phone(fetch)));
+  const { ANA, signIn } = await import('../sim/helpers');
+  await signIn(s, ANA);
+  await s.account.update({ firstName: 'Ana', onboarded: true, mode: 'rider' });
+  await until(() => s.town.trouble() === 'full');
+  await expect(book(s)).rejects.toMatchObject(code('town_full'));
+  full = false;
+  await until(() => s.town.trouble() === null && s.money.free() === 10_000);
+  expect((await book(s)).state).toBe('searching');
+});

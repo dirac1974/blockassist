@@ -24,6 +24,7 @@ export function useExplain(): (error: unknown) => Explained | null {
       case 'no_answer': return { title: null, body: t('error.silent') };
       case 'not_known_yet': return { title: t('error.unknownTitle'), body: t('error.unknown') };
       case 'not_genuine': return { title: null, body: t('error.wrong') };
+      case 'town_full': return { title: null, body: t('error.full') };
       case 'town_restarted': return { title: null, body: t('error.restarted') };
       case 'no_driver': return { title: null, body: t('error.noDriver') };
       default: return null;
