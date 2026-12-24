@@ -222,9 +222,9 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
       await skipUntil(s, id, () => JSON.stringify(find(id)) !== before);
     }
 
-    it('says yes and answers with one tap; the phone sends, seals and opens', async () => {
+    it('says yes and answers with one tap; the phone sends, seals and opens', { timeout: 180_000 }, async () => {
       const seats = new Set<string>();
-      for (let person = 0; person < 12 && !(seats.has('seated') && seats.has('not_needed')); person += 1) {
+      for (let person = 0; person < 40 && !(seats.has('seated') && seats.has('not_needed')); person += 1) {
         s?.stop();
         s = await begun({ link });
         const { id, closesAt } = await invited();
@@ -234,6 +234,10 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         await skip(id);
         const { seat } = find(id);
         seats.add(seat);
+        if (seat === 'not_needed') { // nothing on this page changes until the end, so one tap goes there
+          s.practice!.skipToNextDeadline(id);
+          await until(() => find(id).result);
+        }
         for (let i = 0; i < 12 && !find(id).result; i += 1) await skip(id);
         const { result, fareCents, seat: after } = find(id);
         expect(after).toBe(seat);

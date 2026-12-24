@@ -156,8 +156,10 @@ describe('a booking that was sent is never forgotten', () => {
   it.each(['blockhash', 'tell'] as const)('two tabs send the same booking, one is slow at "%s": both show the one ride', async (slow) => {
     const shared = sharedStorage();
     let n = 0;
-    const link = createLink('http://localhost:8230/town', through(async (call, _ask, next) => {
+    const sent = new Set<string>();
+    const link = createLink('http://localhost:8230/town', through(async (call, ask, next) => {
       if (call === slow) await wait(n++ === 0 ? 400 : 5);
+      if (call === 'send') sent.add((ask as { message: string }).message);
       return next();
     }));
     const one = keep(await begun({ link, ...shared.tab() }));
@@ -172,6 +174,7 @@ describe('a booking that was sent is never forgotten', () => {
       clearInterval(wakes);
     }
     expect(town.rides.size).toBe(1);
+    expect(sent.size).toBe(1); // one signed message, whichever tab sends it
     expect([one, two].map((s) => [s.money.free(), s.money.held()])).toEqual([[9050, 950], [9050, 950]]);
   });
 
@@ -527,6 +530,18 @@ describe('"Skip ahead"', () => {
     expect(skips).toBe(3);
   });
 
+  it('counts the last of three quick taps, which is for the page of now', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 2);
+  });
+
   it('takes a double tap as one', async () => {
     const s = await start('rider', slowly());
     const { id } = await book(s);
@@ -564,5 +579,23 @@ describe('a report and the amount asked for, one after the other', () => {
     await both;
     await until(() => calls.length > 0);
     expect(calls[0]).toBe('skip after 3'); // the booking, the report, the amount
+  });
+
+  it('a quick next step waits for the one before instead of saying that nobody knows whether it arrived', async () => {
+    let slow = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      const answer = await next();
+      if (slow && call === 'send') await wait(200); // the town has it, and the page may show it before this answer is here
+      return answer;
+    }));
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    slow = true;
+    const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    const drop = s.network.concede(id);
+    expect(await drop).toMatchObject({ state: 'settled' });
+    await report;
   });
 });
