@@ -73,6 +73,8 @@ Whoever takes over a role between the beacon and the draw is passed over as well
 
 If fewer than five of a list can be drawn, fewer are invited. With 20 or more in each list that takes a redraw and many barred people.
 
+**Stack.** A Solana function has 4 KB of stack, and a call with more than five arguments writes the others over the end of it. In a function that fills its stack, such a call destroys variables, and the build gives no warning. That is why `draw_panel` is split into several functions. `contracts/check-frames.py` looks for the fault in every built program and runs in CI.
+
 ## 4. How it meets `rides`
 
 | Case | What happens |
@@ -138,20 +140,21 @@ Tests are in `contracts/tests/draw.spec.ts` (D) and `jury.spec.ts` (J).
 | 4 | Drawing again until the result suits | One address per dispute and round, one beacon for each | D `draws once for each round ...`, `ten other people, from the one beacon ...` |
 | 5 | Posting new lists once a dispute is likely, or using old ones | Only lists public 72 hours before booking; the next one must be shown | D `uses the lists that were public 72 hours before booking ...` |
 | 6 | Changing or closing lists in use | Fixed once posted; closed oldest first, 30 days after they were replaced | D `nothing changes after posting ...`, `old lists stay for 30 days ...` |
-| 7 | A side, a payer, the operator or the admin on the panel; one key twice | Passed over in the draw | D `passes over the rider ...`, `invites somebody who is in both lists once` |
-| 8 | Claiming first with a bot | Seats go by the order drawn, after the 12 hours | D `nobody is seated before the 12 hours end ...` |
-| 9 | Replacing a panel whose verdict somebody dislikes | A redraw needs a finished round without a verdict | J `a panel that has a verdict cannot be drawn again` |
-| 10 | Copying another reviewer's sealed vote, or using one on another ride | The hash names the panel and the reviewer | J `a vote opens only as it was sealed ...`, `a vote sealed for one ride ...` |
-| 11 | Voting late, or after seeing opened votes | Nothing opens while a vote can still be cast | J `only a seated reviewer votes ...`, `nothing opens while somebody can still vote` |
-| 12 | Holding back a vote to stop the verdict | After 6 hours it no longer counts | J `a sealed vote that is never opened ...` |
-| 13 | One panel's verdict on another ride, or on a later ride at the same address | The panel names the ride and the time of the dispute | J `one ride’s panel cannot decide another ride`, `a ride booked again ...` |
-| 14 | Racing the fallback | The verdict counts strictly before 7 days, the fallback from 7 days on | J `a verdict counts until the last second ...` |
-| 15 | Closing a panel at work, or taking its rent | Refused while the ride waits for it; rent goes only to its payer | J `refused until the dispute is over ...` |
-| 16 | The admin silences a reviewer by making them the operator | The reviewer has to sign (§5) | J `the admin alone cannot silence a reviewer ...` |
-| 17 | Money sent to a panel's address to block it | The panel is created all the same | D `money sent to the panel address beforehand ...` |
-| 18 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
+| 7 | A caller keeps ten people out of a first draw by passing along another panel | It is looked at for a redraw only, where it must be the first panel of the same dispute | D `a first draw takes no advice ...`, `needs the first panel of the same dispute ...` |
+| 8 | A side, a payer, the operator or the admin on the panel; one key twice | Passed over in the draw | D `passes over the rider ...`, `invites somebody who is in both lists once` |
+| 9 | Claiming first with a bot | Seats go by the order drawn, after the 12 hours | D `nobody is seated before the 12 hours end ...` |
+| 10 | Replacing a panel whose verdict somebody dislikes | A redraw needs a finished round without a verdict | J `a panel that has a verdict cannot be drawn again` |
+| 11 | Copying another reviewer's sealed vote, or using one on another ride | The hash names the panel and the reviewer | J `a vote opens only as it was sealed ...`, `a vote sealed for one ride ...` |
+| 12 | Voting late, or after seeing opened votes | Nothing opens while a vote can still be cast | J `only a seated reviewer votes ...`, `nothing opens while somebody can still vote` |
+| 13 | Holding back a vote to stop the verdict | After 6 hours it no longer counts | J `a sealed vote that is never opened ...` |
+| 14 | One panel's verdict on another ride, or on a later ride at the same address | The panel names the ride and the time of the dispute | J `one ride’s panel cannot decide another ride`, `a ride booked again ...` |
+| 15 | Racing the fallback | The verdict counts strictly before 7 days, the fallback from 7 days on | J `a verdict counts until the last second ...` |
+| 16 | Closing a panel at work, or taking its rent | Refused while the ride waits for it; rent goes only to its payer | J `refused until the dispute is over ...` |
+| 17 | The admin silences a reviewer by making them the operator | The reviewer has to sign (§5) | J `the admin alone cannot silence a reviewer ...` |
+| 18 | Money sent to a panel's address to block it | The panel is created all the same | D `money sent to the panel address beforehand ...` |
+| 19 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
 
-Attack 12 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
+Attack 13 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.
 
