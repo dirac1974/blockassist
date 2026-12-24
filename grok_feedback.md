@@ -11,7 +11,7 @@
 **Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
 **Task ID**: RIDE-008
 **Changes Made**: Two faults from the review of RIDE-009. (1) Low: a second tab opened at the moment of a booking had read the ride before the decision to book it was saved. It then saved more often, its state won, and the booking ended with "We do not know yet if this arrived". Now a decision that only the older of two states has is kept, and each ride notes when its last decision was over, so that a finished one does not come back. (2) Low: two quick choices of the speed could overtake each other on their way to the town, and the first one stayed. They now go one after the other.
-**Test Results**: App: 777 tests, and 27 more against the running town. The two tabs were opened at 60 different moments: before the fix 6 to 9 of 60 bookings failed, after it none of 180. Each of the new rules was taken out once, and a test failed each time.
+**Test Results**: App: 777 tests, and 24 more against the running town. The two tabs were opened at 60 different moments: before the fix 6 to 9 of 60 bookings failed, after it none of 180. Each of the new rules was taken out once, and a test failed each time.
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: The entries below still hold.
 **Grok Feedback / Questions**: None new.
