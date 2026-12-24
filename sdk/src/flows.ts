@@ -50,6 +50,9 @@ function passedOver(panel: PanelAccount, reviewer: PublicKey, now: bigint): bool
 
 export type FlowResult<T = object> = T & { instructions: TransactionInstruction[] };
 
+// So many fit one transaction with room for a claimSeatIx and a fee payer of its own.
+const RELEASES_PER_TRANSACTION = 6;
+
 export function randomBytes32(): Uint8Array {
   const b = new Uint8Array(32);
   globalThis.crypto.getRandomValues(b);
@@ -422,8 +425,9 @@ export class BlockAssistClient {
   }
 
   // Whatever still counts towards a reviewer's limits without need. Anyone can send these; send them
-  // before claimSeatIx. now: the chain's time, if it differs from this device's.
-  async releaseClaims(p: { signer: PublicKey; reviewer: PublicKey; now?: bigint }): Promise<FlowResult> {
+  // before claimSeatIx, or the last ones with it. A full record takes two transactions.
+  // now: the chain's time, if it differs from this device's.
+  async releaseClaims(p: { signer: PublicKey; reviewer: PublicKey; now?: bigint }): Promise<FlowResult[]> {
     const { now = BigInt(Math.floor(Date.now() / 1_000)) } = p;
     const record = await fetchClaims(this.connection, this.ids, p.reviewer, this.commitment);
     const instructions: TransactionInstruction[] = [];
@@ -434,7 +438,8 @@ export class BlockAssistClient {
       if (awaited && !passedOver(panel, p.reviewer, now)) continue;
       instructions.push(ix.releaseClaimIx(this.ids, { ...p, panel: address, ride: panel?.ride ?? null }));
     }
-    return { instructions };
+    const transactions = Array.from({ length: Math.ceil(instructions.length / RELEASES_PER_TRANSACTION) }, (_, i) => i * RELEASES_PER_TRANSACTION);
+    return transactions.map((from) => ({ instructions: instructions.slice(from, from + RELEASES_PER_TRANSACTION) }));
   }
 
   // payer (rent only) and rider (fare) both sign; they may be the same key.

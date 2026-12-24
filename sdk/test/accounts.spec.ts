@@ -217,7 +217,7 @@ describe('account decoders (hand-built Borsh buffers)', () => {
     const [reviewer, payer, panel] = [key(), key(), key()];
     const free = Buffer.alloc(48);
     const claim = Buffer.concat([panel.toBuffer(), i64(10n), i64(20n)]);
-    const data = Buffer.concat([disc('Claims'), reviewer.toBuffer(), payer.toBuffer(), free, claim, free, free, Buffer.from([250])]);
+    const data = Buffer.concat([disc('Claims'), reviewer.toBuffer(), payer.toBuffer(), free, claim, ...Array(10).fill(free), Buffer.from([250])]);
     expect(decodeClaims(data)).toEqual({ reviewer, payer, latest: [{ panel, claimedAt: 10n, busyUntil: 20n }], bump: 250 });
   });
 

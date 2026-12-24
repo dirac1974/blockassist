@@ -127,7 +127,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     put('jury', sdk.claimsPda(ids, reviewer), 'claims', {
       reviewer,
       payer: payer.publicKey,
-      latest: [0, 1, 2, 3].map((i) =>
+      latest: Array.from({ length: 12 }, (_, i) =>
         i === 0
           ? { panel, claimedAt: bn(claimedAt), busyUntil: bn(claimedAt + 66n * HOUR) }
           : { panel: NOBODY, claimedAt: new BN(0), busyUntil: new BN(0) },
@@ -256,8 +256,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
 
   it('five are seated, vote, and divide the fare', async () => {
     // The panel still needs this person, so the claim stays.
-    const release = async (who: Keypair) =>
-      (await client.releaseClaims({ signer: payer.publicKey, reviewer: who.publicKey, now: BigInt(START) })).instructions;
+    const release = (who: Keypair) => client.releaseClaims({ signer: payer.publicKey, reviewer: who.publicKey, now: BigInt(START) });
     expect(await release(earlier[0])).toEqual([]);
     const seat = await client.send([sdk.seatPanelIx(ids, { ...ref(claimed), signer: payer.publicKey })], [payer]);
     const { claimed: claims, fifthSeat } = (await client.getPanel(claimed.ride))!;
@@ -289,7 +288,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     // The dispute has ended: claims stop counting once somebody releases them, before or after the
     // panel's account is gone.
     const released = async (who: Keypair) => {
-      await client.send(await release(who), [payer]);
+      for (const { instructions } of await release(who)) await client.send(instructions, [payer]);
       expect((await sdk.fetchClaims(client.connection, ids, who.publicKey))?.latest).toEqual([]);
       expect(await release(who)).toEqual([]);
     };
@@ -310,7 +309,8 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     await expect(client.getDrawBeacon(failed.ride)).rejects.toThrow(/already drawn again/);
 
     const reviewer = earlier[3].publicKey;
-    await client.send((await client.releaseClaims({ signer: payer.publicKey, reviewer, now: BigInt(START) })).instructions, [payer]);
+    const [{ instructions }] = await client.releaseClaims({ signer: payer.publicKey, reviewer, now: BigInt(START) });
+    await client.send(instructions, [payer]);
     expect((await sdk.fetchClaims(client.connection, ids, reviewer))?.latest).toEqual([]);
     const old = earlier[9].publicKey;
     await client.send([sdk.closeClaimsIx(ids, { signer: payer.publicKey, reviewer: old, payer: payer.publicKey })], [payer]);
