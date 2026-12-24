@@ -1,5 +1,5 @@
 // jury program: the lists, the random draw, and who gets a seat. Votes and verdicts are in
-// jury.spec.ts. The suite name 'random draw' is what scripts/devnet/cluster-policy.ts looks for.
+// jury.spec.ts. scripts/devnet/cluster-policy.ts looks for the name of the first suite.
 
 import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
@@ -20,7 +20,7 @@ import {
   sortedPeople,
 } from './jury-bench';
 
-describe('random draw', () => {
+describe('a random draw of the reviewers', () => {
   const b = new JuryBench();
   const { rider, driver, payer, attacker, operator, twice } = b;
 

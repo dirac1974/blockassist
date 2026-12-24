@@ -258,15 +258,18 @@ describe('set-program-ids on a temp copy of the repo', () => {
     const suites = (...lines: string[]): void => writeFileSync(join(root, proof), lines.join('\n'));
     const suite = (name: string): string => `describe('${name}', () => {`;
 
-    it('today: both are localnet-only, and neither safeguard exists', () => {
+    it('today: both are localnet-only, and the draw alone does not change that', () => {
       expect(LOCALNET_ONLY).toEqual(['rides', 'jury']);
-      expect(RIDE_SAFEGUARDS).toEqual({ 'a random draw of the reviewers': null, 'a check of who may be a reviewer': null });
+      expect(RIDE_SAFEGUARDS).toEqual({ 'a random draw of the reviewers': 'contracts/tests/draw.spec.ts', 'a check of who may be a reviewer': null });
       expect(localnetErrors(root)).toEqual([]);
+      // Against the repository itself: the draw has its suite, the other safeguard is still missing.
+      const missing = ['rides', 'jury'].map((p) => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${eligibility}`);
+      expect(localnetErrors(repo, [])).toEqual(missing);
     });
 
     it('asks for the draw and the eligibility check before either may leave', () => {
       const asks = (p: string, missing: string): string => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${missing}`;
-      expect(localnetErrors(root, [])).toEqual([asks('rides', `${draw}, ${eligibility}`), asks('jury', `${draw}, ${eligibility}`)]);
+      expect(localnetErrors(root, [], { [draw]: null, [eligibility]: null })).toEqual([asks('rides', `${draw}, ${eligibility}`), asks('jury', `${draw}, ${eligibility}`)]);
       suites(suite(draw), suite(eligibility));
       expect(localnetErrors(root, ['rides'], { [draw]: proof, [eligibility]: null })).toEqual([asks('jury', eligibility)]);
       expect(localnetErrors(root, [], { [draw]: proof, [eligibility]: proof })).toEqual([]);
@@ -286,7 +289,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
     it('prints the warning on every check', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       main(['--check', '--root', root], here);
-      expect(log.mock.calls.flat().join('\n')).toContain('WARN  the jury operator picks the five reviewers, so a dishonest operator decides every ride dispute');
+      expect(log.mock.calls.flat().join('\n')).toContain('WARN  the jury operator fills the lists that reviewers are drawn from, so a dishonest operator still decides ride disputes');
     });
   });
 
