@@ -13,7 +13,7 @@ import type { NewsItem, Request, Sent, Tell, Town as Info, Trip } from '../proto
 import { openChain } from '../src/chain';
 import { readPrograms } from '../src/programs';
 import { Keypair, signBytes } from '../src/solana';
-import { openTown, type Town } from '../src/town';
+import { openTown, type Town, type TownInput } from '../src/town';
 
 const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 const router = createRouter({ getJson: () => Promise.reject(new Error('offline')), remote: false });
@@ -51,12 +51,12 @@ export interface Phone {
 }
 
 /** A phone as the app's side would be: its own key, its own encoding of messages, and accounts it reads itself. */
-export async function openPhone(script: Script = {}, seed = 7, realClock = false): Promise<Phone> {
+export async function openPhone(script: Script = {}, seed = 7, realClock = false, more: Partial<TownInput> = {}): Promise<Phone> {
   const key = Keypair.generate();
   const me = key.publicKey.toBase58();
   const start = Date.now();
   let skipped = 0;
-  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, realNow: realClock ? Date.now : () => start + skipped });
+  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, realNow: realClock ? Date.now : () => start + skipped, ...more });
   const info = await town.info();
   let told = 0;
 

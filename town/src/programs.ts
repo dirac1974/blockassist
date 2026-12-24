@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pinned from '../programs/programs.json';
 import { sha256 } from './solana';
@@ -6,11 +7,11 @@ import { sha256 } from './solana';
 export interface Programs { rides: Buffer; jury: Buffer }
 
 /** The two programs as the pinned test run built them, or an error in plain words. */
-export function readPrograms(): Programs {
+export function readPrograms(folder = fileURLToPath(new URL('../programs', import.meta.url))): Programs {
   const read = (name: 'rides' | 'jury'): Buffer => {
     let code: Buffer;
     try {
-      code = readFileSync(fileURLToPath(new URL(`../programs/${name}.so`, import.meta.url)));
+      code = readFileSync(join(folder, `${name}.so`));
     } catch {
       throw new Error(`The ${name} program is not here yet. Run: npm run programs`);
     }

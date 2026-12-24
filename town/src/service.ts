@@ -6,50 +6,64 @@ import type { Programs } from './programs';
 import { ids } from './solana';
 import { openTown, TownError, type Town, type TownInput } from './town';
 
-const MOST_TOWNS = 12; // each has a chain program of its own
+export const MOST_TOWNS = 12; // each has a chain program of its own
 
 export type Service = ReturnType<typeof createService>;
+interface Place { town: Promise<Town>; open: Town | null; asked: number; used: number } // `asked`: questions without an answer yet
+type Options = Pick<TownInput, 'realNow' | 'random' | 'script'> & { most?: number };
 
 /** All towns of this computer, one for each person. They live in memory only. */
-export function createService(programs: Programs, options: Pick<TownInput, 'realNow' | 'random' | 'script'> = {}) {
-  const towns = new Map<string, Promise<Town>>(); // by person, the one used longest ago first
+export function createService(programs: Programs, { most = MOST_TOWNS, ...options }: Options = {}) {
+  const places = new Map<string, Place>(); // by person
+  let uses = 0;
+
+  /** Ends the town nobody has used for the longest time. Never one with a ride that is not over, or with its app open. */
+  function makeRoom(): void {
+    if (places.size < most) return;
+    const [idle] = [...places].filter(([, p]) => p.open && p.asked === 0 && !p.open.hasOpenRides()).sort(([, a], [, b]) => a.used - b.used);
+    if (!idle) throw new TownError('full');
+    places.delete(idle[0]);
+    idle[1].open!.stop();
+  }
+
+  async function use<T>(place: Place, work: (town: Town) => Promise<T>): Promise<T> {
+    place.asked += 1;
+    try {
+      return await work(await place.town.catch(() => { throw new TownError('broken'); }));
+    } finally {
+      place.asked -= 1;
+      place.used = uses += 1;
+    }
+  }
 
   async function join(me: string): Promise<Calls['join']['answer']> {
-    let town = towns.get(me);
-    if (!town) {
+    let place = places.get(me);
+    if (!place) {
+      makeRoom();
       const chain = openChain();
-      town = openTown({ ...options, chain, programs, me, number: randomInt(2 ** 32) });
-      town.catch((error: Error) => {
+      const opening: Place = place = { town: openTown({ ...options, chain, programs, me, number: randomInt(2 ** 32) }), open: null, asked: 0, used: 0 };
+      places.set(me, place);
+      place.town.then((town) => { opening.open = town; }, (error: Error) => {
         console.error(`A town could not be opened: ${error.message}`);
         chain.stop();
-        towns.delete(me);
+        if (places.get(me) === opening) places.delete(me);
       });
     }
-    towns.delete(me);
-    towns.set(me, town);
-    const info = await (await town.catch(() => { throw new TownError('broken'); })).info();
-    for (const [key, old] of [...towns].slice(0, -MOST_TOWNS)) {
-      towns.delete(key);
-      void old.then((t) => t.stop(), () => {});
-    }
-    return info;
+    return use(place, (town) => town.info());
   }
 
-  async function numbered(number: number): Promise<Town> {
-    for (const opening of towns.values()) {
-      const town = await opening.catch(() => null);
-      if (town?.number === number) return town;
-    }
-    throw new TownError('no_town');
-  }
+  const numbered = (number: number): Place => {
+    const place = [...places.values()].find((p) => p.open?.number === number);
+    if (!place) throw new TownError('no_town');
+    return place;
+  };
 
   const hello: Hello = { protocol: 1, rides: String(ids.rides), jury: String(ids.jury) };
 
   async function answer(q: Question): Promise<unknown> {
     if (q.call === 'hello') return hello;
     if (q.call === 'join') return join(q.ask.me);
-    const town = await numbered(q.ask.town);
-    return (town[q.call] as (ask: unknown) => Promise<unknown>)(q.ask);
+    return use(numbered(q.ask.town), (town) => (town[q.call] as (ask: unknown) => Promise<unknown>)(q.ask));
   }
 
   return {
@@ -63,8 +77,8 @@ export function createService(programs: Programs, options: Pick<TownInput, 'real
       }
     },
     async stop(): Promise<void> {
-      for (const town of towns.values()) await town.then((t) => t.stop(), () => {});
-      towns.clear();
+      for (const { town } of places.values()) await town.then((t) => t.stop(), () => {});
+      places.clear();
     },
   };
 }
