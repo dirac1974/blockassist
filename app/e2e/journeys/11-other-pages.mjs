@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { moveIn } from '../lib/ways.mjs';
+import { ASKED, moveIn, untilAsked } from '../lib/ways.mjs';
 
 const PAGES = [
   ['/ride', 'ride-where-to', 'Where to?'], ['/me', 'me', 'Ana'], ['/me/places', 'places-list', 'My places'], ['/me/people', 'people-empty', 'My people'], ['/me/needs', 'needs', 'What I need'],
@@ -35,8 +35,8 @@ export default [
       for (const way of ['phone', 'dark', 'wide']) {
         const p = await run.person({ way });
         await moveIn(p);
-        await p.open('/review');
-        await p.see('review-desk', 'Your neighbors need a fair decision');
+        await untilAsked(p);
+        await p.see('review-desk', ASKED);
       }
     },
   },

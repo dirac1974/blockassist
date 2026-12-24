@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { moveIn } from '../lib/ways.mjs';
+import { ASKED, moveIn, untilAsked } from '../lib/ways.mjs';
 import { places } from '../lib/words.mjs';
 
 const DECIDED = /^The neighbors decided$|^Too few neighbors could tell$/;
@@ -12,22 +12,9 @@ function staysPrivate(text) {
   assert.ok(!/\b\d{1,2}:\d{2}\b/.test(text), `the case shows an exact time: ${text}`);
 }
 
-const ASKED = 'Your neighbors need a fair decision';
-
-/** With the town a case comes only when the lot falls on this person. "Skip ahead" on the list goes on to the next draw. */
 async function openCase(p) {
-  const cases = p.page.getByRole('listitem').locator('a, button, [role=button], [role=link]').filter({ visible: true });
-  if (p.run.town) {
-    await p.open('/review');
-    for (let i = 0; i < 60; i += 1) {
-      await p.control('Skip ahead').or(p.heading(ASKED)).first().waitFor();
-      if (await p.heading(ASKED).count()) break;
-      await p.skipUnless(ASKED); // the invitation may come at this very moment
-      await Promise.race([p.heading(ASKED).waitFor().catch(() => {}), new Promise((done) => { setTimeout(done, 700); })]);
-    }
-  }
-  await p.heading(ASKED).waitFor();
-  await cases.first().click();
+  await untilAsked(p);
+  await p.page.getByRole('listitem').locator('a, button, [role=button], [role=link]').filter({ visible: true }).first().click();
   await p.heading('What would be fair?').waitFor();
   return p.path();
 }
