@@ -77,6 +77,7 @@ describe('a neighbor whose group could not decide', () => {
   });
 
   it('is never shown a vote of their own that this phone did not give', () => {
+    checkCase(at('sealed'), ride.mint, me); // not opened yet
     checkCase(at('failed'), ride.mint, me);
     checkCase({ ...at('failed'), ballot: null }, ride.mint, me);
     expect(() => checkCase({ ...at('failed'), ballot: { ...at('failed').ballot!, vote: 3 } }, ride.mint, me)).toThrow(NotGenuine);
