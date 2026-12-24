@@ -97,6 +97,25 @@ describe('a tap that comes too late', () => {
   });
 });
 
+it('the speed chosen last is the one that stays, also when the choice before takes longer on its way', async () => {
+  const town = createFakeTown();
+  const arrived: unknown[] = [];
+  const s = await begun({ storage: memoryStorage(), link: createLink('http://localhost:8230/town', async (to, init) => {
+    const { call, ask } = JSON.parse(init.body) as { call: Call; ask: Calls['practice']['ask'] };
+    if (call === 'practice') {
+      if (ask.speed === 1) await wait(80);
+      arrived.push(ask.speed);
+    }
+    return town.fetch(to, init);
+  }) });
+  s.practice!.setSpeed(1);
+  s.practice!.setSpeed(60);
+  expect(s.practice!.speed()).toBe(60);
+  await until(() => arrived.length === 2);
+  s.stop();
+  expect(arrived).toEqual([1, 60]);
+});
+
 const url = process.env.TOWN_URL;
 it.skipIf(!url)('a tap at the car waits until the phone has read out the digits, also when that takes a while', async () => {
   const link = createLink(url!, async (to, init) => {
