@@ -29,6 +29,8 @@ export interface TownState {
   trouble(): Trouble | null;
   /** After the town was started again: forget its rides and dollars, stay the same person, and join the new one. */
   startAgain(): void;
+  /** From then until a town has answered. */
+  startingAgain(): boolean;
   words: Instead; // for sentences that are true in plain practice only
 }
 
@@ -65,7 +67,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     money: createMoney(engine, link),
     practice: createPractice(engine, link),
     places, router, locator,
-    town: { trouble: engine.trouble, startAgain: engine.startAgain, words: connected },
+    town: { trouble: engine.trouble, startAgain: engine.startAgain, startingAgain: engine.startingAgain, words: connected },
     stop: engine.stop,
     saved: engine.saved,
   };

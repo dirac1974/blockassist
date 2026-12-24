@@ -75,7 +75,8 @@ export function checkNews(item: NewsItem): void {
       case 'problem': return isText(item.kind) && Object.hasOwn(PROBLEMS, item.kind) && orNull(isAmount)(item.askedCents) && orNull(isWords)(item.words);
       case 'words': return isWords(item.words);
       case 'stopped': return orNull((x) => isTime(x) || x === 0)(item.metersFromDropoff);
-      default: return true; // a request is looked at by itself, and what this app does not know it leaves alone
+      case 'request': return typeof item.request === 'object' && item.request !== null; // what it says is looked at by itself
+      default: return true; // what this app does not know it leaves alone
     }
   })();
   must(fine, 'News that cannot be shown');
@@ -90,9 +91,13 @@ export function checkRide(ride: ChainRide, { ride: address, terms, salt }: Pick<
   must(equalBytes(ride.termsHash, termsHash(fromBase64(salt), terms)), 'Other terms');
 }
 
+export function checkRequestShape(request: Request): void {
+  must(isRequest(request), 'Not a request');
+}
+
 /** Somebody asks this person to drive. What the words say must be what is booked, for this person, with the fare held. */
 export function checkRequest(request: Request, ride: ChainRide, heldCents: number, me: Address, mint: Address): void {
-  must(isRequest(request), 'Not a request');
+  checkRequestShape(request);
   const { terms, route, rideId } = request;
   checkRide(ride, request, mint);
   must(ride.driver === me && ride.rider !== me, 'Not for this person');

@@ -13,6 +13,8 @@ export interface Link {
 const PATIENCE = 8000;
 /** The first `join` makes a chain, people and money, which a slow computer needs a while for. */
 export const TO_FOUND_A_TOWN = 30_000;
+/** To these there is always something to say. An empty answer is none. */
+const NEVER_EMPTY: readonly Call[] = ['hello', 'join', 'accounts', 'history', 'blockhash', 'send', 'findDriver', 'news'];
 const KNOWN: readonly string[] = ['bad_request', 'no_town', 'not_ours', 'not_now', 'broken', 'full'] satisfies ErrorCode[];
 
 /** Only this computer, whatever the page's address says. The town listens on 127.0.0.1 and answers to these two names. */
@@ -39,7 +41,10 @@ export function createLink(url: string, fetch: Fetch): Link {
         stop?.removeEventListener('abort', abort);
       }
       if (typeof reply !== 'object' || reply === null) throw new TownError('silent');
-      if ('ok' in reply) return reply.ok;
+      if ('ok' in reply) {
+        if ((reply.ok ?? null) === null && NEVER_EMPTY.includes(call)) throw new TownError('broken');
+        return reply.ok;
+      }
       const code = reply.error?.code;
       throw new TownError(KNOWN.includes(code) ? code : 'silent');
     },
