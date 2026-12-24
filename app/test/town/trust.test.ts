@@ -833,6 +833,47 @@ describe('"Skip ahead"', () => {
     await wait(400);
     expect(skips).toBe(1);
   });
+
+  it('looks at the ride first: what has already happened is shown instead of skipped', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    lie('news', (t) => ({ ...t, changed: [] })); // the page cannot know it
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await wait(100);
+    expect(s.network.ride(id)!.state).toBe('searching');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    await wait(300);
+    expect(skips).toBe(0);
+  });
+
+  it('that failed does not take the next tap with it', async () => {
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call !== 'skip') return next();
+      skips += 1;
+      await wait(150);
+      if (skips === 1) throw new TypeError('Failed to fetch');
+      return next();
+    }));
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 2, 3000);
+  });
+
+  it('works again, however often, once the one before is over', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    for (let n = 1; n <= 3; n += 1) {
+      s.practice!.skipToNextDeadline(id);
+      await until(() => skips === n, 3000);
+      await wait(500);
+      expect(skips).toBe(n);
+    }
+  });
 });
 
 describe('a report and the amount asked for, one after the other', () => {
