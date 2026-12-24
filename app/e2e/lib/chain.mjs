@@ -21,6 +21,18 @@ async function dollarsOf(town, number, mint, owners) {
   return all;
 }
 
+// A panel's account: after the mark, the ride and the time of the report its round, and after who paid, three numbers and the ten who were asked, who said yes.
+const ROUND_AT = 8 + 32 + 8;
+const YES_AT = ROUND_AT + 1 + 32 + 3 * 8 + 10 * 32;
+
+/** Why the person's own group was the last one, as the town or the chain says it, or null if there is no good reason. */
+export function whyNoSecondGroup({ noDraw, panels }) {
+  if (panels.length === 1) return noDraw === 'too_late' ? 'too late' : null;
+  const second = Buffer.from(panels[1], 'base64');
+  assert.equal(second[ROUND_AT], 1, 'this is not the second group');
+  return second.subarray(YES_AT, YES_AT + 10).filter((yes) => yes === 1).length < 3 ? 'too few were free' : null;
+}
+
 export async function compareWithChain(p, town, run) {
   const read = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world')));
   const chosen = p && await p.page.evaluate(() => localStorage.getItem('blockassist-town.on') === 'yes');

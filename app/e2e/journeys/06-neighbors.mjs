@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { whyNoSecondGroup } from '../lib/chain.mjs';
 import { cents } from '../lib/person.mjs';
 import { ASKED, moveIn, untilAsked } from '../lib/ways.mjs';
 import { places } from '../lib/words.mjs';
@@ -77,10 +78,10 @@ export default [
     town: true,
     twoGroups: true,
     async go(run) {
-      const p = await run.person();
-      await moveIn(p);
       const UNDECIDED = 'Your group could not decide';
+      let p = null;
       let path = '';
+      let looked = false;
       const speak = async (now, words, next, short, name) => {
         await p.open('/me');
         await p.tap(now);
@@ -90,20 +91,29 @@ export default [
         await p.heading(words).waitFor();
         await p.inspect(name);
       };
-      for (let turn = 0; turn < 5; turn += 1) {
+      const saved = () => p.page.evaluate((id) => JSON.parse(localStorage.getItem('blockassist-town.world')).cases.find((c) => c.id === id), path.split('/').at(-1));
+      // About one try in eight does not get to a second group, for a good reason. A new person has a town of their own; in the same
+      // town the problems get older together, and all of them would be too late.
+      for (let turn = 0; ; turn += 1) {
+        assert.ok(turn < 5, 'five people, and no second group for any of them');
+        p = await run.person();
+        await moveIn(p);
         path = await oneOfTheFive(p);
+        if ((await saved()).round === 1) continue; // asked only for the second group
         for (let i = 0; i < 8 && !(await p.heading(UNDECIDED).count()); i += 1) await p.changes(() => p.skipUnless(UNDECIDED));
         await p.see('review-group-undecided', UNDECIDED);
         await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
-        if (turn === 0) {
+        if (!looked) {
           await p.reloadsTheSame('group undecided');
           await speak(/^Language/, 'Su grupo no pudo decidir', 'Español', 'es', 'review-group-undecided');
           await speak(/^Idioma/, UNDECIDED, 'English', 'en', 'review-group-undecided');
+          looked = true;
         }
         for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
         if (await p.heading('The neighbors decided').count()) break;
-        await p.see('review-no-other-group', 'Too few neighbors could tell'); // drawn so late that there was no time to ask others
+        await p.see('review-no-other-group', 'Too few neighbors could tell');
         await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+        assert.ok(whyNoSecondGroup(await saved()), 'no second group decided, and nothing says why');
       }
       await p.see('review-other-group', 'The neighbors decided');
       await p.reads(/^Your answer is not one of these\. It came in time/);

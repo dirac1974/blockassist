@@ -3,6 +3,7 @@ import type { VoteChoice } from '@blockassist/core';
 import type { Calls } from '../../../town/protocol';
 import { fromBase64 } from '../../src/adapters/town/chain/bytes';
 import { decodePanel, panelAddress } from '../../src/adapters/town/chain/jury';
+import { JURY } from '../../src/adapters/town/chain/programs';
 import { chainRide } from '../../src/adapters/town/view';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Link } from '../../src/adapters/town/link';
@@ -51,12 +52,18 @@ it.skipIf(!process.env.TOWN_URL).each<[string, (VoteChoice | null)[], (seated: n
           const before = JSON.stringify(find());
           await skipUntil(s, id, () => JSON.stringify(find()) !== before);
         }
-        if (seats.includes('not_needed')) continue; // the lot gave the third seat to nobody
-        expect(seats).toEqual(['waiting', 'seated', 'group_undecided']);
-        if (find().result!.votes.length === 0) continue; // no second group: no time for it, or fewer than three of the ten were free
         await s.saved();
         const { town, cases } = JSON.parse(storage.data.get(TOWN_KEY)!) as World;
-        const { disputedAt } = chainRide(cases.find((c) => c.id === id)!)!;
+        const saved = cases.find((c) => c.id === id)!;
+        if (saved.round === 1) continue; // asked only for the second group
+        if (seats.includes('not_needed')) continue; // the lot gave the third seat to nobody
+        expect(seats).toEqual(['waiting', 'seated', 'group_undecided']);
+        if (find().result!.votes.length === 0) { // no second group: no time for it, or fewer than three of the ten were free
+          if (saved.panels.length === 1) expect(saved.noDraw).toBe('too_late');
+          else expect(decodePanel({ owner: JURY, data: fromBase64(saved.panels[1]!) }).claimed.filter(Boolean).length).toBeLessThan(3);
+          continue;
+        }
+        const { disputedAt } = chainRide(saved)!;
         const { accounts } = await link.ask('accounts', { town: town!.number, keys: [panelAddress({ ride: id, disputedAt: disputedAt!, round: 1 })] }) as Calls['accounts']['answer'];
         const seated = decodePanel({ owner: accounts[0]!.owner, data: fromBase64(accounts[0]!.data) }).reviewers.filter((who) => who !== null).length;
         expect(seated).toBeGreaterThanOrEqual(3);
