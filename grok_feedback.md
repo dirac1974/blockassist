@@ -12,6 +12,15 @@
 **Task ID**: RIDE-009
 **Changes Made**: Tests only. "Their group cannot decide, and another one does" failed in 6 of 230 runs, although the app was right. Three things are now a new try and not a failure: the draw came too late for a second group (the town's reason `too_late`), the person was asked only for the second group, or fewer than three of the ten asked for the second group said yes (read from its account). Any other case without a second group fails. Each of up to five tries is a new person with a town of their own, because in one town the waiting problems get too old together. `groups.test.ts` makes the same distinctions.
 **Test Results**: The journey passed 63 of 63 times beside the other neighbor journeys, which all passed too (693 in all). 7 of its 70 tries were new tries, so five in a row by chance is about 1 in 100,000. The person asked only for the second group did not come up there; with fewer waiting problems, in a copy, it came up three times in the journey and three times in the test, and all passed. With a second group that has seats and cannot decide, the journey fails as it should. `groups.test.ts` 30 of 30, all town journeys 48 of 48, plain journeys 46 of 46, app alone 839.
+
+## 2026-12-24 — RIDE-008, order of waiting steps
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (lead)
+**Task ID**: RIDE-008
+**Changes Made**: With the test program, two offers made in quick succession could go out in the wrong order, because each waiting step looked for itself whether it was its turn. The offer the person made last could then arrive first. Waiting steps now go in the order they were made (`myTurn` in `app/src/adapters/town/engine.ts`).
+**Test Results**: A CI run on Windows showed it (51649742029). A new test with uneven waits fails with the old code and passes with the new one. The pull request names the CI jobs.
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: None new.
 **Grok Feedback / Questions**: None new.
@@ -86,6 +95,7 @@
 **Test Results**: App: 818 tests, and 48 more against the running town. Town: 145. Journeys: 47 of 47 with the town, with each of four dice, and 46 of 46 in plain practice. 54 rules of the app's neighbor code were removed one at a time: 52 removals make a test fail; the other two have something behind them, and the pull request names them. One live test failed once in the last runs: it waited 15 seconds for an answer that a quiet town holds for 20. The test was changed, not the app.
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock or the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+
 
 ## 2026-12-24 — RIDE-008, two tabs and the speed
 

@@ -1065,6 +1065,20 @@ describe('a report and the amount asked for, one after the other', () => {
     expect(s.network.ride(id)!.problem!.offers.map((o) => o.refundCents)).toEqual([300, 250]);
   });
 
+  it('steps that wait go out in the order they were made, whoever looks first', async () => {
+    const { fetch } = slowSends(60);
+    let looks = 0;
+    const uneven = (ms: number) => wait(ms === 20 ? [31, 2, 17, 5, 23][(looks += 1) % 5]! : ms);
+    const s = keep(await begun({ ...phone(fetch), pause: uneven }));
+    const id = await ended(s);
+    const amounts = [290, 280, 270, 260, 250];
+    const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    await Promise.all([report, ...amounts.map((refundCents) => s.network.act(id, { type: 'offer', by: 'rider', refundCents }))]);
+    expect(s.network.ride(id)!.problem!.offers.map((o) => o.refundCents)).toEqual([300, ...amounts].slice(-s.network.ride(id)!.problem!.offers.length));
+    expect(s.network.ride(id)!.problem!.offers.at(-1)!.refundCents).toBe(250); // what counts is what the person said last
+  });
+
   it('a step that waits too long for the one before says so, and nothing of it is sent', async () => {
     let hold = false;
     let go: () => void = () => {};
