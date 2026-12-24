@@ -19,7 +19,7 @@ Object.assign(recorded, { hello: { ask: {}, answer: { protocol: 1, rides: String
 await record('addDollars', { cents: 20_00 });
 await record('blockhash', {});
 await record('findDriver', { pickup: HERE, needs: { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false }, keep: null });
-const id = await phone.ride_();
+const id = await phone.takeRide();
 await record('tell', { id: 'example', ride: id, tell: { what: 'problem', kind: 'very_late', askedCents: 300, words: 'I missed my appointment.' } });
 await record('send', await phone.sign([rideCall(me, id, { call: 'open_dispute', cents: 300 })]));
 await phone.pass(17);

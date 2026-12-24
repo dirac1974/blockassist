@@ -45,7 +45,7 @@ export interface Phone {
   tell(ride: string, tell: Tell): Promise<null>;
   prepare(needs?: Needs, driver?: string): Promise<{ trip: Trip; booking: Instruction }>;
   book(needs?: Needs): Promise<string>;
-  ride_(needs?: Needs): Promise<string>;
+  takeRide(until?: 'in_trip' | 'ended'): Promise<string>;
   settledBy(id: string): Promise<string[]>;
   close(): void;
 }
@@ -103,9 +103,9 @@ export async function openPhone(script: Script = {}, seed = 7, realClock = false
       if (sent.sent !== 'done') throw new Error(JSON.stringify(sent));
       return trip.ride;
     },
-    /** Books and rides to the end, as the rider. */
-    async ride_(needs) {
-      const id = await phone.book(needs);
+    /** Books and rides, as the rider: until the car drives, or to the end. */
+    async takeRide(until = 'ended') {
+      const id = await phone.book();
       await phone.pass(8);
       while ((await phone.ride(id)).state === 'on_the_way') await town.skip({ ride: id });
       await phone.tell(id, { what: 'digits', digits: '4071' });
@@ -113,6 +113,7 @@ export async function openPhone(script: Script = {}, seed = 7, realClock = false
       const typed = (await phone.said('digits')).at(-1);
       if (typed?.what !== 'digits' || typed.digits !== '4071') throw new Error('the driver typed something else');
       await phone.act(id, { call: 'start_trip' });
+      if (until === 'in_trip') return id;
       while ((await phone.ride(id)).state === 'in_trip') await town.skip({ ride: id });
       return id;
     },

@@ -8,7 +8,7 @@ describe('a person who rides', () => {
   it('pays the whole fare after "all good"', async () => {
     phone = await openPhone();
     expect(await phone.cents(phone.me)).toBe(100_00);
-    const id = await phone.ride_();
+    const id = await phone.takeRide();
     const { fareCents, driver, state } = await phone.ride(id);
     expect(state).toBe('ended');
     expect(await phone.cents(id)).toBe(fareCents);
@@ -20,7 +20,7 @@ describe('a person who rides', () => {
 
   it('pays by the clock after 24 hours without a word', async () => {
     phone = await openPhone();
-    const id = await phone.ride_();
+    const id = await phone.takeRide();
     const { fareCents, endedAt } = await phone.ride(id);
     await phone.town.skip({ ride: id });
     const after = await phone.ride(id);

@@ -1,6 +1,6 @@
 import { request as ask, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,9 +12,12 @@ import { genesisOf, Keypair } from '../src/solana';
 let server: Server;
 let service: Service;
 let port: number;
-const app = mkdtempSync(join(tmpdir(), 'town-app-'));
+const folder = mkdtempSync(join(tmpdir(), 'town-app-'));
+const app = join(folder, 'dist');
 
 beforeAll(async () => {
+  mkdirSync(app);
+  writeFileSync(join(folder, 'secret.json'), 'secret');
   writeFileSync(join(app, 'index.html'), '<title>app</title>');
   service = createService(readPrograms());
   server = await serve(service, 0, app);
@@ -23,7 +26,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await service.stop();
   server.close();
-  rmSync(app, { recursive: true });
+  rmSync(folder, { recursive: true });
 });
 
 interface Answer { status: number; headers: Record<string, unknown>; body: string }
@@ -113,8 +116,7 @@ describe('what it answers', () => {
 
   it('serves the app from the same address, and nothing outside its folder', async () => {
     expect((await send('/ride/abc', 'GET', {})).body).toContain('<title>app</title>');
-    const outside = await send('/..%2f..%2fpackage.json', 'GET', {});
-    expect(outside.status).toBe(404);
+    for (const path of ['/..%2fsecret.json', '/..%5csecret.json', '/../secret.json', '/a/..%2f..%2fsecret.json']) expect([path, (await send(path, 'GET', {})).status]).toEqual([path, 404]);
     expect((await send('/', 'GET', {})).headers['x-frame-options']).toBe('DENY');
   });
 });

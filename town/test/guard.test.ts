@@ -37,8 +37,13 @@ describe('what the town pays for', () => {
     'closing a ride': () => solana(sdk.closeRideIx(ids, { ...by, usdcMint: mint, payer })),
     'the admin of the program': () => solana(sdk.setPausedIx('rides', ids, { admin: me, paused: true })),
     'a call of the jury program, before there are panels': () => solana(sdk.claimSeatIx(ids, { ride, disputedAt: 5n, round: 0, payer, reviewer: me })),
-    'a third signature': () => solana(sdk.confirmRideIx(ids, by), sdk.confirmRideIx(ids, { signer: other, ride })),
+    'a third signature': () => solana(sdk.confirmRideIx(ids, by), sdk.markArrivedIx(ids, { signer: other, ride })),
     'somebody else in the place of the person': () => solana(sdk.confirmRideIx(ids, { signer: other, ride })),
+    'the payer a second time under another number': () => {
+      const bytes = Buffer.from(messageBytes(String(payer), blockhash, [rideCall(String(me), String(other), { call: 'confirm' })]));
+      payer.toBuffer().copy(bytes, bytes.indexOf(other.toBuffer()));
+      return read(bytes);
+    },
     'two rides at once': () => app(good, rideCall(String(me), String(other), { call: 'confirm' })),
     'four calls': () => app(good, good, good, good),
     'nothing at all': () => app(),
