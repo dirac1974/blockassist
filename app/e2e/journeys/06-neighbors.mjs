@@ -66,6 +66,37 @@ export default [
     },
   },
   {
+    name: 'Neighbor with the test program: their group cannot decide, and another one does',
+    town: true,
+    twoGroups: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const path = await oneOfTheFive(p);
+      const UNDECIDED = 'Your group could not decide';
+      for (let i = 0; i < 8 && !(await p.heading(UNDECIDED).count()); i += 1) await p.changes(() => p.skipUnless(UNDECIDED));
+      await p.see('review-group-undecided', UNDECIDED);
+      await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+      await p.reloadsTheSame('group undecided');
+      const speak = async (now, words, next, short, name) => {
+        await p.open('/me');
+        await p.tap(now);
+        await p.tap(next, 'radio');
+        Object.assign(p, { lang: short, names: ['Ana'] });
+        await p.open(path);
+        await p.heading(words).waitFor();
+        await p.inspect(name);
+      };
+      await speak(/^Language/, 'Su grupo no pudo decidir', 'Español', 'es', 'review-group-undecided');
+      await speak(/^Idioma/, UNDECIDED, 'English', 'en', 'review-group-undecided');
+      for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
+      await p.see('review-other-group', 'The neighbors decided');
+      await p.reads(/^Your answer is not one of these\. It came in time/);
+      assert.ok(!/You chose/.test(await p.allText()), 'the page compares the answer with those of another group');
+      await speak(/^Language/, 'Los vecinos decidieron', 'Español', 'es', 'review-other-group');
+    },
+  },
+  {
     name: 'Neighbor with the test program, in Spanish: from the invitation to "said yes"',
     town: true,
     async go(run) {
