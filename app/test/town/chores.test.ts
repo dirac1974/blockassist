@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Sent } from '../../../town/protocol';
-import { createBallots } from '../../src/adapters/town/ballots';
+import { createBallots, type Alone } from '../../src/adapters/town/ballots';
 import { NotGenuine, decodeRide } from '../../src/adapters/town/chain/accounts';
 import { fromBase64, toBase64, type Address } from '../../src/adapters/town/chain/bytes';
 import { decodePanel, panelAddress, sealOf } from '../../src/adapters/town/chain/jury';
@@ -44,14 +44,14 @@ let looks: number;
 let onLook: () => void;
 const kept = () => [...storage.data.keys()].length;
 
-const phone = () => {
+const phone = (who: Address = me, link: Partial<Link> = {}, alone: Alone = (_name, work) => work(), hearNow = async () => {}) => {
   const engine = {
-    world: () => world, me: () => me, chainNow: () => (chain + ahead) * 1000, told: () => chain, realNow: () => 0, offset: () => 0,
+    world: () => world, me: () => who, townOf: () => world.town, hearNow, chainNow: () => (chain + ahead) * 1000, told: () => chain, realNow: () => 0, offset: () => 0,
     change: (work: () => unknown) => work(), before: (work: () => Promise<unknown>) => work(),
     refresh: async () => { looks += 1; ahead = 0; onLook(); },
     once: async (build: (payer: Address) => Instruction) => { sent.push(build(recorded.payer)); return answer; },
   } as unknown as TownEngine;
-  return createNeighbor(engine, {} as Link, createBallots(storage, 'vote.', async () => {}), (_name, work) => work(), () => salt, () => 'en');
+  return createNeighbor(engine, link as Link, createBallots(storage, 'vote.', async () => {}), alone, () => salt, () => 'en');
 };
 
 beforeEach(async () => {
@@ -88,6 +88,43 @@ describe('opening the vote', () => {
       await phone().work();
       expect(world.cases[0]!.tooEarly).toBeUndefined();
     }
+  });
+});
+
+describe('looking for another case', () => {
+  /** Does the phone ask, with so many answered cases? All have the panel of the recording. */
+  async function asks(who: Address, answers: number, at: number): Promise<boolean> {
+    world = {
+      ...world, me: { onboarded: true } as World['me'], town: { number: 1, neighborsCanDecide: true } as World['town'],
+      cases: Array.from({ length: answers }, (_, i) => answered(`case-${i}`)),
+    };
+    chain = at;
+    let asked = false;
+    await phone(who, { ask: (async () => { asked = true; return { draws: 0, ride: null, nextAt: null, why: null }; }) as Link['ask'] }).work();
+    return asked;
+  }
+  const noSeat = panel.invited.find((who) => who !== null && !panel.reviewers.includes(who))!;
+
+  it('stops at six in which this person has a seat', async () => {
+    expect(await asks(me, 5, panel.claimBy + 60)).toBe(true);
+    expect(await asks(me, 6, panel.claimBy + 60)).toBe(false);
+  });
+
+  it('does not count those in which they got none, nor those whose last deadline is over, as in the program', async () => {
+    expect(await asks(noSeat, 6, panel.claimBy + 60)).toBe(true);
+    expect(await asks(me, 6, panel.openBy)).toBe(true);
+  });
+
+  it('is done by one tab after the other, and the second one hears first what the first has found', async () => {
+    const unanswered = (id: string) => answered(id, { ballot: null });
+    world = { ...world, me: { onboarded: true } as World['me'], town: { number: 1, neighborsCanDecide: true } as World['town'], cases: [unanswered('first')] };
+    const found: string[] = [];
+    const link = { ask: (async () => { await Promise.resolve(); found.push(`found-${found.length}`); return { draws: 1, ride: found.at(-1)!, nextAt: null, why: null }; }) as Link['ask'] };
+    const news = async () => { world.cases = [unanswered('first'), ...found.map(unanswered)]; };
+    let last: Promise<unknown> = Promise.resolve();
+    const alone: Alone = (_name, work) => { const mine = last.then(work); last = mine; return mine; };
+    await Promise.all([phone(me, link, alone, news).work(), phone(me, link, alone, news).work()]);
+    expect(found).toEqual(['found-0']);
   });
 });
 
