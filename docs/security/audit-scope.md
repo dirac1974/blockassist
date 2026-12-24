@@ -213,7 +213,7 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **168 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 39 of the test cases for rides and 24 for the jury.
+- **177 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 39 of the test cases for rides and 27 in `jury.spec.ts`.
 - **48 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table and random sequences of events.
 - **11 SDK integration tests** against a local validator.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.

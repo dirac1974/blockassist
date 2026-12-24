@@ -6,12 +6,12 @@
 
 ## 2026-12-23 — RIDE-003
 
-**Commit SHA**: 230e5eb9b16655e9239903077475819f98a13daf
+**Commit SHA**: f553f0667a011f660085e37f608c9261e00fbea1
 **Date**: 2026-12-23
 **Agent**: Claude (Lead Smart Contract Engineer)
 **Task ID**: RIDE-003
 **Changes Made**: Draft `jury` program. **Its operator picks the five reviewers, so a dishonest operator decides the refund.** There is no random draw, no check of who may be a reviewer, no alternates and no pay. Five sealed votes divide the fare of a disputed ride; `rides` accepts a verdict from this program only. SDK support and IDL. `rides` and `jury` are refused on every cluster but a local validator, and the ID check asks for the draw and the eligibility check before either may leave. New page `docs/architecture/jury.md`.
-**Test Results**: See the pull request for the CI run of the final commit.
+**Test Results**: 177 Anchor, 48 Rust, 11 SDK integration, 125 SDK unit, 50 deploy-script and 2 ops tests; the pull request names the CI jobs. 22 rules and event fields of the jury program were changed one at a time in CI; the tests noticed every one.
 **Deployment Status Update**: None. Nothing deployed, no keys created, not merged. Program IDs are placeholders. Branch `feature/RIDE-003-jury`.
 **After review**: The operator changes in two steps and the new one signs; before, the admin could silence a seated reviewer by naming them. Every panel event names its dispute (`disputed_at`). The deploy script accepts exact program names only (`./jury` passed before). The check for the two safeguards wants a test suite of that name. New tests for the rules that had none, and one file of sealed-vote examples for both the program and the SDK.
 **Issues / Blockers**: The random draw waits for the owner's decision on its design (`contracts/programs/jury/src/seats.rs`); the eligibility check is missing too. No outside audit. `scripts/ops` does not cover the jury yet.
