@@ -364,7 +364,8 @@ export async function openTownEngine(input: EngineInput) {
         const made = await sign(id, intent.call);
         if (!made) continue; // another tab was first
         sent = true;
-        const answer = await link.ask('send', { town: townOf().number, ...made });
+        const { number } = townOf(); // it may have become wrong while the signature was being saved
+        const answer = await link.ask('send', { town: number, ...made });
         if (answer.sent === 'refused') no = new RideError(refusal(answer));
         if (answer.sent === 'sign_again') change(() => {
           const now = find(id)?.intent;
@@ -420,7 +421,6 @@ export async function openTownEngine(input: EngineInput) {
       if (now.account === null) now.sent = true;
     });
     await saver.settled();
-    townOf();
     return signed();
   }
 
@@ -441,7 +441,7 @@ export async function openTownEngine(input: EngineInput) {
         const chain = chainRide(entry);
         const over = chain !== null && (chain.state !== intent.stateBefore || intent.refused === true);
         if (over || time - entry.intent.sentAt > TOO_OLD) letGo(id);
-        else if (!intent.refused && time - entry.intent.decidedAt <= TOO_OLD) await deliver(id);
+        else if (!intent.refused) await deliver(id);
       } catch (error) {
         if (!(error instanceof RideError || error instanceof TownError)) throw error;
       } finally {

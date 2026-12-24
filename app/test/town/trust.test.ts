@@ -633,6 +633,20 @@ describe('"Begin again" after the town was started again', () => {
     expect(s.town.startingAgain()).toBe(false);
   });
 
+  it('a town that comes back by itself: the phone goes on with the ride at the car', async () => {
+    let lost = false;
+    const s = await start('rider', through((call, _ask, next) => (lost && call !== 'hello' ? Promise.resolve({ json: async () => ({ error: { code: 'no_town' } }) }) : next())));
+    const { id } = await book(s);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    lost = true;
+    town.move(id, 'arrived', town.driver, { arrivedAt: 1_800_000_000 });
+    await until(() => s.town.trouble() === 'restarted');
+    lost = false;
+    await until(() => s.network.ride(id)!.state === 'in_trip', 4000);
+    expect(s.town.trouble()).toBeNull();
+  });
+
   it('what two tabs know is put together only for one key in one town', () => {
     const world = (change: Partial<World>, address = 'key'): World => ({
       ...freshWorld({ revision: 1, by: 'a', life: 'x' }), signedIn: 'ana', accounts: [{ id: 'ana', contact: '', known: '', address, part: null }], ...change,
