@@ -156,10 +156,38 @@ describe('the person is the neighbor', () => {
     const { ride } = await invitation();
     const { disputedAt } = await phone.ride(ride);
     for (let i = 0; i < 5 && (await phone.ride(ride)).state === 'panel'; i++) await phone.town.skip({ ride });
-    expect((await phone.said('no_draw')).filter((i) => i.ride === ride)).toMatchObject([{ why: 'too_late' }]);
+    const { commitDeadline } = (await phone.panel(ride))!;
+    expect((await phone.said('no_draw')).filter((i) => i.ride === ride)).toMatchObject([{ why: 'too_late', at: Number(commitDeadline) * 1000 }]); // at once
     expect(await phone.panel(ride, 1)).toBeNull();
     expect((await phone.settledBy(ride))[0]).toMatch(/^fallback /);
     expect((await phone.ride(ride)).settledAt).toBe(disputedAt! + 7 * 24 * HOUR);
+  });
+
+  it('is first asked in the second round: hears of both draws, because the first ten are passed over', async () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      await open({ saysYes: () => false }, seed);
+      await phone.town.findCase();
+      const before = new Set((await phone.said('invited')).map((i) => i.ride));
+      await phone.until(4 * 24);
+      const later = (await phone.said('invited')).find((i) => !before.has(i.ride));
+      if (later) {
+        expect(later.round).toBe(1);
+        const drawn = (await phone.said('drawn')).filter((i) => i.ride === later.ride);
+        expect(drawn.map((d) => d.round)).toEqual([0, 1]);
+        const [first, second] = [(await phone.panel(later.ride, 0))!, (await phone.panel(later.ride, 1))!];
+        const { rider, driver } = await phone.ride(later.ride);
+        const { accounts: [pool] } = await phone.town.accounts({ keys: [String(sdk.poolPda(ids, second.pool))] });
+        const again = sdk.repeatDraw(sha256, {
+          signature: Buffer.from(drawn[1]!.signature, 'base64'), ride: new PublicKey(later.ride), disputedAt: second.disputedAt, firstRound: first.invited,
+          pool: sdk.decodePool(Buffer.from(pool!.data, 'base64')), parties: { rider: new PublicKey(rider), driver: new PublicKey(driver), payer: new PublicKey(phone.info.payer) },
+        });
+        expect(again.invited.map(String)).toEqual(second.invited.map(String));
+        expect(second.invited.map(String)).toContain(phone.me);
+        return;
+      }
+      phone.close();
+    }
+    throw new Error('never asked in a second round');
   });
 
   it('two at once, and no more', async () => {

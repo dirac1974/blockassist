@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { VoteChoice } from '@blockassist/core';
 import { ids, PublicKey, sdk, sha256 } from '../src/solana';
 import type { TownInput } from '../src/town';
-import { offline } from './beacons';
+import { offline, recorded } from './beacons';
 import { openPhone, type Phone } from './phone';
 
 type Script = NonNullable<TownInput['script']>;
@@ -80,7 +80,9 @@ describe('neighbors decide', () => {
     const disputedAt = (await phone.ride(id)).disputedAt!;
     await toTheEnd(id);
     expect((await panel(id))!.commitments.map((c) => c !== null)).toEqual([true, true, false, true, true]);
-    expect((await phone.ride(id)).settledAt).toBeGreaterThan(disputedAt + 85 * HOUR); // only when nobody can vote any more
+    const over = (await phone.ride(id)).settledAt! - disputedAt - 85 * HOUR; // 25 to the draw, 12 for the seats, 48 for the votes
+    expect(over).toBeGreaterThan(0); // only when nobody can vote any more
+    expect(over).toBeLessThan(HOUR); // and then nobody waits for the one who did not
     const [, held, theirs] = await money(id, driver);
     expect(held).toBe(0);
     expect(Math.abs(fare - theirs! - fare * 0.375)).toBeLessThanOrEqual(1);
@@ -143,6 +145,21 @@ describe('neighbors decide', () => {
     await skip(id);
     expect(await phone.said('no_draw')).toMatchObject([{ why: 'offline' }]);
     expect(await panel(id)).toBeNull();
+  });
+
+  it('a wrong answer first and the right one after it, or none first: the draw is made', async () => {
+    let wrong = true;
+    const mended = { get: async (round: number) => (wrong ? { signature: Buffer.alloc(64, 7) } : recorded.get(round)), forget: () => { wrong = false; } };
+    let { id } = await atPanel({}, { beacons: mended });
+    await skip(id);
+    expect(await panel(id)).not.toBeNull();
+    phone.close();
+
+    let asked = 0;
+    const slow = { get: async (round: number) => ((asked += 1) <= 2 ? { missing: 'offline' as const } : recorded.get(round)), forget: () => {} };
+    ({ id } = await atPanel({}, { beacons: slow })); // asked once beforehand, once at the draw, and once more
+    await skip(id);
+    expect(await panel(id)).not.toBeNull();
   });
 
   it('the person gives in while neighbors are at work', async () => {

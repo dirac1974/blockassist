@@ -78,7 +78,7 @@ describe('what it answers', () => {
   it('refuses what is not a call in its exact shape', async () => {
     const me = Keypair.generate().publicKey.toBase58();
     const wrong: [string, unknown][] = [
-      ['nothing', {}], ['constructor', {}], ['__proto__', {}], ['join', {}], ['join', { me: 'me' }], ['join', { me: `${me}1` }], ['join', null], ['join', [me]],
+      ['nothing', {}], ['constructor', {}], ['__proto__', {}], ['join', {}], ['join', { me: 'me' }], ['join', { me: `${me}11` }], ['join', null], ['join', [me]],
       ['accounts', { town: 1, keys: Array(21).fill(me) }], ['accounts', { town: -1, keys: [] }], ['accounts', { town: 1.5, keys: [] }],
       ['send', { town: 1, message: '!!', signature: '' }], ['practice', { town: 1, speed: 1000 }], ['news', { town: 1, after: 0 }],
       ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'constructor' } }], ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'words', text: 'x'.repeat(2001) } }],
