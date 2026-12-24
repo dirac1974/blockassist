@@ -327,16 +327,12 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
   async function answerSealed(change: Between) {
     const at = { lying: false };
     const found = await seated(7500, (call, answer, ask) => (at.lying ? change(call, answer, ask) : answer));
-    for (let i = 0; i < 40 && found.sent('commit_vote').length === 0; i += 1) {
-      found.s.practice!.skipToNextDeadline(found.id);
-      await wait(100);
-    }
-    expect(found.sent('commit_vote')).toHaveLength(1);
-    found.s.practice!.setSpeed(1);
+    found.s.practice!.setSpeed(1); // so that the time for opening does not come by itself
+    await until(() => found.sent('commit_vote').length > 0, 25_000); // with the next news
     await wait(300);
+    expect(found.sent('open_vote')).toEqual([]);
     return { at, ...found };
   }
-  const NEVER_OPENED = 'the others were so fast that the vote was already opened';
 
   it('is told once that the driver gave in, and then the truth again: it says that something is wrong and keeps the answer', async () => {
     let id = '';
@@ -356,7 +352,6 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     });
     const { s, storage, at, sent } = found;
     id = found.id;
-    expect(sent('open_vote'), NEVER_OPENED).toEqual([]);
     at.lying = true;
     s.practice!.setSpeed(1); // the app looks at everything again
     await until(() => find(s, id)?.result, 5000);
@@ -364,9 +359,10 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     await wait(500);
     expect(ballots(storage)).toHaveLength(1);
     at.lying = false;
-    s.practice!.setSpeed(1);
+    s.practice!.setSpeed(10); // the others seal their answers, so there is news soon
     await until(() => s.town.trouble() === 'wrong', 25_000);
     expect(ballots(storage)).toHaveLength(1);
+    expect(sent('open_vote')).toEqual([]);
   });
 
   it('is given a false time: the program refuses the vote, and from then on nothing more is sent', async () => {
@@ -374,7 +370,6 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
       const told = answer as { clock?: Clock };
       return told.clock ? { ...told, clock: { ...told.clock, now: told.clock.now + 49 * 3_600_000, until: null } } : answer;
     });
-    expect(sent('open_vote'), NEVER_OPENED).toEqual([]);
     at.lying = true;
     s.practice!.setSpeed(1);
     await until(() => s.town.trouble() === 'wrong', 25_000);

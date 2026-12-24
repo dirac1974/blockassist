@@ -155,6 +155,7 @@ export default [
           const one = world.cases.find((c) => c.id === id);
           Object.assign(one, { closed: true });
           Object.assign(one.announced.settled, change);
+          if (change.how === 'concession') Object.assign(one.announced.settled, { riderCents: one.announced.settled.riderCents + one.announced.settled.driverCents, driverCents: 0 });
           world.stamp.revision += 1000;
           localStorage.setItem('blockassist-town.world', JSON.stringify(world));
         }, [path.split('/').at(-1), { how, by }]);
