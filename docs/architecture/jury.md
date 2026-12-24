@@ -220,7 +220,6 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 1 | Operator and approver fill the lists with accounts of their own, or the approver does not look | **It does not fail**, it takes weeks (§1) | None |
 | 2 | Picking a person for a ride | No instruction takes one | D `no instruction takes a reviewer ...` |
 | 3 | A made-up, altered or older beacon, or a second encoding of the right one | Signature, number and encoding are checked | D `takes one beacon only ...`; `contracts/drand/src/tests.rs` |
-| 3a | Drawing before the time while the chain's clock is behind | Refused by the chain's clock | D `not before 25 hours have passed ...`, `not before an hour after the first panel's last deadline ...` |
 | 4 | Drawing again until the result suits | One address per dispute and round, one beacon for each | D `draws once for each round ...`, `ten other people, from the one beacon ...` |
 | 5 | Posting new lists once a dispute is likely, or using old ones | Only lists public 72 hours before booking; the next one must be shown | D `uses the lists that were public 72 hours before booking ...` |
 | 6 | Changing or closing lists in use | Fixed once posted; closed oldest first, 30 days after they were replaced | L `nothing changes after posting ...`, `old lists stay for 30 days ...` |
@@ -244,6 +243,7 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 24 | More than a tenth a week: several drafts, two postings in a week, a comparison with older lists, moving people between the lists | Each is counted against the latest posted lists, list by list | L `a tenth of each list ...`, `somebody who moves ...`, `is measured against the latest posted lists ...`, `takes effect when the approver signs ...`, `several drafts do not add up ...` |
 | 25 | Admin and operator get rid of the approver, or one of them becomes the approver | Only the approver can hand over the role, never to them | J `only the current approver proposes ...`, `never becomes the operator or the admin ...`; `admin.spec.ts` |
 | 26 | A dismissed operator and the approver post a draft that was still waiting | The draft must come from the present operator | L `an operator who was replaced ...` |
+| 27 | Drawing before the time while the chain's clock is behind | Refused by the chain's clock | D `not before 25 hours have passed ...`, `not before an hour after the first panel's last deadline ...` |
 
 Attack 14 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 
