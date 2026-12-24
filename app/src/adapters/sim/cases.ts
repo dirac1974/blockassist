@@ -20,6 +20,8 @@ const METERS_PER_MILE = 1609.344;
 export const isWaiting = (e: Entry): boolean => e.file?.mine === 'invited';
 /** The same limit as in real panels: nobody has more than this many cases at once. */
 export const MOST_OPEN = RULES.panel.maxOpenSeats;
+/** The app looks for another case only while fewer than this many wait for an answer: a short list, not six at once. */
+export const UNANSWERED = 2;
 export const openCases = (world: World): Entry[] => world.entries.filter((e) => e.file && e.file.mine !== 'gone' && e.ride.state === 'panel');
 
 /** The story not told for the longest time. */

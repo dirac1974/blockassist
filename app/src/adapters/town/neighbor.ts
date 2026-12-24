@@ -4,6 +4,7 @@ import type { Lang } from '../../i18n/dictionary';
 import { RideError, type ReviewDesk } from '../../ports';
 import { communityTotals } from '../sim/community';
 import type { Alone, Ballots } from './ballots';
+import { UNANSWERED } from '../sim/cases';
 import { MOST, isOpen, myPanel, nextMove, nextTime, reviewCase, type Move } from './cases';
 import { fromBase64, type Address } from './chain/bytes';
 import { VOTES, claimSeat, commitVote, openVote, panelAddress, sealOf, type ChainPanel } from './chain/jury';
@@ -128,12 +129,12 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     });
   }
 
-  /** The person has something to decide whenever the program allows it, as in practice without a chain. */
+  /** The person has something to decide whenever the program allows it, but only a few at a time, as in practice without a chain. */
   async function seek(): Promise<void> {
     const { me, town } = world();
     const open = world().cases.filter((c) => !c.left && c.announced.settled === null);
     const state = open.map((c) => `${c.id}${c.ballot !== null}`).join();
-    if (!me?.onboarded || !town?.neighborsCanDecide || open.length >= MOST) return;
+    if (!me?.onboarded || !town?.neighborsCanDecide || open.length >= MOST || open.filter((c) => !c.ballot).length >= UNANSWERED) return;
     if (state === asked && (engine.realNow() < askNotBefore || engine.chainNow() < askAt)) return; // nothing new since the last time
     asked = state;
     askNotBefore = engine.realNow() + ASK_AGAIN;

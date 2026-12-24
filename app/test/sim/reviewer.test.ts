@@ -88,7 +88,7 @@ describe('the reviewer desk', () => {
     expect(new Set((await entry()).invited).size).toBe(20);
   });
 
-  it('never has more than two open, and tells every story before one comes again', async () => {
+  it('never has more than two to answer and six open, and tells every story before one comes again', async () => {
     const s = await onboarded();
     const kinds = new Set<string>();
     const texts: string[] = [];
@@ -97,10 +97,23 @@ describe('the reviewer desk', () => {
       kinds.add(c.kind);
       texts.push(c.statements.rider!);
       await s.review.vote(c.id, 2500, null);
-      expect(s.review.cases().filter((x) => !x.result).length).toBeLessThanOrEqual(2);
+      expect(waiting(s).length).toBeLessThanOrEqual(2);
+      expect(s.review.cases().filter((x) => !x.result).length).toBeLessThanOrEqual(6);
     }
     expect(new Set(texts).size).toBe(STORIES.length);
     expect(kinds.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('brings no seventh case while six wait for the others', async () => {
+    const s = await onboarded({ script: { neighborSaysYes: true, neighborVotes: () => null } });
+    const open = () => s.review.cases().filter((c) => !c.result);
+    for (let i = 0; i < 6; i++) await s.review.vote((await next(s)).id, 2500, null);
+    expect(open()).toHaveLength(6);
+    await pass(30 * MINUTE);
+    expect(open()).toHaveLength(6);
+    s.practice!.skipToNextDeadline(open()[0]!.id);
+    expect(open().length).toBeLessThan(6);
+    await next(s);
   });
 
   it('keeps the case when the answer is not one of the choices', async () => {

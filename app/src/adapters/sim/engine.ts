@@ -2,7 +2,7 @@ import { nextDeadline, step } from '@blockassist/core';
 import type { Ride, RideEvent } from '@blockassist/core';
 import { RideError, type Places } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
-import { MOST_OPEN, nextStory, openCase, openCases, storyRoute } from './cases';
+import { MOST_OPEN, UNANSWERED, isWaiting, nextStory, openCase, openCases, storyRoute } from './cases';
 import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
@@ -214,7 +214,10 @@ export async function openEngine(input: EngineInput) {
   }
 
   const mayDrive = (): boolean => world.desk.online && !activeEntry(world, 'driver') && !activeEntry(world, 'rider');
-  const mayReview = (): boolean => !!world.me?.onboarded && openCases(world).length < MOST_OPEN;
+  const mayReview = (): boolean => {
+    const open = openCases(world);
+    return !!world.me?.onboarded && open.length < MOST_OPEN && open.filter(isWaiting).length < UNANSWERED;
+  };
 
   /** Plans whatever is missing. Runs after every change and on opening, so nothing depends on a timer that was lost. */
   function tidy(): void {
@@ -229,7 +232,7 @@ export async function openEngine(input: EngineInput) {
     }
     if (!mayReview()) cases.nextAt = null;
     else if (cases.nextAt === null && !looking.story) {
-      cases.nextAt = sim.time() + (cases.told.length < MOST_OPEN ? 0 : chance.between(60, 180) * SECOND);
+      cases.nextAt = sim.time() + (cases.told.length < UNANSWERED ? 0 : chance.between(60, 180) * SECOND);
     }
     world.entries = world.entries.filter((e) => !(e.file?.mine === 'gone' && e.ride.stateDeadlineAt === null));
     trim(world);
