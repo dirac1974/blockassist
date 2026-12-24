@@ -60,7 +60,8 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     }, language, pause),
     review: createReviewDesk(),
     account: createAccount(engine, language, forgetKeys),
-    signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {}))),
+    signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {})),
+      async (me) => { await link.ask('join', { me }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),
     practice: createPractice(engine, link),
     places, router, locator,

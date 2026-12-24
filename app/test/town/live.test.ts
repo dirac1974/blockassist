@@ -71,14 +71,18 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
     const report = (id: string, askedCents: number | null) => s.network.act(id, { type: 'report', by: 'rider', kind: 'wrong_charge', askedCents, statement: 'It cost too much' });
 
     it('settles by agreement: the rider takes what the driver offers', async () => {
-      const { id, fare } = await ended();
-      const open = await report(id, 400);
-      expect(open).toMatchObject({ state: 'agreeing', problem: { kind: 'wrong_charge', reportedBy: 'rider', askedCents: 400, statement: { rider: 'It cost too much' }, panel: null } });
+      let { id, fare } = await ended();
       const theirs = () => s.network.ride(id)!.problem!.offers.findLast((o) => o.by === 'driver');
-      for (let wanted = 400; wanted > 100 && !theirs(); wanted -= 50) { // now and then the driver stays silent
-        await s.network.act(id, { type: 'offer', by: 'rider', refundCents: wanted });
-        await until(theirs, 1500).catch(() => {});
-        if (s.network.ride(id)!.settlement) break;
+      const answered = () => theirs() ?? s.network.ride(id)!.settlement;
+      for (let ride = 1; ; ride += 1) { // some drivers stay silent for the whole ride; then another person takes another ride
+        expect(await report(id, 400)).toMatchObject({ state: 'agreeing', problem: { kind: 'wrong_charge', reportedBy: 'rider', askedCents: 400, statement: { rider: 'It cost too much' }, panel: null } });
+        for (let wanted = 400; wanted > 250 && !answered(); wanted -= 50) {
+          await s.network.act(id, { type: 'offer', by: 'rider', refundCents: wanted });
+          await until(answered, 1500).catch(() => {});
+        }
+        if (answered() || ride === 6) break;
+        s.stop();
+        ({ id, fare } = await ended());
       }
       const early = s.network.ride(id)!.settlement;
       if (early) { // or says yes at once

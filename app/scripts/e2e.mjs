@@ -24,7 +24,7 @@ if (!existsSync(join(dist, 'index.html'))) {
 }
 const files = readdirSync(join(app, 'e2e/journeys')).sort();
 const all = (await Promise.all(files.map(async (f) => (await import(`../e2e/journeys/${f}`)).default))).flat();
-const asked = all.filter((j) => j.name.toLowerCase().includes(only));
+const asked = all.filter((j) => j.name.toLowerCase().includes(only) && (withTown || !j.town)); // `town`: about the town itself
 // With the town a few journeys have no counterpart yet. They are named with the reason, and the list may only get shorter.
 const unknown = Object.keys(NOT_YET).filter((name) => !all.some((j) => j.name === name));
 if (unknown.length) throw new Error(`No journey has the name ${unknown.join(', ')} (e2e/lib/notYet.mjs)`);

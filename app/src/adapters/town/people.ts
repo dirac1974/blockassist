@@ -1,6 +1,6 @@
-import { isCents } from '@blockassist/core';
+import { clockMs, isCents } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
-import { RideError, SignInError, type Account, type Money, type PracticeControls, type ReviewDesk, type SignIn } from '../../ports';
+import { RideError, SignInError, type Account, type Money, type PracticeControls, type PracticeTrip, type ReviewDesk, type SignIn } from '../../ports';
 import { myPracticeCar } from '../sim/cast';
 import { againAt, askForCode, checkCode, endWait, openCode } from '../sim/codes';
 import { communityTotals } from '../sim/community';
@@ -67,7 +67,7 @@ export function createAccount(engine: TownEngine, language: () => Lang, forgetKe
 }
 
 /** The same stand-in for a service that sends codes as in practice mode. The accounts here are other ones, with keys of their own. */
-export function createSignIn(engine: TownEngine, wallets: WalletService, realNow: () => number, randomBytes: (length: number) => Uint8Array, reachable: () => Promise<void>): SignIn {
+export function createSignIn(engine: TownEngine, wallets: WalletService, realNow: () => number, randomBytes: (length: number) => Uint8Array, reachable: () => Promise<void>, expected: (me: string) => Promise<void>): SignIn {
   const { world } = engine;
   const pending = () => openCode(world(), realNow());
   let confirming: { typed: string; result: Promise<{ isNew: boolean }> } | null = null;
@@ -81,6 +81,7 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
     const wallet = await wallets.open(id).catch((error: unknown) => {
       throw error instanceof SavedDataUnreadable ? new SignInError('phone_trouble') : error;
     });
+    await expected(wallet.address()).catch(() => { throw new SignInError('no_connection'); });
     if (pending()?.sentAt !== sentAt) throw new SignInError('code_expired'); // signed in from another tab, cancelled or started over
     return engine.changePerson(() => {
       endWait(world(), known);
@@ -132,28 +133,40 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
   let skipping = false;
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
-  const number = (): number | null => world().town?.number ?? null;
+  /** Right after opening the app this waits for the town, so that no choice gets lost. */
+  const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
+
+  /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
+  async function skip(rideId: string): Promise<void> {
+    for (let i = 0; i < 3; i += 1) {
+      await engine.before(async () => {
+        await link.ask('skip', { town: engine.townOf().number, ride: rideId });
+        await engine.refresh([rideId]);
+      });
+      const entry = engine.find(rideId);
+      const ride = entry && engine.view(entry);
+      if (entry?.side !== 'driver' || ride?.state !== 'arrived' || engine.now() >= ride.arrivedAt! + clockMs('driverMayLeaveAfter')) return;
+    }
+  }
   return {
     speed: () => speed ?? engine.speed(),
     setSpeed(x) {
-      const town = number();
-      if (town === null) return;
       speed = x;
       engine.change(() => {});
-      quietly(link.ask('practice', { town, speed: x }).finally(() => { speed = null; }));
+      quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
     },
     skipToNextDeadline(rideId) {
-      const town = number();
-      if (town === null || skipping) return;
+      if (skipping) return;
       skipping = true;
-      quietly(link.ask('skip', { town, ride: rideId }).finally(() => { skipping = false; }));
+      quietly(skip(rideId).finally(() => { skipping = false; }));
     },
     now: engine.now,
     nextTrip: () => world().nextTrip,
     setNextTrip(x) {
-      const town = number();
-      if (town === null) return;
-      quietly(link.ask('practice', { town, nextTrip: x }).then(() => engine.change(() => { world().nextTrip = x; })));
+      const before = world().nextTrip;
+      const choose = (trip: PracticeTrip) => engine.change(() => { world().nextTrip = trip; });
+      choose(x);
+      quietly(wish({ nextTrip: x }).catch(() => { if (world().nextTrip === x) choose(before); }));
     },
     riderSays(rideId) {
       const entry = engine.find(rideId);

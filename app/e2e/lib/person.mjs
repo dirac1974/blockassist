@@ -1,6 +1,7 @@
 // Somebody using the app in one tab: finds things by what they say, as a person does, and looks at every screen.
 import assert from 'node:assert/strict';
 import { look, outOfSight, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
+import { savedFromTown } from './town.mjs';
 import { bannedWords, englishLeftovers } from './words.mjs';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -115,12 +116,31 @@ export class Person {
 
   /** Closes the app and opens it again after this long. */
   async comeBackAfter(ms) {
+    if (this.run.town) await this.townGoesOn(ms);
     await this.page.evaluate((x) => window.e2e.later(x), ms);
+    // The app asks for news once it has read every ride and the money again.
+    const caughtUp = this.run.town && this.page.waitForRequest((r) => r.url().endsWith('/town') && (r.postData() ?? '').includes('"news"')).catch(() => null);
     await this.page.reload();
+    await caughtUp;
+    await this.still();
+  }
+
+  /** The town has a clock of its own. A skip ends whenever there is something to tell, so it can take a few. */
+  async townGoesOn(ms) {
+    const { town, entries } = await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))) ?? { entries: [] };
+    if (!town) return;
+    const now = async () => (await this.run.town.ask('news', { town: town.number, after: 0, wait: false })).clock.now;
+    const start = await now();
+    for (const { id: ride } of entries.filter((e) => e.account && !e.announced.settled)) {
+      for (let i = 0; i < 8 && await now() < start + ms - 120_000; i += 1) await this.run.town.ask('skip', { town: town.number, ride });
+    }
   }
 
   /** What the app keeps on this phone. Only to check facts that no screen shows. */
-  saved() { return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice'))); }
+  async saved() {
+    if (!this.run.town) return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice')));
+    return savedFromTown(await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))));
+  }
 
   // --- Looking ---
 

@@ -58,7 +58,7 @@ async function runOne({ browser, journey, shared, shots, seed }) {
       await page.screenshot({ path });
     },
     /** A new phone with nothing on it. */
-    async person({ lang = 'en', way = 'phone', location = UMC, motion = 'reduce', names, clock = 'held' } = {}) {
+    async person({ lang = 'en', way = 'phone', location = UMC, motion = 'reduce', names, clock = 'held', chosen = true } = {}) {
       const context = await browser.newContext({
         viewport: way === 'wide' ? { width: 1280, height: 800 } : { width: 390, height: 844 },
         hasTouch: way !== 'wide', colorScheme: way === 'dark' ? 'dark' : 'light', reducedMotion: motion, locale: lang === 'es' ? 'es-US' : 'en-US', timezoneId: 'America/Los_Angeles',
@@ -67,7 +67,7 @@ async function runOne({ browser, journey, shared, shots, seed }) {
       contexts.push(context);
       context.setDefaultTimeout(PATIENCE);
       await context.addInitScript(preparePage, { seed: seed + contexts.length * 7919 + journey.name.length * 104729, startHeld: clock === 'held' });
-      if (town) await context.addInitScript(chooseTown);
+      if (town && chosen) await context.addInitScript(chooseTown);
       await context.route((to) => to.origin !== url, (route) => { outside.add(new URL(route.request().url()).origin); return route.abort(); });
       const tab = async () => {
         const page = await context.newPage();
@@ -84,7 +84,8 @@ async function runOne({ browser, journey, shared, shots, seed }) {
 
   function watch(page) {
     const blocked = (text, from) => !shared.bundled && /ERR_FAILED|Failed to fetch/.test(text) && !from.startsWith(url); // we block these ourselves
-    page.on('console', (message) => { if (message.type() === 'error' && !blocked(message.text(), message.location().url)) wrong.push(`console error: ${message.text().slice(0, 300)}`); });
+    const unreachable = (text) => town?.away() && /ERR_(CONNECTION|EMPTY_RESPONSE|INCOMPLETE)/.test(text);
+    page.on('console', (message) => { if (message.type() === 'error' && !unreachable(message.text()) && !blocked(message.text(), message.location().url)) wrong.push(`console error: ${message.text().slice(0, 300)}`); });
     page.on('pageerror', (error) => wrong.push(`page error: ${String(error.stack ?? error).slice(0, 400)}`));
     page.on('response', (answer) => { if (answer.status() >= 400) wrong.push(`${answer.status()} for ${answer.url()}`); });
     page.on('framenavigated', (frame) => { // also when the app only changes the address

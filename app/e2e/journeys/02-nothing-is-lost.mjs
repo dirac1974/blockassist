@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DECIDED, HERE, nextRide, ON_THE_WAY, readCode, skipTo, typeCode } from '../lib/ways.mjs';
+import { DECIDED, HERE, moveIn, nextRide, ON_THE_WAY, readCode, rideHome, skipTo, typeCode } from '../lib/ways.mjs';
 
 export default [
   {
@@ -58,6 +58,24 @@ export default [
       await p.tap(/^Send to/);
       await p.heading(/^Waiting for/).waitFor();
       await p.reloadsTheSame('working it out');
+    },
+  },
+  {
+    name: 'A reload loses nothing while neighbors decide',
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      await nextRide(p, 'Dropped off too early');
+      await rideHome(p, 'Your ride has ended.');
+      await p.tap('Something went wrong');
+      await p.tap('No, everyone is all right');
+      await p.tap('I was dropped at the wrong place');
+      await p.tap('Half back', 'radio');
+      await p.tap('Next');
+      await p.write(/^Your words/, 'He stopped two streets away.');
+      await p.tap('Next');
+      await p.tap(/^Send to/);
+      await p.heading(/^Waiting for/).waitFor();
       await p.tap('Ask the neighbors to decide');
       await p.tap('Yes, ask the neighbors');
       await p.heading('Finding five neighbors').waitFor();
