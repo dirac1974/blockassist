@@ -95,7 +95,11 @@ async function rider() {
   const old = () => p.page.evaluate(() => [...document.querySelectorAll('[aria-live]')].some((el) => el.textContent.includes('Tell your driver this number')));
   await p.page.waitForTimeout(5500);
   check(!(await old()), 'old news leaves the page after a few seconds');
-  await p.happens('Skip ahead');
+  // The driver types the number after 8 to 12 seconds anyway. On a slow computer that has happened by now, and one more skip would pass over the whole trip.
+  await p.page.evaluate(() => {
+    const seen = (selector, words) => [...document.querySelectorAll(selector)].find((el) => words.test(el.textContent) && el.checkVisibility());
+    if (seen('[role=heading], h1', /is here$/)) seen('[role=button], button', /^Skip ahead$/)?.click();
+  });
   await p.heading(/^On the way/);
   await p.atHeading('when the ride starts and its button is gone');
   await p.page.context().close();

@@ -13733,6 +13733,38 @@ export const juryIdl = {
         {
           "name": "previous",
           "optional": true
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
         }
       ],
       "args": [
@@ -13970,6 +14002,19 @@ export const juryIdl = {
         157,
         92,
         217
+      ]
+    },
+    {
+      "name": "PoolSubmitted",
+      "discriminator": [
+        254,
+        137,
+        29,
+        20,
+        68,
+        225,
+        220,
+        85
       ]
     },
     {
@@ -14704,6 +14749,39 @@ export const juryIdl = {
                 32
               ]
             }
+          },
+          {
+            "name": "content",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolSubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
+          },
+          {
+            "name": "riders",
+            "type": "u32"
+          },
+          {
+            "name": "drivers",
+            "type": "u32"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
           },
           {
             "name": "content",
