@@ -268,17 +268,18 @@ describe('jury', () => {
 
     it('two loud votes do not move three; an even count takes the middle of the two', async () => {
       const cases: [(number | null)[], number][] = [
-        [[1, 1, 1, 4, 4], 0.25],
-        [[1, 2, 1, 2, null], 0.375],
+        [[1, 1, 1, 4, 4], 3_550_000],
+        // 37.5% of $14.20 is $5.325, rounded up to the cent for the rider.
+        [[1, 2, 1, 2, null], 5_330_000],
         [[0, 0, 4, CANNOT_TELL, null], 0],
       ];
-      for (const [votes, share] of cases) {
+      for (const [votes, refund] of cases) {
         const r = await seated();
         const sealed = await castAll(r, votes);
         await b.wait(VOTING);
         for (const s of sealed) await openVote(r, s);
         await finalize(r);
-        await b.settles(r, FARE * share, FARE * (1 - share));
+        await b.settles(r, refund, FARE - refund);
       }
     });
 
