@@ -19,6 +19,9 @@ async function reportRude(p) {
   return { fare, now: async () => (await p.saved()).entries.find((e) => e.ride.id === id).ride };
 }
 
+/** However it ended: the driver may answer at any moment. */
+const OVER = /^A fixed rule settled it$| agreed$|whole fare back$/;
+
 export default [
   {
     name: 'Giving in with the test program: the driver gets the whole fare',
@@ -49,7 +52,7 @@ export default [
             await p.see('town-no-neighbors', 'No neighbors decide here yet');
             assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
           }
-          await p.changes(() => p.tap('Skip ahead'));
+          await p.changes(() => p.skipUnless(OVER));
         }
         const { settlement } = await now();
         if (settlement.how !== 'fallback') {

@@ -452,6 +452,48 @@ describe('"Skip ahead"', () => {
     expect(skips).toBe(1); // more would take the ten minutes at the pickup away
   });
 
+  /** Something is told that changes the ride, but nothing a person can see. */
+  const unseen = (id: string) => town.say(id, { what: 'stopped', metersFromDropoff: 40 });
+  const ended = async (link: Parameters<typeof start>[1]) => {
+    const s = await start('rider', link);
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    return { s, id };
+  };
+
+  it('is not swallowed by news that no page shows', async () => {
+    let slow = false;
+    const { s, id } = await ended(through(async (call, _ask, next) => {
+      if (call === 'skip') skips += 1;
+      if (slow && call === 'accounts') await wait(150);
+      return next();
+    }));
+    const before = JSON.stringify(s.network.ride(id));
+    slow = true;
+    s.practice!.skipToNextDeadline(id);
+    unseen(id);
+    await until(() => JSON.stringify(s.network.ride(id)) !== before);
+    expect(skips).toBe(0);
+    await until(() => skips > 0);
+  });
+
+  it('goes on past such news, until there is something to see', async () => {
+    const only = () => [...town.rides.keys()][0]!;
+    const { s, id } = await ended(through(async (call, _ask, next) => {
+      if (call === 'skip') {
+        skips += 1;
+        if (skips < 3) unseen(only());
+        else town.settle(only(), 'settled', 'clock', town.driver);
+      }
+      return next();
+    }));
+    s.practice!.skipToNextDeadline(id);
+    await until(() => s.network.ride(id)!.state === 'settled');
+    await wait(100);
+    expect(skips).toBe(3);
+  });
+
   it('takes a double tap as one', async () => {
     const s = await start('rider', slowly());
     const { id } = await book(s);
