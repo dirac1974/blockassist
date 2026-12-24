@@ -30,16 +30,16 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
 | rides | `contracts/programs/rides/src/lib.rs` | 836 (1,035) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
-| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,399 (1,750) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
+| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,430 (1,787) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
 | `ride-core` (library) | `contracts/ride-core/src/*.rs` | 465 (600) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) and `draw.rs` (the draw, checked against `core/rules/draw-vectors.json`) are used by jury. |
 | `drand` (library) | `contracts/drand/src/lib.rs` | 171 (224) | none | **Checks a drand beacon: BLS signature on BN254, hash to curve (RFC 9380), one accepted encoding.** Own code based on alea-verifier (Apache-2.0, see `NOTICE`). Needs a reviewer who knows pairing cryptography. |
-| **Total** | | **5,601 (6,956)** | **90** | |
+| **Total** | | **5,632 (6,993)** | **90** | |
 
-Test code: `contracts/tests/*.ts`, 4,597 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,730 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
@@ -167,7 +167,7 @@ Each invariant lists where it is enforced so auditors can target it. "Test" name
 | I-20 | **The admin cannot touch a booked ride**, and a pause blocks `book_ride` only. | rides `AdminOnly`, `BookRide` | `no instruction lets the admin touch a ride`; `pause stops new bookings and nothing else` |
 | I-21 | **A verdict is the median of at least three opened votes**, each sealed by the key in its seat before any vote was opened, on the panel of this ride and this dispute, before 7 days have passed. | jury `commit_vote`, `open_vote`, `finalize_panel`; rides `resolve_dispute` | `jury.spec.ts` |
 | I-22 | **A panel cannot hold up a ride or lose its rent**: concession and fallback work while it is open; the rent goes to its payer. | rides `concede`, `expire_dispute`; jury `close_panel` | `one side gives up while a panel is at work ...`; `two silent panels ...`; `close_panel` block |
-| I-23 | **Nobody chooses a reviewer**: the invited follow only from the ride, the lists public 72 hours before its booking, one beacon whose number is fixed before it exists, and for a redraw the people of the first round. No role and no caller has a say. One draw per dispute and round. | jury `draw_panel`, `Pool::serves`; `ride-core/draw.rs`; `drand::verify` | `draw.spec.ts`; `draw-validator.spec.ts`; `contracts/drand/src/tests.rs`; `ride-core/tests/draw.rs` |
+| I-23 | **Nobody chooses a reviewer**: the invited follow only from the ride, the lists public 72 hours before its booking, one beacon whose number is fixed before it exists, and for a redraw the people of the first round. No role and no caller has a say. One draw per dispute and round, and none before its time by the chain's clock. | jury `draw_panel`, `Pool::serves`; `ride-core/draw.rs`; `drand::verify` | `draw.spec.ts`; `draw-validator.spec.ts`; `contracts/drand/src/tests.rs`; `ride-core/tests/draw.rs` |
 | I-24 | **A claim counts while the ride waits for its panel** and that person may have a seat on it; after that anybody can release it, once. | jury `release_claim`, `Panel::is_awaited_by` | `claims.spec.ts` |
 | I-25 | **Lists take effect only with both signatures on the same content**: the operator's when it is submitted, the approver's in the instruction that posts it. Neither can be used for another draft. The approver is never operator or admin, and only the approver can hand over the role. | jury `submit_pool`, `approve_pool`, `check_approver_is_separate` | `lists.spec.ts`; `jury roles` in `jury.spec.ts`; `admin.spec.ts` |
 | I-26 | **Slow changes**: two postings lie 7 days or more apart, and at most a tenth of each list joins and a tenth leaves, measured against the lists posted right before. The first posting is exempt. | jury `Pool::follows`, `changed_slowly`, `may_replace`; `ride-core/draw.rs` `is_slow_change` | `lists.spec.ts`; `ride-core/tests/draw.rs` |
@@ -225,8 +225,8 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **203 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`).
-- **74 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table and random sequences of events, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
+- **226 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`). The jury and list tests use the same keys in every run; awkward orders of keys are cases of their own.
+- **83 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table, random sequences of events and how fast lists can be taken over, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
 - **12 SDK integration tests** against a local validator, and 4 that take a panel from beacon to verdict on a validator whose clock runs at a recorded beacon.
 - `contracts/check-frames.py` looks in every built program for functions whose calls would overwrite their own stack variables. It is a heuristic; `contracts/test_check_frames.py` holds the case that crashed.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.
