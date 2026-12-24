@@ -29,16 +29,16 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 | Program | Path | Code lines | Instructions | Role |
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
-| rides | `contracts/programs/rides/src/lib.rs` | 836 (1,034) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
-| jury | `contracts/programs/jury/src/lib.rs`, `seats.rs` | 461 (588) | 10 | Five sealed votes divide a disputed fare through `rides::resolve_dispute`; holds no money (`docs/architecture/jury.md`). Draft; `seats.rs` will be replaced by a random draw. |
+| rides | `contracts/programs/rides/src/lib.rs` | 836 (1,035) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
+| jury | `contracts/programs/jury/src/lib.rs`, `seats.rs` | 508 (646) | 11 | Five sealed votes divide a disputed fare through `rides::resolve_dispute`; holds no money (`docs/architecture/jury.md`). Draft; `seats.rs` will be replaced by a random draw. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
 | `ride-core` (library) | `contracts/ride-core/src/*.rs` | 385 (471) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is used by jury. |
-| **Total** | | **4,412 (5,440)** | **79** | |
+| **Total** | | **4,459 (5,499)** | **80** | |
 
-Test code: `contracts/tests/*.ts`, 4,125 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,202 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
@@ -97,7 +97,7 @@ Test code: `contracts/tests/*.ts`, 4,125 lines, and `contracts/ride-core/tests/*
 | Driver | User wallet | Accept, cancel (10 min after arriving), arrive, end, dispute, offer, accept an offer | Start the trip; settle a dispute alone |
 | **Jury resolver PDA** | PDA of the jury program | Divide a fare in `Panel` between the two sides | Pay a third party; touch other states; sign outside jury code |
 | **Jury operator** | One hot key | **Pick the five reviewers, and so decide the refund**; seat nobody | Change or count a vote; replace a panel that has a verdict |
-| **Jury admin** | Not decided (localnet only) | Name the operator; hand over the role in two steps | Vote; be seated |
+| **Jury admin** | Not decided (localnet only) | Propose an operator, who has to accept; hand over the role in two steps | Vote; be seated; silence a reviewer |
 | Reviewer | User wallet | One sealed vote per panel | Change it; vote for another seat |
 | **Rides admin** | Squads vault | Pause bookings; hand over the role in two steps | Touch a booked ride |
 | **Upgrade authority** (×7) | Squads vault with time lock | Replace any program's code (therefore move every lamport and token the program controls); run `initialize_config` once per program | Nothing is out of reach: this is total control |
@@ -120,8 +120,8 @@ Effective power ranking: **upgrade authority** (all funds, all programs) > **dis
 | marketplace | `set_fee_treasury(fee_treasury)` | `config.admin` | Redirects future forfeited fees; emits `FeeTreasuryChanged` | Admin sets another |
 | rides | `initialize_config(admin)` | Rides upgrade authority | Creates `RidesConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Admin transfer |
 | rides | `resolve_dispute(rider_bps, disputed_at)` | Resolver PDA of `JURY_PROGRAM_ID` | Panel → Settled; divides the fare between the two sides. Reached through jury `finalize_panel` | None (terminal) |
-| jury | `initialize_config(admin, operator)` | Jury upgrade authority | Creates `JuryConfig {admin, pending_admin, operator}`. Once. | Admin transfer / `set_operator` |
-| jury | `set_operator(operator)` | `config.admin` | Replaces the operator; emits `OperatorChanged` | Admin sets another |
+| jury | `initialize_config(admin, operator)` | Jury upgrade authority | Creates `JuryConfig {admin, pending_admin, operator, pending_operator}`. Once. | Admin transfer / change of operator |
+| jury | `propose_operator(new_operator)`, then `accept_operator` | `config.admin`, then the proposed key | Two-step change of operator; emits `OperatorProposed`, `OperatorChanged` | Propose again; the default key cancels |
 | jury | `open_panel(reviewers)`, `redraw_panel(reviewers)` | `config.operator` | Names the five reviewers of one dispute; the redraw once, after a round without a verdict | None |
 | all but registry | `propose_admin(new_admin)`, then `accept_admin` | `config.admin`, then the proposed key | Two-step admin transfer; emits `AdminProposed`, `AdminChanged` | Propose again; the default key cancels |
 | all but registry and jury | `set_paused(paused)` | `config.admin` | Blocks new inflows only (`escrow-state-machine.md` §11.1; rides: `book_ride`); emits `PauseChanged` | `set_paused(false)` |
