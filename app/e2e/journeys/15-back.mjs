@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { bookHome, moveIn, nextOffer } from '../lib/ways.mjs';
 
+/** With the town another problem may come for this person at any moment; that is not what Back did. */
+const textOf = async (p) => (await p.allText()).replace(/\d+ rides? (is|are) waiting\. About 4 minutes( each)?\./, '');
+
 /** Something open over the page: the browser's Back closes it, and the page under it stays. */
 async function backCloses(p, what, open, isOpen) {
-  const [path, under] = [p.path(), await p.allText()];
+  const [path, under] = [p.path(), await textOf(p)];
   await open();
   await isOpen().waitFor();
   await p.still();
@@ -11,7 +14,7 @@ async function backCloses(p, what, open, isOpen) {
   await isOpen().waitFor({ state: 'hidden' });
   await p.still();
   assert.equal(p.path(), path, `Back left the page under ${what}`);
-  assert.equal(await p.allText(), under, `Back changed the page under ${what}`);
+  assert.equal(await textOf(p), under, `Back changed the page under ${what}`);
 }
 
 export default [

@@ -173,11 +173,13 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
   async function skip(rideId: string | null, shown: string): Promise<void> {
     const go = (ride: string | null) => engine.before(async () => {
       await link.ask('skip', { town: engine.townOf().number, ride });
+      await engine.hearNow();
       await engine.refresh(ride === null ? [] : [ride]);
       await neighbor.work();
     });
     if (rideId !== null) await engine.quiet(rideId);
     await engine.before(async () => {
+      await engine.hearNow();
       await engine.refresh(rideId === null ? [] : [rideId]);
       await neighbor.work(); // whatever this phone still has to send goes first
     });

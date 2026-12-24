@@ -798,6 +798,8 @@ export async function openTownEngine(input: EngineInput) {
     tell,
     before,
     refresh,
+    /** What is new by now, without waiting. Words are only in the news, not in the accounts. */
+    hearNow: async (): Promise<void> => takeNews(await link.ask('news', { town: townOf().number, after: world.after, wait: false })),
     townOf,
     begin,
     endHeldTrips,

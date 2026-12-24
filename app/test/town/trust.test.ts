@@ -530,6 +530,27 @@ describe('"Skip ahead"', () => {
     expect(skips).toBe(3);
   });
 
+  it('stops at the words of the driver, which are only in the news, also when the news is slow', async () => {
+    let id = '';
+    const s = await start('rider', through(async (call, ask, next) => {
+      if (call === 'skip') {
+        skips += 1;
+        if (skips === 1) town.say(id, { what: 'words', words: { en: 'I was on time.', es: 'Llegué a tiempo.' } });
+      }
+      const answer = await next();
+      if (call === 'news' && (ask as { wait: boolean }).wait) await wait(300);
+      return answer;
+    }));
+    ({ id } = await book(s));
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    await s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    s.practice!.skipToNextDeadline(id);
+    await until(() => s.network.ride(id)!.problem!.statement.driver);
+    await wait(400);
+    expect(skips).toBe(1); // it is the person's turn now
+  });
+
   it('counts the last of three quick taps, which is for the page of now', async () => {
     const s = await start('rider', slowly());
     const { id } = await book(s);
