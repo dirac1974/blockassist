@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, closing a town while answers are on their way
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: Closes the open point of the entry below. When a town was closed, the last answers of its chain program could be read after all calls to it had ended, and `town/src/chain.ts` threw an exception that nothing caught. Such an answer is now dropped. The calls had already been told that the town is closed.
+**Test Results**: A new test closes five towns while 40 answers each are on their way. It fails without the change. The small program that showed the fault 200 of 200 times now shows it 0 of 200 times. Town: 165 tests. App: 839 tests, and three rounds of 351 against one running town, without an uncaught exception.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None. By reading the code, one such exception would have ended the service with everybody's town. That was not tried.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, a test that expected too many votes
 
 **Commit SHA**: the commit with this entry

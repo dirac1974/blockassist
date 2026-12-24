@@ -34,7 +34,8 @@ export function openChain(binary = BINARY) {
     for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n')) {
       const answer = JSON.parse(text.slice(0, i)) as { result: never } | { error: string };
       text = text.slice(i + 1);
-      const w = waiting.shift()!;
+      const w = waiting.shift();
+      if (!w) return; // the program has ended, and all calls with it: its last answers can be read after that
       if ('error' in answer) w.failed(new Error(answer.error));
       else w.done(answer.result);
     }
