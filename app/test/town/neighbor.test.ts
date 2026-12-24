@@ -3,6 +3,7 @@ import type { Call, Calls, NewsItem } from '../../../town/protocol';
 import type { TownServices } from '../../src/adapters/town';
 import { Reader, fromBase64, toBase64 } from '../../src/adapters/town/chain/bytes';
 import { JURY } from '../../src/adapters/town/chain/programs';
+import { genesisOf } from '../../src/adapters/town/genuine';
 import { VOTES } from '../../src/adapters/town/chain/jury';
 import type { Alone } from '../../src/adapters/town/ballots';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
@@ -18,6 +19,7 @@ const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms);
 
 type Between = (call: Call, answer: unknown, ask: unknown) => unknown;
 const LOST = Symbol('lost');
+const NO_TOWN = Symbol('no town');
 
 /** The one call of the jury program in a message, as anybody can read it. */
 function juryCall(message: string): { name: string; args: Uint8Array } | null {
@@ -41,13 +43,14 @@ function listener(between: Between = (_call, answer) => answer) {
     const reply = await (await fetch(to, init)).json() as { ok?: unknown };
     const ok = 'ok' in reply ? between(call, reply.ok, ask) : undefined;
     if (ok === LOST) throw new TypeError('Failed to fetch');
+    if (ok === NO_TOWN) return { json: async () => ({ error: { code: 'no_town' } }) };
     return { json: async () => ('ok' in reply ? { ok } : reply) };
   };
   const sent = (name: string) => heard.filter((h) => h.jury?.name === name).map((h) => h.jury!.args);
   return { link: createLink(url, listen), heard, sent };
 }
 
-describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { timeout: 90_000 }, () => {
+describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { timeout: 180_000 }, () => {
   const open: TownServices[] = [];
   const keep = (s: TownServices): TownServices => { open.push(s); return s; };
   const close = () => { for (const s of open.splice(0)) s.stop(); };
@@ -68,7 +71,7 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
   const onward = async (s: TownServices, id: string, done: (c: ReviewCase) => boolean) => skipUntil(s, id, () => { const c = find(s, id); return !!c && done(c); });
   /** New people, until one of them has said yes and got one of the five seats. */
   async function seated(vote: 2500 | 7500, between?: Between) {
-    for (let person = 0; person < 12; person += 1) {
+    for (let person = 0; person < 40; person += 1) {
       close();
       const storage = memoryStorage();
       const ears = listener(between);
@@ -126,6 +129,35 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(new Set([...sent('commit_vote'), ...ears.sent('commit_vote')].map(toBase64)).size).toBe(1);
     expect(ears.sent('open_vote').map((a) => toBase64(a.slice(2)))).toEqual([salt]);
     expect(find(again, id)!.seat).toBe('seated');
+  });
+
+  it('keeps the answer when a town that seemed to be gone is there after all, and drops it only for another town', async () => {
+    let gone = false;
+    let another = false;
+    const { s, id, storage, sent } = await seated(7500, (call, answer) => {
+      if (another && call === 'join') return { ...(answer as Calls['join']['answer']), number: 5, genesis: genesisOf(5) };
+      return gone && call !== 'hello' ? NO_TOWN : answer;
+    });
+    const before = ballots(storage);
+    expect(before).toHaveLength(1);
+    storage.data.set('blockassist-town.world.vote.panel.somebody', JSON.stringify(before[0])); // of another person on this phone
+    gone = true;
+    await until(() => s.town.trouble() === 'restarted');
+    s.town.startAgain();
+    await wait(300);
+    expect(ballots(storage)).toHaveLength(2);
+    gone = false;
+    await until(() => s.town.trouble() === null);
+    expect(find(s, id)).toMatchObject({ myVote: 7500, seat: 'seated' });
+    await onward(s, id, () => sent('commit_vote').length > 0);
+    expect(ballots(storage)).toHaveLength(2);
+    another = true;
+    gone = true;
+    await until(() => s.town.trouble() === 'restarted');
+    s.town.startAgain();
+    await until(() => ballots(storage).length === 1);
+    expect(find(s, id)).toBeUndefined();
+    expect(storage.data.has('blockassist-town.world.vote.panel.somebody')).toBe(true);
   });
 
   it('says so if the app was closed while the answer had to be opened', async () => {

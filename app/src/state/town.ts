@@ -13,6 +13,13 @@ export function useTownTrouble(): Trouble | null {
   return useSyncExternalStore(services.account.subscribe, read, read);
 }
 
+/** The person has asked for a new beginning there, and no town has answered yet. */
+export function useStartingAgain(): boolean {
+  const services = useServices();
+  const read = () => townOf(services)?.startingAgain() ?? false;
+  return useSyncExternalStore(services.account.subscribe, read, read);
+}
+
 /** `title` is null where the page's own words for "that did not work" are right. */
 export interface Explained { title: string | null; body: string }
 

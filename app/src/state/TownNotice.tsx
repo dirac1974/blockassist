@@ -4,7 +4,7 @@ import { useT } from '@/i18n';
 import { Button, Notice, Text, space, useTheme } from '@/ui';
 import { switchTo } from './mode';
 import { useServices } from './ServicesProvider';
-import { townOf, useTownTrouble } from './town';
+import { townOf, useStartingAgain, useTownTrouble } from './town';
 
 /** Above every page while the test program on this computer is gone, new or wrong. It offers a way out and never takes it by itself. */
 export function TownNotice() {
@@ -12,6 +12,7 @@ export function TownNotice() {
   const { height } = useTheme();
   const services = useServices();
   const trouble = useTownTrouble();
+  const beginning = useStartingAgain();
   const [leaving, setLeaving] = useState(false);
   if (!trouble) return null;
   const leave = () => {
@@ -24,7 +25,7 @@ export function TownNotice() {
         <Notice live kind="warn" title={t(`${trouble}.title`)}>
           <View style={{ gap: space.sm }}>
             <Text variant="small">{t(`${trouble}.body`)}</Text>
-            {trouble === 'restarted' ? <Button label={t('restarted.begin')} onPress={() => townOf(services)?.startAgain()} /> : null}
+            {trouble === 'restarted' ? <Button label={t('restarted.begin')} loading={beginning} onPress={() => townOf(services)?.startAgain()} /> : null}
             <Button kind="quiet" label={t('switch.off')} loading={leaving} onPress={leave} />
           </View>
         </Notice>

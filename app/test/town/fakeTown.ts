@@ -221,9 +221,10 @@ export function createFakeTown(number = 77) {
     asked.push({ call, ask });
     const lost = town.lose(call);
     if (lost === 'question') throw new TypeError('Failed to fetch');
-    const answer = town.error ? null : await truth[call](ask);
+    const error = town.error ?? ('town' in (ask as object) && (ask as { town: number }).town !== number ? 'no_town' : null);
+    const answer = error ? null : await truth[call](ask);
     if (lost === 'answer') throw new TypeError('Failed to fetch');
-    const reply = town.error ? { error: { code: town.error } } : { ok: town.lie(call, ask, answer as never) };
+    const reply = error ? { error: { code: error } } : { ok: town.lie(call, ask, answer as never) };
     return { json: async () => JSON.parse(JSON.stringify(reply)) as unknown };
   };
   return Object.assign(town, { fetch });

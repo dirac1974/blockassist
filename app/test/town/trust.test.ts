@@ -193,6 +193,28 @@ describe('a booking that was sent is never forgotten', () => {
 });
 
 describe('nothing is signed or sent', () => {
+  it('when the town has become wrong while the signature was being saved', async () => {
+    const { setItem } = storage;
+    let go: (() => void) | null = null;
+    let held = false;
+    const s = await start();
+    storage.setItem = async (key, value) => {
+      if (!held && (JSON.parse(value) as World).entries?.some((e) => e.intent?.signature)) {
+        held = true;
+        await new Promise<void>((done) => { go = done; });
+      }
+      return setItem(key, value);
+    };
+    const booking = book(s).then(() => 'booked', (error: { code: string }) => error.code);
+    await until(() => go);
+    lie('accounts', (t) => ({ ...t, accounts: t.accounts.map((a) => a && { ...a, owner: someone('x') }) }));
+    town.pass(1);
+    await until(() => s.town.trouble() === 'wrong');
+    go!();
+    expect(await booking).toBe('not_known_yet');
+    expect(town.sent()).toEqual([]);
+  });
+
   it('while something is wrong with the town, also not on the second try', async () => {
     const s = await start();
     const { id } = await book(s);
@@ -272,6 +294,67 @@ describe('nothing is signed or sent', () => {
   });
 });
 
+describe('a decision does not wait for ever', () => {
+  it('a clock on the wall that is set back does not block the next booking for longer than three minutes', async () => {
+    ahead = 3_600_000;
+    const s = await start();
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    ahead = 0;
+    town.pass(1);
+    await until(() => saved().entries[0]!.intent!.sentAt <= Date.now());
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet')); // it may still arrive
+    ahead = THREE_MINUTES + 5000;
+    town.pass(1);
+    await until(() => !saved().entries[0]!.intent);
+    town.lose = () => null;
+    expect((await book(s)).state).toBe('searching');
+  });
+
+  it('a town that wants a new signature again and again gets none for an old decision', async () => {
+    let again = true;
+    const times: number[] = [];
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call === 'send') times.push(ahead);
+      return call === 'send' && again ? { json: async () => ({ ok: { sent: 'sign_again' } }) } : next();
+    }));
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    for (let minute = 1; minute <= 8; minute += 1) {
+      ahead = minute * 60_000;
+      town.pass(1);
+      await wait(60);
+    }
+    again = false;
+    town.pass(1);
+    await wait(200);
+    expect(Math.max(...times)).toBeGreaterThanOrEqual(60_000); // it did go on for a while
+    expect(Math.max(...times)).toBeLessThanOrEqual(THREE_MINUTES);
+    expect(town.rides.size).toBe(0);
+    expect(saved().entries[0]!.intent).toBeNull();
+    expect((await book(s)).state).toBe('searching'); // the person has decided again
+    expect(town.rides.size).toBe(1);
+  });
+
+  it('is not signed when the computer has slept while the town was asked for a block', async () => {
+    const s = await start('rider', through((call, _ask, next) => { if (call === 'blockhash') ahead += THREE_MINUTES + 5000; return next(); }));
+    await expect(book(s)).rejects.toMatchObject(code('no_answer'));
+    expect(town.sent()).toEqual([]);
+    expect(saved().entries).toEqual([]);
+  });
+
+  it('what is signed already is not sent again either', async () => {
+    let asleep = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call === 'send' && !asleep) { asleep = true; ahead += THREE_MINUTES + 5000; throw new TypeError('Failed to fetch'); }
+      return next();
+    }));
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    town.pass(1);
+    await wait(100);
+    expect(town.sent()).toEqual([]);
+  });
+});
+
 describe('the past stays', () => {
   const [early, late] = [1_800_000_000, 1_800_000_050];
   it.each<[string, (ride: ChainRide) => object | null]>([
@@ -304,6 +387,38 @@ describe('the past stays', () => {
     await expect(book(s)).rejects.toMatchObject(code('not_genuine'));
     expect(s.money.free()).toBe(12_000);
     expect(town.sent()).toEqual([]);
+  });
+
+  it('missing money is noticed also with more rides under way than fit into one question', async () => {
+    const s = await start();
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    for (let n = 1; n <= 10; n += 1) {
+      await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+      ahead += THREE_MINUTES + 5000;
+      town.pass(1);
+      await until(() => saved().entries.length === n && saved().entries.every((e) => !e.intent));
+    }
+    await until(() => town.asked.filter((a) => a.call === 'accounts').slice(-2).every((a) => (a.ask as { keys: string[] }).keys.length <= 20));
+    expect(s.town.trouble()).toBeNull();
+    const { me } = town.asked.find((x) => x.call === 'join')!.ask as { me: string };
+    lie('accounts', (t) => ({ ...t, accounts: t.accounts.map((a, i) => (i === 0 ? { owner: a!.owner, data: toBase64(dollarsData(town.mint, me, 5000)) } : a)) }));
+    town.pass(1);
+    await until(() => s.town.trouble() === 'wrong');
+    expect(s.money.free()).toBe(10_000);
+    truth();
+    town.lose = () => null;
+    await until(() => s.town.trouble() === null);
+    await s.money.add(700); // and money that comes is not lost sight of
+    await until(() => s.money.free() === 10_700);
+    expect(s.money.lines().filter((l) => l.kind === 'added').map((l) => l.cents)).toContain(700);
+    let first: string | null = null;
+    lie('accounts', (t, { keys }) => { // different money in each part of the answer: never taken in
+      const cents = (first ??= keys[1]!) === keys[1] ? 10_700 : 90_000;
+      return { ...t, accounts: t.accounts.map((a, i) => (i === 0 ? { owner: a!.owner, data: toBase64(dollarsData(town.mint, me, cents)) } : a)) };
+    });
+    town.pass(1);
+    await until(() => s.town.trouble() === 'wrong');
+    expect(s.money.free()).toBe(10_700);
   });
 
   it.each([['the dollars', { mint: someone('other dollars') }], ['the payer', { payer: someone('other payer') }], ['the calendar', { screenOffset: 86_400_000 }]])('a town that changes %s is another one', async (_what, change) => {
@@ -349,6 +464,26 @@ describe('what the town says is looked at before it is saved', () => {
     truth();
     await until(() => s.town.trouble() === null);
     expect((await book(s)).state).toBe('searching');
+  });
+
+  it('an empty answer to a sent booking counts as no answer', async () => {
+    let n = 0;
+    const s = await start('rider', through(async (call, _ask, next) => (call === 'send' && n++ < 9 ? { json: async () => ({ ok: null }) } : next())));
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+  });
+
+  it.each([['no request in it', (item: object) => ({ ...item, request: null })], ['nothing at all', () => null]])('a request with %s is wrong, not silence', async (_what, change) => {
+    const s = await start('driver');
+    await s.driver.setOnline(true);
+    const { ride, told } = town.request();
+    lie('news', (t) => ({ ...t, items: t.items.map(change as never) }));
+    const troubles = new Set<unknown>();
+    s.network.subscribe(() => troubles.add(s.town.trouble()));
+    town.say(ride, { what: 'request', request: told });
+    await until(() => s.town.trouble() === 'wrong');
+    await wait(300);
+    expect(troubles.has('gone')).toBe(false);
+    expect(s.driver.currentOffer()).toBeNull();
   });
 
   it('news in another shape', async () => {
@@ -417,6 +552,100 @@ it('a town that is full says so, sends nothing, and lets the person in once ther
   full = false;
   await until(() => s.town.trouble() === null && s.money.free() === 10_000);
   expect((await book(s)).state).toBe('searching');
+});
+
+describe('"Begin again" after the town was started again', () => {
+  const twoTabs = async () => {
+    const shared = sharedStorage();
+    const link = createLink('http://localhost:8230/town', (url, init) => town.fetch(url, init));
+    const one = keep(await begun({ link, ...shared.tab() }));
+    await one.saved();
+    const tab = async () => keep(await openPhone({ link, ...shared.tab() }));
+    const two = await tab();
+    await until(() => two.money.free() > 0);
+    return { one, two, tab };
+  };
+  const look = (s: TownServices) => ({ active: s.network.activeRide('rider')?.id ?? null, rides: s.network.myRides('rider').length, free: s.money.free(), held: s.money.held(), trouble: s.town.trouble() });
+
+  it('in one of two tabs: the ride of the old town does not come back in either, also not after a reload', async () => {
+    const { one, two, tab } = await twoTabs();
+    await book(one);
+    await until(() => two.network.activeRide('rider'));
+    town = createFakeTown(78);
+    await until(() => one.town.trouble() === 'restarted' && two.town.trouble() === 'restarted');
+    one.town.startAgain();
+    const fresh = { active: null, rides: 0, free: 10_000, held: 0, trouble: null };
+    await until(() => [one, two].every((s) => s.town.trouble() === null && s.money.free() === 10_000));
+    await wait(300);
+    expect([look(one), look(two)]).toEqual([fresh, fresh]);
+    const { id } = await book(one);
+    await until(() => two.network.activeRide('rider')?.id === id);
+    const [a, b] = [look(one), look(two)];
+    expect(a).toEqual({ active: id, rides: 1, free: 9050, held: 950, trouble: null });
+    expect(b).toEqual(a);
+    await Promise.all([one.saved(), two.saved()]);
+    one.stop();
+    two.stop();
+    const three = await tab();
+    await until(() => three.money.free() > 0);
+    await wait(100);
+    expect(look(three)).toEqual(a);
+  });
+
+  it('is not undone by a tab that still says something about the old town', async () => {
+    const { one, two } = await twoTabs();
+    await book(one);
+    await until(() => two.network.activeRide('rider'));
+    town = createFakeTown(78);
+    await until(() => one.town.trouble() === 'restarted' && two.town.trouble() === 'restarted');
+    one.town.startAgain();
+    for (let n = 0; n < 40; n += 1) { // each of these saves the whole state of that tab
+      two.practice!.setNextTrip(n % 2 ? 'smooth' : 'late_pickup' as never);
+      await wait(2);
+    }
+    await until(() => [one, two].every((s) => s.town.trouble() === null && s.money.free() === 10_000));
+    await wait(300);
+    expect([one, two].map((s) => s.network.myRides('rider').length)).toEqual([0, 0]);
+  });
+
+  it('when it was the same town all the time: the ride is still there, and no second one is booked', async () => {
+    let lost = false;
+    const s = await start('rider', through((call, _ask, next) => (lost && call !== 'hello' ? Promise.resolve({ json: async () => ({ error: { code: 'no_town' } }) }) : next())));
+    const { id } = await book(s);
+    lost = true;
+    town.pass(1);
+    await until(() => s.town.trouble() === 'restarted');
+    s.town.startAgain();
+    expect(s.town.startingAgain()).toBe(true);
+    expect(s.town.trouble()).toBe('restarted'); // until a town has answered
+    await wait(100);
+    lost = false;
+    await until(() => s.town.trouble() === null && !s.town.startingAgain());
+    expect(s.network.activeRide('rider')?.id).toBe(id);
+    await expect(book(s)).rejects.toMatchObject(code('already_active'));
+    expect(town.rides.size).toBe(1);
+    expect([s.money.free(), s.money.held()]).toEqual([9050, 950]);
+    town = createFakeTown(78); // and if it is really started again later, the person is asked again
+    await until(() => s.town.trouble() === 'restarted');
+    expect(s.town.startingAgain()).toBe(false);
+  });
+
+  it('is still wanted after a reload before the new town has answered', async () => {
+    const s = await start('rider', (url, init) => town.fetch(url, init));
+    await book(s);
+    town = createFakeTown(78);
+    await until(() => s.town.trouble() === 'restarted');
+    town.error = 'broken';
+    s.town.startAgain();
+    await s.saved();
+    s.stop();
+    expect(saved().entries).toHaveLength(1);
+    town.error = null;
+    const next = keep(await openPhone(phone((url, init) => town.fetch(url, init))));
+    await until(() => next.town.trouble() === null && next.money.free() === 10_000);
+    expect(next.network.myRides('rider')).toEqual([]);
+    expect(next.account.me()!.firstName).toBe('Ana');
+  });
 });
 
 describe('an answer that takes long to check', () => {
@@ -594,7 +823,7 @@ describe('a report and the amount asked for, one after the other', () => {
     town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
     await until(() => s.network.ride(id)!.state === 'ended');
     const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
-    const both = report.then(() => s.network.act(id, { type: 'offer', by: 'rider', refundCents: 300 }));
+    const both = report.then(() => wait(20)).then(() => s.network.act(id, { type: 'offer', by: 'rider', refundCents: 300 })); // a page takes a moment between the two
     await until(() => s.network.ride(id)!.state === 'agreeing');
     s.practice!.skipToNextDeadline(id);
     await both;
@@ -617,6 +846,61 @@ describe('a report and the amount asked for, one after the other', () => {
     await until(() => s.network.ride(id)!.state === 'agreeing');
     const drop = s.network.concede(id);
     expect(await drop).toMatchObject({ state: 'settled' });
+    await report;
+  });
+
+  const slowSends = (time: number) => {
+    let now = 0, most = 0;
+    const fetch = through(async (call, _ask, next) => {
+      if (call !== 'send') return next();
+      now += 1;
+      most = Math.max(most, now);
+      const answer = await next(); // the town has done it, and the page shows it before the answer is here
+      await wait(time);
+      now -= 1;
+      return answer;
+    });
+    return { fetch, most: () => most };
+  };
+  const ended = async (s: TownServices): Promise<string> => {
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    return id;
+  };
+
+  it('three steps for one ride go out one after the other, whatever the page shows meanwhile', async () => {
+    const { fetch, most } = slowSends(150);
+    const s = await start('rider', fetch);
+    const id = await ended(s);
+    const steps: Promise<unknown>[] = [s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null })];
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    for (const refundCents of [300, 250]) steps.push(s.network.act(id, { type: 'offer', by: 'rider', refundCents }));
+    await Promise.all(steps);
+    expect(most()).toBe(1);
+    expect(town.sent()).toHaveLength(4);
+    expect(s.network.ride(id)!.problem!.offers.map((o) => o.refundCents)).toEqual([300, 250]);
+  });
+
+  it('a step that waits too long for the one before says so, and nothing of it is sent', async () => {
+    let hold = false;
+    let go: () => void = () => {};
+    const fetch = through(async (call, _ask, next) => {
+      const answer = await next();
+      if (hold && call === 'send') await new Promise<void>((done) => { go = done; });
+      return answer;
+    });
+    const quick = (ms: number) => (ms === 20 ? new Promise<void>((done) => { setImmediate(done); }) : wait(Math.min(ms, 20)));
+    const s = keep(await begun({ ...phone(fetch), pause: quick }));
+    const id = await ended(s);
+    hold = true;
+    const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    const late = s.network.act(id, { type: 'offer', by: 'rider', refundCents: 300 }).then(() => 'sent', (error: { code: string }) => error.code);
+    expect(await Promise.race([late, wait(3000).then(() => 'still waiting')])).toBe('not_known_yet');
+    expect(town.sent()).toHaveLength(2);
+    hold = false;
+    go();
     await report;
   });
 });

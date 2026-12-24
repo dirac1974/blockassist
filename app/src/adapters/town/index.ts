@@ -32,6 +32,8 @@ export interface TownState {
   trouble(): Trouble | null;
   /** After the town was started again: forget its rides and dollars, stay the same person, and join the new one. */
   startAgain(): void;
+  /** From then until a town has answered. */
+  startingAgain(): boolean;
   words: Instead; // for sentences that are true in plain practice only
 }
 
@@ -56,7 +58,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
   });
   if (options.startClean) await eraseTown(storage);
   const ballots = createBallots(storage, `${TOWN_KEY}.vote.`, pause);
-  const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });
+  const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause, left: (cases, me) => ballots.forget(cases, me) });
   const neighbor = createNeighbor(engine, link, ballots, options.alone ?? ((_name, work) => work()), randomBytes, language);
   engine.also(neighbor.work);
   return {
@@ -71,14 +73,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     money: createMoney(engine, link),
     practice: createPractice(engine, link, neighbor),
     places, router, locator,
-    town: {
-      trouble: engine.trouble,
-      startAgain() {
-        engine.startAgain();
-        void ballots.dropAll(); // of panels that no longer exist
-      },
-      words: connected,
-    },
+    town: { trouble: engine.trouble, startAgain: engine.startAgain, startingAgain: engine.startingAgain, words: connected },
     stop: engine.stop,
     saved: engine.saved,
   };
