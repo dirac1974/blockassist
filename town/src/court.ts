@@ -199,7 +199,7 @@ export function createCourt(host: CourtHost) {
 
   // --- Seats ---
 
-  /** The program's limits: two seats at once, four in 30 days that are not settled. */
+  /** The program's limits: seats at once, and in 30 days that are not settled. */
   function mayClaim(who: string): boolean {
     const mine = claims.filter((c) => c.who === who && c.at + 30 * DAY > host.time());
     return mine.length < rules.maxSeatsPer30Days && mine.filter((c) => c.busyUntil > host.time()).length < rules.maxOpenSeats;
