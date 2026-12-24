@@ -695,12 +695,14 @@ export function closeRideIx(
 
 // ---------------------------------------------------------------- jury
 
+// The first approver signs too. Nobody but the approver can ever name another one.
 export function juryInitializeConfigIx(
   ids: ProgramIds,
-  p: { authority: PublicKey; admin: PublicKey; operator: PublicKey },
+  p: { authority: PublicKey; admin: PublicKey; operator: PublicKey; approver: PublicKey },
 ): TransactionInstruction {
   return buildInstruction('jury', ids, 'initializeConfig', { admin: p.admin, operator: p.operator }, {
     authority: p.authority,
+    approver: p.approver,
     config: configPda(ids.jury),
     program: ids.jury,
     programData: programDataPda(ids.jury),
@@ -717,8 +719,18 @@ export function acceptOperatorIx(ids: ProgramIds, p: { newOperator: PublicKey })
   return buildInstruction('jury', ids, 'acceptOperator', {}, { newOperator: p.newOperator, config: configPda(ids.jury) });
 }
 
-// The lists. The operator starts a draft, adds both lists and posts it; nobody can change it after
-// that. epoch: JuryConfig.poolsPosted. payer: pays the rent of the lists (about 0.45 SOL for 1,000
+// Step 1 of a change of approver, by the current one; PublicKey.default cancels.
+export function proposeApproverIx(ids: ProgramIds, p: { approver: PublicKey; newApprover: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'proposeApprover', { newApprover: p.newApprover }, { approver: p.approver, config: configPda(ids.jury) });
+}
+
+// Step 2, signed by the proposed key. Refused for the operator and the admin.
+export function acceptApproverIx(ids: ProgramIds, p: { newApprover: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'acceptApprover', {}, { newApprover: p.newApprover, config: configPda(ids.jury) });
+}
+
+// The lists. The operator starts a draft, adds both lists and submits it; from then on it cannot
+// change. The approver signs its content, and it takes effect. epoch: JuryConfig.poolsPosted. payer: pays the rent of the lists (about 0.45 SOL for 1,000
 // people) and gets it back from close_pool.
 export function startPoolIx(ids: ProgramIds, p: { payer: PublicKey; operator: PublicKey; epoch: bigint }): TransactionInstruction {
   return buildInstruction('jury', ids, 'startPool', {}, {
@@ -729,6 +741,9 @@ export function startPoolIx(ids: ProgramIds, p: { payer: PublicKey; operator: Pu
   });
 }
 
+// The lists posted before those of `epoch`. There are none before the first.
+const previousPool = (ids: ProgramIds, epoch: bigint): PublicKey | null => (epoch === 0n ? null : poolPda(ids, epoch - 1n));
+
 // As many as fit into a transaction next to two signatures.
 export const POOL_KEYS_PER_IX = 20;
 
@@ -737,7 +752,13 @@ export function addToPoolIxs(
   ids: ProgramIds,
   p: { payer: PublicKey; operator: PublicKey; epoch: bigint; riders: readonly PublicKey[]; drivers: readonly PublicKey[] },
 ): TransactionInstruction[] {
-  const accounts = { payer: p.payer, operator: p.operator, config: configPda(ids.jury), pool: poolPda(ids, p.epoch) };
+  const accounts = {
+    payer: p.payer,
+    operator: p.operator,
+    config: configPda(ids.jury),
+    pool: poolPda(ids, p.epoch),
+    previous: previousPool(ids, p.epoch),
+  };
   const add = (list: 'riders' | 'drivers') => {
     const keys = [...p[list]].sort(compareKeys);
     if (keys.some((key, i) => i > 0 && key.equals(keys[i - 1]))) throw new Error(`${list}: somebody is listed twice`);
@@ -757,8 +778,24 @@ function compareKeys(a: PublicKey, b: PublicKey): number {
   return i < 0 ? 0 : x[i] - y[i];
 }
 
-export function postPoolIx(ids: ProgramIds, p: { operator: PublicKey; epoch: bigint }): TransactionInstruction {
-  return buildInstruction('jury', ids, 'postPool', {}, { operator: p.operator, config: configPda(ids.jury), pool: poolPda(ids, p.epoch) });
+// eligibility: SHA-256 of the published statement of who may be a reviewer.
+export function submitPoolIx(ids: ProgramIds, p: { operator: PublicKey; epoch: bigint; eligibility: Bytes32 }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'submitPool', { eligibility: assertBytes32(p.eligibility, 'eligibility') }, {
+    operator: p.operator,
+    config: configPda(ids.jury),
+    pool: poolPda(ids, p.epoch),
+    previous: previousPool(ids, p.epoch),
+  });
+}
+
+// content: from BlockAssistClient.reviewSubmittedPool, or SHA-256 of poolContentBytes.
+export function approvePoolIx(ids: ProgramIds, p: { approver: PublicKey; epoch: bigint; content: Bytes32 }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'approvePool', { content: assertBytes32(p.content, 'content') }, {
+    approver: p.approver,
+    config: configPda(ids.jury),
+    pool: poolPda(ids, p.epoch),
+    previous: previousPool(ids, p.epoch),
+  });
 }
 
 // draft: the operator throws it away. Otherwise anyone, oldest first, 30 days after the next lists

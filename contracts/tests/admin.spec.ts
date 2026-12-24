@@ -81,6 +81,10 @@ before(async () => {
     initOutcomes[`jury:approverIs:${name}`] = initIx(p.jury, 'jury', wallet.publicKey, mint, args)
       .rpc()
       .then(() => undefined);
+  // An approver who does not sign.
+  const unsigned = await initIx(p.jury, 'jury', wallet.publicKey, mint, [wallet.publicKey, ownOperator]).instruction();
+  for (const key of unsigned.keys) if (key.pubkey.equals(approver)) key.isSigner = false;
+  initOutcomes['jury:unsignedApprover'] = provider.sendAndConfirm(new anchor.web3.Transaction().add(unsigned)).then(() => undefined);
   // SEC-F-003 at init: admin == mediator.
   initOutcomes['dispute:adminIsMediator'] = initIx(p.dispute, 'dispute', wallet.publicKey, mint, [wallet.publicKey, wallet.publicKey])
     .rpc()
@@ -138,6 +142,9 @@ describe('admin model', () => {
     });
     it('jury: refused when the approver is also the operator or the admin', async () => {
       for (const role of ['operator', 'admin']) await expectError(initOutcomes[`jury:approverIs:${role}`], 'ApproverNotSeparate', 6025);
+    });
+    it('jury: refused without the signature of the first approver', async () => {
+      await expectError(initOutcomes['jury:unsignedApprover'], 'AccountNotSigner', 3010);
     });
     it('rides: refused with a mint that does not have 6 decimals', async () => {
       for (const decimals of [2, 9]) await expectError(initOutcomes[`rides:${decimals}decimals`], 'WrongDecimals', 6016);

@@ -197,17 +197,20 @@ describe('account decoders (hand-built Borsh buffers)', () => {
   });
 
   it('Pool: the lists follow the header', () => {
-    const [payer, a, b, c] = [key(), key(), key(), key()];
-    const encode = (postedAt: bigint) => {
-      const counts = Buffer.alloc(8);
-      counts.writeUInt32LE(2, 0);
-      counts.writeUInt32LE(1, 4);
-      const header = [disc('Pool'), u64(4n), payer.toBuffer(), counts, i64(postedAt), Buffer.from([251])];
+    const [payer, operator, a, b, c] = [key(), key(), key(), key(), key()];
+    const none = Buffer.alloc(32);
+    const encode = (signer: Buffer, eligibility: Buffer, content: Buffer, postedAt: bigint) => {
+      const counts = Buffer.alloc(16);
+      [2, 1, 1, 0].forEach((n, i) => counts.writeUInt32LE(n, 4 * i));
+      const header = [disc('Pool'), u64(4n), payer.toBuffer(), counts, signer, eligibility, content, i64(postedAt), Buffer.from([251])];
       return Buffer.concat([...header, ...[a, b, c].map((k) => k.toBuffer())]);
     };
-    const pool = { epoch: 4n, payer, postedAt: 900n, riders: [a, b], drivers: [c], bump: 251 };
-    expect(decodePool(encode(900n))).toEqual(pool);
-    expect(decodePool(encode(0n))).toEqual({ ...pool, postedAt: null });
+    const [eligibility, content] = [6, 7].map((n) => Buffer.from(fill(n)));
+    const hashes = { eligibility: Uint8Array.from(eligibility), content: Uint8Array.from(content) };
+    const pool = { epoch: 4n, payer, riders: [a, b], drivers: [c], keptRiders: 1, keptDrivers: 0, operator, ...hashes, postedAt: 900n, bump: 251 };
+    expect(decodePool(encode(operator.toBuffer(), eligibility, content, 900n))).toEqual(pool);
+    expect(decodePool(encode(operator.toBuffer(), eligibility, content, 0n))).toEqual({ ...pool, postedAt: null });
+    expect(decodePool(encode(none, none, none, 0n))).toEqual({ ...pool, operator: null, eligibility: null, content: null, postedAt: null });
   });
 
   it('Claims: free entries are left out', () => {
@@ -219,12 +222,17 @@ describe('account decoders (hand-built Borsh buffers)', () => {
   });
 
   it('JuryConfig', () => {
-    const [admin, operator, pendingOperator] = [key(), key(), key()];
-    const encode = (pending: Buffer) =>
-      Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), pending, u64(7n), u64(2n), Buffer.from([249])]);
-    const none = { admin, pendingAdmin: null, operator, pendingOperator: null, poolsPosted: 7n, oldestPool: 2n, bump: 249 };
-    expect(decodeJuryConfig(encode(Buffer.alloc(32)))).toEqual(none);
-    expect(decodeJuryConfig(encode(pendingOperator.toBuffer()))).toEqual({ ...none, pendingOperator });
+    const [admin, operator, approver, pendingOperator, pendingApprover] = [key(), key(), key(), key(), key()];
+    const empty = Buffer.alloc(32);
+    const encode = (newOperator: Buffer, newApprover: Buffer) => {
+      const roles = [admin.toBuffer(), empty, operator.toBuffer(), newOperator, approver.toBuffer(), newApprover];
+      return Buffer.concat([disc('JuryConfig'), ...roles, u64(7n), u64(2n), Buffer.from([249])]);
+    };
+    const roles = { admin, pendingAdmin: null, operator, pendingOperator: null, approver, pendingApprover: null };
+    const none = { ...roles, poolsPosted: 7n, oldestPool: 2n, bump: 249 };
+    expect(decodeJuryConfig(encode(empty, empty))).toEqual(none);
+    expect(decodeJuryConfig(encode(pendingOperator.toBuffer(), empty))).toEqual({ ...none, pendingOperator });
+    expect(decodeJuryConfig(encode(empty, pendingApprover.toBuffer()))).toEqual({ ...none, pendingApprover });
   });
 
   it('RidesConfig', () => {

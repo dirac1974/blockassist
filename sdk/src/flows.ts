@@ -35,9 +35,10 @@ import {
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
 import { DEFAULT_LISTING_DURATION_SECS, DRAW_COMPUTE_UNITS, MIN_BOND_USDC_BASE, QUORUM } from './constants.js';
-import { firstDrawBeacon, wasPublicBeforeBooking } from './draw.js';
+import { firstDrawBeacon, wasPublicBeforeBooking, type Sha256 } from './draw.js';
 import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
+import { reviewPool, type PoolReview } from './lists.js';
 import { casePda, collateralPda, escrowPda, escrowVault, listingPda, panelPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
 
 // Claimed a seat and did not get one: known once the panel is seated, or never can be.
@@ -375,6 +376,17 @@ export class BlockAssistClient {
       if (pool?.postedAt && wasPublicBeforeBooking(pool.postedAt, bookedAt)) return pool;
     }
     return null;
+  }
+
+  // For the approver: the lists the operator has submitted, who joined and who left. null if none wait.
+  async reviewSubmittedPool(sha256: Sha256): Promise<PoolReview | null> {
+    const config = await fetchJuryConfig(this.connection, this.ids, this.commitment);
+    if (!config) return null;
+    const { poolsPosted } = config;
+    const draft = await fetchPool(this.connection, this.ids, poolsPosted, this.commitment);
+    if (!draft?.content) return null;
+    const previous = poolsPosted === 0n ? null : await fetchPool(this.connection, this.ids, poolsPosted - 1n, this.commitment);
+    return reviewPool(sha256, draft, previous);
   }
 
   // Number of the drand beacon that decides the next draw for this ride. Fetch its signature from any
