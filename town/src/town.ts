@@ -6,9 +6,11 @@ import { createChance } from '../../app/src/adapters/sim/chance';
 import { carryOut, heard, plan } from '../../app/src/adapters/sim/people';
 import type { Script, Sim } from '../../app/src/adapters/sim/sim';
 import { hurry, legEnd, metersLeft } from '../../app/src/adapters/sim/travel';
+import { NOT_KEPT, isClosed, keepsWords } from '../../app/src/adapters/sim/forget';
 import { createRoads, minutesUntilPickup } from '../../app/src/adapters/sim/trips';
 import { answerWords, complaintWords } from '../../app/src/adapters/sim/words';
 import { freshPart, isRiding, stageOf, type Entry, type Leg, type Task, type World } from '../../app/src/adapters/sim/world';
+import { publicSpotNear } from '../../app/src/adapters/geo/areas';
 import { createPlaces } from '../../app/src/adapters/geo/places';
 import { createRouter } from '../../app/src/adapters/geo/router';
 import { termsHash } from '../../app/src/adapters/town/terms';
@@ -110,6 +112,25 @@ export async function openTown(input: TownInput) {
   let fresh: { items: Omit<NewsItem, 'n'>[]; changed: Set<string> } = { items: [], changed: new Set() };
   const waiters = new Set<() => void>();
   const say = (ride: string, told: Told): void => { fresh.items.push({ ...told, at: time(), ride } as Omit<NewsItem, 'n'>); };
+
+  /**
+   * What a driver's phone no longer needs of a rider is not told again, however far back it asks. The request goes as soon
+   * as it is answered: whoever said yes has saved it before. The items themselves stay, because "Skip ahead" counts them.
+   */
+  function forgetRider({ side, ride }: Entry): void {
+    if (side !== 'driver' || ride.state === 'searching') return;
+    const nothing: Words = { en: NOT_KEPT, es: NOT_KEPT };
+    const drop = <T extends Omit<NewsItem, 'n'>>(told: T): T => {
+      const item = told as unknown as Told & { ride: string; at: number };
+      if (item.ride !== ride.id) return told;
+      if (item.what === 'request') return { n: (told as Partial<NewsItem>).n, at: item.at, ride: ride.id, what: 'forgotten' } as unknown as T;
+      if (item.what === 'digits' && !isRiding(ride)) return { ...told, digits: '' };
+      if ((item.what === 'words' || item.what === 'problem') && item.words && !keepsWords(ride.problem?.kind, isClosed(ride))) return { ...told, words: nothing };
+      return told;
+    };
+    items.forEach((item, i) => { items[i] = drop(item); });
+    fresh.items = fresh.items.map(drop);
+  }
 
   function publish(): void {
     n += 1;
@@ -280,7 +301,9 @@ export async function openTown(input: TownInput) {
       desk.missed += 1;
       say(ride.id, { what: 'request_gone' });
     }
-    if (entry.side === 'driver' && ride.state === 'ended') desk.at = ride.dropoff.at; // the next request looks for them there
+    // The next request looks for them near there. Never at that very spot: its way to the pickup would show where the last rider got out.
+    if (entry.side === 'driver' && ride.state === 'ended') desk.at = publicSpotNear(ride.dropoff.at);
+    forgetRider(entry);
     if (ride.settlement && !before.settlement) {
       payOut(entry);
       if (before.state === 'panel') court.over(entry);

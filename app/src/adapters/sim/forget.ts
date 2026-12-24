@@ -1,4 +1,4 @@
-import type { LngLat, Person, Place, Problem, RouteInfo } from '@blockassist/core';
+import type { LngLat, Person, Place, Problem, Ride, RouteInfo } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../geo/areas';
 import { NO_NEEDS, isRiding, type Entry, type Part } from './world';
 
@@ -29,10 +29,12 @@ export const withoutWay = (route: RouteInfo, closed: boolean): RouteInfo => ({ .
 export const keepsWords = (kind: Problem['kind'] | undefined, closed: boolean): boolean => !closed || kind === 'lost_item';
 
 const OPEN = ['ended', 'agreeing', 'panel'];
+/** Nothing about the fare can be weighed any more, or not by anybody in the app. */
+export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state);
 
 export function forgetRider(entry: Entry): void {
   const { ride } = entry;
-  const closed = !OPEN.includes(ride.state);
+  const closed = isClosed(ride);
   const place = onlyArea(ride.pickup);
   const { problem } = ride;
   const words = problem?.statement.rider;

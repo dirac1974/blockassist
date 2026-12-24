@@ -69,6 +69,7 @@ export type Tell =
 export type Told =
   | { what: 'request'; request: Request }
   | { what: 'request_gone' }
+  | { what: 'forgotten' } // was a request. Once it is answered or over, what it said is not told again
   | { what: 'drives'; to: 'pickup' | 'dropoff'; drive: Drive }
   | { what: 'digits'; digits: string } // the rider reads them out to you, or the driver has typed them
   | { what: 'digits_checked'; right: boolean; triesLeft: number } // of what you typed as the driver
