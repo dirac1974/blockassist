@@ -22,9 +22,11 @@ export function TownNotice() {
     <View role="region" aria-label={t(`${trouble}.title`)} style={{ maxHeight: height * 0.45 }}>
       <ScrollView contentContainerStyle={{ padding: space.md }}>
         <Notice live kind="warn" title={t(`${trouble}.title`)}>
-          <Text variant="small">{t(`${trouble}.body`)}</Text>
-          {trouble === 'restarted' ? <Button label={t('restarted.begin')} onPress={() => townOf(services)?.startAgain()} /> : null}
-          <Button kind="quiet" label={t('switch.off')} loading={leaving} onPress={leave} />
+          <View style={{ gap: space.sm }}>
+            <Text variant="small">{t(`${trouble}.body`)}</Text>
+            {trouble === 'restarted' ? <Button label={t('restarted.begin')} onPress={() => townOf(services)?.startAgain()} /> : null}
+            <Button kind="quiet" label={t('switch.off')} loading={leaving} onPress={leave} />
+          </View>
         </Notice>
       </ScrollView>
     </View>
