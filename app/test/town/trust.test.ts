@@ -642,9 +642,11 @@ describe('"Begin again" after the town was started again', () => {
     lost = true;
     town.move(id, 'arrived', town.driver, { arrivedAt: 1_800_000_000 });
     await until(() => s.town.trouble() === 'restarted');
+    const said: unknown[] = [];
+    s.network.subscribe(() => { if (said.at(-1) !== s.town.trouble()) said.push(s.town.trouble()); });
     lost = false;
     await until(() => s.network.ride(id)!.state === 'in_trip', 4000);
-    expect(s.town.trouble()).toBeNull();
+    expect(said.filter((trouble) => trouble !== 'restarted')).toEqual([null]); // and does not say in between that it is gone
   });
 
   it('what two tabs know is put together only for one key in one town', () => {
