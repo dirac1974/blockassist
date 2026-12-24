@@ -172,6 +172,15 @@ export class JuryBench extends RideBench {
     await this.approvePool(epoch, this.content(epoch, riders, drivers));
   }
 
+  // As if it had never been written.
+  async removePool(epoch: number): Promise<void> {
+    if (await this.exists(this.pool(epoch))) this.remove(this.pool(epoch));
+  }
+
+  private remove(address: PublicKey): void {
+    this.context.setAccount(address, { lamports: 0, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false });
+  }
+
   async closePool(epoch: number, nextPool: number | null, signer = this.attacker, to = this.payer.publicKey): Promise<void> {
     const ix = await this.jury.methods
       .closePool()
@@ -275,10 +284,9 @@ export class JuryBench extends RideBench {
 
   // Everybody lives through one dispute per test: claims are wiped, as if a month had passed.
   async forgetClaims(): Promise<void> {
-    const gone = { lamports: 0, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false };
     for (const kp of this.people.values()) {
       const record = this.claims(kp.publicKey);
-      if (await this.exists(record)) this.context.setAccount(record, gone);
+      if (await this.exists(record)) this.remove(record);
     }
   }
 

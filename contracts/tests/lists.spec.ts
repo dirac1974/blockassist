@@ -17,20 +17,44 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
   const refused = (call: Promise<unknown>, name: string) => b.refusedByJury(call, name);
   // Posted by the bench one second less than 72 hours before BOOKED_AT, as pool 1.
   const LATEST_AT = BOOKED_AT - PUBLIC + 1;
-  // 24 riders and 20 drivers: two may join and two may leave each list.
+  const A_WEEK_LATER = LATEST_AT + 7 * DAY;
+  // 24 riders and 20 drivers, nobody in both: two may join and two may leave each list.
   let riders: PublicKey[];
   let drivers: PublicKey[];
   const discard = (epoch: number) => b.closePool(epoch, null, operator);
-  const read = async (epoch: number) => Buffer.from((await b.context.banksClient.getAccount(b.pool(epoch)))!.data);
+  const account = async (epoch: number) => (await b.context.banksClient.getAccount(b.pool(epoch)))!;
+  const read = async (epoch: number) => Buffer.from((await account(epoch)).data);
+  const saved = new Map<number, Awaited<ReturnType<typeof account>>>();
 
   before(async () => {
-    await b.start();
-    const { riders: count } = await b.jury.account.pool.fetch(b.pool(1));
+    await b.start({ riders: sortedPeople(24), drivers: sortedPeople(20) });
     const keys = (await read(1)).subarray(-32 * 44);
     const all = Array.from({ length: 44 }, (_, i) => new PublicKey(keys.subarray(32 * i, 32 * i + 32)));
-    [riders, drivers] = [all.slice(0, count), all.slice(count)];
-    expect([riders.length, drivers.length]).to.deep.equal([24, 20]);
+    [riders, drivers] = [all.slice(0, 24), all.slice(24)];
+    for (const epoch of [0, 1]) saved.set(epoch, await account(epoch));
   });
+
+  // Every test starts right after pool 1 was posted, with no draft, whatever the one before left behind.
+  beforeEach(async () => {
+    for (const [epoch, info] of saved) b.context.setAccount(b.pool(epoch), info);
+    for (const epoch of [2, 3]) await b.removePool(epoch);
+    b.writeJuryConfig();
+    await b.at(LATEST_AT);
+  });
+
+  // Lists that wait for the approver as pool 2, and what the approver signs for.
+  async function waiting(lists: Lists = [changed(riders, 2, 2), changed(drivers, 1, 2)]): Promise<{ lists: Lists; content: Buffer }> {
+    await b.draft(2, ...lists);
+    await b.submitPool(2);
+    return { lists, content: b.content(2, ...lists) };
+  }
+
+  async function posted(): Promise<{ lists: Lists; content: Buffer }> {
+    const next = await waiting();
+    await b.at(A_WEEK_LATER);
+    await b.approvePool(2, next.content);
+    return next;
+  }
 
   describe('writing', () => {
     it('only the operator writes, sorted, each key once, at least 20 in each list', async () => {
@@ -58,6 +82,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     });
 
     it('only the operator throws a draft away, also a submitted one; its rent goes back to the payer', async () => {
+      await waiting();
       for (const other of [attacker, approver, b.admin]) await refused(b.closePool(2, null, other), 'Unauthorized');
       const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(b.pool(2))];
       await discard(2);
@@ -83,7 +108,7 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
         [riders, changed(drivers, 3, 3)],
         [riders, changed(drivers, 0, 3)],
         // Nobody joins one list for the other's share.
-        [changed(riders, 0, 0), changed(drivers, 1, 3)],
+        [riders, changed(drivers, 1, 3)],
       ];
       for (const lists of tooFast) await submitted(lists, 'TooManyChanges');
     });
@@ -95,6 +120,23 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       ];
       await submitted(move(2));
       await submitted(move(3), 'TooManyChanges');
+    });
+
+    it('somebody may be in both lists, counts in each, and cannot be added to a list twice', async () => {
+      const [both] = drivers;
+      const withBoth = sorted([...riders, both]);
+      const { content } = await waiting([withBoth, drivers]);
+      await b.at(A_WEEK_LATER);
+      await b.approvePool(2, content);
+      // A move to the riders, who have this person already.
+      await b.startPool(3);
+      await refused(b.addToPool(3, 'riders', sorted([...withBoth, both])), 'InvalidList');
+      await discard(3);
+      // Leaving the drivers only.
+      await b.draft(3, withBoth, changed(drivers, 1, 1));
+      await b.submitPool(3);
+      const pool = await b.jury.account.pool.fetch(b.pool(3));
+      expect([pool.keptRiders, pool.keptDrivers]).to.deep.equal([25, 19]);
     });
 
     it('is measured against the latest posted lists, not against others the caller names', async () => {
@@ -110,29 +152,40 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       for (const previous of wrong) await refused(b.submitPool(2, operator, previous), 'WrongPreviousPool');
       await b.submitPool(2);
       const content = b.content(2, riders, drivers);
-      await b.at(LATEST_AT + 7 * DAY - 1);
+      await b.at(A_WEEK_LATER);
       for (const previous of wrong) await refused(b.approvePool(2, content, approver, previous), 'WrongPreviousPool');
-      await discard(2);
+      await b.approvePool(2, content);
+    });
+
+    it('several drafts do not add up: each is compared with the posted lists, and waits its own week', async () => {
+      const { lists } = await posted();
+      const once = changed(lists[0], 2, 2);
+      await b.draft(3, once, lists[1]);
+      await b.submitPool(3);
+      await refused(b.approvePool(3, b.content(3, once, lists[1])), 'TooEarly');
+      await discard(3);
+      // Another tenth on top of the draft that was thrown away.
+      await b.draft(3, changed(once, 2, 2), lists[1]);
+      await refused(b.submitPool(3), 'TooManyChanges');
     });
   });
 
   describe('the second signature', () => {
-    let next: Lists;
-    let content: Buffer;
-
     it('nobody but the approver can approve, and only what the operator has submitted', async () => {
-      next = [changed(riders, 2, 2), changed(drivers, 1, 2)];
-      content = b.content(2, ...next);
-      await b.at(LATEST_AT + 7 * DAY - 1);
-      await b.draft(2, ...next);
+      const lists: Lists = [riders, drivers];
+      const content = b.content(2, ...lists);
+      await b.at(A_WEEK_LATER);
+      await b.draft(2, ...lists);
       for (const early of [content, Buffer.alloc(32)]) await refused(b.approvePool(2, early), 'WrongContent');
       await b.submitPool(2);
       const pool = await b.jury.account.pool.fetch(b.pool(2));
       expect(pool.postedAt.toNumber(), 'submitting posts nothing').to.equal(0);
       for (const other of [operator, b.admin, attacker]) await refused(b.approvePool(2, content, other), 'Unauthorized');
+      await b.approvePool(2, content);
     });
 
     it('nothing changes between submitting and approving', async () => {
+      await waiting();
       const before = await read(2);
       await refused(b.addToPool(2, 'drivers', keysOf(sortedPeople(1))), 'PoolSubmitted');
       await refused(b.submitPool(2), 'PoolSubmitted');
@@ -140,59 +193,59 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
     });
 
     it('an approval fits one content only: number, lists, their split and the eligibility statement', async () => {
-      const [newRiders, newDrivers] = next;
+      const { lists, content } = await waiting();
+      const [newRiders, newDrivers] = lists;
+      await b.at(A_WEEK_LATER);
       const others = [
-        b.content(1, ...next),
+        b.content(1, ...lists),
         b.content(2, riders, drivers),
         b.content(2, newRiders.slice(0, -1), [newRiders[newRiders.length - 1], ...newDrivers]),
         b.content(2, newRiders, newDrivers, Buffer.alloc(32)),
         Buffer.alloc(32),
       ];
       for (const other of others) await refused(b.approvePool(2, other), 'WrongContent');
+      await b.approvePool(2, content);
     });
 
     it('an approval signed for one draft is useless for the next one', async () => {
-      await b.at(LATEST_AT + 7 * DAY);
+      const { lists, content } = await waiting();
       await discard(2);
-      const other: Lists = [next[0], changed(drivers, 1, 2)];
-      await b.draft(2, ...other);
-      await b.submitPool(2);
+      await waiting([lists[0], changed(drivers, 1, 2)]);
+      await b.at(A_WEEK_LATER);
       await refused(b.approvePool(2, content), 'WrongContent');
-      await discard(2);
-      await b.draft(2, ...next);
-      await b.submitPool(2);
     });
 
     it('an operator who was replaced gets nothing through, even with the approver', async () => {
-      const successor = Keypair.generate();
-      try {
-        b.writeJuryConfig(2, 0, { operator: successor.publicKey });
-        await refused(b.approvePool(2, content), 'Unauthorized');
-      } finally {
-        b.writeJuryConfig();
-      }
+      const { content } = await waiting();
+      await b.at(A_WEEK_LATER);
+      b.writeJuryConfig(2, 0, { operator: Keypair.generate().publicKey });
+      await refused(b.approvePool(2, content), 'Unauthorized');
     });
 
     it('takes effect when the approver signs, a week after the last posting at the earliest', async () => {
       // Submitted before the week was over; that alone does not help.
-      await b.at(LATEST_AT + 7 * DAY - 1);
+      const { lists, content } = await waiting();
+      await b.at(A_WEEK_LATER - 1);
       await refused(b.approvePool(2, content), 'TooEarly');
-      await b.at(LATEST_AT + 7 * DAY + 5);
+      await b.at(A_WEEK_LATER);
       await b.approvePool(2, content);
       const pool = await b.jury.account.pool.fetch(b.pool(2));
-      expect([pool.epoch, pool.postedAt].map(Number)).to.deep.equal([2, LATEST_AT + 7 * DAY + 5]);
+      expect([pool.epoch, pool.postedAt].map(Number)).to.deep.equal([2, A_WEEK_LATER]);
       expect([pool.riders, pool.drivers, pool.keptRiders, pool.keptDrivers]).to.deep.equal([24, 21, 22, 19]);
       expect(String(pool.operator)).to.equal(String(operator.publicKey));
       expect([pool.eligibility, pool.content].map((h: number[]) => Buffer.from(h).toString('hex'))).to.deep.equal(
         [ELIGIBILITY, content].map((h) => h.toString('hex')),
       );
-      const stored = Buffer.concat([...next[0], ...next[1]].map((key) => key.toBuffer()));
+      const stored = Buffer.concat([...lists[0], ...lists[1]].map((key) => key.toBuffer()));
       expect((await read(2)).subarray(-stored.length).equals(stored)).to.equal(true);
       const config = await b.jury.account.juryConfig.fetch(b.configAddress());
       expect(config.poolsPosted.toNumber()).to.equal(3);
     });
+  });
 
+  describe('once posted', () => {
     it('nothing changes after posting, not even with both signatures', async () => {
+      const { content } = await posted();
       const before = await read(2);
       await refused(b.addToPool(2, 'drivers', keysOf(sortedPeople(1))), 'PoolSubmitted');
       await refused(b.submitPool(2), 'PoolSubmitted');
@@ -201,23 +254,8 @@ describe('two signatures and slow changes for the lists of reviewers', () => {
       expect((await read(2)).equals(before)).to.equal(true);
     });
 
-    it('several drafts do not add up: each is compared with the posted lists, and waits its own week', async () => {
-      const [now] = next;
-      const once = changed(now, 2, 2);
-      await b.draft(3, once, next[1]);
-      await b.submitPool(3);
-      await refused(b.approvePool(3, b.content(3, once, next[1])), 'TooEarly');
-      await discard(3);
-      // Another tenth on top of the draft that was thrown away.
-      await b.draft(3, changed(once, 2, 2), next[1]);
-      await refused(b.submitPool(3), 'TooManyChanges');
-      await discard(3);
-    });
-  });
-
-  // In a suite of its own: mocha runs a suite's tests before the suites inside it.
-  describe('closing', () => {
     it('old lists stay for 30 days after the next ones took over, then close in order, rent to the payer', async () => {
+      await posted();
       const tookOver = LATEST_AT + PUBLIC;
       await b.at(tookOver + 30 * DAY - 1);
       await refused(b.closePool(0, 1), 'TooEarly');
