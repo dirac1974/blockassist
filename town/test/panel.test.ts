@@ -181,14 +181,15 @@ describe('neighbors decide', () => {
   it('while the number is on its way only this draw waits: another ride goes on, and then the draw is made', async () => {
     const drand = held();
     const { id } = await atPanel({}, { beacons: drand.beacons });
-    const skipping = skip(id);
+    const { n, clock } = await phone.town.news({ after: 0, wait: false });
+    const skipping = phone.town.skip({ ride: id, tapped: { after: n, at: clock.now } });
     const other = await quickly(phone.takeRide());
     expect((await phone.ride(other)).state).toBe('ended');
     await quickly(phone.act(other, { call: 'confirm' }));
     await quickly(phone.town.addDollars({ cents: 100 }));
     expect([(await phone.ride(id)).state, await panel(id), await phone.said('no_draw')]).toEqual(['panel', null, []]);
     drand.answer(true);
-    await skipping;
+    expect(await skipping).toEqual({ skipped: 'done' }); // what others do in the meantime does not make the tap too late
     expect(await panel(id)).not.toBeNull();
   });
 

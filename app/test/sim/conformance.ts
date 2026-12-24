@@ -23,6 +23,7 @@ export interface Harness {
 }
 
 const NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
+const UNDER_WAY: unknown = expect.stringMatching(/^(searching|on_the_way)$/); // where time goes on by itself, a driver may say yes at once
 
 /** `notYet`: promises these adapters cannot keep so far, by the name of the test, each with its reason. */
 export function describeServices(name: string, start: () => Promise<Harness>, notYet: Readonly<Record<string, string>> = {}): void {
@@ -44,10 +45,11 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
     const reach = (x: Harness, id: string, state: RideState) => x.until(() => x.services.network.ride(id)?.state === state);
     const rideTo = async (x: Harness, state: RideState): Promise<Ride> => {
       const { id } = await book(x);
-      for (const step of ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended'] as const) {
-        await reach(x, id, step);
-        if (step === state) break;
+      const steps: RideState[] = ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended'];
+      for (let i = 0; i < steps.indexOf(state); i += 1) { // time may have gone past a step already
+        await x.until(() => steps.indexOf(x.services.network.ride(id)!.state) >= i);
       }
+      await reach(x, id, state);
       return x.services.network.ride(id)!;
     };
 
@@ -58,7 +60,7 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       expect(route.points.length).toBeGreaterThanOrEqual(2);
       expect(pickupMinutes).toBeGreaterThan(0);
       const ride = await x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: quote.id, pickupMinutes });
-      expect(ride).toMatchObject({ state: 'searching', quote, needs: NEEDS, settlement: null });
+      expect(ride).toMatchObject({ state: UNDER_WAY, quote, needs: NEEDS, settlement: null });
       expect(x.services.network.ride(ride.id)).toEqual(ride);
     });
 
@@ -76,7 +78,7 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       const off = network.subscribe(() => { const r = network.myRides('rider')[0]; if (r) seen.add(r.state); });
       const { id, quote } = await rideTo(x, 'ended');
       const paid = await network.act(id, { type: 'all_good', by: 'rider' });
-      expect([...seen]).toEqual(['searching', 'on_the_way', 'arrived', 'in_trip', 'ended', 'settled']);
+      expect([...seen].filter((state) => state !== 'searching')).toEqual(['on_the_way', 'arrived', 'in_trip', 'ended', 'settled']);
       expect(paid.settlement).toMatchObject({ how: 'all_good', refundCents: 0, driverCents: quote.totalCents });
       off();
       seen.clear();
@@ -155,7 +157,7 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       const { id } = await rideTo(x, 'on_the_way');
       const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
       expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { panel: null } });
-      expect((await book(x)).state).toBe('searching'); // and it does not keep the person from riding
+      expect((await book(x)).state).toEqual(UNDER_WAY); // and it does not keep the person from riding
     });
 
     promise('does not say who asked for safety help', async () => {
@@ -181,7 +183,7 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       expect(network.ride(id)).toMatchObject({ state: 'safety_hold', settlement: null, stateDeadlineAt: null });
       expect(network.driverPosition(id)).toBeNull();
       expect(network.activeRide('rider')).toBeNull();
-      expect((await book(x)).state).toBe('searching');
+      expect((await book(x)).state).toEqual(UNDER_WAY);
     });
 
     promise('shows an ordinary trip while the person who reported is still in the car', async () => {

@@ -11,7 +11,8 @@ export interface Intent {
   stateBefore: string; // the ride's state when it was decided. In another one the decision no longer holds
   message: Base64 | null; // as signed; null if a new signature is needed
   signature: Base64 | null;
-  sentAt: EpochMs; // on the clock on the wall
+  decidedAt: EpochMs; // by the person. Both times are on the clock on the wall
+  sentAt: EpochMs; // the last time something new was signed for it; until then the time of the decision
   refused?: true; // so says the town. It is not sent again, but only the chain can tell that it has not happened
 }
 /** `RideCall` without the bytes that are worked out again from the terms, and the booking. */
@@ -101,6 +102,8 @@ export interface SavedQuote {
 export interface Part {
   me: Profile | null;
   town: Pick<Town, 'number' | 'genesis' | 'mint' | 'payer' | 'screenOffset' | 'neighborsCanDecide'> | null;
+  /** The person wants to begin again in a new town. Nothing is forgotten before another town has really answered. */
+  leaving: boolean;
   time: number; // the last chain time that was shown, in milliseconds
   after: number; // the last news that was taken in
   entries: Entry[];
@@ -131,7 +134,7 @@ export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settle
 export const NOTHING_DRAWN = (): Drawn => ({ panels: [], numbers: {}, noDraw: null });
 
 export const freshPart = (): Part => ({
-  me: null, town: null, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0,
+  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0,
 });
 export const freshWorld = (stamp: Stamp): World => ({ version: 1, stamp, accounts: [], signedIn: null, code: null, ...freshPart() });
 
@@ -167,15 +170,17 @@ export function bringBack(world: World, account: Omit<SavedAccount, 'part' | 'ne
 
 /**
  * Two tabs know the same person. The newer state wins, but no ride, no case and no decision under way that only the other
- * one knows of may get lost.
+ * one knows of may get lost. That is only so for the same key in the same town: what belonged to a town that is gone stays gone.
  */
 export function merged(newer: World, older: World): World {
-  if (newer.stamp.life !== older.stamp.life || newer.signedIn !== older.signedIn) return newer;
+  const keyOf = (world: World) => world.accounts.find((a) => a.id === world.signedIn)?.address;
+  if (newer.stamp.life !== older.stamp.life || newer.signedIn !== older.signedIn || keyOf(newer) !== keyOf(older)) return newer;
+  if (newer.town && older.town && newer.town.number !== older.town.number) return newer;
   const missing = <T extends { id: string }>(from: T[], into: T[]): T[] => from.filter((x) => !into.some((n) => n.id === x.id));
   const entries = missing(older.entries, newer.entries);
   const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null);
   if (entries.length + cases.length === 0) return newer;
-  return { ...newer, entries: [...newer.entries, ...entries], cases: [...newer.cases, ...cases] };
+  return { ...newer, town: newer.town ?? older.town, entries: [...newer.entries, ...entries], cases: [...newer.cases, ...cases] };
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });

@@ -1,8 +1,9 @@
 import { RideError } from '../../ports';
 import { readSaved, type KeyValueStorage } from '../sim/storage';
 import { equalBytes, fromBase64, toBase64, type Address } from './chain/bytes';
-import { VOTES } from './chain/jury';
-import type { Ballot } from './world';
+import { VOTES, panelAddress } from './chain/jury';
+import { panelsOf } from './panels';
+import type { Ballot, Case } from './world';
 
 // A sealed vote can only be opened with the salt it was made with. So vote and salt are on this phone, under a key of
 // their own, before anything of them is sent, and what is there is what every tab seals and opens. They go nowhere else.
@@ -26,9 +27,9 @@ export function createBallots(storage: KeyValueStorage, prefix: string, pause: (
       return kept;
     },
     drop: (panel: Address, me: Address): Promise<void> => storage.removeItem(keyOf(panel, me)).catch(() => {}),
-    async dropAll(): Promise<void> {
-      const keys = await storage.getAllKeys().catch(() => []);
-      await Promise.all(keys.filter((k) => k.startsWith(prefix)).map((k) => storage.removeItem(k).catch(() => {})));
+    /** The panels of these cases no longer exist: a new town has taken the place of theirs. */
+    forget(cases: readonly Case[], me: Address): void {
+      for (const panel of cases.flatMap(panelsOf)) void this.drop(panelAddress(panel), me);
     },
   };
 }

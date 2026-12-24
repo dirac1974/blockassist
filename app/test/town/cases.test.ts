@@ -19,18 +19,25 @@ const file: CaseFile = {
 
 describe('a case', () => {
   const stranger = addressOf(new Uint8Array(32).fill(9));
+  const drawn = decodePanel(account('seated', 1)).invited[0]!;
   const one: Case = {
-    id, round: 0, file, account: toBase64(account('seated', 0).data), ballot: null, left: false, ...NOTHING_DRAWN(),
+    id, round: 0, file, account: toBase64(account('seated', 0).data), ballot: null, left: false, ...NOTHING_DRAWN(), panels: [toBase64(account('seated', 1).data)],
     announced: { ...NOTHING_ANNOUNCED, disputed: { by: 'rider', askedCents: 500, at: 0 } },
   };
 
   it('is about a ride of two others on this chain, and the amount that was really asked for', () => {
-    checkCase(one, ride.mint, stranger);
-    expect(() => checkCase({ ...one, id: stranger }, ride.mint, stranger)).toThrow(NotGenuine); // a ride shown under another address
-    expect(() => checkCase(one, stranger, stranger)).toThrow(NotGenuine); // other dollars
+    checkCase(one, ride.mint, drawn);
+    expect(() => checkCase({ ...one, id: stranger }, ride.mint, drawn)).toThrow(NotGenuine); // a ride shown under another address
+    expect(() => checkCase(one, stranger, drawn)).toThrow(NotGenuine); // other dollars
     expect(() => checkCase(one, ride.mint, ride.rider)).toThrow(NotGenuine);
     expect(() => checkCase(one, ride.mint, ride.driver)).toThrow(NotGenuine);
-    expect(() => checkCase({ ...one, file: { ...file, askedCents: 501 } }, ride.mint, stranger)).toThrow(NotGenuine);
+    expect(() => checkCase({ ...one, file: { ...file, askedCents: 501 } }, ride.mint, drawn)).toThrow(NotGenuine);
+  });
+
+  it('is shown only to somebody who was drawn; before anything is asked, that is not known yet', () => {
+    expect(() => checkCase(one, ride.mint, stranger)).toThrow(NotGenuine);
+    expect(() => checkCase({ ...one, panels: [] }, ride.mint, drawn)).toThrow(NotGenuine);
+    checkCase({ ...one, file: null, panels: [] }, ride.mint, stranger);
   });
 
   it('has nothing in it that the page cannot show', () => {

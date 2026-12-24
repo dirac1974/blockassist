@@ -16,6 +16,30 @@
 **Issues / Blockers**: The share window and the clipboard were stand-ins in the journeys. Neither was tried on a real phone, and the square code was not photographed with one. Not checked by a native Spanish speaker. Tests of neighbors on the real programs fail in CI at times, on the base branch too.
 **Grok Feedback / Questions**: For the owner: the address, once there is one.
 
+## 2026-12-24 — RIDE-009
+
+**Commit SHA**: dc93839
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: Milestones 3 and 4 of `docs/rides/TOWN.md`, on one computer with test dollars. A problem the two do not settle goes to neighbors: the real `jury` program draws ten, gives out up to five seats, takes sealed votes, opens them, and the middle answer divides the fare; a second draw and the 7-day rule follow if they cannot decide. The person can be a neighbor: one tap to answer, the phone does the rest. The app repeats every draw itself and signs nothing if other people sit there. The vote and its salt stay on the phone until the program lets votes be opened. The pages say that this draw could have been looked up in advance and that we play the neighbors.
+**Test Results**: App: 818 tests, and 48 more against the running town. Town: 145. Journeys: 47 of 47 with the town, with each of four dice, and 46 of 46 in plain practice. 54 rules of the app's neighbor code were removed one at a time: 52 removals make a test fail; the other two have something behind them, and the pull request names them. One live test failed once in the last runs: it waited 15 seconds for an answer that a quiet town holds for 20. The test was changed, not the app.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock and the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-008, after the second check
+
+**Commit SHA**: e34ebbe
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: A second check at f6a77af found that the fixes below hold, and five more faults. All are fixed. (1) High: with two tabs, "Begin again" after the town was started again brought the old town's ride back, and nothing could be booked. (2) Medium: "Begin again" forgot everything at once; if the old town answered after all, a second fare could be paid. Nothing is forgotten now before a town with another number has answered. (3) Medium: a tap on "Skip ahead" could pass over the ten minutes at the pickup, so that the driver left. The tap now names what the page showed, the town refuses if that is over, and it waits for the rider's phone to read out the digits. (4) Low: a clock set back blocked bookings, and an old decision was still sent. After three minutes nothing more is signed or sent for a decision. (5) Low: missing money was not noticed with more than 9 rides under way, and empty answers gave a raw error or the wrong notice.
+**Test Results**: App: 773 tests, and 24 more against the running town. Town: 89. Journeys: 38 of 38 with the town in both CI runs, 46 of 46 in plain practice. CI green on push and pull request at e34ebbe. 87 rules of the app were removed one at a time (on aa535a4): 81 removals make a test fail; the other six have something behind them that catches the same, and the pull request names them. Several CI runs before e34ebbe failed: two tests asked the fake town by a wrong number, three waited for a step that the ride had already passed, and one was the fault in (3).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A clock on the wall that is set forward by more than three minutes while a booking is under way ends the wait for it early; the booking is still looked for on the chain. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-008, after review
 
 **Commit SHA**: f6a77af

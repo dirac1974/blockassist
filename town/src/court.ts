@@ -48,7 +48,7 @@ interface Round {
   openBy: number;
   tasks: Due[];
 }
-interface Due { at: number; run: () => void | Promise<void> }
+interface Due { at: number; run: () => void | Promise<void>; ends?: string }
 interface Claim { who: string; ride: string; key: string; round: number; at: number; busyUntil: number }
 
 export interface CourtHost {
@@ -331,12 +331,13 @@ export function createCourt(host: CourtHost) {
       if (!panel) return [];
       const at = panel.phaseEndsAt;
       const r = current(entry);
+      const ends = entry.ride.id;
       if (panel.phase === 'failed') return [{ at, run: () => host.tick(entry) }];
       if (!r && tries.has(entry.ride.id) && numbers.isAsking(Number(beaconOf(entry)))) return [];
       if (!r) return [{ at, run: () => (isParty(entry) || panel.round > 0 ? drawOrGiveUp(entry) : giveUp(entry, 'too_late')) }];
       const tasks = r.tasks.map((t) => ({ at: t.at, run: () => { r.tasks = r.tasks.filter((x) => x !== t); return t.run(); } }));
-      if (panel.phase === 'seating') return [...tasks, { at, run: () => giveSeats(entry, r) }];
-      return [...tasks, r.opening ? { at: r.openBy, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, run: () => openUp(entry, r) }];
+      if (panel.phase === 'seating') return [...tasks, { at, ends, run: () => giveSeats(entry, r) }];
+      return [...tasks, r.opening ? { at: r.openBy, ends, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, ends, run: () => openUp(entry, r) }];
     },
     over: (entry: Entry): void => release(entry, () => true),
     forget: (id: string): void => { rounds.delete(id); tries.delete(id); },

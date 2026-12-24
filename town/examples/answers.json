@@ -162,9 +162,15 @@
  "skip": {
   "ask": {
    "town": 42,
-   "ride": "DFy8dmTFwRaY9EKk9JkE8FCwhQKbkhfz6xBoxFtKbmwY"
+   "ride": "DFy8dmTFwRaY9EKk9JkE8FCwhQKbkhfz6xBoxFtKbmwY",
+   "tapped": {
+    "after": 0,
+    "at": 0
+   }
   },
-  "answer": null
+  "answer": {
+   "skipped": "done"
+  }
  },
  "history": {
   "ask": {

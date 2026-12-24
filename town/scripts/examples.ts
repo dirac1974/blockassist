@@ -24,7 +24,8 @@ await record('tell', { id: 'example', ride: id, tell: { what: 'problem', kind: '
 await record('send', await phone.sign([rideCall(me, id, { call: 'open_dispute', cents: 300 })]));
 await phone.pass(17);
 await record('accounts', { keys: [id, dollarsAddress(info.mint, id), dollarsAddress(info.mint, me), 'So11111111111111111111111111111111111111112'] });
-await record('skip', { ride: id });
+const { n: after, clock: { now: at } } = await town.news({ after: 0, wait: false });
+await record('skip', { ride: id, tapped: { after, at } });
 await record('history', { ride: id });
 await record('findCase', {});
 await record('online', { on: true, at: HERE.at });

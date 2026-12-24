@@ -10,20 +10,20 @@ import { forgetOld, forgetsAt } from '../sim/codes';
 import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
-import { checkCase, checkFile, myPanel } from './cases';
+import { checkCase, checkFile } from './cases';
 import { isDone, messageFor, messageOf, refusal } from './calls';
 import { NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
 import { fromBase64, toBase64, type Address } from './chain/bytes';
 import { JURY_CONFIG, decodePanel, decodePool, decodePoolsPosted, panelAddress, poolAddress, type ChainPanel } from './chain/jury';
 import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
-import { checkClock, checkHello, checkNews, checkRequest, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
+import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { linesOf } from './lines';
 import { WrongDraw, checkLater, checkPanel, decided, panelsOf, repeatDraw, type Lists } from './panels';
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshPart, freshWorld, merged, otherKey, type Case, type Entry, type Part, type SavedCall, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshPart, freshWorld, merged, otherKey, type Case, type Entry, type Intent, type Part, type SavedCall, type World } from './world';
 
 /** Apart from everything of practice mode, which erases only what begins with "blockassist." */
 export const TOWN_KEY = 'blockassist-town.world';
@@ -46,6 +46,7 @@ export interface EngineInput {
   watch?: WatchStorage;
   forget?: () => void; // drop what only this tab keeps
   pause?: (ms: number) => Promise<void>;
+  left?: (cases: readonly Case[], me: Address) => void; // a new town has answered, and these belong to the old one
 }
 
 export type TownEngine = Awaited<ReturnType<typeof openTownEngine>>;
@@ -137,7 +138,7 @@ export async function openTownEngine(input: EngineInput) {
     const other = read.world;
     if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
-    const left = other.signedIn !== world.signedIn || other.stamp.life !== world.stamp.life;
+    const left = other.signedIn !== world.signedIn || other.stamp.life !== world.stamp.life || (world.town !== null && other.town !== null && other.town.number !== world.town.number);
     world = merged(other, world);
     tellAll();
     if (left) {
@@ -180,6 +181,31 @@ export async function openTownEngine(input: EngineInput) {
     return now && [now.account, now.panels, entry?.heldCents];
   })]);
 
+  /**
+   * The accounts of all rides as if they were read at one moment. If that takes more than one question, this person's
+   * money is asked for each time and must not have moved in between. What belongs to one ride stays together.
+   */
+  async function readAtOnce(town: number, money: Address, rides: readonly Address[][]): Promise<{ clock: Clock; accounts: Map<Address, RawAccount | null> }> {
+    const questions: Address[][] = [[money]];
+    for (const keys of rides) {
+      if (questions.at(-1)!.length + keys.length > AT_A_TIME) questions.push([money]);
+      questions.at(-1)!.push(...keys);
+    }
+    const found = new Map<Address, RawAccount | null>();
+    let clock: Clock;
+    let before: string | null = null;
+    for (const keys of questions) {
+      const answer = await link.ask('accounts', { town, keys });
+      if (answer.accounts?.length !== keys.length) throw new NotGenuine('Not one answer for each account');
+      const now = JSON.stringify(answer.accounts[0]);
+      if (before !== null && now !== before) throw new NotGenuine('The money has moved in between');
+      before = now;
+      answer.accounts.forEach((account, i) => found.set(keys[i]!, raw(account)));
+      clock = answer.clock;
+    }
+    return { clock: clock!, accounts: found };
+  }
+
   async function readAll(also: readonly string[], since = new Map<string, number>()): Promise<void> {
     const { town } = world;
     if (!town) return;
@@ -193,58 +219,40 @@ export async function openTownEngine(input: EngineInput) {
       const panels = disputedAt === null ? [] : ([0, 1] as const).map((round) => panelAddress({ ride: thing.id, disputedAt, round }));
       return [thing.id, ...(isCase(thing) ? [] : [dollarsAddress(town.mint, thing.id)]), ...panels];
     };
-    const questions: Thing[][] = [[]];
-    let size = 1;
+    const before = standing(things);
+    const { clock: then, accounts } = await readAtOnce(town.number, dollars, things.map(keysOf));
+    const at = (key: Address): RawAccount | null => accounts.get(key) ?? null;
+    const money = at(dollars);
+    const freeCents = money ? decodeDollars(money, town.mint, me) : 0;
+    const read: Read[] = [];
+    let whole = true; // every ride can be taken in
     for (const thing of things) {
-      const more = keysOf(thing).length;
-      if (size + more > AT_A_TIME) {
-        questions.push([]);
-        size = 1;
+      const found = isCase(thing) ? readCase(thing, at(thing.id)) : readRide(thing, at(thing.id), at(dollarsAddress(town.mint, thing.id)), town.mint);
+      if (!found) continue;
+      const { disputedAt } = found.chain;
+      if (disputedAt !== null && keysOf(thing).length < (isCase(thing) ? 3 : 4)) { // reported since the last time: now its panels too, all at one moment
+        since.set(thing.id, disputedAt);
+        return readAll(also, since);
       }
-      questions.at(-1)!.push(thing);
-      size += more;
+      const panels = disputedAt === null ? [] : await provedPanels(thing, found.chain, ([0, 1] as const).map((round) => at(panelAddress({ ride: thing.id, disputedAt, round }))));
+      if (panels) read.push({ ...found, panels });
+      else whole = false;
     }
-    for (const some of questions) {
-      const before = standing(some);
-      const keys = [dollars, ...some.flatMap(keysOf)];
-      const answer = await link.ask('accounts', { town: town.number, keys });
-      if (answer.accounts?.length !== keys.length) throw new NotGenuine('Not one answer for each account');
-      const accounts = new Map(answer.accounts.map((account, i) => [keys[i]!, raw(account)]));
-      const at = (key: Address): RawAccount | null => accounts.get(key) ?? null;
-      const mineNow = at(dollars);
-      const freeCents = mineNow ? decodeDollars(mineNow, town.mint, me) : 0;
-      const read: Read[] = [];
-      let whole = questions.length === 1; // the money and every ride at one moment
-      for (const thing of some) {
-        const found = isCase(thing) ? readCase(thing, at(thing.id)) : readRide(thing, at(thing.id), at(dollarsAddress(town.mint, thing.id)), town.mint);
-        if (!found) continue;
-        const { disputedAt } = found.chain;
-        if (disputedAt !== null && keysOf(thing).length < (isCase(thing) ? 3 : 4)) { // reported since the last time: now its panels too, all at one moment
-          since.set(thing.id, disputedAt);
-          return readAll(also, since);
-        }
-        const panels = disputedAt === null ? [] : await provedPanels(thing, found.chain, ([0, 1] as const).map((round) => at(panelAddress({ ride: thing.id, disputedAt, round }))));
-        if (panels) read.push({ ...found, panels });
-        else whole = false;
+    const announced = new Map<string, Entry['announced']>();
+    for (const { thing, chain, bytes, panels } of read) {
+      const unexplained = (chain.disputedAt !== null || isOver(chain)) && (bytes !== thing.account || (isOver(chain) && !thing.announced.settled));
+      const said = unexplained ? announcedIn(await link.ask('history', { town: town.number, ride: thing.id }), thing.id, chain) : thing.announced;
+      if (unexplained) announced.set(thing.id, said);
+      checkDecision(chain, said, panels);
+      if (isCase(thing)) {
+        checkCase({ ...thing, account: bytes, announced: said, panels }, town.mint, me);
       }
-      const announced = new Map<string, Entry['announced']>();
-      for (const { thing, chain, bytes, panels } of read) {
-        const unexplained = (chain.disputedAt !== null || isOver(chain)) && (bytes !== thing.account || (isOver(chain) && !thing.announced.settled));
-        const said = unexplained ? announcedIn(await link.ask('history', { town: town.number, ride: thing.id }), thing.id, chain) : thing.announced;
-        if (unexplained) announced.set(thing.id, said);
-        checkDecision(chain, said, panels);
-        if (isCase(thing)) {
-          const now = { ...thing, account: bytes, announced: said, panels };
-          checkCase(now, town.mint, me);
-          if (thing.file && !myPanel(now)?.invited.includes(me)) throw new NotGenuine('Asked without having been drawn');
-        }
-      }
-      if (stopped || mine !== turn) return;
-      if (standing(some) !== before) return readAll(also, since);
-      if (whole && freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
-      setClock(answer.clock);
-      take(read, announced, freeCents, whole);
     }
+    if (stopped || mine !== turn) return;
+    if (standing(things) !== before) return readAll(also, since);
+    if (freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
+    setClock(then);
+    take(read, announced, freeCents, whole);
   }
 
   function readCase(thing: Case, account: RawAccount | null): Omit<Read, 'panels'> | null {
@@ -331,7 +339,7 @@ export async function openTownEngine(input: EngineInput) {
     return linesOf({ ...world, entries }).free - owed;
   }
 
-  /** `whole`: the money and every ride were read at one moment, so that what cannot be explained by rides came from the town. */
+  /** `whole`: every ride was taken in, so that what cannot be explained by rides came from the town. */
   function take(read: readonly Read[], announced: ReadonlyMap<string, Entry['announced']>, freeCents: number, whole: boolean): void {
     let news = false;
     for (const { thing, chain, bytes, heldCents, panels } of read) {
@@ -417,7 +425,7 @@ export async function openTownEngine(input: EngineInput) {
       mayI(view(entry)!); // null only for a booking, which asks about the other rides
       change(() => {
         entry.tells = [...tells];
-        entry.intent = { call, stateBefore: chain?.state ?? 'none', message: null, signature: null, sentAt: realNow() };
+        entry.intent = { call, stateBefore: chain?.state ?? 'none', message: null, signature: null, decidedAt: realNow(), sentAt: realNow() };
       });
       return await deliver(id);
     } finally {
@@ -434,6 +442,11 @@ export async function openTownEngine(input: EngineInput) {
     if (entry?.account === null && !entry.sent) world.entries = world.entries.filter((e) => e !== entry);
     else if (entry) entry.intent = null;
   });
+
+  /** After a while the person may want something else, for instance when the computer was asleep. Nothing is signed or sent for it any more. */
+  const mustBeFresh = ({ decidedAt }: Intent): void => {
+    if (realNow() - decidedAt > TOO_OLD) throw new RideError('no_answer');
+  };
 
   /**
    * From a saved decision to a step on the chain. Also used after a reload. Once something was sent, no answer of the town
@@ -453,11 +466,13 @@ export async function openTownEngine(input: EngineInput) {
       let sent = intent.message !== null;
       let no: RideError | null = null;
       try {
+        mustBeFresh(intent);
         for (const t of entry.tells) await tell(entry, t.id, t.tell);
         const made = await sign(id, intent.call);
         if (!made) continue; // another tab was first
         sent = true;
-        const answer = await link.ask('send', { town: townOf().number, ...made });
+        const { number } = townOf(); // it may have become wrong while the signature was being saved
+        const answer = await link.ask('send', { town: number, ...made });
         if (answer.sent === 'refused') no = new RideError(refusal(answer));
         if (answer.sent === 'sign_again') change(() => {
           const now = find(id)?.intent;
@@ -508,7 +523,7 @@ export async function openTownEngine(input: EngineInput) {
   async function sign(id: string, call: SavedCall): Promise<SignedMessage | null> {
     const saved = (): SignedMessage | null => { const now = find(id)?.intent; return now?.message ? { message: now.message, signature: now.signature! } : null; };
     if (!saved()) {
-      const made = await signed((me, blockhash) => { const entry = find(id); return entry?.intent ? messageFor(entry, call, townOf(), me, blockhash) : null; });
+      const made = await signed((me, blockhash) => { const entry = find(id); if (!entry?.intent) return null; mustBeFresh(entry.intent); return messageFor(entry, call, townOf(), me, blockhash); });
       if (made && !saved()) change(() => { // else another tab was faster, and its bytes count
         const now = find(id);
         if (!now?.intent) return;
@@ -517,7 +532,6 @@ export async function openTownEngine(input: EngineInput) {
       });
       await saver.settled();
     }
-    townOf(); // it may have become wrong meanwhile
     return saved();
   }
 
@@ -543,9 +557,14 @@ export async function openTownEngine(input: EngineInput) {
         await refresh([id]);
         const entry = find(id);
         if (!entry?.intent) continue;
+        const time = realNow();
+        if (Math.max(entry.intent.sentAt, entry.intent.decidedAt) > time) change(() => { // the clock on the wall was set back: wait again from now on
+          const { sentAt, decidedAt } = entry.intent!;
+          Object.assign(entry.intent!, { sentAt: Math.min(sentAt, time), decidedAt: Math.min(decidedAt, time) });
+        });
         const chain = chainRide(entry);
         const over = chain !== null && (chain.state !== intent.stateBefore || intent.refused === true);
-        if (over || realNow() - entry.intent.sentAt > TOO_OLD) letGo(id);
+        if (over || time - entry.intent.sentAt > TOO_OLD) letGo(id);
         else if (!intent.refused) await deliver(id);
       } catch (error) {
         if (!(error instanceof RideError || error instanceof TownError)) throw error;
@@ -562,6 +581,7 @@ export async function openTownEngine(input: EngineInput) {
     if (!town || !Array.isArray(news.items) || !Array.isArray(news.changed) || !Number.isSafeInteger(news.n)) throw new NotGenuine('Not news');
     checkClock(news.clock);
     const mine = turn;
+    news.items.forEach(checkNews);
     const fresh = news.items.filter((i) => i.n > world.after).sort((a, b) => a.n - b.n); // the same item twice counts once
     let request = world.request;
     if (!news.changed.every((key) => typeof key === 'string')) throw new NotGenuine('Not news');
@@ -571,7 +591,6 @@ export async function openTownEngine(input: EngineInput) {
         throw error;
       });
       if (item.what === 'request_gone' && request?.id === item.ride) request = null;
-      checkNews(item);
       if (item.what === 'invited') checkFile(item.file);
     }
     if (stopped || mine !== turn) return;
@@ -627,6 +646,7 @@ export async function openTownEngine(input: EngineInput) {
 
   async function checkedRequest(request: Request): Promise<Entry> {
     const town = townOf();
+    checkRequestShape(request);
     const { ride, rideId, terms, salt, route, approach, rider } = request;
     const { accounts } = await link.ask('accounts', { town: town.number, keys: [ride, dollarsAddress(town.mint, ride)] });
     const [account, vault] = (accounts ?? []).map(raw);
@@ -706,11 +726,25 @@ export async function openTownEngine(input: EngineInput) {
     checkTown(town, me);
     if (stopped || mine !== turn) return;
     wallet = opened;
-    if (world.town && world.town.number !== town.number) throw new TownError('no_town');
+    const another = world.town !== null && world.town.number !== town.number;
+    if (another && !world.leaving) throw new TownError('no_town');
     const { number, genesis, mint, payer, screenOffset, neighborsCanDecide } = town;
-    if (world.town && (world.town.mint !== mint || world.town.payer !== payer || world.town.screenOffset !== screenOffset)) throw new NotGenuine('The town has changed');
+    if (!another && world.town && (world.town.mint !== mint || world.town.payer !== payer || world.town.screenOffset !== screenOffset)) throw new NotGenuine('The town has changed');
+    if (another) {
+      turn += 1; // no answer about the old town counts any more
+      shown = 0;
+      input.left?.(world.cases, me);
+    }
     setClock(town.clock);
-    change(() => { world.town = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true }; });
+    change(() => {
+      if (another) {
+        Object.assign(world, freshPart(), { me: world.me });
+        world.stamp = { ...world.stamp, revision: world.stamp.revision + 1000 }; // wins over what another tab still says of the old town
+      }
+      world.town = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
+      world.leaving = false;
+    });
+    if (trouble === 'restarted') setTrouble(null); // or nothing could be sent for the rides that are still under way
     await refresh();
     if (world.desk.online) await link.ask('online', { town: number, on: true, at: world.desk.at });
   }
@@ -764,7 +798,7 @@ export async function openTownEngine(input: EngineInput) {
     clock = null;
     unproved.clear();
     shown = world.time;
-    trouble = null;
+    trouble = world.leaving ? 'restarted' : null;
     if (!world.signedIn || stopped) return;
     listening = new AbortController();
     const { signal } = listening;
@@ -828,14 +862,16 @@ export async function openTownEngine(input: EngineInput) {
     },
     era: (): string => `${world.stamp.life}/${turn}`,
     eraseDrafts: (): Promise<void> => eraseDrafts(storage, PRACTICE_KEY),
-    /** Forgets the rides and the money of a town that is gone, keeps who the person is, and joins the new one. */
+    /**
+     * Joins the new town, keeps who the person is, and forgets the rides and the money of the old one, but only once a new
+     * one has answered. If it is the old one after all, everything is still there, or a fare could be paid twice.
+     */
     startAgain(): void {
-      change(() => {
-        const { me } = world;
-        Object.assign(world, freshPart(), { me });
-      });
+      if (world.leaving) return;
+      change(() => { world.leaving = true; });
       begin();
     },
+    startingAgain: (): boolean => world.leaving,
     async reset(eraseAll: (accounts: readonly string[]) => Promise<void>): Promise<void> {
       const accounts = world.accounts.map((a) => a.id);
       world = freshWorld({ since: Math.max((world.stamp.since ?? 0) + 1, realNow()), revision: 0, by: tab, life: chance.code() });
