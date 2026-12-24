@@ -111,7 +111,8 @@ export async function whoRides(p) {
 export async function forgot(p, { id, name, places, spots }) {
   const all = await kept(p);
   const world = worldIn(all);
-  const drives = JSON.stringify([world.entries.filter((e) => e.side === 'driver'), world.request ?? null]);
+  const next = world.request?.id === id ? null : world.request?.id; // the next offer has places of its own, sometimes the same ones
+  const drives = JSON.stringify([world.entries.filter((e) => e.side === 'driver' && (e.id ?? e.ride.id) !== next), next ? null : world.request ?? null]);
   for (const secret of [`"${name}"`, ...places, ...spots]) assert.ok(!drives.includes(secret), `still saved after the ride: ${secret}`);
   for (const [key, text] of Object.entries(all)) if (key.startsWith('this tab')) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `still in ${key}: ${name}`);
   for (const path of ['/drive', '/drive/earnings', '/me/balance', '/help', `/problem/${id}`, `/safety/${id}`, `/receipt/${id}`, `/ride/live/${id}`, `/ride/done/${id}`]) {

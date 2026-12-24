@@ -117,7 +117,7 @@ function Held({ ride, onLeave }: Props) {
       )}
     >
       {stopped ? <Text variant="lead">{t('held.stoppedBody')}</Text> : null}
-      <Text variant={stopped ? 'body' : 'lead'}>{unsafe ? problem('hold.body', { amount }) : t('held.body', { amount })}</Text>
+      <Text variant={stopped ? 'body' : 'lead'}>{unsafe ? problem(ride.held?.by === 'driver' ? 'hold.mine' : 'hold.body', { amount }) : t('held.body', { amount })}</Text>
       <NextOffer />
       <AreaAndMiles ride={ride} />
     </Screen>
