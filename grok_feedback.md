@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-008, after the second check
+
+**Commit SHA**: e34ebbe
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: A second check at f6a77af found that the fixes below hold, and five more faults. All are fixed. (1) High: with two tabs, "Begin again" after the town was started again brought the old town's ride back, and nothing could be booked. (2) Medium: "Begin again" forgot everything at once; if the old town answered after all, a second fare could be paid. Nothing is forgotten now before a town with another number has answered. (3) Medium: a tap on "Skip ahead" could pass over the ten minutes at the pickup, so that the driver left. The tap now names what the page showed, the town refuses if that is over, and it waits for the rider's phone to read out the digits. (4) Low: a clock set back blocked bookings, and an old decision was still sent. After three minutes nothing more is signed or sent for a decision. (5) Low: missing money was not noticed with more than 9 rides under way, and empty answers gave a raw error or the wrong notice.
+**Test Results**: App: 773 tests, and 24 more against the running town. Town: 89. Journeys: 38 of 38 with the town in both CI runs, 46 of 46 in plain practice. CI green on push and pull request at e34ebbe. 87 rules of the app were removed one at a time (on aa535a4): 81 removals make a test fail; the other six have something behind them that catches the same, and the pull request names them. Several CI runs before e34ebbe failed: two tests asked the fake town by a wrong number, three waited for a step that the ride had already passed, and one was the fault in (3).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A clock on the wall that is set forward by more than three minutes while a booking is under way ends the wait for it early; the booking is still looked for on the chain. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-008, after review
 
 **Commit SHA**: f6a77af
