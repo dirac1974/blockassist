@@ -138,6 +138,9 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
 
   /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
   async function skip(rideId: string): Promise<void> {
+    const shown = engine.find(rideId)?.account;
+    await engine.before(() => engine.refresh([rideId]));
+    if (engine.find(rideId)?.account !== shown) return; // it has already gone on, only the page did not know yet
     for (let i = 0; i < 3; i += 1) {
       await engine.before(async () => {
         await link.ask('skip', { town: engine.townOf().number, ride: rideId });

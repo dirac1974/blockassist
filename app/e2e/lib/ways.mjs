@@ -50,10 +50,13 @@ export async function bookHome(p) {
   return p.path().split('/').at(-1);
 }
 
-/** Presses "Skip ahead" until the ride shows this heading. */
+/**
+ * Presses "Skip ahead" until the ride shows this heading. It looks and presses in one go: with the town a ride also goes on
+ * by itself, and one more skip would pass over the whole trip.
+ */
 export async function skipTo(p, heading) {
   for (let i = 0; i < 6; i++) {
-    await p.changes(() => p.tap('Skip ahead'));
+    await p.changes(() => p.skipUnless(heading));
     if (await p.heading(heading).count()) return;
   }
   throw new Error(`Skipping ahead never led to "${heading}"`);
