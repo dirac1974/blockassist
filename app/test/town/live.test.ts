@@ -231,6 +231,8 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         expect(closesAt - s.practice!.now()).toBeGreaterThan(11 * 3600_000);
         await s.review.vote(id, 5000, null);
         expect(find(id)).toMatchObject({ seat: 'waiting', myVote: 5000, result: null });
+        const shown = ['waiting'];
+        s.network.subscribe(() => { const now = find(id)?.seat; if (now && now !== shown.at(-1)) shown.push(now); });
         await skip(id);
         const { seat } = find(id);
         seats.add(seat);
@@ -241,6 +243,7 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         for (let i = 0; i < 12 && !find(id).result; i += 1) await skip(id);
         const { result, fareCents, seat: after } = find(id);
         expect(after).toBe(seat);
+        expect(shown).toEqual(['waiting', seat]); // no page says for a moment that they are not needed
         expect(result!.refundCents).toBeLessThanOrEqual(fareCents);
         if (seat === 'seated' && result!.votes.length > 0) expect(result!.votes).toContain(5000);
         expect(s.review.credits()).toBe(100);
