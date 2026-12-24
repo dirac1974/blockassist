@@ -1,3 +1,4 @@
+import { dropOffer } from './forget';
 import { START_CENTS, writeLine } from './ledger';
 import { freshPart, type Part, type SavedAccount, type World } from './world';
 
@@ -9,6 +10,7 @@ export function putAway(world: World, realNow: number): void {
   const account = world.accounts.find((a) => a.id === world.signedIn);
   if (account) {
     world.desk.online = false;
+    dropOffer(world.desk);
     account.part = takeOut(world);
     world.last = account.id;
   }

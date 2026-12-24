@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { step, type Ride, type RideEvent } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../../src/adapters/geo/areas';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { forgetRider, withoutRiders } from '../../src/adapters/sim/forget';
 import { backupKey } from '../../src/adapters/sim/storage';
-import { takeOut } from '../../src/adapters/sim/accounts';
+import { putAway, takeOut } from '../../src/adapters/sim/accounts';
 import type { Entry, World } from '../../src/adapters/sim/world';
 import type { SimServices } from '../../src/adapters/sim';
 import { BEA, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, open, pass, reach, reload, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
@@ -30,6 +30,7 @@ async function nothingLeft(s: SimServices, storage: Storage, before: Ride): Prom
   expect(tells(JSON.stringify(shown), secrets), 'a page can still show').toEqual([]);
   const { desk } = savedWorld(storage);
   expect(tells(JSON.stringify(drives(storage)), secrets), 'still saved').toEqual([]);
+  expect(drives(storage).map((e) => e.number).join(''), 'the rider’s four digits').toBe('');
   if (drives(storage).length > 0) expect(desk.at, 'the car stands where a rider was').toEqual(publicSpotNear(desk.at));
 }
 
@@ -175,6 +176,100 @@ describe('while a problem is open, and after it', () => {
   });
 });
 
+describe('somebody who signs out', () => {
+  const partOf = (storage: Storage) => savedWorld(storage).accounts[0]!.part!;
+  const left = async (s: SimServices, storage: Storage, ride: Ride): Promise<string[]> => {
+    await s.saved();
+    return tells(JSON.stringify([partOf(storage).entries.filter((e) => e.side === 'driver'), partOf(storage).desk.offer]), secretsOf(ride));
+  };
+  const away = async (state: 'on_the_way' | 'arrived' | 'in_trip') => {
+    const all = await drive(state);
+    await all.s.signIn.signOut();
+    expect((await left(all.s, all.storage, all.ride)).length).toBeGreaterThan(5); // the ride goes on, and they may come back
+    return all;
+  };
+
+  it('with an offer open leaves nothing of who asked', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage }, 'driver');
+    await s.driver.setOnline(true);
+    await until(() => s.driver.currentOffer());
+    const { ride } = s.driver.currentOffer()!;
+    await s.saved();
+    const open_ = savedWorld(storage).desk;
+    const now = savedWorld(storage);
+    putAway(now, Date.now());
+    expect(now.accounts[0]!.part!.desk).toMatchObject({ offer: null, offerEndsAt: null });
+    await s.signIn.signOut();
+    expect(await left(s, storage, ride)).toEqual([]);
+
+    // An earlier version has left it there.
+    s.stop();
+    const world = savedWorld(storage);
+    world.accounts[0]!.part!.desk = open_;
+    storage.data.set(STORAGE_KEY, JSON.stringify(world));
+    const again = await open({ storage });
+    expect(await left(again, storage, ride)).toEqual([]);
+    await signIn(again);
+    expect(again.driver.currentOffer()).toBeNull();
+  });
+
+  it('keeps the pickup until the last clock of the ride is over, and not a minute longer', async () => {
+    for (const [state, hours] of [['on_the_way', 2], ['arrived', 2], ['in_trip', 12]] as const) {
+      const { s, storage, ride } = await away(state);
+      await pass(hours * HOUR - 5 * MINUTE);
+      const before = await reload(s, { storage });
+      expect((await left(before, storage, ride)).length, `${state}: too early`).toBeGreaterThan(5);
+      await pass(7 * MINUTE); // the app is open, and nobody is signed in
+      expect(await left(before, storage, ride), `${state}: too late`).toEqual([]);
+      expect(partOf(storage).desk.at).toEqual(publicSpotNear(partOf(storage).desk.at));
+      await signIn(before);
+      expect(['ended', 'settled', 'cancelled']).toContain(before.network.ride(ride.id)!.state);
+      before.stop();
+    }
+  });
+
+  it('forgets it when the app is opened the next day, also with somebody else signed in', async () => {
+    const { s, storage, ride } = await away('in_trip');
+    await signIn(s, BEA);
+    await s.saved();
+    s.stop();
+    await pass(30 * HOUR);
+    const t = await open({ storage });
+    await t.saved();
+    expect(tells(storage.data.get(STORAGE_KEY)!.replaceAll('practice-home', ''), [ride.rider.firstName, ride.rider.id])).toEqual([]);
+    expect(await left(t, storage, ride)).toEqual([]);
+  });
+
+  it('a clock that was set back starts the wait again, and does not stretch it by the difference', async () => {
+    const { s, storage, ride } = await away('on_the_way');
+    await s.saved();
+    s.stop();
+    vi.setSystemTime(Date.now() - 30 * 24 * HOUR);
+    const t = await open({ storage });
+    await pass(HOUR);
+    expect((await left(t, storage, ride)).length).toBeGreaterThan(5);
+    await pass(HOUR + 2 * MINUTE);
+    expect(await left(t, storage, ride)).toEqual([]);
+  });
+
+  it('what the rider wrote goes when nothing can be decided any more', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage }, 'driver');
+    s.practice!.setNextTrip('short');
+    const { id } = await driveTo(s, 'ended');
+    await reach(s, id, 'agreeing');
+    const theirs = s.network.ride(id)!.problem!.statement.rider!;
+    await s.signIn.signOut();
+    await pass(6 * 24 * HOUR);
+    await s.saved();
+    expect(JSON.stringify(partOf(storage))).toContain(theirs);
+    await pass(3 * 24 * HOUR);
+    await s.saved();
+    expect(JSON.stringify(partOf(storage))).not.toContain(theirs);
+  });
+});
+
 describe('what earlier versions have saved', () => {
   /** A driver's world as it was saved before phones forgot: the ride has ended, and everything is still there. */
   async function oldWorld(events: RideEvent[] = [{ type: 'end', by: 'driver', metersFromDropoff: 10 }]): Promise<{ world: World; ride: Ride; storage: Storage }> {
@@ -273,9 +368,38 @@ describe('what earlier versions have saved', () => {
     expect(tells(later.storage.data.get(backupKey(STORAGE_KEY))!, secretsOf(later.ride))).toEqual([]);
   });
 
-  it('a copy without drives stays as it was, letter for letter', () => {
-    const text = '{"entries":[{"side":"rider","ride":{"pickup":{"name":"Home"}}}], "x": 1';
+  it('a copy of rides somebody took themselves stays as it was, letter for letter', () => {
+    const text = '{"entries":[{"side":"rider","ride":{"pickup":{"name":"Home"}}}], "x": 1}';
     expect(withoutRiders(text)).toBe(text);
+  });
+
+  it('in a copy, only what is clearly the person’s own ride stays whole, whatever is broken', async () => {
+    const { world, ride } = await oldWorld();
+    const secrets = secretsOf(ride);
+    const i = world.entries.findIndex((e) => e.side === 'driver');
+    const broken: Record<string, (w: Record<string, unknown> & { entries: unknown[] }) => string> = {
+      'the side is missing': (w) => { delete (w.entries[i] as { side?: string }).side; return JSON.stringify(w); },
+      'the side is another word': (w) => { Object.assign(w.entries[i]!, { side: 'drivr' }); return JSON.stringify(w); },
+      'the side is nothing': (w) => { Object.assign(w.entries[i]!, { side: null }); return JSON.stringify(w); },
+      'the ride is a text': (w) => { w.entries[i] = JSON.stringify(w.entries[i]); return JSON.stringify(w); },
+      'the ride is in pieces': (w) => { w.entries = Object.values(w.entries[i]!); return JSON.stringify(w); },
+      'the list has another name': (w) => { Object.assign(w, { entires: w.entries }); w.entries = []; return JSON.stringify(w); },
+      'the list has another name, and the ride is a text': (w) => { Object.assign(w, { entires: [JSON.stringify(w.entries[i])] }); w.entries = []; return JSON.stringify(w); },
+      'the list is a text': (w) => { Object.assign(w, { entries: ride.pickup.detail }); return JSON.stringify(w); },
+      'it is cut off': (w) => JSON.stringify(w).slice(0, -3),
+      'it is cut off, with spaces': (w) => JSON.stringify(w, null, 1).slice(0, -3),
+      'it is cut off, with spaces everywhere': (w) => JSON.stringify(w, null, 1).replaceAll('":', '" :').replace(/"name"/g, '"by" : "x", "name"').slice(0, -3),
+      'it is cut off inside a word': (w) => { const text = JSON.stringify(w); return text.slice(0, text.lastIndexOf(ride.dropoff.detail) + 9); },
+    };
+    for (const [what, how] of Object.entries(broken)) {
+      const text = how(structuredClone(world) as never);
+      expect(tells(text, secrets).length, what).toBeGreaterThan(0);
+      const copy = withoutRiders(text);
+      expect(tells(copy, [...secrets, ride.dropoff.detail.slice(0, 9)]), what).toEqual([]);
+      expect(withoutRiders(copy), what).toBe(copy);
+      if (what.endsWith('everywhere')) expect(copy).toContain('"stamp" : {'); // names of fields are told from words
+    }
+    expect(withoutRiders(JSON.stringify(world))).toContain(ride.id);
   });
 
   it('forgetting twice changes nothing more', async () => {

@@ -1,3 +1,4 @@
+import { step } from '@blockassist/core';
 import type { LngLat, Person, Place, Problem, Ride, RouteInfo } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../geo/areas';
 import { NO_NEEDS, isRiding, type Entry, type Part } from './world';
@@ -32,9 +33,10 @@ const OPEN = ['ended', 'agreeing', 'panel'];
 /** Nothing about the fare can be weighed any more, or not by anybody in the app. */
 export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state);
 
-export function forgetRider(entry: Entry): void {
+/** `stands`: the ride as the rules have it by now, if nobody has played it that far yet. */
+export function forgetRider(entry: Entry, stands: Ride = entry.ride): void {
   const { ride } = entry;
-  const closed = isClosed(ride);
+  const closed = isClosed(stands);
   const place = onlyArea(ride.pickup);
   const { problem } = ride;
   const words = problem?.statement.rider;
@@ -55,26 +57,98 @@ export function forgetRiders({ entries, desk }: Part): void {
   if (entries.some((e) => e.side === 'driver') && !entries.some((e) => e.side === 'driver' && isRiding(e.ride))) desk.at = parked(desk.at);
 }
 
+/**
+ * For somebody who is signed out, or in whose mode the app is not: nobody plays their rides on. Practice time still passes
+ * for them, at least as fast as the clock on the wall, and the clocks of ride-rules.json end a ride without anybody. No
+ * other phone can move it, so what those clocks say by now is what the person will find; until then the pickup stays.
+ * `left`: signed out. Then nobody can answer an open offer any more. Returns whether anything went.
+ */
+export function forgetAway(part: Part, realNow: number, left: boolean): boolean {
+  const { clock, entries, desk } = part;
+  const before = JSON.stringify([entries.filter((e) => e.side === 'driver'), desk]);
+  if (realNow < clock.realAt) clock.realAt = realNow; // the phone's clock was set back: from here it counts again
+  const now = clock.at + (realNow - clock.realAt) * clock.speed;
+  let going = false;
+  for (const entry of entries) {
+    if (entry.side !== 'driver') continue;
+    const played = step(entry.ride, { type: 'tick' }, now);
+    const stands = played.ok ? played.ride : entry.ride;
+    if (isRiding(stands)) going = true;
+    else forgetRider(entry, stands);
+  }
+  if (!going && entries.some((e) => e.side === 'driver')) desk.at = parked(desk.at);
+  if (left || (desk.offerEndsAt !== null && now >= desk.offerEndsAt)) dropOffer(desk);
+  return JSON.stringify([entries.filter((e) => e.side === 'driver'), desk]) !== before;
+}
+
+/** Whether time alone can still make this part forget something. */
+export const willForget = ({ entries }: Part): boolean => entries.some((e) => e.side === 'driver' && !isClosed(e.ride));
+
+/** The rider who asked goes with it. */
+export function dropOffer(desk: Part['desk']): void {
+  desk.offer = null;
+  desk.offerEndsAt = null;
+}
+
 /** My car waits near where I last drove it. The exact spot is where that rider got out. */
 export const parked = (at: LngLat): LngLat => publicSpotNear(at);
 
-const DRIVEN = '"side":"driver"';
+// --- Copies of damaged data ---
+
+/** Whoever has one of these is a ride, one end of it, or somebody on it. */
+const OF_A_RIDE = ['side', 'ride', 'terms', 'salt', 'rider', 'pickup', 'dropoff', 'approach', 'points', 'statement', 'said', 'file', 'detail', 'firstName'];
+const DRIVES_NOW = ['desk', 'offer', 'request'];
+const OWN = ['me', 'quotes']; // who the person is, and the prices they asked for themselves
+
+type Loose = Record<string, unknown>;
+const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /**
- * A copy of damaged data is kept as text, and nobody can tell from it which rides are over. Of rides that this person
- * drove it keeps only what was paid. If it cannot be read at all, every name, place and message in it goes.
+ * A copy of damaged data is kept as text, and nobody can tell from it which rides are over, or even who drove. So only what
+ * is clearly the person's own stays whole: rides they took themselves. Of every other ride it keeps what is listed here. If
+ * the text cannot be read at all, every word in it goes but a few that name nobody.
  */
 export function withoutRiders(text: string): string {
-  if (!text.includes(DRIVEN)) return text;
+  let all: unknown;
   try {
-    return JSON.stringify(JSON.parse(text, (key, value: unknown) => {
-      if (key === 'desk' || key === 'offer' || key === 'request') return null;
-      const { side, id, ride, account } = (value ?? {}) as { side?: unknown; id?: unknown; ride?: Partial<Entry['ride']>; account?: unknown };
-      return side === 'driver' ? { side, id: id ?? ride?.id, account, settlement: ride?.settlement } : value;
-    }));
+    all = JSON.parse(text);
   } catch {
-    return text
-      .replace(/"(id|firstName|name|detail|salt|rider|driver|en|es)":"(?:[^"\\]|\\.?)*"?/g, '"$1":""')
-      .replace(/\[-?\d+\.\d+(,(-?\d+(\.\d+)?)?)?\]?/g, '[]');
+    return withoutWords(text);
   }
+  const kept = JSON.stringify(ownOf(all, ''));
+  return kept === JSON.stringify(all) ? text : kept;
+}
+
+function ownOf(value: unknown, key: string): unknown {
+  if (DRIVES_NOW.includes(key)) return null;
+  if (Array.isArray(value)) return value.map((one) => ownOf(one, key));
+  if (typeof value === 'string') return key === 'entries' ? null : /^\s*["[{]/.test(value) ? withoutRiders(value) : value; // a ride can have become a text
+  if (!isObject(value) || OWN.includes(key) || value.side === 'rider') return value;
+  if (OF_A_RIDE.some((field) => field in value)) return listed(value);
+  return Object.fromEntries(Object.entries(value).map(([field, one]) => [field, ownOf(one, field)]));
+}
+
+const plain = (x: unknown): unknown => (typeof x === 'number' || (typeof x === 'string' && /^[\w+/=-]+$/.test(x)) ? x : undefined);
+
+function listed({ side, id, ride, account, settlement }: Loose): Loose {
+  const { id: rideId, settlement: paid } = isObject(ride) ? ride : {} as Loose;
+  const money = settlement ?? paid;
+  const { how, refundCents, driverCents, at } = isObject(money) ? money : {} as Loose;
+  return {
+    side: plain(side), id: plain(ride ? rideId : id), account: plain(account),
+    ...(money ? { settlement: { how: plain(how), refundCents: plain(refundCents), driverCents: plain(driverCents), at: plain(at) } } : {}),
+  };
+}
+
+const NAMES_NOBODY = ['by', 'life', 'side', 'state', 'how', 'mode', 'nextTrip', 'rideId', 'account'];
+const LINE_KINDS = ['added', 'held', 'returned', 'fare_paid', 'fare_earned'];
+
+function withoutWords(text: string): string {
+  let key = '';
+  return text
+    .replace(/"((?:[^"\\]|\\.?)*)"?(\s*:)?/g, (all, inner: string, isKey?: string) => {
+      if (isKey) key = inner;
+      return isKey || NAMES_NOBODY.includes(key) || (key === 'kind' && LINE_KINDS.includes(inner)) ? all : '""';
+    })
+    .replace(/\[\s*-?\d+\.\d+(\s*,\s*(-?\d+(\.\d+)?)?)?\s*\]?/g, '[]');
 }

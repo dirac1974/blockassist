@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSimServices, type SimServices } from '../../src/adapters/sim';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { readWorld } from '../../src/adapters/sim/readWorld';
+import { withoutRiders } from '../../src/adapters/sim/forget';
 import { SavedDataUnreadable, backupKey, copiesIn } from '../../src/adapters/sim/storage';
 import { createOpener } from '../../src/state/opener';
 import type { Script } from '../../src/adapters/sim';
@@ -167,7 +168,8 @@ describe('storage', () => {
       const copies = copiesIn(storage.data.get(backupKey(STORAGE_KEY)) ?? null); // kept, not lost
       expect(copies).toHaveLength(break_(good) ? 1 : 0);
       if (onlyHers.includes(name)) expect(JSON.parse(copies[0]!)).toMatchObject({ contact: again.signIn.session()?.contact ?? '(•••) •••-0134', part: { me: { firstName: 'Ana' } } });
-      else expect(copies.join()).toBe(break_(good));
+      else expect(copies.join()).toBe(withoutRiders(break_(good)));
+      if (name === 'another version') expect(copies[0]).toContain('"dropoff":{"id":"umc"'); // her own ride stays whole
       await signIn(again);
       await again.account.update({ firstName: 'Ana', onboarded: true });
       await rideTo(again, 'on_the_way');
