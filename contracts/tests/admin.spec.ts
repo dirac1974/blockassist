@@ -165,6 +165,7 @@ describe('admin model', () => {
         const proposeSig = await propose(program, admin, next.publicKey);
         const proposed = await cpiEvents(provider, p[program], proposeSig);
         expect(proposed.map((e) => e.name)).to.deep.equal(['adminProposed']);
+        expect((proposed[0].data.admin as PublicKey).equals(admin)).to.equal(true);
         expect((proposed[0].data.proposed as PublicKey).equals(next.publicKey)).to.equal(true);
         expect((await config(program)).admin.equals(admin)).to.equal(true);
 
