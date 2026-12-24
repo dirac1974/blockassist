@@ -17,17 +17,20 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
   describeServices('the connected app', async () => {
     const storage = memoryStorage();
     let services = await begun({ link, storage });
-    services.practice!.setSpeed(60);
-    await until(() => services.practice!.speed() === 60);
+    /** Fast only while something is awaited: a driver says yes after seconds, and one slow answer would take longer than that. */
+    const fast = async <T>(done: () => T): Promise<NonNullable<T>> => {
+      services.practice!.setSpeed(60);
+      try { return await until(done, 60_000); } finally { services.practice!.setSpeed(1); }
+    };
     return {
       services,
       trip: TRIP,
-      until: (done) => until(done, 60_000),
+      until: fast,
       signIn: async (s) => {
         await signIn(s);
         await until(() => s.money.free() > 0);
       },
-      async hearNumber(id) { return until(() => services.practice!.riderSays(id), 60_000); },
+      async hearNumber(id) { return fast(() => services.practice!.riderSays(id)); },
       otherAsksForSafety: () => Promise.reject(new Error(NO_SECOND_PHONE)),
       async reopen() {
         await services.saved();

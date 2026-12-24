@@ -2,18 +2,19 @@ import type { Ride, RideState, Role } from '@blockassist/core';
 import { createRouter } from '../../src/adapters/geo/router';
 import type { KeyValueStorage, WatchStorage } from '../../src/adapters/sim';
 import { createTownServices, type TownServices } from '../../src/adapters/town';
+import type { Alone } from '../../src/adapters/town/ballots';
 import type { Link } from '../../src/adapters/town/link';
 import { ANA, NEEDS, PLACE, memoryStorage, offlinePlaces, signIn } from '../sim/helpers';
 
-export interface Phone { link: Link; storage?: KeyValueStorage; watch?: WatchStorage; language?: () => 'en' | 'es'; realNow?: () => number }
+export interface Phone { link: Link; storage?: KeyValueStorage; watch?: WatchStorage; language?: () => 'en' | 'es'; realNow?: () => number; alone?: Alone }
 
 const noNetwork = { getJson: () => Promise.reject(new Error('no network in tests')), remote: false };
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 /** The app on a real clock, with secure randomness, as it runs in a browser. */
-export function openPhone({ link, storage = memoryStorage(), watch, language, realNow = Date.now }: Phone): Promise<TownServices> {
+export function openPhone({ link, storage = memoryStorage(), watch, language, realNow = Date.now, alone }: Phone): Promise<TownServices> {
   return createTownServices({
-    link, storage, watch, language, random: Math.random, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), realNow,
+    link, storage, watch, language, alone, random: Math.random, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), realNow,
     places: offlinePlaces(), router: createRouter(noNetwork), locator: { current: async () => ({ status: 'unavailable' }) },
     pause: (ms) => wait(Math.min(ms, 20)),
   });

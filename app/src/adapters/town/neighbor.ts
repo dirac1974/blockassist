@@ -52,8 +52,17 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     }
   };
 
+  /** One thing after another in this tab, so that a skip and the news do not both send the same. */
+  let last: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(doIt: () => Promise<T>): Promise<T> {
+    const mine = last.then(doIt);
+    last = mine.catch(() => {});
+    return mine;
+  }
+
   /** Sends whatever is to be sent now. The answer comes from the phone's own safe every time, never from this tab's memory. */
   async function goOn(id: string): Promise<void> {
+    let taken: Move | null = null;
     for (let i = 0; i < 4; i += 1) {
       const me = engine.me();
       const one = find(id);
@@ -63,9 +72,10 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       const ballot = await ballots.read(panelAddress(panel), me);
       if (!ballot) return;
       const move = nextMove(panel, ride, ballot, me, now());
-      if (!move) return;
+      if (!move || move === taken) return; // what the program has taken is not sent again, even if the account could not be read since
       const answer = await engine.once((payer) => instructionFor(move, panel, ballot, me, payer));
       await engine.refresh([id]);
+      if (answer.sent === 'done') taken = move;
       if (answer.sent !== 'refused') continue;
       const after = find(id);
       if (after && nextMove(myPanel(after)!, chainRide(after)!, ballot, me, now()) === move) throw new RideError(refusal(answer)); // else another tab was first
@@ -73,7 +83,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
   }
 
   /** Everything this phone owes to cases that were answered. Quiet about a town that is gone: that is on the screen already. */
-  async function work(): Promise<void> {
+  const work = (): Promise<void> => inTurn(async () => {
     const me = engine.me();
     for (const { id } of [...world().cases]) {
       const one = find(id);
@@ -90,7 +100,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     }
     tidy();
     await seek();
-  }
+  });
 
   /** Lets go of what was never answered and of what was decided long ago. There may still be news of a case for a while. */
   function tidy(): void {
@@ -152,7 +162,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       }
       const mine = VOTES.indexOf(choice);
       const ballot = await ballots.keep(key, me, mine, randomBytes(32));
-      const sent = await engine.before(() => goOn(caseId)).then(() => null, (error: unknown) => error);
+      const sent = await engine.before(() => inTurn(() => goOn(caseId))).then(() => null, (error: unknown) => error);
       if (sent) await engine.refresh([caseId]).catch(() => {}); // it may have arrived, and only the answer was lost
       if (!saidYes()) {
         // Nothing of the vote has been sent: it is sealed only by somebody who has a seat.

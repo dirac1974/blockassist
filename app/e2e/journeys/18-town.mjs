@@ -53,7 +53,12 @@ export default [
             await p.see(await p.heading('No neighbors could be drawn').count() ? 'town-no-neighbors' : 'town-before-the-draw', /^No neighbors could be drawn$|^Finding five neighbors$/);
             assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
           }
-          await p.changes(() => p.skipUnless(OVER));
+          await p.control(/^Skip ahead$|^Ask the neighbors to decide$/).or(p.heading(OVER)).first().waitFor();
+          if (await p.has('Skip ahead') || await p.heading(OVER).count()) await p.changes(() => p.skipUnless(OVER));
+          else { // the driver answered with words only, or with an offer: then it is the person's turn, and no time passes
+            await p.tap('Ask the neighbors to decide');
+            await p.changes(() => p.tap('Yes, ask the neighbors'));
+          }
         }
         const { settlement } = await now();
         if (settlement.how !== 'fallback') {

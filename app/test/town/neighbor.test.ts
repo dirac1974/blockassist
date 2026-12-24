@@ -1,0 +1,220 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Call, Calls, NewsItem } from '../../../town/protocol';
+import type { TownServices } from '../../src/adapters/town';
+import { Reader, fromBase64, toBase64 } from '../../src/adapters/town/chain/bytes';
+import { JURY } from '../../src/adapters/town/chain/programs';
+import { VOTES } from '../../src/adapters/town/chain/jury';
+import type { Alone } from '../../src/adapters/town/ballots';
+import { createLink, type Fetch } from '../../src/adapters/town/link';
+import type { Ballot } from '../../src/adapters/town/world';
+import type { ReviewCase } from '../../src/ports';
+import idl from '../../../contracts/idl/jury.json';
+import { memoryStorage, sharedStorage } from '../sim/helpers';
+import { begun, openPhone, skipUntil, until } from './phone';
+
+/** A neighbor's vote against the real programs, with something between the phone and the town that listens, lies or loses answers. */
+const url = process.env.TOWN_URL ?? 'http://127.0.0.1:1/town';
+const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
+
+type Between = (call: Call, answer: unknown, ask: unknown) => unknown;
+const LOST = Symbol('lost');
+
+/** The one call of the jury program in a message, as anybody can read it. */
+function juryCall(message: string): { name: string; args: Uint8Array } | null {
+  const r = new Reader(fromBase64(message));
+  r.take(3);
+  const keys = Array.from({ length: r.u8() }, () => r.address());
+  r.address();
+  expect(r.u8()).toBe(1);
+  if (keys[r.u8()] !== JURY) return null;
+  r.take(r.u8());
+  const data = r.take(r.u8());
+  const name = idl.instructions.find((i) => toBase64(Uint8Array.from(i.discriminator)) === toBase64(data.slice(0, 8)))!.name;
+  return { name, args: data.slice(8) };
+}
+
+function listener(between: Between = (_call, answer) => answer) {
+  const heard: { call: Call; body: string; jury: ReturnType<typeof juryCall> }[] = [];
+  const listen: Fetch = async (to, init) => {
+    const { call, ask } = JSON.parse(init.body) as { call: Call; ask: never };
+    heard.push({ call, body: init.body, jury: call === 'send' ? juryCall((ask as Calls['send']['ask']).message) : null });
+    const reply = await (await fetch(to, init)).json() as { ok?: unknown };
+    const ok = 'ok' in reply ? between(call, reply.ok, ask) : undefined;
+    if (ok === LOST) throw new TypeError('Failed to fetch');
+    return { json: async () => ('ok' in reply ? { ok } : reply) };
+  };
+  const sent = (name: string) => heard.filter((h) => h.jury?.name === name).map((h) => h.jury!.args);
+  return { link: createLink(url, listen), heard, sent };
+}
+
+describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { timeout: 90_000 }, () => {
+  const open: TownServices[] = [];
+  const keep = (s: TownServices): TownServices => { open.push(s); return s; };
+  const close = () => { for (const s of open.splice(0)) s.stop(); };
+  afterEach(close);
+  const find = (s: TownServices, id: string): ReviewCase | undefined => s.review.cases().find((c) => c.id === id);
+  const ballots = (storage: ReturnType<typeof memoryStorage>): Ballot[] =>
+    [...storage.data].flatMap(([key, text]) => (/vote|ballot/.test(key) ? [JSON.parse(text) as Ballot] : []));
+
+  async function invited(s: TownServices): Promise<string> {
+    const first = () => s.review.cases().find((c) => c.myVote === null && !c.result)?.id;
+    for (let i = 0; i < 8; i += 1) {
+      const id = await until(first, 2500).catch(() => null);
+      if (id) return id;
+      s.practice!.skipToNextDeadline(null);
+    }
+    throw new Error('never drawn');
+  }
+  const onward = async (s: TownServices, id: string, done: (c: ReviewCase) => boolean) => skipUntil(s, id, () => { const c = find(s, id); return !!c && done(c); });
+  /** New people, until one of them has said yes and got one of the five seats. */
+  async function seated(vote: 2500 | 7500, between?: Between) {
+    for (let person = 0; person < 12; person += 1) {
+      close();
+      const storage = memoryStorage();
+      const ears = listener(between);
+      const s = keep(await begun({ link: ears.link, storage }));
+      const id = await invited(s);
+      await s.review.vote(id, vote, 'a reason that nobody gets');
+      await onward(s, id, (c) => c.seat !== 'waiting');
+      if (find(s, id)!.seat === 'seated') return { s, id, storage, ...ears };
+    }
+    throw new Error('never one of the five');
+  }
+
+  it('has the answer on the phone before it says yes', async () => {
+    const storage = memoryStorage();
+    const kept: number[] = [];
+    const { link } = listener((call, answer, ask) => {
+      if (call === 'send' && juryCall((ask as Calls['send']['ask']).message)?.name === 'claim_seat') kept.push(ballots(storage).length);
+      return answer;
+    });
+    const s = keep(await begun({ link, storage }));
+    await s.review.vote(await invited(s), 7500, null);
+    expect(kept).toEqual([1]);
+  });
+
+  it('sends nothing of the answer before votes may be opened', async () => {
+    const { s: one, id, storage: phone, heard, sent } = await seated(7500);
+    const [{ salt, vote }] = ballots(phone) as [Ballot];
+    expect(VOTES[vote]).toBe(7500);
+    await onward(one, id, (c) => c.result !== null);
+    const opened = heard.findIndex((h) => h.jury?.name === 'open_vote');
+    const before = heard.slice(0, opened < 0 ? undefined : opened);
+    const hex = Buffer.from(salt, 'base64').toString('hex');
+    for (const { body } of before) {
+      const bytes = (body.match(/[A-Za-z0-9+/]{40,}={0,2}/g) ?? []).map((text) => Buffer.from(text, 'base64').toString('hex')).join(' ');
+      expect(body.includes(salt) || body.includes(hex) || bytes.includes(hex)).toBe(false);
+    }
+    expect(sent('claim_seat').map((a) => a.length)).toEqual([0]);
+    expect(sent('commit_vote').map((a) => a.length)).toEqual([32]);
+    expect(sent('open_vote').map((a) => [a[1], toBase64(a.slice(2))])).toEqual([[vote, salt]]);
+    expect(heard.some((h) => h.body.includes('a reason'))).toBe(false);
+  });
+
+  it('opens the same answer after the app was closed and opened again', async () => {
+    const { s, id, storage, sent } = await seated(2500);
+    const [{ salt }] = ballots(storage) as [Ballot];
+    await s.saved();
+    close();
+    const ears = listener();
+    const again = keep(await openPhone({ link: ears.link, storage }));
+    await until(() => find(again, id));
+    expect(find(again, id)).toMatchObject({ myVote: 2500, seat: 'seated' });
+    await onward(again, id, (c) => c.result !== null);
+    // The first may still have been on its way when the app was closed; then the second one is the same, and is refused.
+    expect(sent('commit_vote').length).toBeLessThanOrEqual(1);
+    expect(new Set([...sent('commit_vote'), ...ears.sent('commit_vote')].map(toBase64)).size).toBe(1);
+    expect(ears.sent('open_vote').map((a) => toBase64(a.slice(2)))).toEqual([salt]);
+    expect(find(again, id)!.seat).toBe('seated');
+  });
+
+  it('says so if the app was closed while the answer had to be opened', async () => {
+    const { s, id, storage } = await seated(2500);
+    const { number } = (JSON.parse(storage.data.get('blockassist-town.world')!) as { town: { number: number } }).town;
+    await s.saved();
+    close();
+    const { link } = listener();
+    for (let i = 0; i < 40; i += 1) await link.ask('skip', { town: number, ride: id }).catch(() => {});
+    const again = keep(await openPhone({ link, storage }));
+    await until(() => find(again, id)?.result);
+    expect(find(again, id)).toMatchObject({ myVote: 2500, seat: 'missed' });
+    expect(again.town.trouble()).toBeNull();
+  });
+
+  /** As browsers do it for all tabs of a page. */
+  const lock = (): Alone => {
+    let last: Promise<unknown> = Promise.resolve();
+    return (_name, work) => {
+      const mine = last.then(work);
+      last = mine.catch(() => {});
+      return mine;
+    };
+  };
+  it.each<[string, Alone | undefined]>([['that take turns', lock()], ['in a browser without locks', undefined]])('sends one answer from two tabs %s and choose differently at the same moment', async (_name, alone) => {
+    const shared = sharedStorage();
+    const [a, b] = [listener(), listener()];
+    const one = keep(await begun({ link: a.link, alone, ...shared.tab() }));
+    const id = await invited(one);
+    await one.saved();
+    const two = keep(await openPhone({ link: b.link, alone, ...shared.tab() }));
+    await until(() => find(two, id));
+    const ends = await Promise.allSettled([one.review.vote(id, 2500, null), two.review.vote(id, 7500, null)]);
+    if (alone) expect(ends.filter((e) => e.status === 'fulfilled').length).toBe(1);
+    await until(() => find(one, id)?.myVote != null && find(one, id)!.myVote === find(two, id)?.myVote);
+    await onward(one, id, (c) => c.result !== null);
+    const seals = new Set([...a.sent('commit_vote'), ...b.sent('commit_vote')].map(toBase64));
+    const votes = new Set([...a.sent('open_vote'), ...b.sent('open_vote')].map(toBase64));
+    expect(seals.size).toBeLessThanOrEqual(1);
+    expect(votes.size).toBeLessThanOrEqual(1);
+  });
+
+  it('gets through although the answer to every first message is lost', async () => {
+    const lost = new Set<string>();
+    const { s, id, sent } = await seated(7500, (call, answer, ask) => {
+      const name = call === 'send' ? juryCall((ask as Calls['send']['ask']).message)?.name : undefined;
+      if (!name || lost.has(name)) return answer;
+      lost.add(name);
+      return LOST;
+    });
+    await onward(s, id, (c) => c.result !== null);
+    expect(find(s, id)!.seat).toBe('seated');
+    expect(new Set(sent('commit_vote').map(toBase64)).size).toBe(1);
+    expect([...lost].sort()).toContain('commit_vote');
+  });
+
+  const toldOtherwise = (change: (item: NewsItem) => object) => {
+    const at = { lying: true };
+    const between: Between = (call, answer) => (call === 'news' && at.lying
+      ? { ...(answer as Calls['news']['answer']), items: (answer as Calls['news']['answer']).items.map((i) => ({ ...i, ...change(i) })) } : answer);
+    return { at, between };
+  };
+
+  it('asks nothing and signs nothing when the draw does not give the same ten people, and says so', async () => {
+    const other = toBase64(new Uint8Array(64).fill(7));
+    const { at, between } = toldOtherwise((i) => (i.what === 'drawn' ? { signature: other } : {}));
+    const { link, sent } = listener(between);
+    const s = keep(await begun({ link }));
+    for (let i = 0; i < 6 && s.town.trouble() !== 'draw'; i += 1) {
+      s.practice!.skipToNextDeadline(null);
+      await until(() => s.town.trouble() === 'draw', 2500).catch(() => {});
+    }
+    expect(s.town.trouble()).toBe('draw');
+    expect(s.review.cases()).toEqual([]);
+    await wait(300);
+    expect(sent('claim_seat')).toEqual([]);
+    at.lying = false;
+  });
+
+  it('shows no case that asks for another amount than the chain says', async () => {
+    const { between } = toldOtherwise((i) => (i.what === 'invited' ? { file: { ...i.file, askedCents: i.file.askedCents + 100 } } : {}));
+    const { link, sent } = listener(between);
+    const s = keep(await begun({ link }));
+    for (let i = 0; i < 6 && s.town.trouble() !== 'wrong'; i += 1) {
+      s.practice!.skipToNextDeadline(null);
+      await until(() => s.town.trouble() === 'wrong', 2500).catch(() => {});
+    }
+    expect(s.town.trouble()).toBe('wrong');
+    expect(s.review.cases()).toEqual([]);
+    expect(sent('claim_seat')).toEqual([]);
+  });
+});

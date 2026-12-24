@@ -33,7 +33,7 @@ export const dollarsData = (mint: Address, owner: Address, cents: number): Uint8
 export const eventData = (name: string, ride: Address, ...parts: Uint8Array[]): Base64 => toBase64(join(EVENT, mark(`event:${name}`), addressBytes(ride), ...parts));
 const EVENT = Uint8Array.of(0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d);
 const HOW = ['cancel', 'rider', 'clock'] as const;
-const CALLS = ['book_ride', 'accept_ride', 'cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm'] as const;
+const CALLS = ['book_ride', 'accept_ride', 'cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm', 'open_dispute', 'make_offer'] as const;
 
 const person = (id: Address, firstName: string) => ({ id, firstName, photo: null, ridesCompleted: 3, ridesAllGood: 3 });
 
@@ -80,21 +80,21 @@ export function createFakeTown(number = 77) {
     items.push({ ...told, ride, n, at: time() * 1000 } as NewsItem);
     wake();
   }
-  function announce(id: Address, from: ChainState, by: Address, settled?: { how: (typeof HOW)[number]; riderCents: number; driverCents: number }): void {
+  function announce(id: Address, from: ChainState, by: Address, settled?: { how: (typeof HOW)[number]; riderCents: number; driverCents: number }, told: Base64[] = []): void {
     const ride = rides.get(id)!;
     const event = (name: string, ...parts: Uint8Array[]) => eventData(name, id, ...parts);
-    const events = [event('RideMoved', Uint8Array.of(CHAIN_STATES.indexOf(from), CHAIN_STATES.indexOf(ride.state)), addressBytes(by), i64(time()))];
+    const events = [event('RideMoved', Uint8Array.of(CHAIN_STATES.indexOf(from), CHAIN_STATES.indexOf(ride.state)), addressBytes(by), i64(time())), ...told];
     if (settled) events.push(event('RideSettled', Uint8Array.of(HOW.indexOf(settled.how)), u64(toUnits(settled.riderCents)), u64(toUnits(settled.driverCents))));
     steps.set(id, [...(steps.get(id) ?? []), { at: time() * 1000, signature: `step-${n}`, events }]);
     n += 1;
     changed = [...changed.filter((c) => c.key !== id), { key: id, n }];
     wake();
   }
-  function move(id: Address, to: ChainState, by: Address, more: Partial<ChainRide> = {}): void {
+  function move(id: Address, to: ChainState, by: Address, more: Partial<ChainRide> = {}, ...told: Base64[]): void {
     const ride = rides.get(id)!;
     const from = ride.state;
     Object.assign(ride, { state: to }, more);
-    announce(id, from, by);
+    announce(id, from, by, undefined, told);
   }
   function settle(id: Address, to: 'settled' | 'cancelled', how: (typeof HOW)[number], by: Address): void {
     const ride = rides.get(id)!;
@@ -130,12 +130,17 @@ export function createFakeTown(number = 77) {
         return { sent: 'done' };
       }
       const before = rides.get(ride)!.state;
-      const allowed: Partial<Record<string, ChainState[]>> = { accept_ride: ['booked'], cancel_ride: ['booked', 'on_the_way', 'arrived'], mark_arrived: ['on_the_way'], start_trip: ['arrived'], end_trip: ['in_trip'], confirm: ['ended'] };
+      const allowed: Partial<Record<string, ChainState[]>> = { accept_ride: ['booked'], cancel_ride: ['booked', 'on_the_way', 'arrived'], mark_arrived: ['on_the_way'], start_trip: ['arrived'], end_trip: ['in_trip'], confirm: ['ended'], open_dispute: ['ended'], make_offer: ['agreeing'] };
       if (!allowed[call]?.includes(before)) return { sent: 'refused', program: RIDES, error: 6002 };
       if (call === 'accept_ride') move(ride, 'on_the_way', me, { acceptedAt: time() });
       if (call === 'mark_arrived') move(ride, 'arrived', me, { arrivedAt: time() });
       if (call === 'start_trip') move(ride, 'in_trip', me, { startedAt: time() });
       if (call === 'end_trip') move(ride, 'ended', me, { endedAt: time() });
+      if (call === 'open_dispute') move(ride, 'agreeing', me, { disputedAt: time() }, eventData('DisputeOpened', ride, addressBytes(me), args.take(8)));
+      if (call === 'make_offer') {
+        const cents = toCents(args.u64());
+        move(ride, 'agreeing', me, { riderOfferCents: cents }, eventData('OfferMade', ride, addressBytes(me), u64(toUnits(cents))));
+      }
       if (call === 'confirm') settle(ride, 'settled', 'rider', me);
       if (call === 'cancel_ride') settle(ride, 'cancelled', 'cancel', me);
       return { sent: 'done' };

@@ -11,6 +11,8 @@ export interface Link {
 }
 
 const PATIENCE = 8000;
+/** The first `join` makes a chain, people and money, which a slow computer needs a while for. */
+export const TO_FOUND_A_TOWN = 30_000;
 const KNOWN: readonly string[] = ['bad_request', 'no_town', 'not_ours', 'not_now', 'broken', 'full'] satisfies ErrorCode[];
 
 /** Only this computer, whatever the page's address says. The town listens on 127.0.0.1 and answers to these two names. */

@@ -20,7 +20,7 @@ import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { linesOf } from './lines';
 import { WrongDraw, checkLater, checkPanel, decided, panelsOf, repeatDraw, type Lists } from './panels';
-import { TownError, type Link } from './link';
+import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
 import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshPart, freshWorld, merged, otherKey, type Case, type Entry, type Part, type SavedCall, type World } from './world';
@@ -172,6 +172,13 @@ export async function openTownEngine(input: EngineInput) {
     }
   }
 
+  /** What is known of these. If that changes while an answer is being checked, the answer is old and must not be taken over. */
+  const standing = (some: readonly Thing[]): string => JSON.stringify([world.freeCents, some.map(({ id }) => {
+    const entry = find(id);
+    const now = entry ?? world.cases.find((c) => c.id === id);
+    return now && [now.account, now.panels, entry?.heldCents];
+  })]);
+
   async function readAll(also: readonly string[], since = new Map<string, number>()): Promise<void> {
     const { town } = world;
     if (!town) return;
@@ -197,6 +204,7 @@ export async function openTownEngine(input: EngineInput) {
       size += more;
     }
     for (const some of questions) {
+      const before = standing(some);
       const keys = [dollars, ...some.flatMap(keysOf)];
       const answer = await link.ask('accounts', { town: town.number, keys });
       if (answer.accounts?.length !== keys.length) throw new NotGenuine('Not one answer for each account');
@@ -231,6 +239,7 @@ export async function openTownEngine(input: EngineInput) {
         }
       }
       if (stopped || mine !== turn) return;
+      if (standing(some) !== before) return readAll(also, since);
       if (whole && freeCents < expected(read, announced)) throw new NotGenuine('Money is missing');
       setClock(answer.clock);
       take(read, announced, freeCents, whole);
@@ -504,6 +513,7 @@ export async function openTownEngine(input: EngineInput) {
    */
   async function once(build: (payer: Address) => Instruction): Promise<Sent> {
     for (let round = 0; ; round += 1) {
+      if (stopped) throw new RideError('no_answer'); // nothing is read any more, so nobody knows what is still to be sent
       const made = await signed((_me, blockhash) => messageOf(build(townOf().payer), townOf(), blockhash));
       const answer = await link.ask('send', { town: townOf().number, ...made! });
       if (answer.sent !== 'sign_again' || round >= TRIES.length) return answer;
@@ -678,7 +688,7 @@ export async function openTownEngine(input: EngineInput) {
     if (opened.address() !== myAddress()) change(() => otherKey(world, opened.address()));
     const me = myAddress();
     checkHello(await link.ask('hello', {}));
-    const town = await link.ask('join', { me });
+    const town = await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN });
     checkTown(town, me);
     if (stopped || mine !== turn) return;
     wallet = opened;
@@ -780,6 +790,7 @@ export async function openTownEngine(input: EngineInput) {
     speed: (): 1 | 10 | 60 => clock?.said.speed ?? 1,
     trouble: () => trouble,
     busy: (id: string) => busy.has(id),
+    pause,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
