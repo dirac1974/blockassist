@@ -16,6 +16,42 @@
 **Issues / Blockers**: The share window and the clipboard were stand-ins in the journeys. Neither was tried on a real phone, and the square code was not photographed with one. Not checked by a native Spanish speaker. Tests of neighbors on the real programs fail in CI at times, on the base branch too.
 **Grok Feedback / Questions**: For the owner: the address, once there is one.
 
+## 2026-12-24 — RIDE-009, a tap on "Skip ahead" that showed nothing
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: (1) After a neighbor had voted, a tap on "Skip ahead" could change nothing on the page. This came with the field `phoneMustSend` from the review: it changes when this phone has opened its own vote, the skip took that for news, and the page of the case does not show it. The skip no longer looks at it. It stopped a journey in both CI runs on 30d1f65. (2) The journey "neighbors decide and the money adds up" did not know the receipt of a ride that two groups could not decide. The app was right.
+**Test Results**: A new test forces (1): it failed 5 of 5 times before and passed 5 of 5 after. The three tests of `groups.test.ts` passed 30 of 30 times without an exception. App alone 839, connected 352. Town journeys: 48 of 48 with four different dice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: (2) needs two groups that fail, which is rare. The new check was written from the picture of the failure and may not have run since.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, closing a town while answers are on their way
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: Closes the open point of the entry below. When a town was closed, the last answers of its chain program could be read after all calls to it had ended, and `town/src/chain.ts` threw an exception that nothing caught. Such an answer is now dropped. The calls had already been told that the town is closed.
+**Test Results**: A new test closes five towns while 40 answers each are on their way. It fails without the change. The small program that showed the fault 200 of 200 times now shows it 0 of 200 times. Town: 165 tests. App: 839 tests, and three rounds of 351 against one running town, without an uncaught exception.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None. By reading the code, one such exception would have ended the service with everybody's town. That was not tried.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, a test that expected too many votes
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: The test "another group decides" expected four votes of the second group and once got three in CI. The town was right. Nobody may hold more than two seats at once, and the prepared problems use the same people, so a second group can have three or four seats instead of five, or not come about. The test now reads from the chain how many seats were given, and expects exactly the votes that follow. If nobody can decide, the round ends once fewer than three votes can still count.
+**Test Results**: Recorded for 160 people: 1,292 second groups with seats, 1,176 with five, 70 with four, 46 with three. In the 160 cases the test looks at, no sealed vote was missing. The one with three seats showed the result from CI. With at most three yeses forced, the old test failed the same way and the new one passes. The new one fails if a sealed vote is not opened. 30 repeats: both tests passed each time, but 2 of the 30 runs also reported an exception from the town (next point).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: If a town is closed while answers of its chain program are on their way, `town/src/chain.ts` throws, and nothing catches it. Reproduced 200 of 200 times in a small program. Open with this commit; it is with the Simulator Engineer.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, after review
 
 **Commit SHA**: the commit with this entry
