@@ -7,12 +7,13 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
+import { cleanCopies, createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { readWorld } from './readWorld';
 import { copyOf, losePart } from './accounts';
 import { damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { writeSettlement } from './ledger';
 import { forgetOld, forgetsAt } from './codes';
+import { forgetRider, isForgotten, parked } from './forget';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
 import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry, type World } from './world';
@@ -61,6 +62,7 @@ export async function openEngine(input: EngineInput) {
   const known = readWorld(saved, realNow());
   const damaged = known?.damaged ?? (saved ? [saved] : []);
   if (damaged.length > 0) await setAside(storage, STORAGE_KEY, ...damaged);
+  else await cleanCopies(storage, STORAGE_KEY);
   let world = known?.world ?? freshWorld(realNow(), {
     // What another tab still has cannot be read here, so its count of changes is unknown. The later start wins.
     ...(input.startClean ? { since: realNow() } : {}), revision: 0, by: tab, life: chance.code(),
@@ -196,6 +198,10 @@ export async function openEngine(input: EngineInput) {
     if (where) world.desk.at = where.at; // my car is wherever I last drove it
     plan(sim, entry);
     if (ride.settlement) record(ride);
+    if (isForgotten(entry)) {
+      forgetRider(entry);
+      world.desk.at = parked(world.desk.at);
+    }
   }
 
   function record({ settlement, problem }: Ride): void {

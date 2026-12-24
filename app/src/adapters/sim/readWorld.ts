@@ -2,6 +2,7 @@ import { RULES } from '@blockassist/core';
 import type { Place, ProblemKind, Ride, RideState, Settlement } from '@blockassist/core';
 import type { MoneyLine } from '../../ports';
 import { leaveUnclaimed, takeOut } from './accounts';
+import { forgetRiders } from './forget';
 import { freeCents, heldCents, linesFor } from './ledger';
 import { freshPart, onTrip, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
 
@@ -75,6 +76,7 @@ function isUsable(part: Part): boolean {
   part.quotes = part.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
   // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
   part.entries = part.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
+  forgetRiders(part);
   return true;
 }
 

@@ -1,4 +1,5 @@
 import { isTestKey } from '../wallet/standIn';
+import { withoutRiders } from './forget';
 
 /** AsyncStorage fits this as it is. */
 export interface KeyValueStorage {
@@ -45,10 +46,18 @@ function inTime<T>(work: Promise<T>): Promise<T> {
 export async function setAside(storage: KeyValueStorage, key: string, ...texts: string[]): Promise<void> {
   const before = copiesIn(await readSaved(storage, backupKey(key)));
   try {
-    await inTime(storage.setItem(backupKey(key), JSON.stringify([...new Set([...before, ...texts].map(withoutContact))])));
+    await inTime(storage.setItem(backupKey(key), JSON.stringify([...new Set([...before, ...texts].map(cleaned))])));
   } catch (error) {
     throw new SavedDataUnreadable(error);
   }
+}
+
+/** Copies made by an earlier version still name the people somebody drove, and their addresses. */
+export async function cleanCopies(storage: KeyValueStorage, key: string): Promise<void> {
+  try {
+    const copies = copiesIn(await inTime(storage.getItem(backupKey(key))));
+    if (copies.some((copy) => cleaned(copy) !== copy)) await inTime(storage.setItem(backupKey(key), JSON.stringify(copies.map(cleaned))));
+  } catch { /* tried again the next time the app is opened */ }
 }
 
 /** The copies that were set aside, oldest first. Earlier versions kept a single one, as it was. */
@@ -63,6 +72,7 @@ export function copiesIn(text: string | null): string[] {
 
 /** A whole saved world can hold the number or address somebody was just signing in with. Works also if it is cut off. */
 const withoutContact = (text: string): string => text.replace(/"value":"(?:[^"\\]|\\.?)*"?/g, '"value":""');
+const cleaned = (text: string): string => withoutRiders(withoutContact(text));
 
 /** Everything this app keeps about a person, whichever screen saved it. The language stays: it is needed to start again. */
 export const isPersonal = (key: string): boolean => key.startsWith('blockassist.') && key !== 'blockassist.language';
