@@ -5,7 +5,7 @@ import { Button, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides } from './BothSides';
 import { nameOf, otherSide } from './sides';
 import { Story } from './Story';
-import { whoGaveIn } from './storyOf';
+import { ruleOf, whoGaveIn } from './storyOf';
 import { phoneFact } from './suggestion';
 import { useRideBackground } from './useRideBackground';
 import { Votes } from './Votes';
@@ -16,7 +16,6 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
   const { how, refundCents, driverCents, votes } = ride.settlement!;
   const amount = formatUsd(refundCents);
-  const offered = ride.problem!.offers.some((o) => o.by === 'driver');
   const map = useRideBackground(ride, role);
   const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : driverCents === 0 ? t('result.nothingDriver', { name: nameOf(ride, 'rider') }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
   const words = {
@@ -26,7 +25,6 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
     fallback: { title: t('result.fallback'), lead: `${t('result.fallbackLead')} ${yours}` },
   }[how as string] ?? { title: t('result.closed'), lead: yours };
   const fact = how === 'panel' && refundCents === 0 ? phoneFact(ride, t) : null;
-  const rule = ride.startedAt === null ? t('result.ruleNotStarted') : offered ? t('result.ruleOffered', { amount }) : t('result.ruleNothing');
 
   return (
     <Screen
@@ -43,7 +41,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
     >
       <SplitBar fareCents={ride.quote.totalCents} refundCents={refundCents} viewer={role} />
       {fact ? <Text>{fact}</Text> : null}
-      {how === 'fallback' ? <Notice title={rule} /> : null}
+      {how === 'fallback' ? <Notice title={ruleOf(ride, t)} /> : null}
       {how === 'panel' && votes ? <Votes votes={votes} fareCents={ride.quote.totalCents} /> : null}
       {how === 'panel' || how === 'fallback' ? <Text variant="bodyBold">{t('result.final')}</Text> : null}
       <Story ride={ride} role={role} />

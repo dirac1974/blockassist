@@ -1,4 +1,4 @@
-import type { VoteChoice } from '@blockassist/core';
+import { RULES, listsOf, reasonsNotListed, reasonsToMiss, type VoteChoice } from '@blockassist/core';
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
 import { CAST_DRIVERS, CAST_RIDERS, NEIGHBORS } from '../../src/adapters/sim/cast';
@@ -45,26 +45,44 @@ describe('the reviewer desk', () => {
     expect(s.review.credits()).toBe(100);
   });
 
-  it('seats somebody else when a neighbor steps aside, without credit or penalty', async () => {
+  it('lets the others decide when a neighbor steps aside, without credit or penalty', async () => {
     const storage = memoryStorage();
-    const s = await onboarded({ storage, script: { neighborSaysYes: true } });
+    const s = await onboarded({ storage, script: { neighborSaysYes: true, neighborVotes: () => 2500 } });
     const { id } = await next(s);
     await s.review.recuse(id);
     expect(s.review.cases().some((c) => c.id === id)).toBe(false);
     await s.saved();
     const { seats } = savedWorld(storage).entries.find((e) => e.ride.id === id)!.ride.problem!.panel!;
-    expect(seats).toHaveLength(5);
+    expect(seats).toHaveLength(4);
     expect(seats.some((x) => x.reviewerId === s.account.me()!.id)).toBe(false);
     expect(s.review.credits()).toBe(0);
+    const { panels } = s.review.community();
+    await until(() => s.review.community().panels === panels + 1, 2 * MINUTE);
     await until(() => waiting(s).length === 2, 5 * MINUTE);
     await expect(s.review.vote(id, 0, null)).rejects.toMatchObject({ code: 'not_found' });
   });
 
-  it('gives the seat away when nobody answers in time', async () => {
-    const s = await onboarded();
+  it('is decided by the others when nobody answers in time', async () => {
+    const s = await onboarded({ script: { neighborSaysYes: true, neighborVotes: () => 2500 } });
     const { id } = await next(s);
+    const { panels } = s.review.community();
     s.practice!.skipToNextDeadline(id);
     expect(s.review.cases().some((c) => c.id === id)).toBe(false);
+    expect(s.review.community().panels).toBeGreaterThan(panels);
+  });
+
+  it('goes to other people when too few of this group could tell', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage, script: { neighborSaysYes: true, neighborVotes: () => 'cannot_tell' } });
+    const { id } = await next(s);
+    await s.review.vote(id, 5000, null);
+    expect(s.review.credits()).toBe(100);
+    const entry = async () => { await s.saved(); return savedWorld(storage).entries.find((e) => e.ride.id === id)!; };
+    await until(() => !s.review.cases().some((c) => c.id === id), 2 * MINUTE);
+    expect((await entry()).ride.problem!.panel).toMatchObject({ round: 1, phase: 'waiting' });
+    s.practice!.skipToNextDeadline(id);
+    expect((await entry()).invited).not.toContain(s.account.me()!.id);
+    expect(new Set((await entry()).invited).size).toBe(20);
   });
 
   it('never has more than two open, and tells every story before one comes again', async () => {
@@ -152,8 +170,17 @@ describe('community totals', () => {
     expect(after.agreedShare).toBeLessThan(before.agreedShare);
   });
 
-  it('has a practice pool that includes people who may not decide', () => {
+  it('has a practice pool with enough people on both lists, and some who may not decide', () => {
     expect(NEIGHBORS).toHaveLength(60);
-    expect(NEIGHBORS.some((n) => n.staff) && NEIGHBORS.some((n) => n.resting) && NEIGHBORS.some((n) => n.linkedTo.length > 0)).toBe(true);
+    const { riders, drivers } = listsOf(NEIGHBORS);
+    expect(Math.min(riders.length, drivers.length)).toBeGreaterThanOrEqual(RULES.panel.minList);
+    expect(riders.some((id) => drivers.includes(id))).toBe(true);
+    expect(new Set(NEIGHBORS.flatMap(reasonsNotListed))).toEqual(new Set(['identity_not_checked', 'account_too_new', 'too_few_rides']));
+    expect(new Set(NEIGHBORS.flatMap(reasonsToMiss))).toEqual(new Set(['staff', 'resting']));
+  });
+
+  it('has an invented history that the rules allow', () => {
+    const [first, last, again] = [37, 85, 104];
+    for (const { how, hours } of SEED_HISTORY) if (how === 'panel') expect(hours >= first && (hours <= last || hours >= again) && hours <= 152).toBe(true);
   });
 });

@@ -21,7 +21,7 @@ export function useRideStatus(): (ride: Ride) => string {
     switch (ride.state) {
       case 'ended': return t('status.ended');
       case 'agreeing': return driverOffer(ride) !== null ? t('status.offer', { name }) : t('status.agreeing', { name });
-      case 'panel': return t('status.panel');
+      case 'panel': return t(ride.problem?.panel?.phase === 'failed' ? 'status.panelFailed' : 'status.panel');
       case 'safety_hold': return t(heldOnTheWay(ride) ? 'status.now' : 'status.hold');
       case 'cancelled': return t('status.cancelled');
       case 'settled': {

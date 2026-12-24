@@ -1,9 +1,13 @@
-import { formatUsd, type Ride, type Role } from '@blockassist/core';
+import { formatUsd, type Panel, type Ride, type Role } from '@blockassist/core';
 import type { useT } from '@/i18n';
 import { nameOf, otherSide, saidNo, turnOf, wants } from './sides';
 import { whoGaveIn } from './storyOf';
 
 type T = ReturnType<typeof useT<'problem'>>;
+
+export function panelTitle({ phase }: Panel, t: T): string {
+  return phase === 'failed' ? t('panel.failed') : phase === 'voting' ? t('panel.deciding') : t('panel.finding');
+}
 
 /** What the page about this problem is called while the two people or the neighbors are at work, and at the end. */
 function headingOf(ride: Ride, role: Role, t: T): string | null {
@@ -16,7 +20,7 @@ function headingOf(ride: Ride, role: Role, t: T): string | null {
     const amount = formatUsd(wants(problem!, other) ?? 0);
     return role === 'rider' ? t('turn.offers', { name, amount }) : t('turn.asks', { name, amount });
   }
-  if (state === 'panel') return problem!.panel!.phase === 'seating' ? t('panel.finding') : t('panel.deciding');
+  if (state === 'panel') return panelTitle(problem!.panel!, t);
   switch (settlement?.how) {
     case 'agreed': return t('result.agreed', { name });
     case 'conceded': return whoGaveIn(ride, role, t);

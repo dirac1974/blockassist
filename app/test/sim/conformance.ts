@@ -197,7 +197,10 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       await network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 100, statement: null });
       const shown = [await network.act(id, { type: 'ask_panel', by: 'rider' })];
       const off = network.subscribe(() => shown.push(network.ride(id)!, network.myRides('rider')[0]!));
-      await x.until(() => network.ride(id)!.state === 'settled');
+      await x.until(() => {
+        x.services.practice?.skipToNextDeadline(id); // the draw alone is a day away
+        return network.ride(id)!.state === 'settled';
+      });
       off();
       const seats = shown.flatMap((r) => r.problem?.panel?.seats ?? []);
       expect(seats.length).toBeGreaterThan(0);

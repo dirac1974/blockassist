@@ -173,7 +173,8 @@ export const driver = dictionary(
     'earnings.whole': 'You get the whole fare. BlockAssist takes nothing.',
     'earnings.heldSafety': 'Reported as a safety problem',
     'earnings.heldAgree': '{name} and you can still agree',
-    'earnings.heldPanel': 'Five neighbors are deciding',
+    'earnings.heldPanel': 'Your neighbors are deciding',
+    'earnings.heldRule': 'Your neighbors could not decide. A fixed rule will.',
 
     'when.today': 'today at {time}',
     'when.tomorrow': 'tomorrow at {time}',
@@ -384,7 +385,8 @@ export const driver = dictionary(
     'earnings.whole': 'Usted recibe la tarifa completa. BlockAssist no se queda con nada.',
     'earnings.heldSafety': 'Informado como problema de seguridad',
     'earnings.heldAgree': 'Usted y {name} todavía pueden llegar a un acuerdo',
-    'earnings.heldPanel': 'Cinco vecinos están decidiendo',
+    'earnings.heldPanel': 'Sus vecinos están decidiendo',
+    'earnings.heldRule': 'Sus vecinos no pudieron decidir. Lo hará una regla fija.',
 
     'when.today': 'hoy a {time}',
     'when.tomorrow': 'mañana a {time}',

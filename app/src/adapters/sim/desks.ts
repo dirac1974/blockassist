@@ -5,11 +5,10 @@ import { myPracticeCar } from './cast';
 import { communityTotals } from './community';
 import type { Engine } from './engine';
 import { meAsPerson } from './network';
-import { seat } from './panels';
+import { askForVotes } from './people';
 import { freshProfile, myId, stageOf, type Entry } from './world';
 
 const CLOSED_SHOWN = 10;
-const stillSeating = (entry: Entry): boolean => entry.ride.problem?.panel?.phase === 'seating';
 
 export function createReviewDesk(engine: Engine): ReviewDesk {
   const { sim } = engine;
@@ -30,18 +29,18 @@ export function createReviewDesk(engine: Engine): ReviewDesk {
     async vote(caseId, choice, reason) {
       engine.change(() => {
         const entry = find(caseId);
-        if (stillSeating(entry)) seat(sim, entry, true); // answering is what takes the seat
         sim.perform(entry, { type: 'vote', reviewerId: myId(sim.world()), choice, reason });
         entry.file!.mine = 'voted';
         sim.world().cases.creditCents += RULES.panel.reviewerCreditCents;
+        if (!entry.ride.settlement) askForVotes(sim, entry);
       });
     },
     async recuse(caseId) {
       engine.change(() => {
         const entry = find(caseId);
-        if (stillSeating(entry)) seat(sim, entry, false); // the next neighbor gets the seat
-        else sim.perform(entry, { type: 'recuse', reviewerId: myId(sim.world()) });
+        sim.perform(entry, { type: 'recuse', reviewerId: myId(sim.world()) });
         entry.file!.mine = 'gone';
+        askForVotes(sim, entry); // nobody takes the seat: the others decide
       });
     },
     credits: () => sim.world().cases.creditCents,
