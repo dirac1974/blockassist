@@ -85,6 +85,77 @@ export type Jury = {
       "args": []
     },
     {
+      "name": "acceptOperator",
+      "discriminator": [
+        216,
+        185,
+        116,
+        130,
+        254,
+        55,
+        57,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "newOperator",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "closePanel",
       "discriminator": [
         190,
@@ -778,6 +849,85 @@ export type Jury = {
       ]
     },
     {
+      "name": "proposeOperator",
+      "discriminator": [
+        42,
+        183,
+        138,
+        176,
+        225,
+        0,
+        30,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventAuthority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "newOperator",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "redrawPanel",
       "discriminator": [
         31,
@@ -889,85 +1039,6 @@ export type Jury = {
           }
         }
       ]
-    },
-    {
-      "name": "setOperator",
-      "discriminator": [
-        238,
-        153,
-        101,
-        169,
-        243,
-        131,
-        36,
-        1
-      ],
-      "accounts": [
-        {
-          "name": "admin",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
-          "name": "config",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "eventAuthority",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  95,
-                  95,
-                  101,
-                  118,
-                  101,
-                  110,
-                  116,
-                  95,
-                  97,
-                  117,
-                  116,
-                  104,
-                  111,
-                  114,
-                  105,
-                  116,
-                  121
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "program"
-        }
-      ],
-      "args": [
-        {
-          "name": "operator",
-          "type": "pubkey"
-        }
-      ]
     }
   ],
   "accounts": [
@@ -1049,6 +1120,19 @@ export type Jury = {
         139,
         176,
         51
+      ]
+    },
+    {
+      "name": "operatorProposed",
+      "discriminator": [
+        67,
+        39,
+        20,
+        67,
+        243,
+        168,
+        163,
+        30
       ]
     },
     {
@@ -1225,6 +1309,10 @@ export type Jury = {
             "type": "pubkey"
           },
           {
+            "name": "pendingOperator",
+            "type": "pubkey"
+          },
+          {
             "name": "bump",
             "type": "u8"
           }
@@ -1242,6 +1330,22 @@ export type Jury = {
           },
           {
             "name": "operator",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "operatorProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed",
             "type": "pubkey"
           }
         ]
@@ -1323,6 +1427,10 @@ export type Jury = {
           {
             "name": "ride",
             "type": "pubkey"
+          },
+          {
+            "name": "disputedAt",
+            "type": "i64"
           }
         ]
       }
@@ -1335,6 +1443,10 @@ export type Jury = {
           {
             "name": "ride",
             "type": "pubkey"
+          },
+          {
+            "name": "disputedAt",
+            "type": "i64"
           },
           {
             "name": "round",
@@ -1364,6 +1476,10 @@ export type Jury = {
           {
             "name": "ride",
             "type": "pubkey"
+          },
+          {
+            "name": "disputedAt",
+            "type": "i64"
           },
           {
             "name": "round",
@@ -1563,6 +1679,10 @@ export type Jury = {
             "type": "pubkey"
           },
           {
+            "name": "disputedAt",
+            "type": "i64"
+          },
+          {
             "name": "round",
             "type": "u8"
           },
@@ -1585,6 +1705,10 @@ export type Jury = {
           {
             "name": "ride",
             "type": "pubkey"
+          },
+          {
+            "name": "disputedAt",
+            "type": "i64"
           },
           {
             "name": "round",

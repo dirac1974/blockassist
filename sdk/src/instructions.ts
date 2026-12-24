@@ -705,8 +705,14 @@ export function juryInitializeConfigIx(
   });
 }
 
-export function setOperatorIx(ids: ProgramIds, p: { admin: PublicKey; operator: PublicKey }): TransactionInstruction {
-  return buildInstruction('jury', ids, 'setOperator', { operator: p.operator }, { admin: p.admin, config: configPda(ids.jury) });
+// Step 1 of a change of operator; PublicKey.default cancels. The current operator stays until step 2.
+export function proposeOperatorIx(ids: ProgramIds, p: { admin: PublicKey; newOperator: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'proposeOperator', { newOperator: p.newOperator }, { admin: p.admin, config: configPda(ids.jury) });
+}
+
+// Step 2, signed by the proposed key. A seated reviewer who accepts gives up a vote not yet cast.
+export function acceptOperatorIx(ids: ProgramIds, p: { newOperator: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'acceptOperator', {}, { newOperator: p.newOperator, config: configPda(ids.jury) });
 }
 
 function fiveReviewers(reviewers: PublicKey[]): PublicKey[] {

@@ -174,9 +174,12 @@ describe('account decoders (hand-built Borsh buffers)', () => {
   });
 
   it('JuryConfig', () => {
-    const [admin, operator] = [key(), key()];
-    const data = Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), Buffer.from([249])]);
-    expect(decodeJuryConfig(data)).toEqual({ admin, pendingAdmin: null, operator, bump: 249 });
+    const [admin, operator, pendingOperator] = [key(), key(), key()];
+    const encode = (pending: Buffer) =>
+      Buffer.concat([disc('JuryConfig'), admin.toBuffer(), Buffer.alloc(32), operator.toBuffer(), pending, Buffer.from([249])]);
+    const none = { admin, pendingAdmin: null, operator, pendingOperator: null, bump: 249 };
+    expect(decodeJuryConfig(encode(Buffer.alloc(32)))).toEqual(none);
+    expect(decodeJuryConfig(encode(pendingOperator.toBuffer()))).toEqual({ ...none, pendingOperator });
   });
 
   it('RidesConfig', () => {

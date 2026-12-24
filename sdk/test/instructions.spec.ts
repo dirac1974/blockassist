@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BN } from '@coral-xyz/anchor';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
@@ -168,7 +170,8 @@ const cases: Case[] = [
   { program: 'rides', name: 'closeRide', build: () => sdk.closeRideIx(ids, { signer: cranker, ride, usdcMint, payer: admin }), args: {} },
   // jury
   { program: 'jury', name: 'initializeConfig', build: () => sdk.juryInitializeConfigIx(ids, { authority: admin, admin, operator: cranker }), args: { admin, operator: cranker } },
-  { program: 'jury', name: 'setOperator', build: () => sdk.setOperatorIx(ids, { admin, operator: cranker }), args: { operator: cranker } },
+  { program: 'jury', name: 'proposeOperator', build: () => sdk.proposeOperatorIx(ids, { admin, newOperator: cranker }), args: { newOperator: cranker } },
+  { program: 'jury', name: 'acceptOperator', build: () => sdk.acceptOperatorIx(ids, { newOperator: cranker }), args: {} },
   { program: 'jury', name: 'proposeAdmin', build: () => sdk.proposeAdminIx('jury', ids, { admin, newAdmin: cranker }), args: { newAdmin: cranker } },
   { program: 'jury', name: 'acceptAdmin', build: () => sdk.acceptAdminIx('jury', ids, { newAdmin: cranker }), args: {} },
   { program: 'jury', name: 'openPanel', build: () => sdk.openPanelIx(ids, { payer: cranker, operator: mediator, ...dispute, reviewers }), args: { reviewers } },
@@ -308,11 +311,19 @@ describe('instruction builders', () => {
     expect(keys).not.toContain(listing.toBase58());
   });
 
-  it('a sealed vote hashes to the value computed in Rust', () => {
-    const rider = new PublicKey(new Uint8Array(32).fill(1));
-    const reviewer = new PublicKey(new Uint8Array(32).fill(2));
-    const bytes = sdk.voteCommitmentBytes(ids, { ride: sdk.ridePda(ids, rider, orderId), disputedAt, round: 1, reviewer, vote: 4, salt: hash });
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe('bc91c62e8c3618d246cc23a28973458e7f3df24d3816bc8b08da822b0b76cb0d');
+  // The program's unit test reads the same file, so this compares the helper with the program.
+  it('a sealed vote hashes to what the program expects', () => {
+    const file = join(__dirname, '..', '..', 'contracts', 'programs', 'jury', 'src', 'vote-vectors.json');
+    const vectors = JSON.parse(readFileSync(file, 'utf8'));
+    const example = { ...ids, jury: new PublicKey(vectors.juryProgram) };
+    expect(vectors.cases).toHaveLength(3);
+    for (const c of vectors.cases) {
+      const panel = { ride: new PublicKey(c.ride), disputedAt: BigInt(c.disputedAt) };
+      expect(sdk.panelPda(example, panel).toBase58()).toBe(c.panel);
+      const salt = Buffer.from(c.salt, 'hex');
+      const bytes = sdk.voteCommitmentBytes(example, { ...panel, round: c.round, reviewer: new PublicKey(c.reviewer), vote: c.vote, salt });
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(c.commitment);
+    }
   });
 
   it('a panel has five reviewers', () => {

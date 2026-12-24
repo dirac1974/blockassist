@@ -285,28 +285,54 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await send([sdk.startTripIx(ids, by(rider)), sdk.endTripIx(ids, by(rider))], rider);
     await send([sdk.openRideDisputeIx(ids, { ...by(rider), asked: fare }), sdk.askPanelIx(ids, by(rider))], rider);
 
-    const five = Array.from({ length: 5 }, () => Keypair.generate());
     const { disputedAt } = await client.getRide(ride);
     const dispute = { ride, disputedAt };
-    const reviewers = five.map((kp) => kp.publicKey);
-    expect(await client.getPanel(ride)).toBeNull();
-    await send([sdk.openPanelIx(ids, { payer: cranker.publicKey, operator: operator.publicKey, ...dispute, reviewers })], cranker, operator);
-    const votes = [0, 3, 3, 4, sdk.VOTE_CANNOT_TELL];
-    const salts = votes.map(() => sdk.randomBytes32());
-    for (const [i, kp] of five.entries()) {
-      const bytes = sdk.voteCommitmentBytes(ids, { ...dispute, round: 0, reviewer: kp.publicKey, vote: votes[i], salt: salts[i] });
-      const commitment = createHash('sha256').update(bytes).digest();
-      await send([sdk.commitVoteIx(ids, { reviewer: kp.publicKey, ...dispute, commitment })], cranker, kp);
-    }
-    await send(votes.map((vote, seat) => sdk.openVoteIx(ids, { ...dispute, signer: cranker.publicKey, seat, vote, salt: salts[seat] })), cranker);
-    expect((await client.getPanel(ride))?.votes).toEqual(votes);
+    // Every event of the jury program, in order.
+    const seen: unknown[] = [];
+    const juryEvents = async (sig: string) => {
+      const all = await events(sig);
+      seen.push(...all.filter((e) => e.program === 'jury').map((e) => ({ [e.name]: e.data })));
+      return all;
+    };
+    const people = [0, 1].map(() => Array.from({ length: 5 }, () => Keypair.generate()));
+    const reviewers = people.map((five) => five.map((kp) => kp.publicKey));
+    const opened = async (round: number) => {
+      const { commitDeadline, openingDeadline } = (await client.getPanel(ride))!;
+      expect(openingDeadline - commitDeadline).toBe(6n * 3600n);
+      return { panelOpened: { ...dispute, round, reviewers: reviewers[round], commitDeadline, openingDeadline } };
+    };
+    const vote = async (round: number, votes: number[]) => {
+      const salts = votes.map(() => sdk.randomBytes32());
+      for (const [i, kp] of people[round].entries()) {
+        const bytes = sdk.voteCommitmentBytes(ids, { ...dispute, round, reviewer: kp.publicKey, vote: votes[i], salt: salts[i] });
+        const commitment = createHash('sha256').update(bytes).digest();
+        await juryEvents(await send([sdk.commitVoteIx(ids, { reviewer: kp.publicKey, ...dispute, commitment })], cranker, kp));
+      }
+      const open = votes.map((v, seat) => sdk.openVoteIx(ids, { ...dispute, signer: cranker.publicKey, seat, vote: v, salt: salts[seat] }));
+      await juryEvents(await send(open, cranker));
+      expect((await client.getPanel(ride))?.votes).toEqual(votes);
+      return [
+        ...votes.map((_, seat) => ({ voteSealed: { ...dispute, round, seat } })),
+        ...votes.map((v, seat) => ({ voteOpened: { ...dispute, round, seat, vote: v } })),
+      ];
+    };
 
-    const ev = await events(await send([sdk.finalizePanelIx(ids, { ...dispute, signer: cranker.publicKey })], cranker));
+    expect(await client.getPanel(ride)).toBeNull();
+    const seat = { operator: operator.publicKey, ...dispute };
+    await juryEvents(await send([sdk.openPanelIx(ids, { payer: cranker.publicKey, ...seat, reviewers: reviewers[0] })], cranker, operator));
+    // Nobody in the first panel can tell, so there is a second one.
+    const expected: unknown[] = [await opened(0), ...(await vote(0, Array(5).fill(sdk.VOTE_CANNOT_TELL)))];
+    await juryEvents(await send([sdk.redrawPanelIx(ids, { ...seat, reviewers: reviewers[1] })], cranker, operator));
+    const votes = [0, 3, 3, 4, sdk.VOTE_CANNOT_TELL];
+    expected.push(await opened(1), ...(await vote(1, votes)));
+
+    const ev = await juryEvents(await send([sdk.finalizePanelIx(ids, { ...dispute, signer: cranker.publicKey })], cranker));
     expect(ev.map((e) => `${e.program}.${e.name}`)).toEqual(['rides.rideMoved', 'rides.rideSettled', 'jury.panelDecided']);
     expect(ev[1].data).toEqual({ ride, by: sdk.RideSettledBy.Panel, riderAmount: (fare * 3n) / 4n, driverAmount: fare / 4n });
-    expect(ev[2].data).toEqual({ ride, round: 0, votes: Uint8Array.from(votes), riderBps: 7_500 });
-    await send([sdk.closePanelIx(ids, { ...dispute, signer: cranker.publicKey, payer: cranker.publicKey })], cranker);
+    await juryEvents(await send([sdk.closePanelIx(ids, { ...dispute, signer: cranker.publicKey, payer: cranker.publicKey })], cranker));
     expect(await client.getPanel(ride)).toBeNull();
+    expected.push({ panelDecided: { ...dispute, round: 1, votes: Uint8Array.from(votes), riderBps: 7_500 } }, { panelClosed: dispute });
+    expect(seen).toEqual(expected);
   }, T);
 
   it('pause: entry refused, exits still work, admin-only, PauseChanged emitted', async () => {

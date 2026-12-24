@@ -226,6 +226,8 @@ export interface JuryConfigAccount {
   pendingAdmin: PublicKey | null;
   // Seats panels; cannot vote or move money.
   operator: PublicKey;
+  // null when no change is proposed.
+  pendingOperator: PublicKey | null;
   bump: number;
 }
 
@@ -428,7 +430,7 @@ export function decodePanel(data: Uint8Array): PanelAccount {
 
 export function decodeJuryConfig(data: Uint8Array): JuryConfigAccount {
   const r = decodeRaw('jury', 'juryConfig', data);
-  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), operator: r.operator, bump: r.bump };
+  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), operator: r.operator, pendingOperator: optionalKey(r.pendingOperator), bump: r.bump };
 }
 
 function adminFields(r: Raw): AdminConfig {
