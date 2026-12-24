@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, a vote that looked lost
+
+**Commit SHA**: 8f29e55
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: A CI run ended with a neighbor's answer missing among the counted votes, while the page said nothing. The case was made to happen on the real programs with the same numbers: the vote was sealed and opened in time, but too few in that group gave an amount, and a second group decided. The page then showed the answers of the second group as if this person had been one of them. Now `ReviewCase.seat` has the value `group_undecided` and the page says so, in English and Spanish. The app also stops if the chain shows another vote for this person than the one they gave.
+**Test Results**: App: 821 tests, and 50 more against the running town. Two of these force the case with a town whose neighbors are told what to answer; both fail without the fix. The live test that had failed passed 40 of 40 times under load. Beside it, 1,366 neighbors were counted: all 943 with a seat had their vote opened on the chain, and in 11 cases (1.2%) their group could not decide. Journeys: 48 of 48 with the town, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The CI run kept no accounts, so its cause is concluded from the code and from the repeated case. Until 8f29e55 three CI runs failed: two tests and one journey did not allow for these outcomes, and one journey looked twice at a page that can go on at any moment. The entry below still holds.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009
 
 **Commit SHA**: dc93839
