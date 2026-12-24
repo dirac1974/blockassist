@@ -104,16 +104,21 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(kept).toEqual([1]);
   });
 
-  it('goes on deciding while earlier answers wait for the others, with six open cases at most', async () => {
-    let most = 0;
-    for (let person = 0; person < 6 && most < 3; person += 1) {
+  it('goes on deciding while earlier answers wait for the others, with two cases to answer and six open at most', async () => {
+    let [open, toAnswer] = [0, 0];
+    for (let person = 0; person < 6 && (person < 3 || open < 3); person += 1) {
       close();
       const s = keep(await begun({ link: listener().link }));
-      s.network.subscribe(() => { most = Math.max(most, s.review.cases().filter((c) => !c.result).length); });
+      s.network.subscribe(() => {
+        const now = s.review.cases().filter((c) => !c.result);
+        open = Math.max(open, now.length);
+        toAnswer = Math.max(toAnswer, now.filter((c) => c.myVote === null).length);
+      });
       for (let i = 0; i < 5; i += 1) await s.review.vote(await invited(s), 5000, null);
     }
-    expect(most).toBeGreaterThanOrEqual(3); // with two at once there never were
-    expect(most).toBeLessThanOrEqual(6);
+    expect(open).toBeGreaterThanOrEqual(3); // with two at once there never were
+    expect(open).toBeLessThanOrEqual(6);
+    expect(toAnswer).toBeLessThanOrEqual(2); // also while an invitation is on its way
   });
 
   it('has two cases to answer at most, although more could be drawn', async () => {

@@ -294,7 +294,7 @@ With 100 in each list it takes about 160 staged disputes to block 74%, instead o
 - **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, about 48 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and about 96 in a month could block for the rest of it.
 - **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming. A full record takes two transactions, because twelve releases do not fit in one.
 - **With accomplices in the lists it is worse**: honest people are busy, accomplices are not. With a fifth of the lists and 40 staged disputes they decide 55% of real ones on 20 + 20 (§1).
-- **What six at once costs**: accomplices can hold six seats each too, 48 for four in each list of 20 instead of 16. Somebody who claims and never votes can spoil six real panels at a time instead of two; nobody loses anything by that.
+- **What six at once costs**: accomplices can hold six seats each too, 48 for four in each list of 20 instead of 16. Somebody who claims and never votes can spoil six real panels at a time instead of two, and has nothing to lose.
 - **What else would help**: longer first lists. [`staged-disputes.md`](staged-disputes.md) compares the remedies.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.
