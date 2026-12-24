@@ -35,10 +35,12 @@ const NOBODY = PublicKey.default;
 describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
   const client = new sdk.BlockAssistClient(sdk.clusterConfig('localnet', { rpcUrl: RPC }));
   const { ids } = client;
-  const [payer, rider, driver, operator] = Array.from({ length: 4 }, () => Keypair.generate());
+  // The same keys in every run, so that a red run can be repeated. Anybody can work them out.
+  const keypair = (name: string) => Keypair.fromSeed(sha256(Buffer.from(`blockassist:test:${name}`)));
+  const [payer, rider, driver, operator] = ['payer', 'rider', 'driver', 'operator'].map(keypair);
   const byKey = (a: Keypair, b: Keypair) => Buffer.compare(a.publicKey.toBuffer(), b.publicKey.toBuffer());
-  const people = (count: number) => Array.from({ length: count }, () => Keypair.generate()).sort(byKey);
-  const [riders, drivers] = [people(24), people(21)];
+  const people = (list: string, count: number) => Array.from({ length: count }, (_, i) => keypair(`${list} ${i}`)).sort(byKey);
+  const [riders, drivers] = [people('riders', 24), people('drivers', 21)];
   const everybody = new Map([...riders, ...drivers].map((kp) => [kp.publicKey.toBase58(), kp]));
   const keys = (list: Keypair[]) => list.map((kp) => kp.publicKey);
   const lists = { riders: keys(riders), drivers: keys(drivers) };
@@ -135,11 +137,11 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
 
   async function genesis(): Promise<void> {
     await put('jury', sdk.configPda(ids.jury), 'juryConfig', {
-      admin: Keypair.generate().publicKey,
+      admin: keypair('admin').publicKey,
       pendingAdmin: NOBODY,
       operator: operator.publicKey,
       pendingOperator: NOBODY,
-      approver: Keypair.generate().publicKey,
+      approver: keypair('approver').publicKey,
       pendingApprover: NOBODY,
       poolsPosted: new BN(1),
       oldestPool: new BN(0),
@@ -161,10 +163,11 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     await put('jury', sdk.poolPda(ids, 0n), 'pool', header, Buffer.concat([...lists.riders, ...lists.drivers].map((key) => key.toBuffer())));
     for (const d of [undrawn, claimed, failed]) await putRide(d);
     await putPanel(claimed, [0, 1, 2, 5, 6, 7], BigInt(START) - 1n);
-    await putPanel(failed, [3], BigInt(START) - 55n * HOUR);
+    // Its last deadline was an hour before the beacon.
+    await putPanel(failed, [3], BigInt(recorded.first.time) - 55n * HOUR);
     await putClaims(earlier[3].publicKey, sdk.panelPda(ids, ref(failed)), BigInt(START) - 67n * HOUR);
     for (const { publicKey } of earlier.slice(0, 2)) await putClaims(publicKey, sdk.panelPda(ids, ref(claimed)), BigInt(START) - 13n * HOUR);
-    await putClaims(earlier[9].publicKey, Keypair.generate().publicKey, BigInt(START) - 31n * DAY);
+    await putClaims(earlier[9].publicKey, keypair('an old panel').publicKey, BigInt(START) - 31n * DAY);
   }
 
   beforeAll(async () => {
@@ -240,13 +243,15 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
 
   it('anyone submits the beacon, and the SDK repeats the draw; an invited person claims a seat', async () => {
     const { panel, drawn } = await draw(undrawn, 0, null);
-    const first = everybody.get(drawn.invited[0]!.toBase58())!;
+    // Somebody without a claim of their own in the genesis block.
+    const invite = drawn.invited.findIndex((key) => key && !earlier.some((kp) => kp.publicKey.equals(key)));
+    const first = everybody.get(drawn.invited[invite]!.toBase58())!;
     const claim = sdk.claimSeatIx(ids, { ...ref(undrawn), payer: payer.publicKey, reviewer: first.publicKey });
     const sig = await client.send([claim], [payer, first]);
-    expect(await jury(sig)).toEqual([['seatClaimed', { ...ref(undrawn), invite: 0 }]]);
+    expect(await jury(sig)).toEqual([['seatClaimed', { ...ref(undrawn), invite }]]);
     const record = await sdk.fetchClaims(client.connection, ids, first.publicKey);
     expect(record).toMatchObject({ reviewer: first.publicKey, payer: payer.publicKey, latest: [{ panel, busyUntil: drawn.openingDeadline }] });
-    expect((await client.getPanel(undrawn.ride))?.claimed).toEqual([true, ...Array(9).fill(false)]);
+    expect((await client.getPanel(undrawn.ride))?.claimed).toEqual(Array.from({ length: 10 }, (_, i) => i === invite));
   }, T);
 
   it('five are seated, vote, and divide the fare', async () => {

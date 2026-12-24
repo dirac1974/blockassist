@@ -4,7 +4,6 @@
 import { BN } from '@coral-xyz/anchor';
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
-import { randomBytes } from 'crypto';
 import { DAY, FARE, HOUR, MINUTE, RideBench } from './ride-bench';
 import { pda } from './helpers';
 
@@ -130,7 +129,7 @@ describe('rides', () => {
       const swapped = await b.book({ ...seen, fare: 7_100_000 });
       expect(swapped.key.equals(seen.key)).to.equal(true);
       await b.refused(b.accept(swapped, driver, seen.fare, seen.termsHash), 'TermsMismatch');
-      await b.refused(b.accept(swapped, driver, swapped.fare, randomBytes(32)), 'TermsMismatch');
+      await b.refused(b.accept(swapped, driver, swapped.fare, b.nextBytes()), 'TermsMismatch');
     });
 
     it('either side cancels for free, a stranger cannot', async () => {

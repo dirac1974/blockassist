@@ -1,9 +1,9 @@
 // jury program: the random draw, and who gets a seat. The lists are in lists.spec.ts, votes and
 // verdicts in jury.spec.ts. scripts/devnet/cluster-policy.ts looks for the name of the first suite.
 
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
-import { DAY, FARE, HOUR, RideRef } from './ride-bench';
+import { DAY, FARE, HOUR, MINUTE, RideRef } from './ride-bench';
 import {
   BOOKED_AT,
   DISPUTED_AT,
@@ -15,6 +15,8 @@ import {
   REJECTED,
   SEATING,
   VOTING,
+  compare,
+  keysOf,
 } from './jury-bench';
 
 describe('a random draw of the reviewers', () => {
@@ -30,9 +32,9 @@ describe('a random draw of the reviewers', () => {
   const refused = (call: Promise<unknown>, name: string) => b.refusedByJury(call, name);
   const texts = (keys: PublicKey[]) => keys.map(String);
 
-  async function expectDrawnAsReference(r: RideRef, round = 0): Promise<void> {
-    const panel = await b.fetchPanel(r, round);
-    const reference = b.reference(r.key, round);
+  async function expectDrawnAsReference(r: RideRef, round = 0, bench = b): Promise<void> {
+    const panel = await bench.fetchPanel(r, round);
+    const reference = bench.reference(r.key, round);
     expect(texts(panel.invited)).to.deep.equal(texts(reference.invited));
     expect(panel.fifthIsRider).to.equal(reference.fifthIsRider);
   }
@@ -123,7 +125,7 @@ describe('a random draw of the reviewers', () => {
       await refused(b.draw(r, { nextPool: null }), 'WrongPool'); // does not say that there is a newer one
       await refused(b.draw(r, { nextPool: 0 }), 'WrongPool');
       // The same bytes in an account that is not the program's.
-      const copy = Keypair.generate().publicKey;
+      const copy = b.nextKeypair().publicKey;
       const { data } = (await b.context.banksClient.getAccount(b.pool(0)))!;
       b.context.setAccount(copy, { lamports: 1_000_000_000, data: Buffer.from(data), owner: SystemProgram.programId, executable: false });
       await refused(b.draw(r, { accounts: { pool: copy } }), 'AccountOwnedByWrongProgram');
@@ -158,6 +160,22 @@ describe('a random draw of the reviewers', () => {
       await b.at(FIRST.time);
       await b.act('concede', driver, r);
       await refused(b.draw(r), 'RideNotWaiting');
+    });
+
+    it('not before 25 hours have passed by the chain\'s clock, even if the beacon is known; the wait costs nobody the panel', async () => {
+      const r = await b.disputed();
+      expect(FIRST.time - DISPUTED_AT).to.equal(25 * HOUR);
+      // The chain's clock is behind: the beacon of that time is out already.
+      for (const behind of [60 * DAY, HOUR, 10 * MINUTE, 1]) {
+        await b.at(FIRST.time - behind);
+        await refused(b.draw(r), 'TooEarly');
+      }
+      expect(await b.exists(b.panel(r))).to.equal(false);
+      await b.at(FIRST.time);
+      await b.draw(r);
+      await expectDrawnAsReference(r);
+      // The invited get their full 12 hours all the same.
+      expect((await b.fetchPanel(r)).claimDeadline.toNumber()).to.equal(FIRST.time + SEATING);
     });
 
     it('the first draw must land within 101 hours of the dispute', async () => {
@@ -199,11 +217,8 @@ describe('a random draw of the reviewers', () => {
   describe('redraw', () => {
     it('ten other people, from the one beacon fixed by the first draw', async () => {
       const r = await b.drawn();
-      await b.at(FIRST.time + 66 * HOUR - 1);
-      // Nobody claimed, so voting ended with the 48 hours; the beacon does not exist yet.
-      await refused(b.draw(r, { round: 1, signature: FIRST.signature }), 'WrongBeacon');
       await b.at(REDRAW.time);
-      await refused(b.draw(r, { round: 1, signature: LAST.signature }), 'WrongBeacon');
+      for (const other of [FIRST, LAST]) await refused(b.draw(r, { round: 1, signature: other.signature }), 'WrongBeacon');
       await b.draw(r, { round: 1 });
       await expectDrawnAsReference(r, 1);
       const [first, second] = [await b.fetchPanel(r), await b.fetchPanel(r, 1)];
@@ -220,12 +235,29 @@ describe('a random draw of the reviewers', () => {
     it('needs the first panel of the same dispute, and that it has ended', async () => {
       const [r, other, never] = [await b.drawn(), await b.drawn(), await b.disputed()];
       await b.at(FIRST.time + SEATING + VOTING - 1);
-      await refused(b.draw(r, { round: 1 }), 'StillVoting');
+      await refused(b.draw(r, { round: 1 }), 'TooEarly');
       await b.at(REDRAW.time);
       await refused(b.draw(r, { round: 1, previous: null }), 'WrongPreviousPanel');
       await refused(b.draw(r, { round: 1, previous: b.panel(other) }), 'WrongPreviousPanel');
       await refused(b.draw(never, { round: 1, previous: null }), 'WrongPreviousPanel');
       await b.draw(r, { round: 1 });
+    });
+
+    it('not before an hour after the first panel\'s last deadline by the chain\'s clock, and for nine hours from then', async () => {
+      const [first, last, late] = [await b.drawn(), await b.drawn(), await b.drawn()];
+      const { openingDeadline } = await b.fetchPanel(first);
+      expect(REDRAW.time - openingDeadline.toNumber()).to.equal(HOUR);
+      // Nobody claimed, so the voting ended with the 48 hours. The redraw waits all the same.
+      for (const behind of [HOUR + 1, HOUR, 10 * MINUTE, 1]) {
+        await b.at(REDRAW.time - behind);
+        await refused(b.draw(first, { round: 1 }), 'TooEarly');
+      }
+      await b.at(REDRAW.time);
+      await b.draw(first, { round: 1 });
+      await b.at(REDRAW.time + 9 * HOUR);
+      await b.draw(last, { round: 1 });
+      await b.wait(1);
+      await refused(b.draw(late, { round: 1 }), 'TooLate');
     });
 
     it('a first draw 34 h after the dispute leaves time for a redraw, to the second', async () => {
@@ -234,12 +266,32 @@ describe('a random draw of the reviewers', () => {
       await b.draw(last);
       await b.draw(late);
       expect((await b.fetchPanel(last)).redrawBeacon.toString()).to.equal(LAST.round);
+      await b.at(LAST.time - 1);
+      await refused(b.draw(last, { round: 1, signature: LAST.signature }), 'TooEarly');
       await b.at(LAST.time);
       await b.draw(last, { round: 1, signature: LAST.signature });
       await b.wait(1);
       await refused(b.draw(late, { round: 1, signature: LAST.signature }), 'TooLate');
     });
   });
+
+  for (const end of ['start', 'end'] as const) {
+    it(`draws the same way when the ride's own people are at the ${end} of both lists`, async () => {
+      const c = new JuryBench();
+      const own = [rider, driver, payer];
+      const fits = (key: PublicKey) => keysOf(own).every((k) => (end === 'start' ? compare(key, k) > 0 : compare(key, k) < 0));
+      await c.start({ riders: c.newPeople(20, own, fits), drivers: c.newPeople(17, own, fits) });
+      expect(keysOf(end === 'start' ? c.riders.slice(0, 3) : c.riders.slice(-3)).map(String)).to.have.members(texts(keysOf(own)));
+      for (const barred of own) {
+        const key = barred.publicKey.toBase58();
+        const r = await c.drawn(FARE, c.rideRef(FARE, (ride) => c.reference(ride).passedOver.has(key)));
+        await expectDrawnAsReference(r, 0, c);
+        await c.at(REDRAW.time);
+        await c.draw(r, { round: 1 });
+        await expectDrawnAsReference(r, 1, c);
+      }
+    });
+  }
 
   describe('seats', () => {
     it('only the invited claim, once, within 12 hours', async () => {
