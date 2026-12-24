@@ -66,7 +66,7 @@ The first start builds the small chain program, which takes a few minutes. Later
 2. Sign in as in practice mode. The code is shown on the page.
 3. On the page with your name, among the practice controls, press **Use the test program on this computer**. You sign in once more, because rides and test dollars there are separate. Practice without the town stays as it was.
 
-Up to 12 people can have a town at the same time, for example in different browser profiles. When a 13th comes, the town that nobody has used for the longest time ends, but never one with an open ride or an open app. If all 12 have one, the 13th is told that the town is full.
+Up to 12 people can have a town at the same time, for example in different browser profiles. When a 13th comes, the town that nobody has used for the longest time ends, but never one with an open ride or an open app. If all 12 have one, the 13th is told that the town is full. The environment variable `TOWN_MOST` sets another number. The tests of the app need that, because they leave many open rides behind.
 
 If port 8230 is taken: `npm run town --prefix town -- 8231`. If something is missing, the town says what, and how to get it.
 

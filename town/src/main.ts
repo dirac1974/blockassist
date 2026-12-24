@@ -2,13 +2,14 @@
 import { fileURLToPath } from 'node:url';
 import { readPrograms } from './programs';
 import { serve } from './server';
-import { createService } from './service';
+import { createService, MOST_TOWNS } from './service';
 
 const port = Number(process.argv[2] ?? 8230);
+const most = Number(process.env.TOWN_MOST ?? MOST_TOWNS);
 const app = process.env.TOWN_APP ?? fileURLToPath(new URL('../../app/dist', import.meta.url));
 
 try {
-  const service = createService(readPrograms());
+  const service = createService(readPrograms(), { most });
   await serve(service, port, app);
   console.log(`\nThe town is running on this computer only. Open http://localhost:${port}`);
   console.log('Test keys and test dollars. Everything is gone when you stop it with Ctrl+C.\n');

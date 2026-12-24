@@ -14,6 +14,7 @@ type Options = Pick<TownInput, 'realNow' | 'random' | 'script'> & { most?: numbe
 
 /** All towns of this computer, one for each person. They live in memory only. */
 export function createService(programs: Programs, { most = MOST_TOWNS, ...options }: Options = {}) {
+  if (!Number.isInteger(most) || most < 1) throw new Error('TOWN_MOST must be a whole number, 1 or more');
   const places = new Map<string, Place>(); // by person
   let uses = 0;
 
