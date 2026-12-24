@@ -6,6 +6,11 @@ import { dice, openPhone, type Phone } from './phone';
 let phone: Phone;
 afterEach(() => phone?.close());
 
+const EVERYTHING = ['cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm', 'concede', 'ask_panel'] as const;
+const FITTING: Partial<Record<string, readonly (typeof EVERYTHING)[number][]>> = {
+  on_the_way: ['mark_arrived'], arrived: ['start_trip'], in_trip: ['end_trip'], agreeing: ['ask_panel', 'concede'],
+};
+
 /**
  * Somebody who presses anything at any time, as rider and as driver, for weeks of town time. The town compares its own
  * record with the chain after every step and stops with 'broken' at the first difference, so getting to the end is the test.
@@ -30,7 +35,7 @@ async function anything(seed: number, steps: number): Promise<Record<string, num
   for (let i = 0; i < steps; i++) {
     const id = rides.length > 0 ? pick(rides.slice(-3)) : null;
     const cents = Math.floor(roll() * 900);
-    const what = pick(['book', 'pass', 'pass', 'skip', 'skip', 'digits', 'act', 'act', 'act', 'offer', 'tell', 'online', 'trip', 'dollars', 'request', 'request', 'speed'] as const);
+    const what = pick(['book', 'pass', 'pass', 'skip', 'digits', 'act', 'act', 'act', 'act', 'offer', 'offer', 'tell', 'online', 'trip', 'dollars', 'request', 'request', 'speed'] as const);
     if (what === 'book' && (await phone.cents(me)) > 40_00) rides.push(await phone.book());
     else if (what === 'pass') await phone.pass(Math.ceil(roll() * 25));
     else if (what === 'online') await town.online({ on: roll() < 0.7, at: [-115.15, 36.12] });
@@ -54,7 +59,15 @@ async function anything(seed: number, steps: number): Promise<Record<string, num
       const said = (await phone.said('digits')).filter((d) => d.ride === id).at(-1);
       await quietly('digits', phone.tell(id, { what: 'digits', digits: said?.what === 'digits' && roll() < 0.8 ? said.digits : '4071' }));
     }
-    if (what === 'act') await quietly('act', phone.act(id, { call: pick(['cancel_ride', 'mark_arrived', 'start_trip', 'start_trip', 'end_trip', 'confirm', 'concede', 'ask_panel']) }));
+    if (what === 'act') {
+      const { state } = await phone.ride(id);
+      const fitting = FITTING[state];
+      if (state === 'panel' && roll() < 0.6) {
+        await town.skip({ ride: id }); // nobody decides, so to the seventh day
+        continue;
+      }
+      await quietly('act', phone.act(id, { call: fitting && roll() < 0.8 ? pick(fitting) : pick(EVERYTHING) }));
+    }
     if (what === 'offer') {
       await quietly('both', town.send(await phone.sign([rideCall(me, id, { call: 'open_dispute', cents: cents + 1 }), rideCall(me, id, { call: 'make_offer', cents })])));
       await quietly('offer', phone.act(id, { call: 'make_offer', cents }));
@@ -69,16 +82,26 @@ async function anything(seed: number, steps: number): Promise<Record<string, num
       ])));
     }
   }
-  for (const id of rides) note((await phone.ride(id)).state);
+  for (const id of rides) {
+    note((await phone.ride(id)).state);
+    for (const how of await phone.settledBy(id)) note(`settled by ${how.split(' ')[0]}`);
+  }
   return count;
 }
 
 describe('weeks of anything', () => {
-  for (const seed of [1, 2, 3, 4]) {
+  const seen = new Set<string>();
+  const seeds = Array.from({ length: Number(process.env.TOWN_DICE ?? 4) }, (_, i) => i + 1);
+  for (const seed of seeds) {
     it(`the town's record and the chain never differ, dice ${seed}`, async () => {
-      const count = await anything(seed, 400);
-      expect(count.settled).toBeGreaterThan(0);
-      if (process.env.TOWN_COUNTS) console.log(seed, count);
+      const count = await anything(seed, 300);
+      Object.keys(count).forEach((what) => seen.add(what));
+      phone.close();
     });
   }
+  it('every way to settle a ride without a panel came up', () => {
+    expect([...seen].filter((what) => what.startsWith('settled by')).sort()).toEqual(
+      ['agreement', 'cancel', 'clock', 'concession', 'fallback', 'rider'].map((how) => `settled by ${how}`),
+    );
+  });
 });

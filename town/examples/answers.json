@@ -1,0 +1,426 @@
+{
+ "about": "One recorded answer to every call of protocol.ts. Made by scripts/examples.ts with throwaway keys; routes are shortened to their ends.",
+ "hello": {
+  "ask": {},
+  "answer": {
+   "protocol": 1,
+   "rides": "kCG8Utmwj5MosjYfAB4BdDM8LkgxTz2PAWtmm1c5bQq",
+   "jury": "kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ"
+  }
+ },
+ "join": {
+  "ask": {
+   "me": "3gzMkKDxZ4xt3KLipHMQ2RDHHNz7mQmXStZ2LU9tdJ4V"
+  },
+  "answer": {
+   "number": 42,
+   "genesis": "D5MjH6JqMp2djQGLFaunqbaR2HokQVAXC8BbFsV4h1AV",
+   "mint": "2e8kJBfm3MxywzFp6dssStmUx43KZ6z1736vgmUFmDsy",
+   "payer": "6vmfCsYT4RqLVgt1HfvQNKWdirQQDsETYngo7cLMEc8G",
+   "screenOffset": 5184000000,
+   "neighborsCanDecide": false,
+   "clock": {
+    "now": 1792911592000,
+    "rate": 1,
+    "until": null,
+    "speed": 1
+   }
+  }
+ },
+ "addDollars": {
+  "ask": {
+   "town": 42,
+   "cents": 2000
+  },
+  "answer": null
+ },
+ "blockhash": {
+  "ask": {
+   "town": 42
+  },
+  "answer": {
+   "blockhash": "3ALSPMjKy4haPtsV5LnLNiw4sfYipJ36Mg6asePKnDUQ"
+  }
+ },
+ "findDriver": {
+  "ask": {
+   "town": 42,
+   "pickup": {
+    "id": "sunrise-hospital",
+    "kind": "medical",
+    "name": "Sunrise Hospital",
+    "detail": "3186 S Maryland Pkwy",
+    "at": [
+     -115.13552,
+     36.1331
+    ]
+   },
+   "needs": {
+    "wheelchair": false,
+    "walker": false,
+    "doorHelp": false,
+    "serviceAnimal": false
+   },
+   "keep": null
+  },
+  "answer": {
+   "driver": "H4TctMv1rvrhPLSrQuzKwbcbceAzCqTiFj3mivJwdqdE",
+   "person": {
+    "id": "H4TctMv1rvrhPLSrQuzKwbcbceAzCqTiFj3mivJwdqdE",
+    "firstName": "Marisol",
+    "photo": "long:2:0",
+    "ridesCompleted": 212,
+    "ridesAllGood": 208,
+    "car": {
+     "colorName": {
+      "en": "Blue",
+      "es": "azul"
+     },
+     "colorHex": "#2F5F9E",
+     "make": "Toyota",
+     "model": "Camry",
+     "plate": "DEMO 21",
+     "wheelchairReady": false
+    }
+   },
+   "approach": {
+    "points": [
+     [
+      -115.14913,
+      36.16463
+     ],
+     [
+      -115.13552,
+      36.1331
+     ]
+    ],
+    "meters": 4827,
+    "seconds": 402,
+    "source": "estimate"
+   },
+   "pickupMinutes": 8
+  }
+ },
+ "tell": {
+  "ask": {
+   "town": 42,
+   "id": "example",
+   "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+   "tell": {
+    "what": "problem",
+    "kind": "very_late",
+    "askedCents": 300,
+    "words": "I missed my appointment."
+   }
+  },
+  "answer": null
+ },
+ "send": {
+  "ask": {
+   "town": 42,
+   "message": "AgECBVgQtpiwosnTdiaw6Sa7MX6JvpT4jGnHFOwMXLs346t5J/XhRZ942K844eIrN8jaTg2jRyXpxcvAknK3WThqej7G5ov3jtHPcZAu551e5Y4tF2+L81fcPLQtzhCgnELVIsmnOoF0/0cB8cKL5kABA4qCemFT40I/Zgv38jmPgYDuCxC1HJplG/iz2qeFzhgexvvbKMD4imOMTWYX8J6D//5L27+ti43a/v29VyhyZ5aJ5imvgcZV+M1V9eGq6wQSwgEEBAECAwQQiRljdxffoSrAxi0AAAAAAA==",
+   "signature": "xCiagE7DDBaFaTIZGky7X5fNiomakYJpA9DUviPthujNDhcuuFMRK40bwIrz2IqudcxG5agsyTwJmS3dWuGvAQ=="
+  },
+  "answer": {
+   "sent": "done"
+  }
+ },
+ "accounts": {
+  "ask": {
+   "town": 42,
+   "keys": [
+    "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+    "3TdvjMYWCsdJqqV9n1jhRZGDi9bTyff39tCrgD1jtA7s",
+    "7C8coKsTVyoZKE95SJgPMBuqHmiu8EKaPnYS86jjcbCr",
+    "So11111111111111111111111111111111111111112"
+   ]
+  },
+  "answer": {
+   "accounts": [
+    {
+     "owner": "kCG8Utmwj5MosjYfAB4BdDM8LkgxTz2PAWtmm1c5bQq",
+     "data": "4x8Kc3HPDXABJ/XhRZ942K844eIrN8jaTg2jRyXpxcvAknK3WThqej4PqSaekwVWM0Ds7C3bX9i/ljtf1PdYCcGCzBXDj1kpBlgQtpiwosnTdiaw6Sa7MX6JvpT4jGnHFOwMXLs346t5T9NErqJuLsZVilD2hR6sNC67CFSI9JdGgmL1z0x+2FBzrrpaHIyyBVcWgn+9rxZX/A6x6xg+EasuZtuxbU8iexhe75Nv8bgsDvFIun3UbmEqZfmg6NuPf19fD0qnFiJcoMWsAQAAAAAF6KjdagAAAADsqN1qAAAAAF2q3WoAAAAAaqrdagAAAAA1sN1qAAAAAAA1sN1qAAAAAAAAAAAAAAAAAAHAxi0AAAAAAAHAxi0AAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "data": "GF7vk2/xuCwO8Ui6fdRuYSpl+aDo249/X18PSqcWIlzG5ov3jtHPcZAu551e5Y4tF2+L81fcPLQtzhCgnELVIqDFrAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "data": "GF7vk2/xuCwO8Ui6fdRuYSpl+aDo249/X18PSqcWIlwn9eFFn3jYrzjh4is3yNpODaNHJenFy8CScrdZOGp6PmBIegUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    null
+   ],
+   "clock": {
+    "now": 1792913478000,
+    "rate": 1,
+    "until": 1792999861000,
+    "speed": 1
+   }
+  }
+ },
+ "skip": {
+  "ask": {
+   "town": 42,
+   "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7"
+  },
+  "answer": null
+ },
+ "history": {
+  "ask": {
+   "town": 42,
+   "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7"
+  },
+  "answer": [
+   {
+    "at": 1792911592000,
+    "signature": "52ofQUjBq4t5gr3W5c8y7PrK3EkAJ6u5u5yQ52NRXk1zjrVvPVtQVDxxVCxFUuNtVGVFXL9v7z23LHhVPBPoznRv",
+    "events": [
+     "5EWlLlHLmh195DWBBIyGFsbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiJ/XhRZ942K844eIrN8jaTg2jRyXpxcvAknK3WThqej4PqSaekwVWM0Ds7C3bX9i/ljtf1PdYCcGCzBXDj1kpBlgQtpiwosnTdiaw6Sa7MX6JvpT4jGnHFOwMXLs346t5oMWsAQAAAABzrrpaHIyyBVcWgn+9rxZX/A6x6xg+EasuZtuxbU8ie+io3WoAAAAA"
+    ]
+   },
+   {
+    "at": 1792911596000,
+    "signature": "4LpDdVNhd8wsYfLYsHKJdBVpKpVX3YRyko6aJ1RYeYZw8xh2Adwanpz3u26wqwFLASyY4469FL1dym91ZrLq3DuY",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiAAEPqSaekwVWM0Ds7C3bX9i/ljtf1PdYCcGCzBXDj1kpBuyo3WoAAAAA"
+    ]
+   },
+   {
+    "at": 1792911965000,
+    "signature": "3sDHmPNxCA4xUARhh5TFAcnQbYmQ4mzfmHPmaKesqnRrWWyAmTUXri6GDw5j8CdafSDbxqeGvnBN1vgzBrn213wR",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiAQIPqSaekwVWM0Ds7C3bX9i/ljtf1PdYCcGCzBXDj1kpBl2q3WoAAAAA"
+    ]
+   },
+   {
+    "at": 1792911978000,
+    "signature": "3GaGTVfTcVnS1hRCkUtQh2jyE7ZCZHGWgC51zdRw5MoXbiLcKjf12dejJ36rJKvvWEiLWqdsUemJgiVuTMArTSpR",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiAgMn9eFFn3jYrzjh4is3yNpODaNHJenFy8CScrdZOGp6Pmqq3WoAAAAA"
+    ]
+   },
+   {
+    "at": 1792913461000,
+    "signature": "4woJxZTk5C3kqkqKnXFTdBH2GM7LubAyc7ws4XMhgym3PkxGeRFiZP9fDm4VZNfxU8WntLzteu1q1bvmeXcwA2nH",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiAwQPqSaekwVWM0Ds7C3bX9i/ljtf1PdYCcGCzBXDj1kpBjWw3WoAAAAA"
+    ]
+   },
+   {
+    "at": 1792913461000,
+    "signature": "3vEdkbz1MDPiv6kAnFJ1hAqBR2LL3hoowg8fhDfHhoEG75Km2Ssc6W5ZVV3R2oFqHgVZxan4WyaeVmxPcBJ7rFZe",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiBAUn9eFFn3jYrzjh4is3yNpODaNHJenFy8CScrdZOGp6PjWw3WoAAAAA",
+     "5EWlLlHLmh3v3mbrwVUB1sbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiJ/XhRZ942K844eIrN8jaTg2jRyXpxcvAknK3WThqej7Axi0AAAAAAA=="
+    ]
+   },
+   {
+    "at": 1792913474000,
+    "signature": "5v8jbtkZUGjV2WnTgU2yuSs6nRfF8dtWmWtdBfWTzLLQEE2ymwG8YuhwyNm7ECunt4UU9z7dsriN8vUFeNMXKoah",
+    "events": [
+     "5EWlLlHLmh0LBVbSAwQZmsbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiD6kmnpMFVjNA7Owt21/Yv5Y7X9T3WAnBgswVw49ZKQbAxi0AAAAAAA=="
+    ]
+   },
+   {
+    "at": 1792999861000,
+    "signature": "2TPXpBuwo6p6g8xdgyfjbMUCSE5GghvZLhwt81Nnb6rf9eJjZUo3aUSbuQ4tMCzb4Q8dpDakQYb3TELqwFkUyEFv",
+    "events": [
+     "5EWlLlHLmh0KHslu05d5WMbmi/eO0c9xkC7nnV7lji0Xb4vzV9w8tC3OEKCcQtUiBQZYELaYsKLJ03YmsOkmuzF+ib6U+IxpxxTsDFy7N+OrebUB32oAAAAA"
+    ]
+   }
+  ]
+ },
+ "online": {
+  "ask": {
+   "town": 42,
+   "on": true,
+   "at": [
+    -115.13552,
+    36.1331
+   ]
+  },
+  "answer": null
+ },
+ "decline": {
+  "ask": {
+   "town": 42,
+   "ride": "CNCfdZsV1V1qoYTsd8yWLqYptwQaEHDwNfX9oc9VWJe"
+  },
+  "answer": null
+ },
+ "practice": {
+  "ask": {
+   "town": 42,
+   "speed": 10
+  },
+  "answer": null
+ },
+ "news": {
+  "ask": {
+   "town": 42,
+   "after": 0,
+   "wait": false
+  },
+  "answer": {
+   "n": 24,
+   "clock": {
+    "now": 1792999870000,
+    "rate": 10,
+    "until": 1792999876000,
+    "speed": 10
+   },
+   "changed": [
+    "7C8coKsTVyoZKE95SJgPMBuqHmiu8EKaPnYS86jjcbCr",
+    "2e8kJBfm3MxywzFp6dssStmUx43KZ6z1736vgmUFmDsy",
+    "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+    "3TdvjMYWCsdJqqV9n1jhRZGDi9bTyff39tCrgD1jtA7s",
+    "HX9T8zfH1LbEB1FdZqfChouu5KeiNJTQd4DdhNmabimM",
+    "CNCfdZsV1V1qoYTsd8yWLqYptwQaEHDwNfX9oc9VWJe",
+    "EKUENY8VuXir8gNHpykBWt9atKNk4ntNaCU18UbXcVY3"
+   ],
+   "items": [
+    {
+     "what": "drives",
+     "to": "pickup",
+     "drive": {
+      "startAt": 1792911596000,
+      "driveMs": 369000,
+      "holdShare": 0.6,
+      "holdMs": 0,
+      "stopShare": 1
+     },
+     "at": 1792911596000,
+     "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+     "n": 4
+    },
+    {
+     "what": "digits",
+     "digits": "4071",
+     "at": 1792911973000,
+     "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+     "n": 7
+    },
+    {
+     "what": "drives",
+     "to": "dropoff",
+     "drive": {
+      "startAt": 1792911978000,
+      "driveMs": 1483000,
+      "holdShare": 0,
+      "holdMs": 0,
+      "stopShare": 1
+     },
+     "at": 1792911978000,
+     "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+     "n": 9
+    },
+    {
+     "what": "stopped",
+     "metersFromDropoff": 16,
+     "at": 1792913461000,
+     "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+     "n": 11
+    },
+    {
+     "what": "words",
+     "words": {
+      "en": "I drove the way my phone showed me, and I finished the ride. I do not think I did anything wrong.",
+      "es": "Manejé por donde me indicó el teléfono y terminé el viaje. No creo haber hecho nada malo."
+     },
+     "at": 1792913474000,
+     "ride": "EPRd1bkm5BcVcqDAsRpjpLDNQN6T4GFJHQHEjjdHggM7",
+     "n": 14
+    },
+    {
+     "what": "request",
+     "request": {
+      "ride": "CNCfdZsV1V1qoYTsd8yWLqYptwQaEHDwNfX9oc9VWJe",
+      "salt": "VFsjIulSMKFWC6/rjNOn6x2HpuT11pj294zRAYRTuYw=",
+      "route": {
+       "points": [
+        [
+         -115.14404,
+         36.1707
+        ],
+        [
+         -115.14995,
+         36.08543
+        ]
+       ],
+       "meters": 15376,
+       "seconds": 939,
+       "source": "bundled"
+      },
+      "approach": {
+       "points": [
+        [
+         -115.13552,
+         36.1331
+        ],
+        [
+         -115.14358,
+         36.1705
+        ]
+       ],
+       "meters": 5488,
+       "seconds": 457,
+       "source": "estimate"
+      },
+      "terms": {
+       "fareCents": 2300,
+       "driver": "3gzMkKDxZ4xt3KLipHMQ2RDHHNz7mQmXStZ2LU9tdJ4V",
+       "rider": "7uZtg6f7FTZAQMPkoxV3Q3ADc4m5cD8dp2wKPsKiuEG3",
+       "pickup": {
+        "id": "fremont-street",
+        "kind": "fun",
+        "name": "Fremont Street Experience",
+        "detail": "Fremont St, downtown",
+        "at": [
+         -115.14358,
+         36.1705
+        ]
+       },
+       "dropoff": {
+        "id": "airport-t1",
+        "kind": "airport",
+        "name": "Airport, Terminal 1",
+        "detail": "Harry Reid International Airport",
+        "at": [
+         -115.14982,
+         36.08548
+        ]
+       },
+       "meters": 15376,
+       "seconds": 939,
+       "needs": {
+        "wheelchair": false,
+        "walker": false,
+        "doorHelp": false,
+        "serviceAnimal": false
+       },
+       "pickupMinutes": 9
+      },
+      "rideId": "S/o/4DAkJ0qMwxPpjZ+u95/r0wosW2wFFsRebXfytLA=",
+      "rider": {
+       "id": "7uZtg6f7FTZAQMPkoxV3Q3ADc4m5cD8dp2wKPsKiuEG3",
+       "firstName": "Ines",
+       "photo": "long:2:4",
+       "ridesCompleted": 9,
+       "ridesAllGood": 9
+      }
+     },
+     "at": 1792999869000,
+     "ride": "CNCfdZsV1V1qoYTsd8yWLqYptwQaEHDwNfX9oc9VWJe",
+     "n": 21
+    },
+    {
+     "what": "request_gone",
+     "at": 1792999870000,
+     "ride": "CNCfdZsV1V1qoYTsd8yWLqYptwQaEHDwNfX9oc9VWJe",
+     "n": 23
+    }
+   ]
+  }
+ }
+}

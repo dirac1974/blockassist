@@ -1,0 +1,47 @@
+name: CI - Town
+
+on:
+  push:
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', '.github/workflows/ci-town.yml']
+  pull_request:
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', '.github/workflows/ci-town.yml']
+
+permissions:
+  contents: read
+  actions: read # to fetch rides.so and jury.so from the test run named in town/programs/programs.json
+
+jobs:
+  town:
+    name: Real programs, one computer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash, working-directory: town } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: '{core,sdk,app,town}/package-lock.json' }
+      - run: for folder in core sdk app town; do npm ci --ignore-scripts --prefix ../$folder; done
+      - uses: actions/cache@v4
+        with:
+          path: town/townchain/target/release
+          key: townchain-${{ matrix.os }}-${{ hashFiles('town/townchain/Cargo.toml', 'town/townchain/Cargo.lock', 'town/townchain/src/**', 'town/townchain/.cargo/config.toml') }}
+      - run: npm run build
+      - run: npm run programs
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: npm run typecheck
+      - run: npm test
+
+  audits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: town
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - run: cargo audit
+        working-directory: town/townchain

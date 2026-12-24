@@ -1,0 +1,3 @@
+[advisories]
+# Not in this program: see config.toml beside this file. Remove it when LiteSVM moves to curve25519-dalek 5.1.
+ignore = ["RUSTSEC-2026-0620"]

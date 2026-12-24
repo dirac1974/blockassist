@@ -1,7 +1,8 @@
 // Builds townchain, the small chain program, from its source on this computer. Nothing is downloaded but Rust packages,
 // each checked against Cargo.lock, and nothing is installed.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,14 +12,24 @@ const source = join(town, 'townchain');
 const windows = process.platform === 'win32';
 const binary = join(source, 'target/release', windows ? 'townchain.exe' : 'townchain');
 
-const newest = Math.max(...['Cargo.toml', 'Cargo.lock', 'src/main.rs'].map((f) => statSync(join(source, f)).mtimeMs));
-if (existsSync(binary) && statSync(binary).mtimeMs >= newest) process.exit(0);
-
 const answers = (program, args) => {
   const { status, stdout } = spawnSync(program, args, { encoding: 'utf8' });
   return status === 0 ? stdout : null;
 };
 const stop = (...lines) => { console.error(`\n${lines.join('\n')}\n`); process.exit(1); };
+
+// The town uses the rules, the SDK and the played people of the practice mode, each from its own folder.
+const empty = ['core', 'sdk', 'app', 'town'].filter((folder) => !existsSync(join(town, '..', folder, 'node_modules')));
+if (empty.length > 0) {
+  stop('Some packages are missing. In the main folder of the project, run:', '', ...empty.map((folder) => `  npm ci --ignore-scripts --prefix ${folder}`), '', 'Then run this again.');
+}
+
+// Built before from exactly these sources? Their hash lies beside the program.
+const hash = createHash('sha256');
+for (const file of ['Cargo.toml', 'Cargo.lock', 'src/main.rs', '.cargo/config.toml']) hash.update(readFileSync(join(source, file), 'utf8').replaceAll('\r\n', '\n'));
+const sources = hash.digest('hex');
+const note = `${binary}.sources`;
+if (existsSync(binary) && existsSync(note) && readFileSync(note, 'utf8') === sources) process.exit(0);
 
 if (answers('cargo', ['--version']) === null) {
   stop('The town cannot be built yet: Rust is missing on this computer.', 'Get it from https://rustup.rs, open a new window and run this again.');
@@ -74,3 +85,4 @@ const built = spawnSync('cargo', args, { cwd: source, env, stdio: 'inherit' });
 if (built.status !== 0 || !existsSync(binary)) {
   stop('The chain program could not be built. The reason is in the lines above.', `Your own Rust packages are in ${join(homedir(), '.cargo')}; nothing else was changed.`);
 }
+writeFileSync(note, sources);

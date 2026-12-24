@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { quoteFare, type Needs, type Place, type Role } from '@blockassist/core';
+import { quoteFare, type Needs, type Place } from '@blockassist/core';
 import { FAMILIAR_PLACES } from '../../app/src/adapters/geo/places.data';
 import { createRouter } from '../../app/src/adapters/geo/router';
 import { decodeDollars, decodeRide } from '../../app/src/adapters/town/chain/accounts';
@@ -51,12 +51,12 @@ export interface Phone {
 }
 
 /** A phone as the app's side would be: its own key, its own encoding of messages, and accounts it reads itself. */
-export async function openPhone(script: Script = {}, seed = 7): Promise<Phone> {
+export async function openPhone(script: Script = {}, seed = 7, realClock = false): Promise<Phone> {
   const key = Keypair.generate();
   const me = key.publicKey.toBase58();
   const start = Date.now();
   let skipped = 0;
-  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, realNow: () => start + skipped });
+  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, realNow: realClock ? Date.now : () => start + skipped });
   const info = await town.info();
   let told = 0;
 
@@ -107,7 +107,6 @@ export async function openPhone(script: Script = {}, seed = 7): Promise<Phone> {
     async ride_(needs) {
       const id = await phone.book(needs);
       await phone.pass(8);
-      await town.skip({ ride: id }); // to the arrival
       while ((await phone.ride(id)).state === 'on_the_way') await town.skip({ ride: id });
       await phone.tell(id, { what: 'digits', digits: '4071' });
       await phone.pass(13);
@@ -135,4 +134,3 @@ export async function request(phone: Phone): Promise<Request> {
   }
   throw new Error('nobody asked');
 }
-export const roleOf = (trip: Trip, who: string): Role => (trip.terms.rider === who ? 'rider' : 'driver');
