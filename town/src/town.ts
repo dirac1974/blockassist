@@ -13,7 +13,7 @@ import { createPlaces } from '../../app/src/adapters/geo/places';
 import { createRouter } from '../../app/src/adapters/geo/router';
 import { termsHash } from '../../app/src/adapters/town/terms';
 import { RideError } from '../../app/src/ports';
-import type { Calls, Clock, DriverFound, ErrorCode, News, NewsItem, NextTrip, Sent, Step, Tell, Told, Town as TownInfo, TownDriver, Trip, Words } from '../protocol';
+import type { Calls, Clock, DriverFound, ErrorCode, News, NewsItem, NextTrip, Sent, Skipped, Step, Tell, Told, Town as TownInfo, TownDriver, Trip, Words } from '../protocol';
 import type { Chain, Outcome } from './chain';
 import { found } from './found';
 import { readSigned, type Action } from './guard';
@@ -499,6 +499,7 @@ export async function openTown(input: TownInput) {
   // --- One thing at a time ---
 
   let last: Promise<unknown> = Promise.resolve();
+  let justNow = false; // something was due at the start of this turn, and nobody has heard of it yet
 
   /** First everything that is due, then `work`, then all of it goes to the chain; only then does anybody hear of it. */
   function exclusive<T>(work: () => T | Promise<T>): Promise<T> {
@@ -506,6 +507,7 @@ export async function openTown(input: TownInput) {
       if (broken || stopped) throw new TownError('broken');
       try {
         const due = catchUp();
+        justNow = due;
         await drain();
         try {
           return await work();
@@ -651,17 +653,28 @@ export async function openTown(input: TownInput) {
       if (speed) clock.speed = speed;
       if (nextTrip) world.nextTrip = nextTrip;
     }),
-    skip: ({ ride }: Ask<'skip'>): Promise<null> => change(() => {
-      const entry = find(ride);
-      const deadline = entry ? nextDeadline(entry.ride) : null;
-      if (!entry || deadline === null) return;
-      // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
-      const news = (): string => `${newsOf(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
-      const before = news();
-      const { state, arrivedAt } = entry.ride;
-      const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
-      jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
-    }),
+    async skip({ ride, tapped }: Ask<'skip'>): Promise<Skipped> {
+      let skipped: Skipped['skipped'] = 'done';
+      await change(() => {
+        const entry = find(ride);
+        const deadline = entry ? nextDeadline(entry.ride) : null;
+        if (!entry || deadline === null) return;
+        const { state, arrivedAt } = entry.ride;
+        const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
+        if (tapped) {
+          // Only here nothing can happen any more between the look and the skip.
+          if (justNow || tapped.after !== n) return void (skipped = 'news');
+          const { leg } = entry;
+          const droveUntil = entry.side === 'driver' && leg?.done && (state === 'on_the_way' || state === 'in_trip') ? legEnd(leg) : 0;
+          if (droveUntil > tapped.at || (mayLeaveAt > tapped.at && mayLeaveAt <= time())) return void (skipped = 'over');
+        }
+        // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
+        const news = (): string => `${newsOf(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
+        const before = news();
+        jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
+      });
+      return { skipped };
+    },
     /** Somebody still waits for the end of a ride here. */
     hasOpenRides: (): boolean => broken === null && world.entries.some((e) => e.ride.settlement === null),
     stop(): void {

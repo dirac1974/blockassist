@@ -1,5 +1,5 @@
 import type { LngLat, Needs, Place, RouteInfo } from '@blockassist/core';
-import type { Call, Calls } from '../protocol';
+import type { Call, Calls, Tapped } from '../protocol';
 import { PublicKey } from './solana';
 
 // Everything that comes in over the network is read here, field by field, before the town sees it.
@@ -78,6 +78,7 @@ const tell: Read<Tell> = (v) => {
 };
 
 const town = whole(0, 0xffff_ffff);
+const count = whole(0, Number.MAX_SAFE_INTEGER);
 const ASKS: { [C in Call]: Read<Calls[C]['ask']> } = {
   hello: fields({}),
   join: fields({ me: key }),
@@ -89,10 +90,10 @@ const ASKS: { [C in Call]: Read<Calls[C]['ask']> } = {
   online: fields({ town, on: flag, at }),
   decline: fields({ town, ride: key }),
   tell: fields({ town, id: text(100), ride: key, tell }),
-  news: fields({ town, after: whole(0, Number.MAX_SAFE_INTEGER), wait: flag }),
+  news: fields({ town, after: count, wait: flag }),
   addDollars: fields({ town, cents }),
   practice: fields<Calls['practice']['ask']>({ town, speed: maybe(oneOf(1, 10, 60)), nextTrip: maybe(oneOf('smooth', 'short', 'late', 'no_driver')) }),
-  skip: fields({ town, ride: key }),
+  skip: fields<Calls['skip']['ask']>({ town, ride: key, tapped: maybe(fields<Tapped>({ after: count, at: count })) }),
 };
 
 export type Question = { [C in Call]: { call: C; ask: Calls[C]['ask'] } }[Call];

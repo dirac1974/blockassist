@@ -1,0 +1,102 @@
+import { Buffer } from 'node:buffer';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { termsHash } from '../../app/src/adapters/town/terms';
+import type { Tapped } from '../protocol';
+import { openPhone, request, type Phone } from './phone';
+
+let phone: Phone;
+afterEach(() => phone?.close());
+const MINUTE = 60_000;
+
+/** What the page shows at this moment. */
+async function look(): Promise<Tapped> {
+  const { n, clock } = await phone.town.news({ after: 0, wait: false });
+  return { after: n, at: clock.now };
+}
+const now = async (): Promise<number> => (await look()).at;
+const state = async (id: string): Promise<string> => (await phone.ride(id)).state;
+
+/** The person drives, and has said yes to a request. */
+async function accepted(): Promise<string> {
+  const { ride, terms, salt } = await request(phone);
+  expect(await phone.act(ride, { call: 'accept_ride', fareCents: terms.fareCents, termsHash: termsHash(Buffer.from(salt, 'base64'), terms) })).toEqual({ sent: 'done' });
+  return ride;
+}
+
+describe('a skip counts for the page it was tapped on', () => {
+  it('and does nothing if the car has arrived by itself since then, at 60 times the speed', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    await phone.town.practice({ speed: 60 });
+    const tapped = await look();
+    expect(await state(id)).toBe('on_the_way');
+    while (await state(id) === 'on_the_way') await phone.pass(0.1);
+    const before = await now();
+    expect(await phone.town.skip({ ride: id, tapped })).toEqual({ skipped: 'news' });
+    expect(await state(id)).toBe('arrived'); // before, the driver waited the ten minutes in one go and left
+    expect(await now() - before).toBeLessThan(MINUTE);
+  });
+
+  it('also if it arrives at the very start of the skip, when nobody has been told yet', async () => {
+    let real = Date.now();
+    phone = await openPhone({}, 7, false, { realNow: () => real });
+    const id = await phone.book();
+    real += 8000;
+    expect(await state(id)).toBe('on_the_way');
+    const tapped = await look();
+    real += 9 * MINUTE; // the computer was busy; the next call is the skip itself
+    expect(await phone.town.skip({ ride: id, tapped })).toEqual({ skipped: 'news' });
+    expect(await state(id)).toBe('arrived');
+  });
+
+  it('goes on when nothing has happened since', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    let last: string = '';
+    while (await state(id) === 'on_the_way') ({ skipped: last } = await phone.town.skip({ ride: id, tapped: await look() }));
+    expect(last).toBe('done');
+    expect(await state(id)).toBe('arrived');
+  });
+
+  it('counts the time too: the end of the drive is told to nobody, and the driver would lose the ride', async () => {
+    phone = await openPhone();
+    const ride = await accepted();
+    const { at } = await look();
+    while ((await phone.town.skip({ ride, tapped: await look() })).skipped !== 'done');
+    const { after, at: there } = await look();
+    expect(await phone.town.skip({ ride, tapped: { after, at } })).toEqual({ skipped: 'over' }); // tapped while the car was still driving
+    expect(await now()).toBe(there);
+    expect(await state(ride)).toBe('on_the_way');
+  });
+
+  it('the same for the ten minutes at the pickup, after which the driver may leave', async () => {
+    phone = await openPhone();
+    const ride = await accepted();
+    await phone.town.skip({ ride });
+    await phone.act(ride, { call: 'mark_arrived' });
+    const arrived = (await look()).at;
+    for (let i = 0; i < 9 && await now() < arrived + 10 * MINUTE; i += 1) await phone.town.skip({ ride, tapped: await look() });
+    const { after, at: free } = await look();
+    expect(free - arrived).toBeGreaterThanOrEqual(10 * MINUTE);
+    expect(free - arrived).toBeLessThan(11 * MINUTE);
+    expect(await phone.town.skip({ ride, tapped: { after, at: arrived } })).toEqual({ skipped: 'over' });
+    expect(await now()).toBe(free);
+    expect(await state(ride)).toBe('arrived');
+  });
+});
+
+describe('TOWN_MOST', () => {
+  it.each(['many', '0', '-3', '1.5', ''])('"%s" ends the start with a sentence that says what is wrong', (most) => {
+    const { status, stderr, stdout } = spawnSync(process.execPath, ['--import', 'tsx', 'src/main.ts', '4398'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, TOWN_MOST: most }, encoding: 'utf8', timeout: 30_000,
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain(`TOWN_MOST must be a whole number, 1 or more, not "${most}"`);
+    expect(stderr).not.toContain('    at ');
+    expect(stdout).not.toContain('running');
+  });
+});

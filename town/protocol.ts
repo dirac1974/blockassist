@@ -92,6 +92,19 @@ export type Sent =
   | { sent: 'refused'; program: Key | null; error: number | null } // by the chain; nothing has changed. The number is the program's own
   | { sent: 'sign_again' }; // the blockhash is too old; nothing has changed
 
+/**
+ * What the page showed that "Skip ahead" was tapped on. The town goes on by itself in the meantime, and a skip that starts
+ * from the next state would pass over it: the ten minutes at the pickup, for example.
+ */
+export interface Tapped {
+  after: number; // the last news in it
+  at: ChainMs; // when it was tapped, because the end of a drive and of the wait at the pickup are not told to anybody
+}
+export type Skipped =
+  | { skipped: 'done' }
+  | { skipped: 'news' } // not done: there is something newer. Look again, and ask again only if the page is still the same
+  | { skipped: 'over' }; // not done: what the page waited for has come by itself
+
 export type NextTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 
 export interface Calls {
@@ -113,7 +126,7 @@ export interface Calls {
   addDollars: { ask: { town: number; cents: number }; answer: null };
   practice: { ask: { town: number; speed?: 1 | 10 | 60; nextTrip?: NextTrip }; answer: null };
   /** To the next deadline of this ride, or to the first thing that happens before it. */
-  skip: { ask: { town: number; ride: Key }; answer: null };
+  skip: { ask: { town: number; ride: Key; tapped?: Tapped }; answer: Skipped }; // without `tapped`: from wherever it is now
 }
 export type Call = keyof Calls;
 
