@@ -43,6 +43,7 @@ const FRAMEWORK_ERRORS: Record<string, number> = {
   ConstraintSeeds: 2006,
   ConstraintAssociated: 2009,
   ConstraintTokenOwner: 2015,
+  AccountOwnedByWrongProgram: 3007,
   AccountNotSigner: 3010,
 };
 
@@ -119,6 +120,11 @@ export class RideBench {
   // ---------------------------------------------------------------- transactions and time
 
   async send(ixs: TransactionInstruction[], ...signers: Keypair[]): Promise<void> {
+    await this.measure(ixs, ...signers);
+  }
+
+  // The same, with the compute units used and the size of the transaction.
+  async measure(ixs: TransactionInstruction[], ...signers: Keypair[]): Promise<{ units: number; bytes: number }> {
     const banks = this.context.banksClient;
     const tx = new Transaction();
     // A different price each time: bankrun drops a transaction it has already seen.
@@ -128,7 +134,7 @@ export class RideBench {
     const unique = new Map([this.admin, ...signers].map((kp) => [kp.publicKey.toBase58(), kp]));
     tx.sign(...unique.values());
     const { result, meta } = await banks.tryProcessTransaction(tx);
-    if (result === null) return;
+    if (result === null) return { units: Number(meta!.computeUnitsConsumed), bytes: tx.serialize().length };
     const code = /custom program error: 0x([0-9a-f]+)/i.exec(result);
     throw new TxError(result, code ? parseInt(code[1], 16) : null, meta?.logMessages ?? []);
   }
@@ -156,6 +162,11 @@ export class RideBench {
   async wait(seconds: number): Promise<void> {
     const c = await this.context.banksClient.getClock();
     this.context.setClock(new Clock(c.slot, c.epochStartTimestamp, c.epoch, c.leaderScheduleEpoch, c.unixTimestamp + BigInt(seconds)));
+  }
+
+  // Also backwards, so that every test can begin at the same moment.
+  async at(time: number): Promise<void> {
+    await this.wait(time - (await this.now()));
   }
 
   // ---------------------------------------------------------------- tokens
@@ -242,10 +253,15 @@ export class RideBench {
 
   // ---------------------------------------------------------------- rides
 
-  rideRef(fare = FARE): RideRef {
-    const id = randomBytes(32);
-    const seeds = [Buffer.from('ride'), this.rider.publicKey.toBuffer(), id];
-    const [key] = PublicKey.findProgramAddressSync(seeds, this.rides.programId);
+  // `accepts` picks the ride by its address, which is random and part of what a panel is drawn from.
+  rideRef(fare = FARE, accepts: (key: PublicKey) => boolean = () => true): RideRef {
+    let id: Buffer;
+    let key: PublicKey;
+    do {
+      id = randomBytes(32);
+      const seeds = [Buffer.from('ride'), this.rider.publicKey.toBuffer(), id];
+      [key] = PublicKey.findProgramAddressSync(seeds, this.rides.programId);
+    } while (!accepts(key));
     const vault = this.ata(key);
     this.accounts.add(vault.toBase58());
     return { key, vault, id, termsHash: randomBytes(32), fare };
@@ -322,8 +338,8 @@ export class RideBench {
 
   // Walks a fresh ride to `state` by the shortest honest path. The wait before each step is
   // different, so a step that writes the wrong time, or into the wrong field, is noticed.
-  async rideIn(state: string, fare = FARE): Promise<RideRef> {
-    const r = await this.book(this.rideRef(fare));
+  async rideIn(state: string, fare = FARE, ref = this.rideRef(fare)): Promise<RideRef> {
+    const r = await this.book(ref);
     const steps: [string, string | null, number, () => Promise<void>][] = [
       ['onTheWay', 'acceptedAt', 11, () => this.accept(r)],
       ['arrived', 'arrivedAt', 23, () => this.act('markArrived', this.driver, r)],
