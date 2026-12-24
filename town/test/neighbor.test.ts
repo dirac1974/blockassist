@@ -12,6 +12,11 @@ let phone: Phone;
 afterEach(() => phone?.close());
 
 const open = async (script: Script = {}, seed = 7, more: Partial<TownInput> = {}): Promise<void> => { phone = await openPhone(script, seed, false, { problems: 12, ...more }); };
+/** What still counts towards the person's limits. */
+async function openClaims() {
+  const { accounts: [account] } = await phone.town.accounts({ keys: [String(sdk.claimsPda(ids, phone.key.publicKey))] });
+  return sdk.decodeClaims(Buffer.from(account!.data, 'base64')).latest;
+}
 /** Asks until the person is drawn, going on to the next draws if need be. */
 async function invitation(): Promise<{ ride: string; draws: number }> {
   for (let draws = 0, i = 0; i < 10; i++) {
@@ -62,6 +67,7 @@ describe('the person is the neighbor', () => {
     expect(votes).toContain(2);
     expect(await phone.settledBy(ride)).toEqual([`panel ${back} ${fare - back}`]);
     expect([await phone.cents(ride), await phone.cents(phone.me), driver === rider]).toEqual([0, 100_01, false]);
+    expect(await openClaims()).toEqual([]);
   });
 
   it('says yes and gets no seat, when enough others were drawn before', async () => {
@@ -75,8 +81,7 @@ describe('the person is the neighbor', () => {
       if (seat >= 0) seats += 1;
       else {
         expect((await phone.panel(ride))!.reviewers.filter((k) => k !== null)).toHaveLength(5);
-        const { accounts: [account] } = await phone.town.accounts({ keys: [sdk.claimsPda(ids, phone.key.publicKey).toBase58()] });
-        expect(sdk.decodeClaims(Buffer.from(account!.data, 'base64')).latest).toEqual([]); // that yes no longer counts
+        expect(await openClaims()).toEqual([]); // that yes no longer counts
         expect(await jury(phone, ride).seal(1, randomBytes(32))).toMatchObject({ sent: 'refused' });
         return;
       }
@@ -214,6 +219,26 @@ describe('the person is the neighbor', () => {
     await open({ saysYes: (place) => place >= 5 });
     for (let i = 0; i < 2; i++) expect(await jury(phone, (await invitation()).ride).claim()).toEqual({ sent: 'done' });
     await expect(phone.town.findCase()).rejects.toMatchObject({ code: 'not_now' });
+  });
+
+  it('four that are not settled, and no more, until the first of them are', async () => {
+    await open({ ...roomForMe, votes: () => null });
+    const rides: string[] = [];
+    for (const hours of [0, 67]) {
+      await phone.until(hours); // the first two panels have failed by then, but their rides wait for the seventh day
+      for (let i = 0; i < 2; i++) {
+        const { ride } = await invitation();
+        expect(await jury(phone, ride).claim()).toEqual({ sent: 'done' });
+        rides.push(ride);
+      }
+    }
+    await phone.until(134);
+    expect(await openClaims()).toHaveLength(4);
+    await expect(phone.town.findCase()).rejects.toMatchObject({ code: 'not_now' });
+    await phone.until(144);
+    expect(await Promise.all(rides.map(async (ride) => (await phone.ride(ride)).state))).toEqual(['settled', 'settled', 'panel', 'panel']);
+    expect(await openClaims()).toHaveLength(2);
+    expect((await phone.town.findCase()).why).not.toBe('not_now');
   });
 
   it('without internet: says so, and the problems stay ready', async () => {

@@ -23,6 +23,8 @@ describe('the problems neighbors are asked about', () => {
       expect(times).toEqual([...times].sort((a, b) => a - b));
       expect(times[0]).toBeGreaterThanOrEqual(-longestStory(told));
       expect(events.find(([, e]) => e?.type === 'report')![0]).toBe(0);
+      expect(events.some(([, e]) => e?.type === 'offer')).toBe(story.offers !== null);
+      expect(events.some(([, e]) => e?.type === 'statement')).toBe(story.rider !== null && story.driver !== null);
       const at = (type: string): number => events.find(([, e]) => e?.type === type)![0];
       expect((at('driver_arrives') - at('driver_accepts')) / 60_000 - trip.terms.pickupMinutes).toBe(story.lateBy ?? 0);
     }
