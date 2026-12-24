@@ -48,7 +48,7 @@ jobs:
       - name: The app in Chrome, each journey with a town of its own
         if: matrix.os == 'ubuntu-latest'
         working-directory: app
-        run: EXPO_PUBLIC_GEO=bundled npm run build:web && npm run e2e -- --town
+        run: EXPO_PUBLIC_GEO=bundled EXPO_PUBLIC_APP_LINK=https://blockassist.example npm run build:web && npm run e2e -- --town
       - uses: actions/upload-artifact@v4
         if: failure() && matrix.os == 'ubuntu-latest'
         with: { name: pictures-of-failed-journeys, path: app/e2e/shots/town/failed-*, if-no-files-found: ignore }

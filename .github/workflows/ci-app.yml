@@ -57,7 +57,7 @@ jobs:
       - run: npm ci --prefix ../core
       - run: npm ci
       - name: Build the web app with offline maps
-        env: { EXPO_PUBLIC_GEO: bundled }
+        env: { EXPO_PUBLIC_GEO: bundled, EXPO_PUBLIC_APP_LINK: 'https://blockassist.example' }
         run: npm run build:web
       - name: Browser journeys and accessibility
         run: npm run e2e

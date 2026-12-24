@@ -60,10 +60,10 @@ async function runOne({ browser, journey, shared, shots, seed }) {
       mkdirSync(dirname(path), { recursive: true });
       await page.screenshot({ path });
     },
-    /** A new phone with nothing on it. */
-    async person({ lang = 'en', way = 'phone', location = UMC, motion = 'reduce', names, clock = 'held', chosen = true } = {}) {
+    /** A new phone with nothing on it. `home`: the app as if it were published at this address. */
+    async person({ home = url, lang = 'en', way = 'phone', location = UMC, motion = 'reduce', names, clock = 'held', chosen = true } = {}) {
       const context = await browser.newContext({
-        viewport: way === 'wide' ? { width: 1280, height: 800 } : { width: 390, height: 844 },
+        viewport: way === 'wide' ? { width: 1280, height: 800 } : way === 'small' ? { width: 360, height: 640 } : { width: 390, height: 844 },
         hasTouch: way !== 'wide', colorScheme: way === 'dark' ? 'dark' : 'light', reducedMotion: motion, locale: lang === 'es' ? 'es-US' : 'en-US', timezoneId: 'America/Los_Angeles',
         permissions: location ? ['geolocation'] : [], ...(location ? { geolocation: location } : {}),
       });
@@ -71,12 +71,13 @@ async function runOne({ browser, journey, shared, shots, seed }) {
       context.setDefaultTimeout(PATIENCE);
       await context.addInitScript(preparePage, { seed: seed + contexts.length * 7919 + journey.name.length * 104729, startHeld: clock === 'held' });
       if (town && chosen) await context.addInitScript(chooseTown);
-      await context.route((to) => to.origin !== url, (route) => { outside.add(new URL(route.request().url()).origin); return route.abort(); });
+      if (home !== url) await context.route((to) => to.origin === home, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(home, url) }) }));
+      await context.route((to) => to.origin !== url && to.origin !== home, (route) => { outside.add(new URL(route.request().url()).origin); return route.abort(); });
       const tab = async () => {
         const page = await context.newPage();
         pages.push(page);
         watch(page);
-        const person = new Person(page, { run, lang, look: way, names, motion });
+        const person = new Person(page, { run, home, lang, look: way, names, motion });
         people.push(person);
         return person;
       };

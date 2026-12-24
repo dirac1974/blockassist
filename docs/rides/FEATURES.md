@@ -24,6 +24,7 @@ Everything here runs in practice mode: drivers, riders, neighbors and money are 
 | Separate safety path | Neighbors are not trained for it and must never see it. The app offers 911 and says plainly that nobody at BlockAssist will answer. If someone reports during a ride, the ride stays on their screen and the other person is told nothing until it has ended. |
 | Reviewer desk and community page | People can see how decisions are made, what was decided, and the limits of the method. |
 | Driver side: offers, pickup, trip, earnings | "No thanks" has no penalty. The exact address appears only after accepting. |
+| Invite a friend: the plain link to the app | People hear about an app like this from somebody they know. The link says nothing about who sent it, and the app counts nothing. The ready text says that it is practice only. The square code lets a friend open the app without typing. The phone makes the code itself, with a small package (`qr`, about 5 KB). |
 | English and Spanish, dark mode, 200% text, keyboard use | The goal is that someone aged 75 can use it without help. |
 | `rides` program for Solana (draft pull request) | Holds one fare and can split it between rider and driver. The old escrow could only pay all of it to one side. |
 
@@ -56,6 +57,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 | A second panel or appeal | It doubles the time and cost before we know how the first panel performs. |
 | User votes on the rules | Voting needs real, distinct people. Without identity checks, one person can be many. |
 | Cancellation and no-show fees | They would need trustworthy location facts, and phone locations can be faked. |
+| Rewards for invitations | They attract fake accounts, and those could also get onto the lists that reviewers are drawn from. A reward would also need to know who invited whom. |
 | Scheduled rides, booking for a relative, tips, chat | Useful, but not needed to get one ride right. Booking for a relative is the first candidate to add next. |
 
 ## Missing, and needed before real rides

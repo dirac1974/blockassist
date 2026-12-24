@@ -11,6 +11,8 @@ import { SignInFirst } from './SignInFirst';
 import { SquareCode } from './SquareCode';
 
 const LINK = appLink(process.env.EXPO_PUBLIC_APP_LINK, isWeb ? window.location.hostname : null);
+// In a browser expo-clipboard says that it copied even if the browser refused, so the browser is asked directly.
+const copyText = async (text: string): Promise<boolean> => (isWeb ? navigator.clipboard.writeText(text).then(() => true) : setStringAsync(text));
 const canShare = (): boolean => !isWeb || typeof navigator.share === 'function';
 
 /** Hands out the plain address of the app. It counts nothing, keeps nothing and never asks for the contact list. */
@@ -37,7 +39,7 @@ function Ready({ link }: { link: string }) {
     // The link stands in the text: some apps drop one of the two if they come apart, and then nobody says that it is practice.
     Share.share({ message }).catch((error: unknown) => { if (!nothingWrong(error)) say('noWindow'); });
   };
-  const copy = () => { setStringAsync(link).then((done) => say(done ? 'copied' : 'refused'), () => say('refused')); };
+  const copy = () => { copyText(link).then((done) => say(done ? 'copied' : 'refused'), () => say('refused')); };
   return (
     <>
       <View style={{ gap: space.md }}>
