@@ -60,11 +60,14 @@ const english = books.flatMap((b) => Object.values(b.en).flatMap(formsOf)).filte
   .map((text) => ({ text, pattern: new RegExp(`^${text.split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`, 'u') }));
 const ENGLISH_WORD = /(?<![\p{L}])(the|you|your|yours|and|with|from|this|that|what|when|where|ride|rides|driver|rider|neighbors?|is|are|was|will|not|of|to|for|it|minutes?|miles?|today|tomorrow|yesterday|back|home|map|street|white|black|blue|silver|gray|red|green)(?![\p{L}])/iu;
 
+/** An account number in groups of four. Its letters are chance, and sometimes they spell "oF". */
+const ACCOUNT_NUMBER = /^(?:[1-9A-HJ-NP-Za-km-z]{4} ){7,10}[1-9A-HJ-NP-Za-km-z]{1,4}$/;
+
 /** What is still English on a Spanish screen. `names`: people and other words that stay as they are. */
 export function englishLeftovers(said, names = []) {
   const keep = [...places, ...names, 'English', 'BlockAssist', 'OpenStreetMap', 'OpenMapTiles', 'OpenFreeMap'];
   return said.flatMap((text) => {
-    if (/^English$|^Continue in English$/.test(text)) return [];
+    if (/^English$|^Continue in English$/.test(text) || ACCOUNT_NUMBER.test(text)) return [];
     const same = english.find((e) => e.pattern.test(text));
     const rest = keep.reduce((left, name) => left.replaceAll(name, ' '), text);
     if (!letters(rest)) return [];
