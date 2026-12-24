@@ -3,12 +3,11 @@
 //
 //   Booked -> OnTheWay -> Arrived -> InTrip -> Ended -> Settled
 //   Booked | OnTheWay | Arrived -> Cancelled            (cancel_ride, expire_ride: full refund)
-//   Ended -> Agreeing -> Panel -> Settled               (an offer, a concession or the fallback)
+//   Ended -> Agreeing -> Panel -> Settled               (an offer, a concession, a verdict, the fallback)
 //
-// There is no jury program yet. resolve_dispute is the seat reserved for it, and nobody can call
-// it: until a jury exists, a dispute ends only by an offer both sides signed (within 24 hours), by
-// one side giving up everything, or by the fallback 7 days after it was opened. Users do not decide
-// anything on-chain today.
+// The jury program gives the verdict (resolve_dispute). WEAKNESS: its operator picks the five
+// reviewers, so a dishonest operator decides the refund. Until there is a random draw and a check
+// of who may be a reviewer, both programs run on a local validator only.
 //
 // Money
 //   - book_ride moves the whole fare from the rider to the vault, the USDC ATA of the Ride PDA.
@@ -27,13 +26,13 @@
 //     that touches a booked ride. Whoever holds the upgrade key can replace this code: until that
 //     key is frozen or behind a timelock, "nobody can move the fare" is a promise, not a fact.
 //   - A disputed fare is divided by an offer both sides signed, goes to one side if the other gives
-//     up, or is divided after 7 days by the fallback. The jury seat is the only other way, and no
-//     key and no program can take it.
+//     up, or is divided by the verdict of the jury program, or after 7 days by the fallback. No
+//     other key or program can divide it; the jury itself is only as honest as its operator.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
-//   - Not covered while there is no jury: after the rider has signed the start, a driver who ends
+//   - Not covered when no panel decides (the operator need not seat one): after the rider has signed the start, a driver who ends
 //     the trip at once and offers nothing back is owed the whole fare on day 7. A rider's dispute
-//     only delays that. Do not put real money in before a verdict is possible.
+//     only delays that. Do not put real money in.
 //
 // Privacy: accounts and events hold keys, amounts, times and one salted terms hash. Never put an
 // address, name, plate, start code or message on-chain; an unsalted hash of any of them can be
@@ -42,9 +41,9 @@
 // A closed ride's address can be booked again by the same rider with the same ride_id. Off-chain
 // records are keyed by (ride, booked_at), never by the address alone.
 //
-// declare_id! is a placeholder (ADV-F-014).
+// declare_id! is a placeholder (ADV-F-014), and so is JURY_PROGRAM_ID.
 
-use anchor_lang::{prelude::*, system_program};
+use anchor_lang::prelude::*;
 // Imported by alias: Anchor 0.30.1 IDL build resolves Program<'info, T> by T's last path segment.
 use crate::program::Rides as ThisProgram;
 use anchor_spl::{
@@ -65,11 +64,13 @@ pub const RIDE_VERSION: u8 = 1;
 // How long after settling only the side itself may choose a token account other than its ATA.
 pub const ANY_ACCOUNT_AFTER: i64 = 30 * 24 * 60 * 60;
 
-// The program whose resolver PDA can give a verdict. There is no jury program, so the seat belongs
-// to the system program: it never signs for one of its own PDAs, and nobody can replace it. Nobody
-// can therefore call resolve_dispute. A jury needs a new release with its real ID here; it stays a
-// constant, so that no admin can appoint a resolver.
-pub const JURY_PROGRAM_ID: Pubkey = system_program::ID;
+// The jury program (programs/jury, kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ), whose resolver PDA gives the verdict. Hard-coded, so that no
+// admin can appoint another resolver. Whatever program runs at this ID decides disputed fares: it
+// is a placeholder until both programs get real IDs, which must happen before any deployment.
+pub const JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
+    11, 16, 152, 231, 68, 17, 253, 65, 166, 120, 230, 243, 109, 186, 98, 35, 95, 124, 113, 51, 224,
+    196, 159, 136, 127, 36, 152, 255, 70, 150, 104, 162,
+]);
 
 #[program]
 pub mod rides {
@@ -312,8 +313,8 @@ pub mod rides {
         Ok(())
     }
 
-    // Nobody can call this yet, see JURY_PROGRAM_ID. disputed_at names the dispute that was judged:
-    // the same address can hold a later ride once this one is closed.
+    // Only the jury program can call this, see JURY_PROGRAM_ID. disputed_at names the dispute that
+    // was judged: the same address can hold a later ride once this one is closed.
     pub fn resolve_dispute(ctx: Context<ResolveDispute>, rider_bps: u16, disputed_at: i64) -> Result<()> {
         let by = ctx.accounts.resolver.key();
         require!(ctx.accounts.ride.disputed_at == disputed_at, RidesError::WrongDispute);

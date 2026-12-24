@@ -2,7 +2,7 @@
 // names the exact error, and after every test all tokens are accounted for.
 
 import { BN } from '@coral-xyz/anchor';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
 import { randomBytes } from 'crypto';
 import { DAY, FARE, HOUR, MINUTE, RideBench } from './ride-bench';
@@ -315,10 +315,11 @@ describe('rides', () => {
       }
     });
 
-    it('nobody can give a verdict: the seat belongs to the system program, which never signs for anybody', async () => {
+    // The verdicts themselves are in jury.spec.ts.
+    it('no key can give a verdict, and nobody can sign for the jury program', async () => {
       const r = await b.rideIn('panel');
       const { disputedAt } = await b.fetch(r);
-      const [resolver] = PublicKey.findProgramAddressSync([Buffer.from('resolver')], SystemProgram.programId);
+      const [resolver] = PublicKey.findProgramAddressSync([Buffer.from('resolver')], b.load('jury').programId);
       const verdict = async (signer: PublicKey) => {
         const accounts = { resolver: signer, ride: r.key, eventAuthority: pda.eventAuthority(b.rides.programId), program: b.rides.programId };
         return b.rides.methods.resolveDispute(10_000, disputedAt).accountsStrict(accounts).instruction();

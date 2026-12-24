@@ -1,6 +1,6 @@
-//! The jury seat, called through the program's real entry point with signatures that no transaction
-//! could carry: a PDA's signature exists only inside a call from its own program, and the seat
-//! belongs to the system program, which never makes one. The runtime is replaced by a fixed clock.
+//! Who can give a verdict, called through the program's real entry point with signatures that no
+//! transaction could carry: a PDA's signature exists only inside a call from its own program. The
+//! runtime is replaced by a fixed clock. contracts/tests/jury.spec.ts runs the real jury program.
 //!
 //! Not in tests/: with a second test binary `anchor build` writes an IDL without address and errors.
 
@@ -97,33 +97,27 @@ fn verdict(resolver: Pubkey, rider_bps: u16, disputed_at: i64) -> std::result::R
 }
 
 #[test]
-fn the_seat_belongs_to_the_system_program() {
-    assert_eq!(JURY_PROGRAM_ID, system_program::ID);
-}
-
-#[test]
-fn the_signed_resolver_of_any_other_program_is_refused() {
+fn the_signed_resolver_of_any_program_but_the_jury_is_refused() {
     let wrong_seeds = u32::from(ErrorCode::ConstraintSeeds);
-    // The last one is the placeholder used before: an ordinary key that somebody might have held.
-    let placeholder = "kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ".parse().unwrap();
-    let programs = [crate::ID, Pubkey::new_unique(), placeholder];
-    for program in programs {
+    for program in [crate::ID, Pubkey::new_unique(), system_program::ID] {
         assert_eq!(verdict(resolver_of(&program), 5_000, DISPUTED_AT).err(), Some(wrong_seeds), "{program}");
     }
-    assert_eq!(verdict(Pubkey::new_unique(), 5_000, DISPUTED_AT).err(), Some(wrong_seeds));
+    // Nor does the jury program's own address do, or any other key.
+    for key in [JURY_PROGRAM_ID, Pubkey::new_unique()] {
+        assert_eq!(verdict(key, 5_000, DISPUTED_AT).err(), Some(wrong_seeds), "{key}");
+    }
 }
 
-/// What a verdict would do if the seat could sign. It also shows that the refusals above are due
-/// to the signer and nothing else.
+/// It also shows that the refusals above are due to the signer and nothing else.
 #[test]
 fn a_verdict_divides_the_fare_of_the_dispute_it_names() {
-    let seat = resolver_of(&JURY_PROGRAM_ID);
-    let ride = verdict(seat, 3_333, DISPUTED_AT).unwrap();
+    let jury = resolver_of(&JURY_PROGRAM_ID);
+    let ride = verdict(jury, 3_333, DISPUTED_AT).unwrap();
     assert_eq!((ride.state, ride.settled_at), (RideState::Settled, NOW));
     assert_eq!((ride.rider_due, ride.driver_due), (474 * BASE_UNITS_PER_CENT, 946 * BASE_UNITS_PER_CENT));
 
     for other in [DISPUTED_AT - 1, DISPUTED_AT + 1, 0] {
-        assert_eq!(verdict(seat, 3_333, other).err(), Some(RidesError::WrongDispute.into()), "{other}");
+        assert_eq!(verdict(jury, 3_333, other).err(), Some(RidesError::WrongDispute.into()), "{other}");
     }
-    assert_eq!(verdict(seat, 10_001, DISPUTED_AT).err(), Some(RidesError::InvalidAmount.into()));
+    assert_eq!(verdict(jury, 10_001, DISPUTED_AT).err(), Some(RidesError::InvalidAmount.into()));
 }
