@@ -16,6 +16,18 @@
 **Issues / Blockers**: The app still simulates the panel on the device, with random numbers of its own, and does not call the program. What still differs is listed in the pull request. Nothing checks whether a neighbor knows one of the two people.
 **Grok Feedback / Questions**: None new.
 
+## 2026-12-24 — RIDE-005, after review
+
+**Commit SHA**: 2e543a0e2853da7e979d2681ce2578c4f87c0262
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-005
+**Changes Made**: The review found no way past the code. (1) **The take-over table was a lower bound.** With disputes staged to keep honest reviewers busy, two dishonest signers can decide most disputes of rides booked from day 10 on, not day 24: on lists of 20 + 20 with a fifth of the lists and 16 staged disputes, about 68%. `take_over.rs` repeats that in CI; `jury.md`, the audit scope, the key guide and the decision log are corrected. (2) The documents say that a multisig or a durable nonce can hold an approval back for later. (3) `submit_pool` emits `PoolSubmitted`, so that everybody can see lists before the approver signs. (4) A study of what could be done about staged disputes, `docs/architecture/staged-disputes.md`. None of it is built.
+**Test Results**: 226 Anchor, 85 Rust, 12 + 4 SDK tests on a validator, 154 SDK unit tests. The new event was removed once, and each of its fields was made wrong once; the SDK integration test noticed all six.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Staged disputes stay possible.
+**Grok Feedback / Questions**: For the owner: whether a reviewer may hold six claims at once instead of two. That is the recommendation of the study; a limit on open disputes is not, because new keys are free.
+
 ## 2026-12-23 — RIDE-005
 
 **Commit SHA**: 2e5f745e6a92b97b8527646f0c3df3ad730068c8
