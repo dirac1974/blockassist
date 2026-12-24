@@ -24,8 +24,15 @@ export interface Harness {
 
 const NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 
-export function describeServices(name: string, start: () => Promise<Harness>): void {
+/** `notYet`: promises these adapters cannot keep so far, by the name of the test, each with its reason. */
+export function describeServices(name: string, start: () => Promise<Harness>, notYet: Readonly<Record<string, string>> = {}): void {
   describe(`${name} keeps the promises of the ports`, () => {
+    const names = new Set<string>();
+    const promise = (what: string, test: () => Promise<void>): void => {
+      names.add(what);
+      if (Object.hasOwn(notYet, what)) it.skip(`${what} (not yet: ${notYet[what]})`, test);
+      else it(what, test);
+    };
     let h: Harness | null = null;
     afterEach(() => { h?.close(); h = null; });
     const begin = async () => (h = await start());
@@ -44,7 +51,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       return x.services.network.ride(id)!;
     };
 
-    it('gives a price whose lines add up, and books at exactly that price', async () => {
+    promise('gives a price whose lines add up, and books at exactly that price', async () => {
       const x = await begin();
       const { quote, route, pickupMinutes } = await x.services.network.quote(x.trip.pickup, x.trip.dropoff, NEEDS);
       expect(quote.lines.reduce((sum, l) => sum + l.cents, 0)).toBe(quote.totalCents);
@@ -55,14 +62,14 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(x.services.network.ride(ride.id)).toEqual(ride);
     });
 
-    it('refuses an unknown price and a second ride at the same time', async () => {
+    promise('refuses an unknown price and a second ride at the same time', async () => {
       const x = await begin();
       await expect(x.services.network.book({ ...x.trip, needs: NEEDS, quoteId: 'nothing', pickupMinutes: 5 })).rejects.toMatchObject({ code: 'price_gone' });
       await book(x);
       await expect(book(x)).rejects.toMatchObject({ code: 'already_active' });
     });
 
-    it('takes a rider all the way, and tells listeners about each step', async () => {
+    promise('takes a rider all the way, and tells listeners about each step', async () => {
       const x = await begin();
       const { network } = x.services;
       const seen = new Set<string>();
@@ -77,7 +84,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(seen.size).toBe(0);
     });
 
-    it('shows the number only to the rider and only while the driver is there', async () => {
+    promise('shows the number only to the rider and only while the driver is there', async () => {
       const x = await begin();
       const { network } = x.services;
       const { id } = await rideTo(x, 'on_the_way');
@@ -88,7 +95,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(network.riderPin(id)).toBeNull();
     });
 
-    it('knows where the car is only while it matters', async () => {
+    promise('knows where the car is only while it matters', async () => {
       const x = await begin();
       const { network } = x.services;
       const { id } = await book(x);
@@ -102,7 +109,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(network.driverPosition(id)).toBeNull();
     });
 
-    it('allows exactly what the rules allow', async () => {
+    promise('allows exactly what the rules allow', async () => {
       const x = await begin();
       const { network } = x.services;
       const { id, bookedAt } = await book(x);
@@ -115,7 +122,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(network.ride('nothing')).toBeNull();
     });
 
-    it('takes a driver from the offer to the earnings', async () => {
+    promise('takes a driver from the offer to the earnings', async () => {
       const x = await begin();
       const { driver, network } = x.services;
       await expect(driver.acceptOffer('nothing')).rejects.toMatchObject({ code: 'offer_gone' });
@@ -143,7 +150,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(driver.lastRide()).toBeNull();
     });
 
-    it('holds a safety report back from everybody', async () => {
+    promise('holds a safety report back from everybody', async () => {
       const x = await begin();
       const { id } = await rideTo(x, 'on_the_way');
       const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
@@ -151,7 +158,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect((await book(x)).state).toBe('searching'); // and it does not keep the person from riding
     });
 
-    it('does not say who asked for safety help', async () => {
+    promise('does not say who asked for safety help', async () => {
       const x = await begin();
       const { id } = await rideTo(x, 'on_the_way');
       const { network } = await x.otherAsksForSafety(id);
@@ -161,7 +168,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       }
     });
 
-    it('lets a trip go on after a safety report, and is over with it when the car has arrived', async () => {
+    promise('lets a trip go on after a safety report, and is over with it when the car has arrived', async () => {
       const x = await begin();
       const { network } = x.services;
       const { id } = await rideTo(x, 'in_trip');
@@ -177,7 +184,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect((await book(x)).state).toBe('searching');
     });
 
-    it('shows an ordinary trip while the person who reported is still in the car', async () => {
+    promise('shows an ordinary trip while the person who reported is still in the car', async () => {
       const x = await begin();
       const { id } = await rideTo(x, 'in_trip');
       const plain = x.services.network.ride(id)!;
@@ -191,7 +198,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(network.activeRide('rider')).toBeNull();
     });
 
-    it('does not say who the reviewers are', async () => {
+    promise('does not say who the reviewers are', async () => {
       const x = await begin();
       const { network } = x.services;
       const { id } = await rideTo(x, 'ended');
@@ -208,7 +215,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       for (const s of seats) expect(s).toMatchObject({ reviewerId: expect.stringMatching(/^seat-\d$/), vote: null, reason: null });
     });
 
-    it('lets a neighbor answer a case once, or step aside', async () => {
+    promise('lets a neighbor answer a case once, or step aside', async () => {
       const x = await begin();
       const { review } = x.services;
       const waiting = () => review.cases().filter((c) => c.myVote === null && !c.result);
@@ -225,7 +232,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(review.cases().some((c) => c.id === other)).toBe(false);
     });
 
-    it('remembers after closing the app', async () => {
+    promise('remembers after closing the app', async () => {
       const x = await begin();
       await x.services.account.update({ firstName: 'Bea', needs: { ...NEEDS, walker: true } });
       const { id } = await rideTo(x, 'on_the_way');
@@ -236,7 +243,7 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(again.account.me()).toMatchObject({ firstName: 'Bea', needs: { walker: true }, onboarded: true });
     });
 
-    it('gives every account its own id, the same after closing the app', async () => {
+    promise('gives every account its own id, the same after closing the app', async () => {
       const x = await begin();
       const { id } = x.services.account.me()!;
       expect((await rideTo(x, 'on_the_way')).rider.id).toBe(id);
@@ -248,11 +255,12 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       expect(again.account.me()!.id).not.toBe(id);
     });
 
-    it('is honest about what it is', async () => {
+    promise('is honest about what it is', async () => {
       const { services } = await begin();
       const { practice } = services.network.capabilities();
       expect(practice).toBe(services.practice !== null);
       if (practice) expect(services.review.community().simulated).toBe(true);
     });
+    it('names only tests that exist as not yet kept', () => { expect(Object.keys(notYet).filter((n) => !names.has(n))).toEqual([]); });
   });
 }

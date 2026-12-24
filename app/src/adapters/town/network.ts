@@ -5,7 +5,7 @@ import { distanceMeters } from '../geo/geometry';
 import { metersLeft, positionOf } from '../sim/travel';
 import type { Roads } from '../sim/trips';
 import { isRiding } from '../sim/world';
-import { chainRide } from './view';
+import { chainRide, driveNow } from './view';
 import { toBase64 } from './chain/bytes';
 import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
@@ -47,6 +47,12 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
     return entry;
   }
   const viewOf = (entry: Entry): Ride => engine.view(entry)!;
+  const driven = (entry: Entry, ride: Ride) => {
+    const { startedAt, acceptedAt } = ride;
+    const { seconds } = startedAt === null ? entry.approach : entry.route;
+    const drive = driveNow(entry) ?? { startAt: (startedAt ?? acceptedAt ?? 0) - engine.offset(), driveMs: Math.max(30, seconds) * 1000, stopShare: 1, holdShare: 0, holdMs: 0 };
+    return { ride, approach: entry.approach, leg: { ...drive, done: false } };
+  };
 
   async function findCar(pickup: Place, needs: Needs, keep: string | null): Promise<Pick<SavedQuote, 'driver' | 'person' | 'approach' | 'pickupMinutes' | 'needs'>> {
     const found = await engine.before(() => link(engine.townOf().number, pickup, needs, keep));
@@ -165,7 +171,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         return viewOf(engine.find(rideId) ?? entry);
       }
       if (action.type === 'end') {
-        const meters = metersLeft({ ride: viewOf(entry), approach: entry.approach, leg: entry.drive && { ...entry.drive, done: false } }, engine.chainNow(), chance);
+        const meters = metersLeft(driven(entry, viewOf(entry)), engine.chainNow(), chance);
         if (entry.unsafeAt !== null) {
           note((e) => { e.endedHere = engine.chainNow(); e.stoppedAt = meters; });
           return viewOf(engine.find(rideId) ?? entry);
@@ -223,7 +229,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
     driverPosition: (id) => {
       const entry = engine.find(id);
       const ride = entry && engine.view(entry);
-      return ride ? positionOf({ ride, approach: entry.approach, leg: entry.drive && { ...entry.drive, done: false } }, engine.chainNow()) : null;
+      return ride ? positionOf(driven(entry, ride), engine.chainNow()) : null;
     },
     subscribe: engine.subscribe,
   };

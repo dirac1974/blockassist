@@ -11,7 +11,8 @@ import type { Part } from './world';
  */
 export function linesOf({ entries, added, town }: Pick<Part, 'entries' | 'added' | 'town'>): { lines: MoneyLine[]; free: Cents } {
   const offset = town?.screenOffset ?? 0;
-  const found: Omit<MoneyLine, 'id'>[] = added.map(({ at, cents }) => ({ at: at + offset, kind: 'added', cents, rideId: null }));
+  const found: Omit<MoneyLine, 'id'>[] = added.map(({ at, cents }) => ({ at: Math.floor(at / 1000) * 1000 + offset, // rides know whole seconds only
+    kind: 'added', cents, rideId: null }));
   for (const entry of entries) {
     const chain = chainRide(entry);
     if (!chain) continue;

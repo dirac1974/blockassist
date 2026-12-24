@@ -1,0 +1,57 @@
+import type { Ride, RideState, Role } from '@blockassist/core';
+import { createRouter } from '../../src/adapters/geo/router';
+import type { KeyValueStorage, WatchStorage } from '../../src/adapters/sim';
+import { createTownServices, type TownServices } from '../../src/adapters/town';
+import type { Link } from '../../src/adapters/town/link';
+import { ANA, NEEDS, PLACE, memoryStorage, offlinePlaces, signIn } from '../sim/helpers';
+
+export interface Phone { link: Link; storage?: KeyValueStorage; watch?: WatchStorage; language?: () => 'en' | 'es' }
+
+const noNetwork = { getJson: () => Promise.reject(new Error('no network in tests')), remote: false };
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+/** The app on a real clock, with secure randomness, as it runs in a browser. */
+export function openPhone({ link, storage = memoryStorage(), watch, language }: Phone): Promise<TownServices> {
+  return createTownServices({
+    link, storage, watch, language, random: Math.random, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)), realNow: Date.now,
+    places: offlinePlaces(), router: createRouter(noNetwork), locator: { current: async () => ({ status: 'unavailable' }) },
+    pause: (ms) => wait(Math.min(ms, 20)),
+  });
+}
+
+export async function until<T>(done: () => T, most = 15_000): Promise<NonNullable<T>> {
+  for (const end = Date.now() + most; Date.now() < end; await wait(5)) {
+    const found = done();
+    if (found) return found as NonNullable<T>;
+  }
+  throw new Error('It never happened');
+}
+
+export async function begun(phone: Phone, mode: Role = 'rider'): Promise<TownServices> {
+  const s = await openPhone(phone);
+  await signIn(s, ANA);
+  await s.account.update({ firstName: 'Ana', onboarded: true, mode });
+  await until(() => s.money.free() > 0);
+  return s;
+}
+
+export const TRIP = { pickup: PLACE('home'), dropoff: PLACE('umc') };
+
+export async function book(s: TownServices): Promise<Ride> {
+  const { quote, pickupMinutes } = await s.network.quote(TRIP.pickup, TRIP.dropoff, NEEDS);
+  return s.network.book({ ...TRIP, needs: NEEDS, quoteId: quote.id, pickupMinutes });
+}
+
+/** Lets the town's clock run on until this ride is there. */
+export async function reach(s: TownServices, id: string, state: RideState): Promise<Ride> {
+  let last = 0;
+  return until(() => {
+    const ride = s.network.ride(id);
+    if (ride?.state === state) return ride;
+    if (Date.now() - last > 100 && !(ride?.state === 'arrived' && state === 'in_trip')) { // there the phones do the rest by themselves
+      last = Date.now();
+      s.practice!.skipToNextDeadline(id);
+    }
+    return null;
+  });
+}

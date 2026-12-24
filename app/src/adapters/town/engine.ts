@@ -1,6 +1,6 @@
 import type { Ride } from '@blockassist/core';
 import { quoteFare, step } from '@blockassist/core';
-import type { Account, Base64, Clock, News, NewsItem, Request, Sent, Tell } from '../../../../town/protocol';
+import type { Account, Base64, Clock, Drive, News, NewsItem, Request, Sent, Tell } from '../../../../town/protocol';
 import { RideError, type Unsubscribe } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
 import { createChance } from '../sim/chance';
@@ -17,7 +17,7 @@ import { checkClock, checkDrive, checkHello, checkRequest, checkRide, checkTown 
 import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import { readWorld } from './readWorld';
-import { chainRide, rideView } from './view';
+import { chainRide, driveNow, rideView } from './view';
 import { NOTHING_ANNOUNCED, freshPart, freshWorld, merged, type Entry, type Part, type SavedCall, type World } from './world';
 
 /** Apart from everything of practice mode, which erases only what begins with "blockassist." */
@@ -451,9 +451,9 @@ export async function openTownEngine(input: EngineInput) {
   /** Under a safety report nobody ends the trip on the chain. In the app it is over when the car is there. */
   function endHeldTrips(): void {
     clearTimeout(heldTimer);
-    const held = world.entries.filter((e) => e.unsafeAt !== null && e.unsafeFrom === 'in_trip' && e.endedHere === null && e.drive);
-    const over = held.filter((e) => driveEnd(e) <= chainNow());
-    if (over.length > 0) change(() => { for (const e of over) { e.endedHere = driveEnd(e); e.stoppedAt ??= 0; } });
+    const held = world.entries.filter((e) => e.unsafeAt !== null && e.unsafeFrom === 'in_trip' && e.endedHere === null);
+    const over = held.flatMap((e) => { const drive = driveNow(e); return drive && driveEnd(drive) <= chainNow() ? [{ e, at: driveEnd(drive) }] : []; });
+    if (over.length > 0) change(() => { for (const { e, at } of over) { e.endedHere = at; e.stoppedAt ??= 0; } });
     if (held.length > over.length && !stopped) heldTimer = setTimeout(endHeldTrips, 1000);
   }
 
@@ -596,6 +596,6 @@ export async function openTownEngine(input: EngineInput) {
   };
 }
 
-const driveEnd = ({ drive }: Entry): number => drive!.startAt + Math.ceil(drive!.driveMs * drive!.stopShare) + drive!.holdMs;
+const driveEnd = ({ startAt, driveMs, stopShare, holdMs }: Drive): number => startAt + Math.ceil(driveMs * stopShare) + holdMs;
 const raw = (a: Account | null): RawAccount | null => a && { owner: a.owner, data: fromBase64(a.data) };
 const ignoreRideErrors = (error: unknown): void => { if (!(error instanceof RideError)) throw error; };

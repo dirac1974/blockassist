@@ -1,5 +1,6 @@
 import { RULES, clockMs, signWordFor, suggestRefund } from '@blockassist/core';
 import type { Problem, Ride, RideState, Role, Settlement } from '@blockassist/core';
+import type { Drive } from '../../../../town/protocol';
 import type { Lang } from '../../i18n/dictionary';
 import { NotGenuine, decodeRide, type ChainRide } from './chain/accounts';
 import { fromBase64 } from './chain/bytes';
@@ -114,6 +115,13 @@ function heldForSafety(ride: Ride, entry: Entry, offset: number): Ride {
     },
     stateDeadlineAt: goesOn ? ride.stateDeadlineAt : null,
   };
+}
+
+/** The way the car is on now. The town tells of a new one a moment after the ride has moved on; until then there is none. */
+export function driveNow(entry: Entry): Drive | null {
+  const chain = chainRide(entry);
+  const since = chain?.startedAt ?? chain?.acceptedAt ?? null;
+  return entry.drive && since !== null && entry.drive.startAt >= since * SECOND ? entry.drive : null;
 }
 
 export const triesLeft = (entry: Entry): number => Math.max(0, RULES.start.maxPinAttempts - entry.wrongDigits);
