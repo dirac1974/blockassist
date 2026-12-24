@@ -26,6 +26,17 @@
 **Test Results**: App: 818 tests, and 48 more against the running town. Town: 145. Journeys: 47 of 47 with the town, with each of four dice, and 46 of 46 in plain practice. 54 rules of the app's neighbor code were removed one at a time: 52 removals make a test fail; the other two have something behind them, and the pull request names them. One live test failed once in the last runs: it waited 15 seconds for an answer that a quiet town holds for 20. The test was changed, not the app.
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock or the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+
+## 2026-12-24 — RIDE-008, two tabs and the speed
+
+**Commit SHA**: 9d9f6d7 and the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: Two faults from the review of RIDE-009. (1) Low: a second tab opened at the moment of a booking had read the ride before the decision to book it was saved. It then saved more often, its state won, and the booking ended with "We do not know yet if this arrived". Now a decision that only the older of two states has is kept, and each ride notes when its last decision was over, so that a finished one does not come back. (2) Low: two quick choices of the speed could overtake each other on their way to the town, and the first one stayed. They now go one after the other.
+**Test Results**: App: 777 tests, and 24 more against the running town. The two tabs were opened at 60 different moments: before the fix 6 to 9 of 60 bookings failed, after it none of 180. Each of the new rules was taken out once, and a test failed each time.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The entries below still hold.
 **Grok Feedback / Questions**: None new.
 
 ## 2026-12-24 — RIDE-008, after the second check
