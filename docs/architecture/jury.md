@@ -96,7 +96,7 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 **How the lists change** (`pools.rs`)
 
 - **What they are compared with**: always the lists posted right before. The program takes no others. There is one draft at a time, and a draft that was thrown away leaves nothing behind, so several drafts do not add up.
-- **How it is checked**: each key is looked up in the list before while it is written, 20 to a transaction. The program keeps the number of keys that stayed. Joined and left follow from it and the two lengths. Tested with 1,000 riders and 1,000 drivers.
+- **How it is checked**: each key is looked up in the list before while it is written, 20 to a transaction. The program keeps the number of keys that stayed. Joined and left follow from it and the two lengths. Tested with 1,000 riders and 1,000 drivers, where submitting took about 41,000 compute units. The cost grows by 16 units a person, so by calculation the default of 200,000 is enough for about 12,000 people; beyond that a transaction has to ask for more.
 - **Rounding**: a tenth of the list before, rounded down, so never more than 10%. The smallest list, 20, allows two.
 - **Somebody who moves to the other list** counts as leaving one and joining the other.
 - **At least 20 must remain** in each list. In a list of 20, somebody can only leave if somebody else joins.
