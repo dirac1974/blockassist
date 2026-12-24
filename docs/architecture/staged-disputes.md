@@ -68,7 +68,7 @@ Once nearly everybody honest is busy, the share decided falls again, because mor
 
 **What it changed**: `MAX_OPEN_SEATS` and `MAX_SEATS_PER_30_DAYS` in `contracts/ride-core/src/draw.rs`, the same two numbers in `core/rules/ride-rules.json` (a test compares them), and the record of claims, which has room for twelve instead of four.
 
-**Why twelve in 30 days** (chosen by the project lead). A claim counts for the 30 days until its dispute has ended, also after its panel's last deadline, and a dispute can be drawn twice. With accomplices in 20% of lists of 20 + 20 and 40 staged disputes, more real ones end without a verdict if the second limit is lower:
+**Why twelve in 30 days** (chosen by the project lead). The claim of somebody with a seat counts for the 30 days until the dispute has ended, also after the panel's last deadline, and a dispute can be drawn twice. In this simulation nobody releases the claims without a seat either. With accomplices in 20% of lists of 20 + 20 and 40 staged disputes, more real ones end without a verdict if the second limit is lower:
 
 | Limit in 30 days, with six at once | 16 staged | 24 | 40 | 60 |
 |---|---|---|---|---|
