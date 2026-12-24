@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "ride-core",
+    "drand",
     "programs/escrow",
     "programs/marketplace",
     "programs/collateral",
