@@ -51,30 +51,31 @@ The program sees keys. If one person holds two of them, the row for both applies
 - The size of the lists makes no difference to this table, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
 - The clock starts with the first posting, which can come at any time if the last one is a week old. Accomplices who got into the lists before count as a head start.
 
-**With staged disputes most verdicts can be theirs from day 10.** A few helpers book rides with each other and dispute them, so that the panels are drawn just before the real one, and again before its redraw. Honest reviewers use up their two claims there (§7, attack 21). The accomplices claim nothing in the staged disputes and stay free for the real one. If they are losing the first round, they also leave votes unopened when that forces a redraw. In each cell: real disputes they decide / real disputes that end without a verdict.
+**With staged disputes most verdicts can still be theirs from day 10.** A few helpers book rides with each other and dispute them, so that the panels are drawn just before the real one, and again before its redraw. Honest reviewers use up their six claims there (§7, attack 21). The accomplices claim nothing in the staged disputes and stay free for the real one. If they are losing the first round, they also leave votes unopened when that forces a redraw. In each cell: real disputes they decide / real disputes that end without a verdict.
 
-| Their share of each list | In use from day | 20 + 20, staged: 0 | 8 | 16 | 24 |
-|---|---|---|---|---|---|
-| None | | 0 / 0% | 0 / 6% | 0 / 66% | 0 / 97% |
-| 10% | 3 | 3 / 0% | 8 / 3% | 23 / 40% | 22 / 72% |
-| 20% | 10 | 17 / 0% | 35 / 1% | **68 / 12%** | **71 / 26%** |
-| 30% | 17 | 40 / 0% | **62 / 0%** | **90 / 2%** | **95 / 4%** |
+| Their share of each list | In use from day | 20 + 20, staged: 0 | 16 | 24 | 40 | 60 |
+|---|---|---|---|---|---|---|
+| None | | 0 / 0% | 0 / 0% | 0 / 1% | 0 / 34% | 0 / 98% |
+| 10% | 3 | 3 / 0% | 3 / 0% | 4 / 1% | 16 / 19% | 21 / 74% |
+| 20% | 10 | 17 / 0% | 18 / 0% | 22 / 0% | **55 / 6%** | **70 / 27%** |
+| 30% | 17 | 40 / 0% | 41 / 0% | 48 / 0% | **80 / 1%** | **95 / 5%** |
 
-| Their share of each list | In use from day | 100 + 100, staged: 0 | 16 | 60 | 120 |
-|---|---|---|---|---|---|
-| 20% | 10 | 18 / 0% | 21 / 0% | **49 / 6%** | **67 / 28%** |
-| 30% | 17 | 39 / 0% | 44 / 0% | **75 / 1%** | **90 / 8%** |
+| Their share of each list | In use from day | 100 + 100, staged: 0 | 60 | 120 | 200 | 300 |
+|---|---|---|---|---|---|---|
+| 20% | 10 | 18 / 0% | 18 / 0% | 23 / 0% | **51 / 7%** | **67 / 29%** |
+| 30% | 17 | 39 / 0% | 39 / 0% | 47 / 0% | **76 / 2%** | **91 / 8%** |
 
-- **On lists of 20 + 20, a fifth of the lists and 16 staged disputes decide two of three real disputes**, for rides booked from day 10 on. On 100 + 100 it takes about 60 staged disputes to reach half.
+- **On lists of 20 + 20, a fifth of the lists and about 40 staged disputes decide half of the real disputes**, for rides booked from day 10 on. On 100 + 100 it takes about 200.
+- **Until 2026-12-24 the limit was two claims at once, and a third as many staged disputes were enough**: with a fifth of the lists, 16 gave 68 / 12% on 20 + 20, and 60 gave 49 / 6% on 100 + 100. Six at once makes the attack about three times as expensive. It does not stop it, and it works only as far as honest people really take six ([`staged-disputes.md`](staged-disputes.md)).
 - **"No verdict" is a win for a dishonest driver**: the fallback then pays the whole fare unless the driver offered less. For that, nobody in the lists is needed (first row).
-- **It costs little**: at least $7 for each staged ride, locked for some days and returned, and network fees. What could be done about it: [`staged-disputes.md`](staged-disputes.md), a study, nothing decided.
+- **It costs little**: at least $7 for each staged ride, locked for some days and returned, and network fees. 40 of them lock $280 or more. Other remedies are compared in [`staged-disputes.md`](staged-disputes.md); none of those is decided.
 - **Longer first lists help here**, unlike in the table above: about five times as many people need about five times as many staged disputes.
 
 About both tables:
 
 - The figures come from simulations, 20,000 disputes a cell or more. `contracts/ride-core/tests/take_over.rs` repeats them in CI with the program's own limit and draw, 4,000 disputes a cell, to within 3 points. For the path to a take-over it tries every one for 20 + 20, and the first four postings for 100 + 100.
 - **Two numbers are assumptions**: honest people say yes in 60% of cases and then vote in 90%; accomplices always do. If honest people say yes in only 40%, 20% of the lists decide 34% instead of 17% without any staged dispute.
-- The second table is a worst case: every staged dispute is drawn before the real one. If the claims come in a random order, 16 staged disputes help much less.
+- The second table is a worst case: every staged dispute is drawn before the real one. If the claims come in a random order, 40 staged disputes decide 25% instead of 55%.
 - **What this buys is time in public, not safety.** Lists, both signers and every change are on-chain. Somebody has to look, and riders have to stop booking or the admin has to act.
 - **None of this notices keys that are sold or lent.** Somebody who gets the keys of people already in the lists needs no posting.
 - **A repair is as slow as a take-over**, and needs both signatures too.
@@ -113,9 +114,11 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 - **Votes** are a refund of 0, 25, 50, 75 or 100%, or "cannot tell". The verdict is the median of the refunds named. With an even count it is the middle of the two. `rides` rounds up to the cent for the rider.
 - **A sealed vote** is `SHA-256("blockassist:vote:1" ‖ panel ‖ round ‖ reviewer ‖ vote ‖ salt)`. The salt is 32 random bytes; without it six guesses would find the vote. Because the hash names the panel, round and reviewer, a copied one can never be opened. `contracts/programs/jury/src/vote-vectors.json` holds examples that the program's and the SDK's tests both check.
 - **One panel per dispute and round.** Its address is `[b"panel", ride, disputed_at, round]`. A ride address that is booked and disputed again gets panels of its own. Every panel event carries `ride`, `disputed_at` and `round`, so off-chain records can use the same key.
-- **Two seats at once and four in 30 days** per key. A claim counts towards both until it is released, or until the panel's last deadline for the first and 30 days for the second. It can be released once the person got no seat or the dispute has ended: by a verdict, a concession or the fallback, whether or not the panel's account still exists. While the ride waits for its panel, the claim of somebody with a seat stays, even if all votes are open.
+- **Six seats at once and twelve in 30 days** per key (`MAX_OPEN_SEATS` and `MAX_SEATS_PER_30_DAYS`). A claim counts towards both until it is released, or until the panel's last deadline for the first and 30 days for the second. It can be released once the person got no seat or the dispute has ended: by a verdict, a concession or the fallback, whether or not the panel's account still exists. While the ride waits for its panel, the claim of somebody with a seat stays, even if all votes are open.
 - **Somebody who had a seat when the dispute ended is treated like everybody else**: the claim goes, also if they voted. If a seat or a vote went on counting, staged disputes could use up everybody's month (§7, attack 21). The price is that the program no longer limits how many disputes one person decides in a month (§6).
 - Somebody with several keys in the lists gets round both limits.
+- **Twelve, because a dispute can be drawn twice.** While it is open, a claim on its first panel goes on counting for the 30 days, also after that panel's last deadline. Whoever is fully busy with six at the first draws can still take six at the redraws. With a limit of six or eight in 30 days the redraw would be easier to block than the first draw.
+- **The record of claims** has room for twelve: 649 bytes, rent about 0.0054 SOL instead of 0.0027 for four, on a local validator. Whoever paid gets it back once every claim in it is 30 days old. A record of the former size cannot be read any more. Nothing was ever deployed, so there is none, and no migration.
 
 **How the lists change** (`pools.rs`)
 
@@ -233,7 +236,7 @@ There is no pause: a dispute that is already open must go on.
 | Who may be a reviewer; no known relation to either side | Not checked. Operator and approver vouch for the first (§1). `ride-rules.json` has the same limits, 30 days and 5 rides |
 | At least two drivers and two riders on a panel | Preferred. If too few of one side claim, the other side fills the seats |
 | A panel is seated within 12 hours | 12 hours after the draw, which is a day or more after the dispute |
-| At most four seats in 30 days | Only claims that nobody has released count, and a claim can be released once its dispute has ended (§2). Somebody can decide more than four disputes in a month |
+| At most twelve seats in 30 days | Only claims that nobody has released count, and a claim can be released once its dispute has ended (§2). Somebody can decide more than twelve disputes in a month |
 | In the table of states, a failed redraw settles the ride at once | The ride waits until 7 days have passed since the dispute. `panelRules` in the same file and the app say so too |
 | A safety report stops everything | Unknown to both programs (`rides.md` §3) |
 
@@ -263,7 +266,7 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 18 | The admin silences a reviewer by making them the operator | The reviewer has to sign (§5) | J `the admin alone cannot silence a reviewer ...` |
 | 19 | Money sent to a panel's address to block it | The panel is created all the same | D `money sent to the panel address beforehand ...` |
 | 20 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
-| 21 | A rider and driver who work together stage disputes, so that the reviewers have no claims left for a real one | **While the staged disputes are open, it works** (below). Once they end, every claim can be released | C `16 of them block a real panel while they are open ...`, `disputes that end with a verdict ...` |
+| 21 | A rider and driver who work together stage disputes, so that the reviewers have no claims left for a real one | **While the staged disputes are open, it works** (below). Once they end, every claim can be released | C `40 of them block a real panel while they are open ...`, `disputes that end with a verdict ...` |
 | 22 | The operator posts lists without the approver, or changes them after the approver has looked | Submitted lists cannot change. The approver signs their hash, and in the same instruction they take effect | L `nobody but the approver can approve ...`, `nothing changes between submitting and approving`, `an approval fits one content only ...` |
 | 23 | An approval is kept and used later, or for another draft | It names one content, so it is useless for another draft. The program does not store it. **A multisig or a durable nonce does**: that approval can be used later, for the same content, as long as the draft waits (§2) | L `an approval signed for one draft is useless for the next one` |
 | 24 | More than a tenth a week: several drafts, two postings in a week, a comparison with older lists, moving people between the lists | Each is counted against the latest posted lists, list by list | L `a tenth of each list ...`, `somebody who moves ...`, `is measured against the latest posted lists ...`, `takes effect when the approver signs ...`, `several drafts do not add up ...` |
@@ -273,23 +276,26 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 
 Attack 14 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 
-**Staged disputes (attack 21).** Each reviewer can hold two claims at once. Two people who book rides with each other can open many disputes and ask for panels. If the invited say yes, a real dispute may find fewer than three people free. Two failed panels lead to the fallback, which favours the driver. This is how many real panels are blocked with 20 riders and 20 drivers in the lists, if everybody always claims:
+**Staged disputes (attack 21).** Each reviewer can hold six claims at once. Two people who book rides with each other can open many disputes and ask for panels. If the invited say yes, a real dispute may find fewer than three people free. Two failed panels lead to the fallback, which favours the driver. This is how many real panels are blocked with 20 riders and 20 drivers in the lists, if everybody always claims. "All at once" means that the real one is drawn within 12 hours of the staged ones. "One after another" means that each staged panel has its seats, and the others are released, before the next one claims.
 
-| Staged disputes open | In their first 12 hours | Once their seats are given out and the others released |
-|---|---|---|
-| 8 | 22% | under 1% |
-| 12 | 80% | 12% |
-| 16 | 98% | 62% |
-| 24 | 100% | 92% |
+| Staged disputes open | Six at once: all at once | One after another | Two at once, as before: all at once | One after another |
+|---|---|---|---|---|
+| 12 | 0% | 0% | 80% | 13% |
+| 16 | 0% | 0% | 98% | 73% |
+| 24 | 11% | 0% | 100% | 100% |
+| 32 | 82% | 0% | 100% | 100% |
+| 40 | 99% | 4% | 100% | 100% |
+| 48 | 100% | 69% | 100% | 100% |
 
-With 100 in each list, 16 staged disputes block nothing; it takes about 60 to block 70%. (A simulation of the draw and the limits, 4,000 runs each. These are single panels. The tables in §1 count a dispute as blocked only if its redraw fails too, and only 60% say yes there.)
+With 100 in each list it takes about 160 staged disputes to block 74%, instead of 60. (A simulation of the draw and the limits, 4,000 runs each. These are single panels. The tables in §1 count a dispute as blocked only if its redraw fails too, and only 60% say yes there.)
 
 - **What it costs**: at least $7 for each staged ride, locked while the ride is open. The two get it back, and the rent too. Only network fees are lost.
 - **What is needed**: the staged disputes must be drawn at about the same time as the real one, and again for its redraw 67 hours later.
-- **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, 16 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and 32 in a month could block for the rest of it.
-- **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming.
-- **With accomplices in the lists it is worse**: honest people are busy, accomplices are not. With a fifth of the lists and 16 staged disputes they decide 68% of real ones on 20 + 20 (§1).
-- **What would help**: [`staged-disputes.md`](staged-disputes.md) compares a limit on open disputes with four other remedies. Not decided.
+- **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, about 48 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and about 96 in a month could block for the rest of it.
+- **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming. A full record takes two transactions, because twelve releases do not fit in one.
+- **With accomplices in the lists it is worse**: honest people are busy, accomplices are not. With a fifth of the lists and 40 staged disputes they decide 55% of real ones on 20 + 20 (§1).
+- **What six at once costs**: accomplices can hold six seats each too, 48 for four in each list of 20 instead of 16. Somebody who claims and never votes can spoil six real panels at a time instead of two; nobody loses anything by that.
+- **What else would help**: longer first lists. [`staged-disputes.md`](staged-disputes.md) compares the remedies.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.
 
@@ -318,8 +324,8 @@ None of these is decided. Each has a place where it would go.
 | Should an approver who cannot be reached be replaceable after a long public wait (§5)? | Not built, on purpose |
 | Should the fallback still favour the driver when no panel was possible? | `rides::expire_dispute` |
 | Are reviewers paid (D9)? | Not decided |
-| What is to be done about staged disputes (§1, §7)? Recommended for a decision: six claims at once instead of two ([`staged-disputes.md`](staged-disputes.md)) | `MAX_OPEN_SEATS` in `ride-core/src/draw.rs`, `ride-rules.json`, the size of `Claims` |
-| Should somebody decide at most four disputes a month, as `ride-rules.json` says? Counting finished disputes makes staged ones stronger: on 20 + 20 lists, 32 of them in 30 days would use up everybody | `release_claim` |
+| Six claims at once are approved for this draft (`docs/decisions/DECISIONS.md`, 2026-12-24). Is that enough against staged disputes (§1, §7)? They still work, at three times the price ([`staged-disputes.md`](staged-disputes.md)). First lists of about 100 + 100 are recommended, not decided | Who is on the first lists; the minimum stays `MIN_LIST` |
+| Should somebody decide at most twelve disputes a month, finished ones included? Counting finished disputes makes staged ones stronger: on 20 + 20 lists, about 96 of them in 30 days would use up everybody | `release_claim` |
 
 ## 10. Not tested
 

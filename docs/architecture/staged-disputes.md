@@ -2,9 +2,11 @@
 
 **Owner**: Lead Smart Contract Engineer
 **Date**: 2026-12-24
-**Status**: a study. **Nothing here is decided or built.** The decision is the owner's.
+**Status**: the owner approved **six claims at once** for a draft pull request on 2026-12-24 (`docs/decisions/DECISIONS.md`). It is built in the draft programs, not merged, and tested on a local validator in CI. Nothing else here is decided or built.
 
-**The problem** (`jury.md` §1, §7): two people who work together book rides with each other and dispute them. Honest reviewers use up their two claims there. A real dispute then gets a panel of accomplices or none, and without one the fallback favours the driver. Each staged ride locks $7 or more for some days. The money comes back; only network fees are lost.
+**It raises the price of the attack about three times. It does not stop it.**
+
+**The problem** (`jury.md` §1, §7): two people who work together book rides with each other and dispute them. Honest reviewers use up their claims there: two each when this was written, six now. A real dispute then gets a panel of accomplices or none, and without one the fallback favours the driver. Each staged ride locks $7 or more for some days. The money comes back; only network fees are lost.
 
 ## A limit on open disputes
 
@@ -17,7 +19,7 @@
 - **Above the limit a dispute waits, and its 7 days stand still.** They start when it gets its turn. Refusing it instead would push an honest person into the fallback. Today anybody can call the panel once the 24 hours to agree are over; such a call would count for whoever opened the dispute, and wait too.
 - **The price is time**: with a limit of 1, somebody with three real disputes may wait up to two weeks for the last one, and that fare stays locked. The other side can end the wait by asking itself.
 
-**Who gets round it: anybody, with new keys.** Booking needs no place on a list and no age. A key costs nothing; a new pair needs only network fees, and the same $7 for each ride as before. Each pair can have twice the limit open, because either side can ask. This is what helpers then reach, with accomplices in 20% of the lists: real disputes they decide / without a verdict. Without staged disputes it is 17 to 18 / 0%.
+**Who gets round it: anybody, with new keys.** Booking needs no place on a list and no age. A key costs nothing; a new pair needs only network fees, and the same $7 for each ride as before. Each pair can have twice the limit open, because either side can ask. This is what helpers then reach, with accomplices in 20% of the lists: real disputes they decide / without a verdict. Without staged disputes it is 17 to 18 / 0%. The table was made with two claims at once.
 
 | Limit | Lists | 2 pairs | 10 pairs | 20 pairs |
 |---|---|---|---|---|
@@ -43,29 +45,41 @@ More claims at once, with accomplices in 20% of the lists (decided / no verdict)
 
 | Lists | Claims at once | 16 staged | 40 staged | 60 | 120 | 200 |
 |---|---|---|---|---|---|---|
-| 20 + 20 | 2 (today) | 68 / 12% | 59 / 40% | 58 / 42% | 57 / 43% | 57 / 43% |
+| 20 + 20 | 2 (before) | 68 / 12% | 59 / 40% | 58 / 42% | 57 / 43% | 57 / 43% |
 | 20 + 20 | 4 | 26 / 0% | 71 / 23% | 61 / 39% | 58 / 42% | 58 / 42% |
-| 20 + 20 | **6** | **18 / 0%** | 55 / 6% | 70 / 27% | 58 / 42% | 58 / 42% |
-| 100 + 100 | 2 (today) | 21 / 0% | 34 / 2% | 49 / 6% | 67 / 28% | 57 / 43% |
+| 20 + 20 | **6 (built)** | **18 / 0%** | 55 / 6% | 70 / 27% | 58 / 42% | 58 / 42% |
+| 100 + 100 | 2 (before) | 21 / 0% | 34 / 2% | 49 / 6% | 67 / 28% | 57 / 43% |
 | 100 + 100 | 4 | 18 / 0% | 19 / 0% | 22 / 0% | 45 / 4% | 66 / 27% |
-| 100 + 100 | **6** | **18 / 0%** | **18 / 0%** | **18 / 0%** | **23 / 0%** | 51 / 7% |
+| 100 + 100 | **6 (built)** | **18 / 0%** | **18 / 0%** | **18 / 0%** | **23 / 0%** | 51 / 7% |
 
 Once nearly everybody honest is busy, the share decided falls again, because more disputes end without a verdict.
 
-## Recommendation
+## What was chosen, and why
 
-**Allow six claims at once instead of two.** It takes nothing from riders and drivers, needs no new state on a ride, and does not depend on counting keys, which are free. Together with first lists of 100 + 100 an attack needs about 200 staged disputes for half of the real ones, some $1,400 locked at a time, instead of about 12 and $84 today on the shortest lists.
+**Six claims at once instead of two.** It takes nothing from riders and drivers, needs no new state on a ride, and does not depend on counting keys, which are free. Together with first lists of 100 + 100 an attack needs about 200 staged disputes for half of the real ones, some $1,400 locked at a time, instead of about 12 and $84 with two claims on the shortest lists.
 
 **The case against it:**
 
-- **It raises the price, it does not stop the attack.** The money still comes back. On 20 + 20, 40 staged disputes ($280) are enough.
-- **It works only as far as people really take six.** If they stop at three, it is worth three. The simulation assumes they say yes as often as before and still vote in 90%.
+- **It raises the price, it does not stop the attack.** The money still comes back. On 20 + 20, 40 staged disputes ($280) are enough for more than half.
+- **It works only as far as people really take six.** If they stop at three, it is worth three: 16 staged disputes then give 43 / 3% on 20 + 20, and 24 give 68 / 12%. The simulation assumes they say yes as often as before and still vote in 90%.
 - **Reviewers pay for it.** During an attack each does up to three times the unpaid work, on disputes nobody means.
-- **Accomplices get more too.** Four in each list of 20 can hold 48 seats at once instead of 16.
+- **Accomplices get more too.** Four in each list of 20 can hold 48 seats at once instead of 16. Somebody who claims seats and never votes can spoil six panels at a time instead of two.
 - **It does nothing against accomplices as such**: with 30% of the lists they decide 40% without any staged dispute.
 
-**What it would change**: `MAX_OPEN_SEATS`, `maxOpenSeats` and `maxSeatsPer30Days` in `ride-rules.json`, and the record of claims, which has room for four today.
+**What it changed**: `MAX_OPEN_SEATS` and `MAX_SEATS_PER_30_DAYS` in `contracts/ride-core/src/draw.rs`, the same two numbers in `core/rules/ride-rules.json` (a test compares them), and the record of claims, which has room for twelve instead of four.
+
+**Why twelve in 30 days** (chosen by the project lead). A claim counts for the 30 days until its dispute has ended, also after its panel's last deadline, and a dispute can be drawn twice. With accomplices in 20% of lists of 20 + 20 and 40 staged disputes, more real ones end without a verdict if the second limit is lower:
+
+| Limit in 30 days, with six at once | 16 staged | 24 | 40 | 60 |
+|---|---|---|---|---|
+| 6 | 19 / 1% | 27 / 5% | 54 / 22% | 64 / 35% |
+| 8 | 18 / 0% | 25 / 1% | 56 / 19% | 64 / 36% |
+| 10 | 18 / 0% | 23 / 0% | 58 / 12% | 65 / 34% |
+| **12 (built)** | **18 / 0%** | **22 / 0%** | **55 / 6%** | **70 / 27%** |
+| 18 | the same as 12 | | | |
+
+What twelve costs: a larger record (649 bytes instead of 265, about 0.0054 SOL of rent instead of 0.0027, returned later), and two transactions instead of one to release a full record. Somebody whose claims nobody releases can say yes twelve times in 30 days instead of four.
 
 A limit on open disputes is not recommended as long as keys are free. A fee is the stronger remedy in the long run, but belongs to the question whether reviewers are paid (D9).
 
-**How the figures were made**: a simulation with the assumptions of `jury.md` §1, 20,000 disputes a cell; accomplices hold votes back, and every staged dispute is drawn before the real one. `contracts/ride-core/tests/take_over.rs` repeats some of the cells in CI with the program's own draw. A limit on disputes is not built, so its table is the number of staged disputes it allows: pairs x 2 x limit.
+**How the figures were made**: a simulation with the assumptions of `jury.md` §1, 20,000 disputes a cell; accomplices hold votes back, and every staged dispute is drawn before the real one. The limit in 30 days is in the last table only. It makes no difference to the others, because it is twice the first one. `contracts/ride-core/tests/take_over.rs` repeats some of the cells in CI with the program's own draw. A limit on disputes is not built, so its table is the number of staged disputes it allows: pairs x 2 x limit.
