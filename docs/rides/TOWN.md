@@ -2,7 +2,7 @@
 
 > Decided by the project lead for this test setup, 2026-12-23: the small chain program is built from source on the computer that runs it, and no binary is handed out. A draw whose result could be looked up in advance is shown only with that sentence beside it. Milestones 1 and 2 come first. Open for the owner: whether a safety report must also stop the fare in the program.
 
-Plan and trials, 2026-12-23. Nothing is built in the app. Programs used: `rides.so` and `jury.so` of CI run 51524195392 (commit 60c27f6). That run later failed one of 221 Anchor tests, on the slow-change rule for lists, which the trials do not touch.
+Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 and 2 are built and run in the browser on the real programs (`town/README.md` says how to start them): a ride paid in full, problems, offers, giving in and the 7-day rule. The drawn panel (milestone 3), the person as a neighbor (4) and the remaining journeys (5) are not. The programs in use come from CI run 51533179744, which passed from start to end; `town/` names it and checks both files. The trials below used the files of run 51524195392.
 
 ## 1. What runs on this Windows PC
 
