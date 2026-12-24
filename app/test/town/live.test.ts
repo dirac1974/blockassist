@@ -234,6 +234,10 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         await skip(id);
         const { seat } = find(id);
         seats.add(seat);
+        if (seat === 'not_needed') { // nothing on this page changes until the end, so one tap goes there
+          s.practice!.skipToNextDeadline(id);
+          await until(() => find(id).result);
+        }
         for (let i = 0; i < 12 && !find(id).result; i += 1) await skip(id);
         const { result, fareCents, seat: after } = find(id);
         expect(after).toBe(seat);

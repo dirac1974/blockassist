@@ -530,6 +530,18 @@ describe('"Skip ahead"', () => {
     expect(skips).toBe(3);
   });
 
+  it('counts the last of three quick taps, which is for the page of now', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 2);
+  });
+
   it('takes a double tap as one', async () => {
     const s = await start('rider', slowly());
     const { id } = await book(s);
@@ -567,5 +579,23 @@ describe('a report and the amount asked for, one after the other', () => {
     await both;
     await until(() => calls.length > 0);
     expect(calls[0]).toBe('skip after 3'); // the booking, the report, the amount
+  });
+
+  it('a quick next step waits for the one before instead of saying that nobody knows whether it arrived', async () => {
+    let slow = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      const answer = await next();
+      if (slow && call === 'send') await wait(200); // the town has it, and the page may show it before this answer is here
+      return answer;
+    }));
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    slow = true;
+    const report = s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    await until(() => s.network.ride(id)!.state === 'agreeing');
+    const drop = s.network.concede(id);
+    expect(await drop).toMatchObject({ state: 'settled' });
+    await report;
   });
 });

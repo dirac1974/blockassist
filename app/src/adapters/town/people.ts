@@ -121,14 +121,14 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
   };
 }
 
-const MOST_STOPS = 15; // ten neighbors can each say something that no page shows
+const MOST_STOPS = 45; // ten neighbors say yes, five seal and five open, twice, and a page shows none of it
 const DRIVING: readonly unknown[] = ['searching', 'on_the_way', 'arrived', 'in_trip'] satisfies RideState[];
 
 export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbor): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
-  let skips = 0; // under way or waiting
-  let lastSkip: Promise<void> = Promise.resolve();
+  let skipping = false;
+  let tapped: { rideId: string | null; shown: string } | null = null; // the last tap, while the skip before is under way
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
@@ -151,7 +151,10 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
   const page = (rideId: string | null): string => {
     if (rideId === null) return neighbor.review.cases().map((c) => c.id).join();
     const entry = engine.find(rideId);
-    return JSON.stringify(entry ? seen(engine.view(entry), entry) : neighbor.review.cases().find((c) => c.id === rideId) ?? null);
+    if (entry) return JSON.stringify(seen(engine.view(entry), entry));
+    const one = neighbor.review.cases().find((c) => c.id === rideId);
+    const waits = one?.seat === 'waiting' || one?.seat === 'seated'; // the others are not shown until when it goes on
+    return JSON.stringify(one ? { ...one, closesAt: waits ? one.closesAt : null } : null);
   };
 
   /** The answer of this person that has to be sent or opened before the thing the page waits for, if there is one. */
@@ -161,14 +164,6 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
     const until = rideId === null ? Infinity : (own ? engine.view(own)?.stateDeadlineAt : neighbor.review.cases().find((c) => c.id === rideId)?.closesAt) ?? 0;
     return due && due.id !== rideId && due.at < until - engine.offset() ? due.id : null;
   };
-
-  /** A report and the amount asked for are two messages. No time may pass before both are there. */
-  async function sending(rideId: string): Promise<void> {
-    for (let quiet = 0; quiet < 3;) {
-      quiet = engine.busy(rideId) ? 0 : quiet + 1;
-      await engine.pause(20);
-    }
-  }
 
   /**
    * The town stops at everything that is told, also at what no page shows, like a neighbor's sealed answer. The person taps
@@ -181,7 +176,7 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       await engine.refresh(ride === null ? [] : [ride]);
       await neighbor.work();
     });
-    if (rideId !== null) await sending(rideId);
+    if (rideId !== null) await engine.quiet(rideId);
     await engine.before(async () => {
       await engine.refresh(rideId === null ? [] : [rideId]);
       await neighbor.work(); // whatever this phone still has to send goes first
@@ -204,12 +199,18 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       engine.change(() => {});
       quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
     },
-    /** A tap while the skip before is still under way waits for it. It then counts only if the page has not changed since. */
+    /** A tap while the skip before is still under way waits for it, and the last one counts: it is for the page of now. It is dropped if that has changed since. */
     skipToNextDeadline(rideId) {
-      if (skips > 1) return;
-      skips += 1;
-      const shown = page(rideId);
-      lastSkip = lastSkip.then(() => skip(rideId, shown)).catch(() => {}).finally(() => { skips -= 1; });
+      tapped = { rideId, shown: page(rideId) };
+      if (skipping) return;
+      skipping = true;
+      quietly((async () => {
+        while (tapped) {
+          const { rideId: id, shown } = tapped;
+          tapped = null;
+          await skip(id, shown).catch(() => {});
+        }
+      })().finally(() => { skipping = false; }));
     },
     now: engine.now,
     nextTrip: () => world().nextTrip,

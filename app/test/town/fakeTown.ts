@@ -32,8 +32,8 @@ export const dollarsData = (mint: Address, owner: Address, cents: number): Uint8
 /** An announcement of the rides program. */
 export const eventData = (name: string, ride: Address, ...parts: Uint8Array[]): Base64 => toBase64(join(EVENT, mark(`event:${name}`), addressBytes(ride), ...parts));
 const EVENT = Uint8Array.of(0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d);
-const HOW = ['cancel', 'rider', 'clock'] as const;
-const CALLS = ['book_ride', 'accept_ride', 'cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm', 'open_dispute', 'make_offer'] as const;
+const HOW = ['cancel', 'rider', 'clock', 'agreement', 'panel', 'fallback', 'concession'] as const;
+const CALLS = ['book_ride', 'accept_ride', 'cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm', 'open_dispute', 'make_offer', 'concede'] as const;
 
 const person = (id: Address, firstName: string) => ({ id, firstName, photo: null, ridesCompleted: 3, ridesAllGood: 3 });
 
@@ -130,7 +130,7 @@ export function createFakeTown(number = 77) {
         return { sent: 'done' };
       }
       const before = rides.get(ride)!.state;
-      const allowed: Partial<Record<string, ChainState[]>> = { accept_ride: ['booked'], cancel_ride: ['booked', 'on_the_way', 'arrived'], mark_arrived: ['on_the_way'], start_trip: ['arrived'], end_trip: ['in_trip'], confirm: ['ended'], open_dispute: ['ended'], make_offer: ['agreeing'] };
+      const allowed: Partial<Record<string, ChainState[]>> = { accept_ride: ['booked'], cancel_ride: ['booked', 'on_the_way', 'arrived'], mark_arrived: ['on_the_way'], start_trip: ['arrived'], end_trip: ['in_trip'], confirm: ['ended'], open_dispute: ['ended'], make_offer: ['agreeing'], concede: ['agreeing'] };
       if (!allowed[call]?.includes(before)) return { sent: 'refused', program: RIDES, error: 6002 };
       if (call === 'accept_ride') move(ride, 'on_the_way', me, { acceptedAt: time() });
       if (call === 'mark_arrived') move(ride, 'arrived', me, { arrivedAt: time() });
@@ -141,6 +141,7 @@ export function createFakeTown(number = 77) {
         const cents = toCents(args.u64());
         move(ride, 'agreeing', me, { riderOfferCents: cents }, eventData('OfferMade', ride, addressBytes(me), u64(toUnits(cents))));
       }
+      if (call === 'concede') settle(ride, 'settled', 'concession', me);
       if (call === 'confirm') settle(ride, 'settled', 'rider', me);
       if (call === 'cancel_ride') settle(ride, 'cancelled', 'cancel', me);
       return { sent: 'done' };
