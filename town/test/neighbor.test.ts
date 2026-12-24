@@ -29,6 +29,9 @@ const roomForMe: Script = { saysYes: (place) => place >= 5 && place < 7, opens: 
 describe('the person is the neighbor', () => {
   it('is really drawn, says yes, votes, opens the vote, and the middle answer divides the fare', async () => {
     await open({ ...roomForMe, votes: (seat) => (seat === 0 ? 0 : 10_000) });
+    await phone.town.addDollars({ cents: 1 });
+    const mine = [phone.info.mint, String(sdk.usdcAta(new PublicKey(phone.info.mint), phone.key.publicKey))];
+    expect((await phone.town.news({ after: 0, wait: false })).changed.filter((key) => !mine.includes(key))).toEqual([]); // twelve disputes of others, and not a word
     const { ride, draws } = await invitation();
     expect(draws).toBeGreaterThan(0);
     const { fareCents: fare, rider, driver } = await phone.ride(ride);
@@ -58,7 +61,7 @@ describe('the person is the neighbor', () => {
     const back = Math.round(fare * middle);
     expect(votes).toContain(2);
     expect(await phone.settledBy(ride)).toEqual([`panel ${back} ${fare - back}`]);
-    expect([await phone.cents(ride), await phone.cents(phone.me), driver === rider]).toEqual([0, 100_00, false]);
+    expect([await phone.cents(ride), await phone.cents(phone.me), driver === rider]).toEqual([0, 100_01, false]);
   });
 
   it('says yes and gets no seat, when enough others were drawn before', async () => {
@@ -189,6 +192,22 @@ describe('the person is the neighbor', () => {
       phone.close();
     }
     throw new Error('never asked in a second round');
+  });
+
+  it('all draws are used up: new problems come, and their draws wait for their time', async () => {
+    await open({ saysYes: () => false }, 7, { problems: 2 });
+    let found = await phone.town.findCase();
+    for (let i = 0; found.ride !== null && i < 3; i++) found = await phone.town.findCase();
+    expect(found).toMatchObject({ ride: null, why: null });
+    const opened = await phone.now();
+    const hours = (found.nextAt! / 1000 - opened) / HOUR;
+    expect(hours).toBeGreaterThan(25); // a ride, a report, and a day and an hour
+    expect(hours).toBeLessThan(31);
+    await phone.until(hours - 0.5); // these wait for neighbors already, but their number does not exist yet
+    expect(await phone.town.findCase()).toEqual({ draws: 0, ride: null, nextAt: found.nextAt, why: null });
+    await phone.town.skip({ ride: null });
+    expect(await phone.now()).toBe(found.nextAt! / 1000);
+    expect((await phone.town.findCase()).draws).toBeGreaterThan(0);
   });
 
   it('two at once, and no more', async () => {
