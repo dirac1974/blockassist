@@ -1,8 +1,18 @@
 // The test program on this computer, for one journey: the real rides and jury programs, and a town around them that is
 // founded for this journey and gone after it. It also serves the build, because the app looks for it under its own address.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 
-export async function startTown({ folder, dist, port }) {
+/** Other programs of this computer may have a port already. The next journeys take the ports right after this one, so it goes further. */
+async function freePort(port) {
+  const free = await new Promise((done) => {
+    const probe = createServer().once('error', () => done(false)).listen(port, '127.0.0.1', () => probe.close(() => done(true)));
+  });
+  return free ? port : freePort(port + 100);
+}
+
+export async function startTown({ folder, dist, port: wanted }) {
+  const port = await freePort(wanted);
   let program = null;
   let said = '';
   let away = false;

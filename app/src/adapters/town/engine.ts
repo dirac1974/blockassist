@@ -420,7 +420,7 @@ export async function openTownEngine(input: EngineInput) {
 
   // --- News ---
 
-  async function takeNews(news: News): Promise<void> {
+  async function takeNews(news: News, withClock = true): Promise<void> {
     const { town } = world;
     if (!town || !Array.isArray(news.items) || !Array.isArray(news.changed) || !Number.isSafeInteger(news.n)) throw new NotGenuine('Not news');
     checkClock(news.clock);
@@ -437,7 +437,7 @@ export async function openTownEngine(input: EngineInput) {
       checkNews(item);
     }
     if (stopped || mine !== turn) return;
-    setClock(news.clock);
+    if (withClock) setClock(news.clock);
     const changed = world.entries.filter((e) => news.changed.includes(e.id)).map((e) => e.id);
     if (fresh.length > 0 || news.n > world.after || request !== world.request) {
       change(() => {
@@ -637,8 +637,11 @@ export async function openTownEngine(input: EngineInput) {
     tell,
     before,
     refresh,
-    /** What is new by now, without waiting. Words are only in the news, not in the accounts. */
-    hearNow: async (): Promise<void> => takeNews(await link.ask('news', { town: townOf().number, after: world.after, wait: false })),
+    /**
+     * What is new by now, without waiting: words are only in the news, not in the accounts. The clock stays as it is until
+     * the accounts are read, or a deadline would be over on the page before anybody's answer to it is known.
+     */
+    hearNow: async (): Promise<void> => takeNews(await link.ask('news', { town: townOf().number, after: world.after, wait: false }), false),
     townOf,
     begin,
     endHeldTrips,
