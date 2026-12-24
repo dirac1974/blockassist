@@ -28,11 +28,12 @@ export function checkFile(file: CaseFile): void {
   if (!fine) throw new NotGenuine('A case that cannot be shown');
 }
 
-/** The chain knows this ride, it is not the person's own, and the complaint is about the money it says. */
-export function checkCase({ id, file, announced, account }: Case, mint: Address, me: Address): void {
+/** The chain knows this ride, it is not the person's own, and the complaint is about the money it says. Nobody is asked who was not drawn. */
+export function checkCase(one: Case, mint: Address, me: Address): void {
+  const { id, file, announced, account } = one;
   const ride = chainRide({ account })!;
   const fine = rideAddress(ride.rider, ride.rideId) === id && ride.mint === mint && ride.disputedAt !== null
-    && ride.rider !== me && ride.driver !== me && (!file || announced.disputed?.askedCents === file.askedCents);
+    && ride.rider !== me && ride.driver !== me && (!file || (announced.disputed?.askedCents === file.askedCents && myPanel(one)?.invited.includes(me) === true));
   if (!fine) throw new NotGenuine('Not a case for this person');
 }
 

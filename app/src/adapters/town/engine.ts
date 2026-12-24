@@ -10,7 +10,7 @@ import { forgetOld, forgetsAt } from '../sim/codes';
 import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
-import { checkCase, checkFile, myPanel } from './cases';
+import { checkCase, checkFile } from './cases';
 import { isDone, messageFor, messageOf, refusal } from './calls';
 import { NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
 import { fromBase64, toBase64, type Address } from './chain/bytes';
@@ -245,9 +245,7 @@ export async function openTownEngine(input: EngineInput) {
       if (unexplained) announced.set(thing.id, said);
       checkDecision(chain, said, panels);
       if (isCase(thing)) {
-        const now = { ...thing, account: bytes, announced: said, panels };
-        checkCase(now, town.mint, me);
-        if (thing.file && !myPanel(now)?.invited.includes(me)) throw new NotGenuine('Asked without having been drawn');
+        checkCase({ ...thing, account: bytes, announced: said, panels }, town.mint, me);
       }
     }
     if (stopped || mine !== turn) return;

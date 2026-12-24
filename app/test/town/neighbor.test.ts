@@ -301,8 +301,8 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     const { s, id } = await seated(7500, between);
     expect(s.town.trouble()).toBeNull();
     at.lying = true;
-    s.practice!.skipToNextDeadline(id);
-    await until(() => s.town.trouble() === 'wrong');
+    s.practice!.setSpeed(1); // the app looks at everything again, and nobody goes on: it must not take the decision to notice
+    await until(() => s.town.trouble() === 'wrong', 3000);
     expect(find(s, id)).toMatchObject({ seat: 'seated', result: null });
   });
 
@@ -340,7 +340,7 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(sent('claim_seat')).toEqual([]);
   });
 
-  it('says so when it is asked to decide without having been drawn', async () => {
+  it('says so when it is asked about a ride that is not on the chain', async () => {
     const items: NewsItem[] = [];
     const first = keep(await begun({ link: listener((call, answer) => { if (call === 'news') items.push(...(answer as Calls['news']['answer']).items); return answer; }).link }));
     const id = await invited(first);
