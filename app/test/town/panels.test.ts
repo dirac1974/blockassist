@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { RULES } from '@blockassist/core';
+import { RULES, refundFor } from '@blockassist/core';
 import { NotGenuine, decodeRide, type RawAccount } from '../../src/adapters/town/chain/accounts';
 import { addressOf, fromBase64, toBase64, type Address } from '../../src/adapters/town/chain/bytes';
 import {
   JURY_CONFIG, claimSeat, commitVote, decodePanel, decodePool, openVote, panelAddress, poolAddress, sealOf, type ChainPanel,
 } from '../../src/adapters/town/chain/jury';
 import type { Instruction } from '../../src/adapters/town/chain/message';
-import { WrongDraw, beaconAt, checkLater, checkPanel, decided, mayOpen, panelView, repeatDraw, roundOf, votesOf, type Lists } from '../../src/adapters/town/panels';
-import { NOTHING_DRAWN } from '../../src/adapters/town/world';
+import { WrongDraw, beaconAt, checkDecision, checkLater, checkPanel, decided, mayOpen, panelView, repeatDraw, roundOf, votesOf, type Lists } from '../../src/adapters/town/panels';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN } from '../../src/adapters/town/world';
 import idl from '../../../contracts/idl/jury.json';
 import vectors from '../../../contracts/programs/jury/src/vote-vectors.json';
 import recorded from '../../../town/examples/panels.json';
@@ -90,11 +90,25 @@ describe('repeating the draw', () => {
       () => repeatDraw(first!, null, { ...ride, disputedAt: ride.disputedAt! + 1 }, numbers[0], lists()), // right in itself, for a report at another time
       () => repeatDraw({ ...first!, openBy: first!.openBy - 60 }, null, ride, numbers[0], lists()),
       () => repeatDraw({ ...first!, sealBy: first!.sealBy - 3600 }, null, ride, numbers[0], lists()), // votes opened earlier than anybody expects
+      () => repeatDraw(first!, null, { ...ride, payer: first!.invited[0]! }, numbers[0], lists()), // whoever paid for the ride is never asked
       () => repeatDraw({ ...second!, openBy: second!.openBy - 60 }, first!, ride, numbers[1], lists()),
     ];
     for (const draw of wrong) expect(draw).toThrow(WrongDraw);
     expect(() => repeatDraw(first!, null, ride, numbers[0].slice(0, 63), lists())).toThrow('No number');
     expect(() => repeatDraw({ ...first!, redrawBeacon: first!.redrawBeacon! + 1 }, null, ride, numbers[0], lists())).toThrow('Another number for the second draw');
+  });
+
+  it('refuses a panel that says it was drawn before its time, because its votes would be opened too early', () => {
+    const { claimBy, sealBy, openBy, redrawBeacon } = first!;
+    const least = ride.disputedAt! + (25 + RULES.clocks.panelSeating / 3600) * 3600;
+    const at = (start: number): ChainPanel => ({ ...first!, claimBy: start, sealBy: start + sealBy - claimBy, openBy: start + openBy - claimBy, redrawBeacon: beaconAt(start + openBy - claimBy + RULES.panel.redrawAfter) });
+    expect(at(claimBy).redrawBeacon).toBe(redrawBeacon);
+    repeatDraw(at(least), null, ride, numbers[0], lists());
+    expect(() => repeatDraw(at(least - 1), null, ride, numbers[0], lists())).toThrow('Drawn before its time');
+    const again = first!.openBy + RULES.panel.redrawAfter + RULES.clocks.panelSeating;
+    const later = (start: number): ChainPanel => ({ ...second!, claimBy: start, sealBy: start + sealBy - claimBy, openBy: start + openBy - claimBy });
+    repeatDraw(later(again), first!, ride, numbers[1], lists());
+    expect(() => repeatDraw(later(again - 1), first!, ride, numbers[1], lists())).toThrow('Drawn before its time');
   });
 
   it('refuses other lists than those that were public three days before the booking', () => {
@@ -146,6 +160,30 @@ describe('what the two people see', () => {
     expect(votesOf(drawn('opened'))).toEqual([0, 2500, 5000, 7500, 'cannot_tell']);
     expect(decided(drawn('opened'))).toBe(3750);
     expect(decided(drawn('failed'))).toBeNull();
+  });
+
+  it('says that nobody else could be drawn only after a first group', () => {
+    const { ride, first, now } = at('failed');
+    const none = { ...drawn('failed'), noDraw: 'too_late' as const };
+    expect(panelView(ride, none, now, '')).toMatchObject({ round: 0, phase: 'failed', noOthers: true });
+    expect(panelView(ride, { ...NOTHING_DRAWN(), noDraw: 'too_late' }, now, '')).not.toHaveProperty('noOthers');
+    expect(panelView(ride, drawn('failed'), now, '')).not.toHaveProperty('noOthers'); // a second group may still come
+    const over = (settledAt: number) => ({ ...ride, state: 'settled' as const, settledAt });
+    expect(panelView(over(first!.openBy + 86_400), none, now, '')).toMatchObject({ round: 0, phase: 'closed', noOthers: true });
+    expect(panelView(over(first!.sealBy - 60), { ...drawn('seated') }, now, '')).not.toHaveProperty('noOthers'); // one gave in while they voted
+  });
+
+  it('takes a decision only if it is the middle answer, and the fixed rule only in its time', () => {
+    const { ride } = at('opened');
+    const { panels } = drawn('opened');
+    const settled = (how: 'panel' | 'fallback', riderCents: number) => ({ ...NOTHING_ANNOUNCED, settled: { how, by: null, riderCents, driverCents: ride.fareCents - riderCents, at: 0 } });
+    const right = refundFor(ride.fareCents, 3750);
+    checkDecision(ride, settled('panel', right), panels);
+    for (const other of [right - 1, right + 1, refundFor(ride.fareCents, 2500), refundFor(ride.fareCents, 5000)]) expect(() => checkDecision(ride, settled('panel', other), panels), String(other)).toThrow(NotGenuine);
+    expect(() => checkDecision(ride, settled('panel', right), drawn('failed').panels)).toThrow(NotGenuine);
+    const end = ride.disputedAt! + RULES.clocks.disputeDeadline;
+    checkDecision({ ...ride, settledAt: end }, settled('fallback', 0), panels);
+    expect(() => checkDecision({ ...ride, settledAt: end - 1 }, settled('fallback', 0), panels)).toThrow('Too early');
   });
 
   it('lets votes be opened only when all are sealed or the time for that is over', () => {

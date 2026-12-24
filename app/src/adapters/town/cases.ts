@@ -5,8 +5,8 @@ import { NotGenuine, type ChainRide } from './chain/accounts';
 import { equalBytes, fromBase64, type Address } from './chain/bytes';
 import { VOTES, panelAddress, sealOf, type ChainPanel } from './chain/jury';
 import { rideAddress } from './chain/programs';
-import { mayOpen, panelView, panelsOf, roundOf, seatsIn, votesOf } from './panels';
-import { chainRide, type Eyes } from './view';
+import { panelView, panelsOf, roundOf, seatsIn, votesOf } from './panels';
+import { ENDS, chainRide, type Eyes } from './view';
 import type { Ballot, Case } from './world';
 
 // A ride of two other people, for a neighbor who was drawn. Fare, offers, seats, votes and deadlines come from the chain;
@@ -46,8 +46,8 @@ export const myPanel = (one: Case): ChainPanel | null => panelsOf(one)[one.round
 export type Move = 'claim' | 'seal' | 'open';
 
 /**
- * What this phone has to send now for an answer that was given, or null. A vote is opened only when the account shows that
- * every seat has sealed one, or the time for that is over: before, the program would refuse it and others could read it.
+ * What this phone has to send now for an answer that was given, or null. A vote is opened only when the time for sealing is
+ * over. The program would take it as soon as all are sealed, but then false seals in an account would be enough to get it early.
  */
 export function nextMove(panel: ChainPanel, ride: ChainRide, ballot: Ballot, me: Address, now: number): Move | null {
   if (ride.state !== 'panel') return null;
@@ -59,7 +59,7 @@ export function nextMove(panel: ChainPanel, ride: ChainRide, ballot: Ballot, me:
   const seal = panel.sealed[seat]!;
   if (!seal) return now < panel.sealBy ? 'seal' : null;
   if (!equalBytes(seal, sealOf(panelAddress(panel), panel.round, me, ballot.vote, fromBase64(ballot.salt)))) throw new NotGenuine('Another vote than the one on this phone');
-  return panel.votes[seat] === null && mayOpen(panel, now) && now < panel.openBy ? 'open' : null;
+  return panel.votes[seat] === null && now >= panel.sealBy && now < panel.openBy ? 'open' : null;
 }
 
 /** When this phone will have something to send again, in seconds, or null if its part is over. */
@@ -69,7 +69,7 @@ export function nextTime(one: Case, me: Address, now: number): number | null {
   if (seatsIn(panel) === 0) return panel.claimed[panel.invited.indexOf(me)] && now < panel.claimBy ? panel.claimBy : null;
   const seat = panel.reviewers.indexOf(me);
   if (seat < 0 || panel.votes[seat] !== null) return null;
-  const until = panel.sealed[seat] && !mayOpen(panel, now) ? panel.sealBy : panel.sealed[seat] ? panel.openBy : panel.sealBy;
+  const until = panel.sealed[seat] && now >= panel.sealBy ? panel.openBy : panel.sealBy;
   return now < until ? until : null;
 }
 
@@ -77,6 +77,7 @@ export function nextTime(one: Case, me: Address, now: number): number | null {
 export function seatOf(one: Case, me: Address, now: number): ReviewCase['seat'] {
   const panel = myPanel(one)!;
   const over = chainRide(one)!.state !== 'panel';
+  if (['agreement', 'concession'].includes(one.announced.settled?.how ?? '')) return 'not_needed'; // the two were faster than the neighbors
   if (seatsIn(panel) === 0) return !over && roundOf(panel, now) === 'seating' ? 'waiting' : 'not_needed';
   const seat = panel.reviewers.indexOf(me);
   if (seat < 0) return 'not_needed';
@@ -106,9 +107,9 @@ export function reviewCase(one: Case, { offset, lang, now }: Eyes, me: Address):
   return {
     id: one.id, kind, fareCents: ride.fareCents, when: when[lang], planned, actual, pickupLateMinutes, sketch, plannedSketch,
     statements: { rider: statements.rider?.[lang] ?? null, driver: statements.driver?.[lang] ?? null },
-    askedCents, offeredCents: ride.driverOfferCents, closesAt: closesAt + offset, seat,
+    askedCents, offeredCents: ride.driverOfferCents, closesAt: closesAt + offset, seat, phoneMustSend: nextTime(one, me, seconds) !== null,
     myVote: one.ballot && (VOTES[one.ballot.vote] as VoteChoice),
-    result: over && settled ? { refundCents: settled.riderCents, votes: votesOf(one) } : null,
+    result: over && settled ? { how: ENDS[settled.how] as NonNullable<ReviewCase['result']>['how'], gaveIn: settled.how === 'concession' ? settled.by : null, refundCents: settled.riderCents, votes: votesOf(one) } : null,
   };
 }
 

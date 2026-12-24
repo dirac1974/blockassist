@@ -48,8 +48,8 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
 
   const silent = mine && problem.statement[otherSide(role)] === null && offers.every((o) => o.by === role);
   if (panel && silent) steps.push({ title: t('story.silent', { name }), state: 'done' });
-  if (panel && panel.round > 0) steps.push({ title: t('story.firstFailed'), state: 'done' });
-  if (panel?.phase === 'failed') steps.push({ title: panel.round > 0 ? t('story.secondFailed') : t('story.noLists'), state: 'done' });
+  if (panel && (panel.round > 0 || panel.noOthers)) steps.push({ title: t('story.firstFailed'), state: 'done' });
+  if (panel?.phase === 'failed') steps.push({ title: panel.round > 0 ? t('story.secondFailed') : panel.noOthers ? t('panel.noOthers') : t('story.noLists'), state: 'done' });
   const seatedAt = panel?.seats[0]?.acceptedAt ?? null;
   if (seatedAt !== null) done(t('story.seated', { count: panel!.seats.length }), seatedAt);
   if (ride.state === 'panel') {

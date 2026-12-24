@@ -156,7 +156,8 @@ export function reviewCase(entry: Entry, me: string, lang: Lang): ReviewCase {
     offeredCents: offers.at(-1)?.refundCents ?? null,
     closesAt: ride.settlement?.at ?? problem.panel!.phaseEndsAt,
     seat: 'seated',
+    phoneMustSend: false,
     myVote: problem.panel!.seats.find((s) => s.reviewerId === me)?.vote ?? null,
-    result: ride.settlement ? { refundCents: ride.settlement.refundCents, votes: ride.settlement.votes ?? [] } : null,
+    result: ride.settlement ? { how: ride.settlement.how as 'panel', gaveIn: ride.settlement.concededBy ?? null, refundCents: ride.settlement.refundCents, votes: ride.settlement.votes ?? [] } : null,
   };
 }

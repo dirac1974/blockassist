@@ -55,6 +55,13 @@ export default [
       await p.reloadsTheSame('answer sealed');
       const kept = await p.page.evaluate((id) => JSON.parse(localStorage.getItem('blockassist-town.world')).cases.find((c) => c.id === id), path.split('/').at(-1));
       assert.ok(kept?.ballot, 'the answer is not on this phone');
+      await p.open('/me');
+      await p.tap('Sign out');
+      await p.see('me-sign-out-answer', 'Sign out?');
+      await p.reads(/An answer of yours to a case still waits on this phone\./);
+      await p.tap('Stay signed in');
+      await p.open(path);
+      await p.heading('Your answer is in').waitFor();
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
       await p.see('review-town-result', DECIDED);
       await p.reads(/^You chose the same\.$|^You chose something else\.|^Your answer is not one of these\. It came in time|^Your answer came in time/); // the last two if their group could not decide
@@ -141,6 +148,22 @@ export default [
       await p.heading(DECIDED).waitFor();
       await p.reads(/^Your answer did not count\. It had to be sent and opened in time/);
       await p.inspect('review-missed');
+      // The played people never give in while neighbors vote, though the program lets them. So the end of this case is told differently.
+      for (const [how, by, title, short] of [['concession', 'driver', 'The driver gave in', 'gave-in'], ['agreement', null, 'The rider and the driver agreed', 'agreed']]) {
+        await p.page.evaluate(([id, change]) => {
+          const world = JSON.parse(localStorage.getItem('blockassist-town.world'));
+          const one = world.cases.find((c) => c.id === id);
+          Object.assign(one, { closed: true });
+          Object.assign(one.announced.settled, change);
+          world.stamp.revision += 1000;
+          localStorage.setItem('blockassist-town.world', JSON.stringify(world));
+        }, [path.split('/').at(-1), { how, by }]);
+        await p.open(path);
+        await p.heading(title).waitFor();
+        await p.reads(/^Your answer was not needed in the end\./);
+        assert.ok(!/fixed rule|did not count|You chose/.test(await p.allText()), 'the page still gives another reason');
+        await p.inspect(`review-${short}`);
+      }
     },
   },
   {

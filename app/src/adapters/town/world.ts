@@ -85,6 +85,9 @@ export interface Case extends Drawn {
   announced: Announced;
   ballot: Ballot | null; // a copy for the screens
   left: boolean; // stepped aside: nothing was sent, and it is not shown again
+  /** Read as over, and that after the time for opening votes had ended. Before that a vote is still kept, and the end is looked at again. */
+  closed?: true;
+  tooEarly?: true; // the town asked for this vote before its time. It gets nothing more
 }
 
 export interface SavedQuote {
@@ -181,8 +184,9 @@ export function merged(newer: World, older: World): World {
   const entries = missing(older.entries, newer.entries);
   const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null);
   const known = newer.entries.map((entry) => withDecision(entry, older.entries.find((e) => e.id === entry.id)));
-  if (entries.length + cases.length === 0 && known.every((e, i) => e === newer.entries[i])) return newer;
-  return { ...newer, town: newer.town ?? older.town, entries: [...known, ...entries], cases: [...newer.cases, ...cases] };
+  const theirs = newer.cases.map((c) => (!c.tooEarly && older.cases.some((o) => o.id === c.id && o.tooEarly) ? { ...c, tooEarly: true as const } : c));
+  if (entries.length + cases.length === 0 && known.every((e, i) => e === newer.entries[i]) && theirs.every((c, i) => c === newer.cases[i])) return newer;
+  return { ...newer, town: newer.town ?? older.town, entries: [...known, ...entries], cases: [...theirs, ...cases] };
 }
 
 /** A tab that has read a ride just before the decision was saved knows the ride without it, and may still save more often. */

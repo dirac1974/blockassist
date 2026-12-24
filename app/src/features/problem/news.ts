@@ -1,13 +1,13 @@
 import { formatUsd, type Panel, type Ride, type Role } from '@blockassist/core';
 import type { useT } from '@/i18n';
-import { nameOf, nobodyDrawn, otherSide, saidNo, turnOf, wants } from './sides';
+import { nameOf, noneDrawn, otherSide, saidNo, turnOf, wants } from './sides';
 import { whoGaveIn } from './storyOf';
 
 type T = ReturnType<typeof useT<'problem'>>;
 
 export function panelTitle(panel: Panel, t: T): string {
   const { phase } = panel;
-  return phase === 'failed' ? t(nobodyDrawn(panel) ? 'panel.none' : 'panel.failed') : phase === 'voting' ? t('panel.deciding') : t('panel.finding');
+  return phase === 'failed' ? t(({ '': 'panel.failed', None: 'panel.none', NoOthers: 'panel.noOthers' } as const)[noneDrawn(panel)]) : phase === 'voting' ? t('panel.deciding') : t('panel.finding');
 }
 
 /** What the page about this problem is called while the two people or the neighbors are at work, and at the end. */

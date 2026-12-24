@@ -17,6 +17,9 @@ export function wants(problem: Problem, role: Role): Cents | null {
 /** Nobody was ever asked, or nobody else after the first group: then nobody "could not decide". */
 export const nobodyDrawn = (panel: Panel | null | undefined): boolean => panel?.round === 0 && (panel.phase === 'failed' || panel.phase === 'closed');
 
+/** Which of the sentences about that is true: the ending of its key. '' while neighbors were drawn and one group is the last word. */
+export const noneDrawn = (panel: Panel | null | undefined): '' | 'None' | 'NoOthers' => (!nobodyDrawn(panel) ? '' : panel?.noOthers ? 'NoOthers' : 'None');
+
 /** An amount can only be accepted once it was sent as an offer. */
 export const canAccept = (problem: Problem, role: Role): boolean => problem.offers.some((o) => o.by !== role);
 

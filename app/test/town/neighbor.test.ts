@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Call, Calls, NewsItem } from '../../../town/protocol';
+import type { Call, Calls, Clock, NewsItem } from '../../../town/protocol';
 import type { TownServices } from '../../src/adapters/town';
-import { Reader, fromBase64, toBase64 } from '../../src/adapters/town/chain/bytes';
+import { decodeRide, type ChainRide } from '../../src/adapters/town/chain/accounts';
+import { Reader, addressBytes, fromBase64, toBase64, u64 } from '../../src/adapters/town/chain/bytes';
+import { toUnits } from '../../src/adapters/town/chain/rides';
 import { JURY } from '../../src/adapters/town/chain/programs';
 import { genesisOf } from '../../src/adapters/town/genuine';
 import { VOTES } from '../../src/adapters/town/chain/jury';
@@ -11,6 +13,7 @@ import type { Ballot } from '../../src/adapters/town/world';
 import type { ReviewCase } from '../../src/ports';
 import idl from '../../../contracts/idl/jury.json';
 import { memoryStorage, sharedStorage } from '../sim/helpers';
+import { eventData, rideData } from './fakeTown';
 import { begun, openPhone, skipUntil, until } from './phone';
 
 /** A neighbor's vote against the real programs, with something between the phone and the town that listens, lies or loses answers. */
@@ -318,6 +321,90 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     }
     expect(s.town.trouble()).toBe('wrong');
     expect(find(s, id)!.result).toBeNull();
+  });
+
+  /** Somebody whose answer is sealed. Whatever is heard goes through `change` from then on, once `at.lying` is set. */
+  async function answerSealed(change: Between) {
+    const at = { lying: false };
+    const found = await seated(7500, (call, answer, ask) => (at.lying ? change(call, answer, ask) : answer));
+    for (let i = 0; i < 40 && found.sent('commit_vote').length === 0; i += 1) {
+      found.s.practice!.skipToNextDeadline(found.id);
+      await wait(100);
+    }
+    expect(found.sent('commit_vote')).toHaveLength(1);
+    found.s.practice!.setSpeed(1);
+    await wait(300);
+    return { at, ...found };
+  }
+  const NEVER_OPENED = 'the others were so fast that the vote was already opened';
+
+  it('is told once that the driver gave in, and then the truth again: it says that something is wrong and keeps the answer', async () => {
+    let id = '';
+    let truth: ChainRide | null = null;
+    const found = await answerSealed((call, answer, ask) => {
+      if (call === 'accounts') {
+        const told = answer as Calls['accounts']['answer'];
+        return { ...told, accounts: told.accounts.map((a, i) => {
+          if (!a || (ask as Calls['accounts']['ask']).keys[i] !== id) return a;
+          truth = decodeRide({ owner: a.owner, data: fromBase64(a.data) });
+          return { ...a, data: toBase64(rideData({ ...truth, state: 'settled', settledAt: Math.floor(told.clock.now / 1000) })) };
+        }) };
+      }
+      if (call !== 'history' || (ask as Calls['history']['ask']).ride !== id) return answer;
+      const events = [eventData('RideMoved', id, Uint8Array.of(7, 8), addressBytes(truth!.driver), u64(1n)), eventData('RideSettled', id, Uint8Array.of(6), u64(toUnits(truth!.fareCents)), u64(0n))];
+      return [...(answer as Calls['history']['answer']), { at: 1, signature: 'x', events }];
+    });
+    const { s, storage, at, sent } = found;
+    id = found.id;
+    expect(sent('open_vote'), NEVER_OPENED).toEqual([]);
+    at.lying = true;
+    s.practice!.setSpeed(1); // the app looks at everything again
+    await until(() => find(s, id)?.result, 5000);
+    expect(find(s, id)!.result).toMatchObject({ how: 'conceded', gaveIn: 'driver' });
+    await wait(500);
+    expect(ballots(storage)).toHaveLength(1);
+    at.lying = false;
+    s.practice!.setSpeed(1);
+    await until(() => s.town.trouble() === 'wrong', 25_000);
+    expect(ballots(storage)).toHaveLength(1);
+  });
+
+  it('is given a false time: the program refuses the vote, and from then on nothing more is sent', async () => {
+    const { s, at, sent, storage } = await answerSealed((call, answer) => {
+      const told = answer as { clock?: Clock };
+      return told.clock ? { ...told, clock: { ...told.clock, now: told.clock.now + 49 * 3_600_000, until: null } } : answer;
+    });
+    expect(sent('open_vote'), NEVER_OPENED).toEqual([]);
+    at.lying = true;
+    s.practice!.setSpeed(1);
+    await until(() => s.town.trouble() === 'wrong', 25_000);
+    expect(sent('open_vote')).toHaveLength(1);
+    await wait(3000); // it asks the town again and again, and trusts it no more
+    expect(sent('open_vote')).toHaveLength(1);
+    expect(s.town.trouble()).toBe('wrong');
+    at.lying = false;
+    await wait(3000);
+    expect(s.town.trouble()).toBe('wrong');
+    expect(sent('open_vote')).toHaveLength(1);
+    expect(ballots(storage)).toHaveLength(1);
+  });
+
+  it('is told that all have sealed their answers: it still opens nothing before the time for that is over', async () => {
+    const { s, id, at, sent } = await answerSealed((call, answer) => {
+      if (call !== 'accounts') return answer;
+      const told = answer as Calls['accounts']['answer'];
+      return { ...told, accounts: told.accounts.map((a) => {
+        const data = a && a.owner === JURY ? Uint8Array.from(fromBase64(a.data)) : null;
+        if (!data || !isPanel(data)) return a;
+        for (let seat = emptySeat(data); seat !== undefined; seat = emptySeat(data)) data.fill(9, SEALED + 32 * seat, SEALED + 32 * (seat + 1));
+        return { ...a, data: toBase64(data) };
+      }) };
+    });
+    at.lying = true;
+    s.practice!.setSpeed(1);
+    await wait(3000);
+    expect(sent('open_vote')).toEqual([]);
+    expect(find(s, id)).toMatchObject({ seat: 'seated', phoneMustSend: true, result: null });
   });
 
   it('shows nothing of a draw whose number nobody tells, and says so after half a minute', async () => {

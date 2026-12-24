@@ -79,7 +79,7 @@ When you and the driver do not agree, ten neighbors are drawn, up to five get a 
 - **The other neighbors are played.** They do not always come, vote or agree. The problems of others are invented, but they are real rides on this chain.
 - **To be a neighbor you have to be drawn.** The town keeps 12 problems ready and submits their draws one after another until you are among the ten, about one draw in five. The app says how many it took.
 - **What you read about a ride comes from the town**, not from the chain: the words, the drawing, the times.
-- **Your vote stays on your phone** until the program lets it be opened. The town has only the sealed one.
+- **Your vote stays on your phone** until the town says that the time for sealing is over. Until then the town has only the sealed one. A town that lies about the clock or the account could get it earlier; `docs/rides/TOWN.md`, section 4, says what has to be added before real people take part.
 - **Internet:** the town asks `api.drand.sh` or `api2.drand.sh` for a number and sends nothing else. If it gets none, it says so, and the 7-day rule decides. To see that, start the town with `TOWN_OFFLINE=1` (PowerShell: `$env:TOWN_OFFLINE = '1'`).
 - **After 60 days of town time** there are no numbers any more. Then stop the town and start it again.
 

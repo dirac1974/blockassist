@@ -65,7 +65,7 @@ function deadlineOf(chain: ChainRide, offset: number): number | null {
   }
 }
 
-const HOW: Record<NonNullable<Announced['settled']>['how'], Settlement['how']> = {
+export const ENDS: Record<NonNullable<Announced['settled']>['how'], Settlement['how']> = {
   cancel: 'cancelled', rider: 'all_good', clock: 'auto', agreement: 'agreed', concession: 'conceded', panel: 'panel', fallback: 'fallback',
 };
 
@@ -76,7 +76,7 @@ function settlementOf(chain: ChainRide, entry: Entry, offset: number): Settlemen
   if (!settled) throw new NotGenuine('Settled, and nobody said how'); // `announcedIn` has made sure of it
   const whole = { cancel: 10_000, rider: 0, clock: 0, concession: settled.by === 'driver' ? 10_000 : 0 }[settled.how as string];
   return {
-    how: HOW[settled.how], refundBps: whole ?? null, refundCents: settled.riderCents, driverCents: settled.driverCents, at,
+    how: ENDS[settled.how], refundBps: whole ?? null, refundCents: settled.riderCents, driverCents: settled.driverCents, at,
     ...(settled.how === 'concession' && settled.by ? { concededBy: settled.by } : {}),
     ...(settled.how === 'panel' ? { refundBps: decided(entry), votes: votesOf(entry) } : {}),
   };

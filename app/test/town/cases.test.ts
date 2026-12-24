@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CaseFile } from '../../../town/protocol';
 import { checkCase, checkFile, nextMove, reviewCase } from '../../src/adapters/town/cases';
-import { NotGenuine, decodeRide } from '../../src/adapters/town/chain/accounts';
+import { NotGenuine, decodeRide, type ChainRide } from '../../src/adapters/town/chain/accounts';
 import { addressOf, fromBase64, toBase64, type Address } from '../../src/adapters/town/chain/bytes';
 import { decodePanel, panelAddress, sealOf, type ChainPanel } from '../../src/adapters/town/chain/jury';
 import { NOTHING_ANNOUNCED, NOTHING_DRAWN, type Case } from '../../src/adapters/town/world';
+import { rideData } from './fakeTown';
 import recorded from '../../../town/examples/panels.json';
 
 // What a town may show a neighbor, and what this phone sends for them. The ride and its panel are recorded from the real programs.
@@ -84,6 +85,33 @@ describe('a neighbor whose group could not decide', () => {
   });
 });
 
+describe('a case that the two people settle themselves while the neighbors vote', () => {
+  const panel = decodePanel(account('sealed', 1));
+  const me = panel.reviewers[1]!;
+  const ended = (how: 'agreement' | 'concession', by: 'rider' | 'driver' | null, change: Partial<ChainRide> = {}): Case => ({
+    id, round: 0, file, account: toBase64(rideData({ ...ride, state: 'settled', settledAt: panel.sealBy - 60, ...change })), ballot: { vote: 2, salt: '' }, left: false,
+    ...NOTHING_DRAWN(), panels: [toBase64(account('sealed', 1).data)],
+    announced: { ...NOTHING_ANNOUNCED, settled: { how, by, riderCents: 300, driverCents: 700, at: 0 } },
+  });
+  const shown = (one: Case, now: number) => reviewCase(one, { offset: 0, lang: 'en', now: now * 1000 }, me)!;
+
+  it('says how it ended and does not say that an answer came too late', () => {
+    for (const now of [panel.sealBy - 1, panel.openBy + 1]) {
+      expect(shown(ended('concession', 'driver'), now)).toMatchObject({ seat: 'not_needed', phoneMustSend: false, result: { how: 'conceded', gaveIn: 'driver', refundCents: 300 } });
+      expect(shown(ended('concession', 'rider'), now).result).toMatchObject({ how: 'conceded', gaveIn: 'rider' });
+      expect(shown(ended('agreement', null), now)).toMatchObject({ seat: 'not_needed', result: { how: 'agreed', gaveIn: null } });
+    }
+  });
+
+  it('knows until then that this phone still has something to do', () => {
+    const waiting: Case = { ...ended('agreement', null), account: toBase64(account('sealed', 0).data), announced: NOTHING_ANNOUNCED };
+    const open = { ...panel, votes: panel.votes.map(() => null) };
+    expect(open.sealed[1]).not.toBeNull();
+    expect(shown(waiting, panel.sealBy - 1)).toMatchObject({ seat: 'seated', phoneMustSend: true, result: null });
+    expect(shown(waiting, panel.openBy).phoneMustSend).toBe(false);
+  });
+});
+
 describe('what this phone sends for a neighbor', () => {
   const panel = decodePanel(account('seated', 1));
   const seat = panel.reviewers.findIndex((who) => who !== null);
@@ -100,7 +128,8 @@ describe('what this phone sends for a neighbor', () => {
     expect(move(unseated, panel.claimBy)).toBeNull();
     expect(move({}, panel.sealBy - 1)).toBe('seal');
     expect(move({}, panel.sealBy)).toBeNull();
-    expect(move({ sealed: allSealed }, panel.claimBy + 1)).toBe('open');
+    expect(move({ sealed: allSealed }, panel.sealBy - 1)).toBeNull(); // the program would take it, but this phone cannot know that all of these seals are real
+    expect(move({ sealed: allSealed }, panel.sealBy)).toBe('open');
     expect(move({ sealed: mineSealed }, panel.sealBy)).toBe('open');
     expect(move({ sealed: allSealed }, panel.openBy)).toBeNull();
   });

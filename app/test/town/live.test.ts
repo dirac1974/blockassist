@@ -102,6 +102,8 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
 
     it('settles when the rider gives in', async () => {
       const { id, fare } = await ended();
+      s.practice!.setSpeed(1); // or the driver may take the offer before the rider gives in
+      await new Promise((done) => { setTimeout(done, 300); });
       await report(id, 400);
       expect(await s.network.act(id, { type: 'offer', by: 'rider', refundCents: 300 })).toMatchObject({ state: 'agreeing', problem: { offers: [{ by: 'rider', refundCents: 300 }] } });
       expect(await s.network.concede(id)).toMatchObject({ state: 'settled', settlement: { how: 'conceded', concededBy: 'rider', refundCents: 0, driverCents: fare } });

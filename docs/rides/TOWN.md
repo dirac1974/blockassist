@@ -78,6 +78,8 @@ townchain: LiteSVM + rides.so + jury.so
 
 **Only a local network.** The page and the service must be on a loopback address, and the genesis hash must be the one worked out from our own fixed text plus the town's number. An allowed value, not a list of forbidden ones, so mainnet, devnet, testnet and any unknown network are refused. The existing check of public hashes stays as a second lock. This stops mistakes, not a service that lies about its hash; therefore only test keys and only our two programs.
 
+**Before any network with more than one real person.** The phone must check the time it is told against its own clock, and open a vote only when both say that the time for sealing is over. Today it goes by the town's clock alone, because that runs in the past. One lie is enough to get a vote early: a false clock, or a panel account that hides that its draw came late. If the program then refuses the vote, the app says that something is wrong and sends nothing more, but the town has seen the vote. False seals are not enough: the phone never opens early because all seem to have sealed.
+
 ## 5. How CI proves it
 - **Same journeys, two ways:** `npm run e2e` as today, and `npm run e2e -- --town`. Each journey starts its own town (0.2 s), because one clock moves for everybody in it. Journeys that need something with no counterpart are listed by name with the reason; the list is printed and may only get shorter.
 - After every connected journey a script reads the chain **without the app** and compares money and state with the screen.
