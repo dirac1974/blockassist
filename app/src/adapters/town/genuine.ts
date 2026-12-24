@@ -15,7 +15,7 @@ const PUBLIC_NETWORKS: readonly Address[] = [
 ];
 
 const must = (fine: boolean, what: string): void => { if (!fine) throw new NotGenuine(what); };
-const isAddress = (text: unknown): text is Address => {
+export const isAddress = (text: unknown): text is Address => {
   try { return typeof text === 'string' && addressBytes(text).length === 32; } catch { return false; }
 };
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;

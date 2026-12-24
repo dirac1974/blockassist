@@ -13,7 +13,7 @@ import { isDone, messageFor, refusal } from './calls';
 import { NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
 import { fromBase64, toBase64, type Address } from './chain/bytes';
 import { dollarsAddress } from './chain/programs';
-import { checkClock, checkDrive, checkHello, checkRequest, checkRide, checkTown } from './genuine';
+import { checkClock, checkDrive, checkHello, checkRequest, checkRide, checkTown, isAddress } from './genuine';
 import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import { readWorld } from './readWorld';
@@ -66,6 +66,7 @@ export async function openTownEngine(input: EngineInput) {
   let shown = 0;
   let listening: AbortController | null = null;
   let heldTimer: ReturnType<typeof setTimeout> | undefined;
+  let proved: Promise<void> = Promise.resolve(); // the first look at the town after opening the app or signing in, however it ended
   const busy = new Set<string>(); // rides with something under way in this tab
 
   // --- Time ---
@@ -208,6 +209,7 @@ export async function openTownEngine(input: EngineInput) {
 
   /** Errors of the town as the screens know them. Before anything is sent, silence means that nothing has happened. */
   async function before<T>(work: () => Promise<T>): Promise<T> {
+    await proved;
     try {
       return await work();
     } catch (error) {
@@ -221,8 +223,9 @@ export async function openTownEngine(input: EngineInput) {
   }
 
   function townOf(): NonNullable<Part['town']> {
-    if (!world.signedIn || !wallet) throw new RideError('signed_out');
-    if (!world.town) throw new RideError('no_answer');
+    if (!world.signedIn) throw new RideError('signed_out');
+    if (trouble === 'wrong') throw new RideError('not_genuine');
+    if (!world.town || !wallet) throw new RideError('no_answer');
     if (trouble === 'restarted') throw new RideError('town_restarted');
     return world.town;
   }
@@ -238,6 +241,7 @@ export async function openTownEngine(input: EngineInput) {
     if (busy.has(id)) throw new RideError('not_known_yet');
     busy.add(id);
     try {
+      await proved;
       townOf();
       await before(() => refresh([id]));
       const entry = find(id);
@@ -278,7 +282,10 @@ export async function openTownEngine(input: EngineInput) {
         sent = true;
         answer = await link.ask('send', { town: town.number, message: intent.message!, signature: intent.signature! });
       } catch (error) {
-        if (!(error instanceof TownError)) throw error;
+        if (!(error instanceof TownError)) {
+          if (!sent) drop();
+          throw error;
+        }
         if (!sent) {
           drop();
           throw new RideError(error.code === 'no_town' ? 'town_restarted' : 'no_answer');
@@ -313,6 +320,10 @@ export async function openTownEngine(input: EngineInput) {
     const me = myAddress();
     if (!wallet || wallet.address() !== me) throw new RideError('signed_out');
     const { blockhash } = await link.ask('blockhash', { town: town.number });
+    if (!isAddress(blockhash)) {
+      setTrouble('wrong');
+      throw new RideError('not_genuine');
+    }
     const message = messageFor(entry, call, town, me, blockhash);
     const signature = await wallet.sign(message);
     change(() => { Object.assign(entry.intent!, { message: toBase64(message), signature: toBase64(signature), sentAt: realNow() }); });
@@ -480,15 +491,17 @@ export async function openTownEngine(input: EngineInput) {
   }
 
   /** Runs as long as this person is signed in. Whatever goes wrong is said on the screen and tried again. */
-  async function listen(stop: AbortController): Promise<void> {
+  async function listen(stop: AbortController, looked: () => void): Promise<void> {
     let connected = false;
     let failures = 0;
     while (!stopped && !stop.signal.aborted) {
       const began = realNow();
       let quiet = false;
       try {
-        if (!connected || trouble === 'wrong') await connect(); // a town that was wrong once has to prove everything again
+        const suspect = trouble === 'wrong';
+        if (!connected || suspect) await connect(); // a town that was wrong once has to prove everything again
         connected = true;
+        looked();
         await recover();
         await atTheCar();
         const news = await link.ask('news', { town: world.town!.number, after: world.after, wait: failures === 0 }, { patience: LONG_POLL, stop: stop.signal });
@@ -497,7 +510,7 @@ export async function openTownEngine(input: EngineInput) {
         endHeldTrips();
         quiet = news.items.length === 0 && news.changed.length === 0;
         failures = 0;
-        setTrouble(null);
+        if (suspect || trouble !== 'wrong') setTrouble(null); // not if it has become wrong while this answer was on its way
       } catch (error) {
         if (stop.signal.aborted || stopped) return;
         failures += 1;
@@ -505,6 +518,7 @@ export async function openTownEngine(input: EngineInput) {
         else if (error instanceof NotGenuine) setTrouble('wrong');
         else if (failures > 1) setTrouble('gone');
         connected = connected && !(error instanceof TownError && error.code !== 'silent');
+        looked();
         await pause(Math.min(4000, 400 * 2 ** failures));
       }
       if (quiet && realNow() - began < 250) await pause(250);
@@ -523,7 +537,12 @@ export async function openTownEngine(input: EngineInput) {
     trouble = null;
     if (!world.signedIn || stopped) return;
     listening = new AbortController();
-    void listen(listening);
+    const { signal } = listening;
+    const mine = listening;
+    proved = new Promise((looked) => {
+      signal.addEventListener('abort', () => looked());
+      void listen(mine, looked);
+    });
   }
 
   const unwatch: Unsubscribe | undefined = input.watch?.(TOWN_KEY, adopt);
