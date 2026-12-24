@@ -182,7 +182,7 @@ export default [
       await p.open('/drive/earnings');
       await p.heading('Earnings').waitFor();
       const earnings = await p.allText();
-      assert.ok(/Yours now \| \$0\.00/.test(earnings) && /On hold/.test(earnings), `the fare is not on hold: ${earnings}`);
+      assert.ok(/Earned so far \| \$0\.00/.test(earnings) && /On hold/.test(earnings), `the fare is not on hold: ${earnings}`);
     },
   },
 ];

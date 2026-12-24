@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { bookHome, DAY, moveIn, myMoney, readCode, rideHome, signIn, signOut, typeCode } from '../lib/ways.mjs';
 
+/** Saved by the app as it was before anybody could sign in: Ana, three rides, and one in the car. */
+const OLD_WORLD = readFileSync(new URL('../../test/sim/fixtures/before-accounts.json', import.meta.url), 'utf8');
 const PHONE = 'What is your cell phone number?';
 const CODE = 'Type your code';
 const wrongCode = (right, n = 1) => String((Number(right) + n) % 1_000_000).padStart(6, '0');
@@ -10,6 +13,8 @@ export default [
     name: 'Signing up by email, with a mistake on the way',
     async go(run) {
       const p = await run.person();
+      await p.open('/help');
+      await p.heading('Help').waitFor();
       await p.open('/');
       await p.tap('Continue in English');
       await p.write('Cell phone number', '555 0134');
@@ -44,8 +49,8 @@ export default [
       await p.tap('Skip for now');
       await p.tap('Start practicing');
       await p.heading('Where to?').waitFor();
-      await p.page.goBack().catch(() => {});
-      assert.notEqual(new URL(p.page.url()).searchParams.get('step'), 'code', 'Back returns to the code of somebody who is signed in');
+      await p.page.evaluate(() => history.back()); // the questions are over: Back leaves the app's start, not into them
+      await p.at('/help');
       await p.open('/me');
       await p.reads('r•••@example.com');
     },
@@ -62,7 +67,7 @@ export default [
       await p.tap(w.language);
       await p.write(w.phone, '+1 702.555.0134'); // pasted from somewhere
       await p.tap(w.next);
-      await p.reads(/\(702\) 555-0134/);
+      await p.reads(/\(702\)\s555-0134/);
       await p.reads(w.wait);
       await typed('12');
       await p.reads(w.short);
@@ -72,6 +77,9 @@ export default [
       await p.see('welcome-wrong-code', w.title);
       for (let n = 2; n < 12 && !(await p.heading(w.old).count()); n++) { await typed(wrongCode(code, n)); await p.still(); }
       await p.see('welcome-old-code', w.old); // tried too many times
+      await p.reads(w.wait);
+      await p.page.evaluate(() => window.e2e.later(31_000));
+      await p.text(w.wait).waitFor({ state: 'hidden' });
       await p.tap(w.again);
       await p.heading(w.title).waitFor();
       await p.comeBackAfter(DAY);
@@ -107,6 +115,30 @@ export default [
       await p.open('/me');
       await p.heading('Ana').waitFor();
       await p.reads('(•••) •••-0134');
+    },
+  },
+  {
+    name: 'A world saved before there were accounts belongs to the first person who signs in',
+    async go(run) {
+      const p = await run.person();
+      const { id } = JSON.parse(OLD_WORLD).entries.find((e) => e.side === 'rider' && e.ride.state === 'settled').ride;
+      await p.open('/help');
+      await p.page.evaluate((world) => localStorage.setItem('blockassist.practice', world), OLD_WORLD);
+      await p.open(`/receipt/${id}`);
+      await p.heading(PHONE).waitFor(); // no language page and no questions: the app knows somebody was here
+      await signIn(p);
+      await p.at(`/receipt/${id}`);
+      await p.heading('Receipt').waitFor();
+      await p.open('/me');
+      await p.heading('Ana').waitFor();
+      await p.reads('Sam');
+      await myMoney(p);
+      await p.see('balance-old-world', 'My money');
+      await p.open('/me/balance'); // with only the newest lines again
+      await p.reloadsTheSame('my money from an old world');
+      await signOut(p);
+      await signIn(p, { phone: '702 555 0177' });
+      await p.heading('What is your first name?').waitFor(); // the second person starts new
     },
   },
   {

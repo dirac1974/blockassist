@@ -33,6 +33,7 @@ export default function Welcome() {
   const session = useSession();
   const { signIn } = useServices();
   const router = useRouter();
+  const { short } = useTheme(); // a small phone: the code to copy and the field for it have to be in sight together
   const { step: asked, next: wanted } = useLocalSearchParams<{ step?: string; next?: string }>();
   const [known] = useState(() => signIn.returning());
   const [resumeAt] = useState<Step>(() => (session ? (me?.firstName ? 'role' : 'name') : known ? 'phone' : 'language'));
@@ -53,9 +54,9 @@ export default function Welcome() {
     else router.replace({ pathname: '/welcome', params: { step: otherwise, ...(next ? { next } : null) } });
   };
   const answers = counted(steps);
-  const page: PageProps = { back: () => back(), progress: <LaneProgress step={answers.indexOf(step === 'email' ? 'phone' : step) + 1} total={answers.length} /> };
+  const page: PageProps = { back: () => back(), progress: <LaneProgress step={answers.indexOf(step === 'email' ? 'phone' : step) + 1} total={answers.length} plain={short && signingIn} /> };
   // How many questions are left is not known here: somebody who was here before has only these two.
-  const signing = { back: () => back(step === 'phone' ? 'language' : 'phone'), known, progress: known ? null : page.progress };
+  const signing = { back: () => back(step === 'phone' ? 'language' : 'phone'), known, progress: known || (short && step === 'code') ? null : page.progress };
 
   switch (step) {
     case 'language': return <LanguagePage onNext={() => go('phone')} />;

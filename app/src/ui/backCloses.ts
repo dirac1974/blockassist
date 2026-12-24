@@ -25,11 +25,10 @@ export function useBackCloses(active: boolean, close: () => void) {
 }
 
 // Browsers offer no way to refuse Back. So it happens, unseen by the router, and is undone by going forward again.
-interface Mark { id?: string; spare?: boolean }
+interface Mark { first?: boolean; spare?: boolean }
 interface WithNavigation { navigation?: { entries: () => { sameDocument: boolean }[]; currentEntry: { index: number } | null } }
 
 let undoing = false;
-let spareOf: string | undefined; // the router's name for the page that got a second entry
 
 /** Going forward again works only if Back stays in this page load. Where it would leave, a second entry for the same page goes on top. */
 function keepRoom() {
@@ -37,8 +36,9 @@ function keepRoom() {
   const before = navigation?.currentEntry ? navigation.entries()[navigation.currentEntry.index - 1] : undefined;
   const mark = window.history.state as Mark | null;
   if (before?.sameDocument || mark?.spare) return;
-  spareOf = mark?.id;
-  window.history.pushState({ ...mark, spare: true }, '');
+  // The router gives a page that replaces this one the same id, so the first entry is known by a mark of its own.
+  window.history.replaceState({ ...mark, first: true }, '');
+  window.history.pushState({ ...mark, first: false, spare: true }, '');
 }
 
 function onBack(e: PopStateEvent) {
@@ -51,7 +51,7 @@ function onBack(e: PopStateEvent) {
     undoing = true;
     window.history.forward();
     open[open.length - 1]!.current();
-  } else if (spareOf !== undefined && mark?.id === spareOf && !mark.spare) {
+  } else if (mark?.first) {
     e.stopImmediatePropagation(); // from the second entry to the first: the same page, so go on to where Back would have led
     window.history.back();
   }

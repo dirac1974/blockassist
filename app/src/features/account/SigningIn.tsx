@@ -9,7 +9,9 @@ import { formatPhone } from './phone';
 import { askForCode, CODE_LENGTH, codeIn, readContact, tryCode, type Trouble } from './codes';
 
 const PHONE_LENGTH = 14; // (702) 555-0134
-const sayContact = (contact: Contact) => (contact.kind === 'phone' ? formatPhone(contact.value) : contact.value);
+const written = (contact: Contact) => (contact.kind === 'phone' ? formatPhone(contact.value) : contact.value);
+/** In a sentence, a number stays on one line. */
+const sayContact = (contact: Contact) => written(contact).replaceAll(' ', '\u00a0');
 
 type T = ReturnType<typeof useT<'account'>>;
 /** Why no code could be asked for. */
@@ -29,7 +31,7 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
   const app = useT('common');
   const { signIn } = useServices();
   const pending = usePending();
-  const [text, setText] = useState(() => (pending?.contact.kind === kind ? sayContact(pending.contact) : ''));
+  const [text, setText] = useState(() => (pending?.contact.kind === kind ? written(pending.contact) : ''));
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [asking, setAsking] = useState(false);
   const phone = kind === 'phone';
@@ -64,8 +66,8 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
           onChangeText={(next) => { setText(next); setTrouble(null); }}
         />
       )}
-      <PracticeBox>{t(phone ? 'contact.practicePhone' : 'contact.practiceEmail')}</PracticeBox>
       <Button kind="quiet" label={t(phone ? 'contact.useEmail' : 'contact.usePhone')} onPress={onOther} />
+      <PracticeBox>{t(phone ? 'contact.practicePhone' : 'contact.practiceEmail')}</PracticeBox>
     </Screen>
   );
 }
@@ -75,13 +77,14 @@ export function CodePage({ back, progress, onChange }: Omit<SigningInProps, 'kno
   const app = useT('common');
   const { signIn } = useServices();
   const pending = usePending();
-  const [contact, setContact] = useState(pending?.contact ?? null); // still known when the code is too old, so that a new one is one tap
+  const [asked, setAsked] = useState(pending); // still known when the code is too old, so that a new one is one tap
+  const contact = asked?.contact ?? null;
   const [code, setCode] = useState('');
   const [trouble, setTrouble] = useState<{ trouble: Trouble; left: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HostInstance>(null);
-  const wait = useSecondsUntil(pending?.againAt ?? 0);
-  useEffect(() => { if (pending) setContact(pending.contact); }, [pending]);
+  const wait = useSecondsUntil((pending ?? asked)?.againAt ?? 0);
+  useEffect(() => { if (pending) setAsked(pending); }, [pending]);
 
   const confirm = async () => {
     if (busy) return;
@@ -111,7 +114,7 @@ export function CodePage({ back, progress, onChange }: Omit<SigningInProps, 'kno
     return (
       <Screen
         key="old" back={{ onPress: back }} help={false} title={t('code.oldTitle')} lead={t('code.oldLead')}
-        footer={contact ? <Button label={t('code.again')} loading={busy} onPress={() => void sendAgain(contact)} /> : <Button label={t('code.startAgain')} onPress={() => onChange('phone')} />}
+        footer={contact ? <Button label={t('code.again')} loading={busy} disabledReason={wait > 0 ? t('code.wait', { count: wait }) : null} onPress={() => void sendAgain(contact)} /> : <Button label={t('code.startAgain')} onPress={() => onChange('phone')} />}
       >
         {contact ? <Text>{t('code.for', { contact: sayContact(contact) })}</Text> : null}
         {failed ? <Text role="alert" variant="smallBold" tone="danger">{sayTrouble(t, failed)}</Text> : null}
@@ -167,7 +170,10 @@ function useSecondsUntil(at: number): number {
 export function SignedIn({ to }: { to: Href }) {
   const router = useRouter();
   const target = JSON.stringify(to);
+  const left = useRef(false); // leaving takes a moment, and doing it twice would go back past the start of the app
   useFocusEffect(useCallback(() => {
+    if (left.current) return;
+    left.current = true;
     if (router.canDismiss()) router.dismissAll(); // the page at the bottom takes the focus, and goes on from there
     else router.replace(JSON.parse(target) as Href);
   }, [router, target]));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { bookHome, DAY, moveIn, myMoney, nextOffer, hearNumber, rideHome, type } from '../lib/ways.mjs';
+import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, readCode, rideHome, type } from '../lib/ways.mjs';
 
 const notEnough = (way) => ({
   name: `Not enough money: adding it on the price page keeps the price${way === 'phone' ? '' : `, ${way}`}`,
@@ -24,7 +24,7 @@ const notEnough = (way) => ({
     }
     await p.see('price-not-enough', 'Your ride home');
     const text = await p.allText();
-    const [, missing, free, price] = text.match(/You need (\$[\d.]+) more \| You can spend (\$[\d.]+) now\..*?(\$[\d.]+) \| This price will not change/) ?? assert.fail(`no missing amount in: ${text}`);
+    const [, missing, free, price] = text.match(/You need (\$[\d.]+) more \| This ride costs \$[\d.]+, and you can spend (\$[\d.]+)\..*?(\$[\d.]+) \| This price will not change/) ?? assert.fail(`no missing amount in: ${text}`);
     assert.equal(cents(missing) + cents(free), cents(price), 'what is missing and what is there are not the price');
     assert.equal(await p.has('Book this ride'), false);
     const path = p.path();
@@ -82,6 +82,49 @@ export default [
       await p.see('balance-paid', 'My money');
       await p.tap(/was paid/);
       await p.heading('Receipt').waitFor();
+    },
+  },
+  {
+    name: 'My money and signing out, in Spanish',
+    async go(run) {
+      const p = await run.person({ lang: 'es', names: ['Rosa'] });
+      await p.open('/');
+      await p.tap('Seguir en español');
+      await p.tap('Usar mi correo');
+      await p.see('welcome-email', '¿Cuál es su correo electrónico?');
+      await p.write('Correo electrónico', 'rosa@example.com');
+      await p.tap('Continuar');
+      await p.write('Su código', await readCode(p));
+      await p.tap('Continuar');
+      await p.write('Nombre', 'Rosa');
+      await p.tap('Continuar');
+      await p.tap('Necesito viajes');
+      await p.tap('Omitir por ahora');
+      await p.tap('Empezar a practicar');
+      await p.heading('¿A dónde va?').waitFor();
+      await p.page.evaluate(() => { // five dollars are not enough for any ride
+        const world = JSON.parse(localStorage.getItem('blockassist.practice'));
+        world.money[0].cents = 500;
+        localStorage.setItem('blockassist.practice', JSON.stringify(world));
+      });
+      await p.page.reload();
+      await p.tap(/^Casa/);
+      await p.tap('Sí, pasen por mí aquí');
+      await p.see('price-not-enough', 'Su viaje a casa');
+      await p.tap('Agregar dinero de práctica');
+      await p.see('price-add-money', 'Agregar dinero de práctica');
+      await p.tap(/^Agregar \$/);
+      await p.control('Pedir este viaje').waitFor();
+      await p.open('/me/balance');
+      await p.see('balance', 'Mi dinero');
+      await p.open('/me/money');
+      await p.see('money', 'Cómo se guarda su dinero', { money: true });
+      await p.open('/me');
+      await p.see('me', 'Rosa');
+      await p.tap('Salir de la cuenta');
+      await p.see('me-sign-out', '¿Salir de la cuenta?');
+      await p.tap('Sí, salir');
+      await p.see('welcome-back', '¿Cuál es su número de celular?');
     },
   },
   notEnough('phone'),

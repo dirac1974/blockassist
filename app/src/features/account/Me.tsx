@@ -6,7 +6,7 @@ import { LANGUAGES, useLanguage, useT, type Lang } from '@/i18n';
 import { translator } from '@/i18n/dictionary';
 import { account as words } from '@/i18n/account';
 import { useActiveRide, useMe, useMoney, useReviewCases, useServices, useSession } from '@/state';
-import { Button, ChoiceGroup, ConfirmDialog, FactRow, List, ListRow, Screen, Section, Sheet, Text, TextField, announce, radius, space, useTheme } from '@/ui';
+import { Button, ChoiceGroup, ConfirmDialog, List, ListRow, Screen, Section, Sheet, Text, TextField, announce, radius, space, useTheme } from '@/ui';
 import { SignInFirst } from './SignInFirst';
 import { PracticePanel } from './PracticePanel';
 import { changePlaces, inWords } from './savedPlaces';
@@ -68,7 +68,10 @@ export default function Me() {
         <Button kind="secondary" icon={driver ? 'user' : 'car'} label={t(driver ? 'me.toRiding' : 'me.toDriving')} onPress={() => void switchSide()} />
         {riding ? <Text variant="small" tone="soft" align="center">{t('me.rideGoesOn')}</Text> : null}
         <Section title={t('me.account')} gap={space.sm}>
-          <FactRow label={t('me.signedIn')} value={session?.contact ?? ''} strong />
+          <View>
+            <Text>{t('me.signedIn')}</Text>
+            <Text variant="bodyBold">{session?.contact}</Text>
+          </View>
           <Button kind="secondary" label={t('me.signOut')} onPress={() => setSheet('signOut')} />
         </Section>
         {practice ? <PracticePanel /> : null}

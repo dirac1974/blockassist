@@ -142,7 +142,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
           </>
         )}
       >
-        {short > 0 ? <Notice live kind="warn" title={t('price.short', { amount: formatUsd(short) })}>{t('price.shortHelp', { free: formatUsd(free) })}</Notice> : null}
+        {short > 0 ? <Notice live kind="warn" title={t('price.short', { amount: formatUsd(short) })}>{t('price.shortHelp', { price: formatUsd(quote.totalCents), free: formatUsd(free) })}</Notice> : null}
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
         {ends}
