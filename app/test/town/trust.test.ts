@@ -156,8 +156,10 @@ describe('a booking that was sent is never forgotten', () => {
   it.each(['blockhash', 'tell'] as const)('two tabs send the same booking, one is slow at "%s": both show the one ride', async (slow) => {
     const shared = sharedStorage();
     let n = 0;
-    const link = createLink('http://localhost:8230/town', through(async (call, _ask, next) => {
+    const sent = new Set<string>();
+    const link = createLink('http://localhost:8230/town', through(async (call, ask, next) => {
       if (call === slow) await wait(n++ === 0 ? 400 : 5);
+      if (call === 'send') sent.add((ask as { message: string }).message);
       return next();
     }));
     const one = keep(await begun({ link, ...shared.tab() }));
@@ -172,6 +174,7 @@ describe('a booking that was sent is never forgotten', () => {
       clearInterval(wakes);
     }
     expect(town.rides.size).toBe(1);
+    expect(sent.size).toBe(1); // one signed message, whichever tab sends it
     expect([one, two].map((s) => [s.money.free(), s.money.held()])).toEqual([[9050, 950], [9050, 950]]);
   });
 
