@@ -1,0 +1,184 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import { ids, PublicKey, sdk, sha256 } from '../src/solana';
+import type { TownInput } from '../src/town';
+import { offline } from './beacons';
+import { jury } from './jury';
+import { openPhone, type Phone } from './phone';
+
+type Script = NonNullable<TownInput['script']>;
+const HOUR = 3600;
+let phone: Phone;
+afterEach(() => phone?.close());
+
+const open = async (script: Script = {}, seed = 7, more: Partial<TownInput> = {}): Promise<void> => { phone = await openPhone(script, seed, false, { problems: 12, ...more }); };
+/** Asks until the person is drawn, going on to the next draws if need be. */
+async function invitation(): Promise<{ ride: string; draws: number }> {
+  for (let draws = 0, i = 0; i < 10; i++) {
+    const found = await phone.town.findCase();
+    draws += found.draws;
+    if (found.ride) return { ride: found.ride, draws };
+    if (found.nextAt === null) throw new Error(`no draw: ${found.why}`);
+    await phone.town.skip({ ride: null });
+  }
+  throw new Error('never drawn');
+}
+/** Two riders come and all drivers: with the person that makes three riders, and everybody on the list of riders gets a seat. */
+const roomForMe: Script = { saysYes: (place) => place >= 5 && place < 7, opens: () => true };
+
+describe('the person is the neighbor', () => {
+  it('is really drawn, says yes, votes, opens the vote, and the middle answer divides the fare', async () => {
+    await open({ ...roomForMe, votes: (seat) => (seat === 0 ? 0 : 10_000) });
+    const { ride, draws } = await invitation();
+    expect(draws).toBeGreaterThan(0);
+    const { fareCents: fare, rider, driver } = await phone.ride(ride);
+    const { invited, claimDeadline } = (await phone.panel(ride))!;
+    expect(invited.map(String)).toContain(phone.me);
+    expect(Number(claimDeadline)).toBe(await phone.now() + 12 * HOUR);
+    const { file } = (await phone.said('invited'))[0]!;
+    expect(Object.keys(file).sort()).toEqual(['actual', 'askedCents', 'kind', 'pickupLateMinutes', 'planned', 'plannedSketch', 'sketch', 'statements', 'when']);
+
+    expect(await jury(phone, ride).claim()).toEqual({ sent: 'done' });
+    expect(await jury(phone, ride).claim()).toMatchObject({ sent: 'refused' });
+    await phone.town.skip({ ride });
+    const seat = await jury(phone, ride).seat();
+    expect(seat).toBeGreaterThanOrEqual(0);
+
+    const salt = randomBytes(32);
+    expect(await jury(phone, ride).open(seat, 2, salt)).toMatchObject({ sent: 'refused' }); // nothing sealed yet
+    expect(await jury(phone, ride).seal(2, salt)).toEqual({ sent: 'done' });
+    expect(await jury(phone, ride).seal(3, salt)).toMatchObject({ sent: 'refused' }); // once and for all
+    await phone.pass(61); // the others answer now as well
+    expect((await phone.panel(ride))!.commitments.filter((c) => c !== null)).toHaveLength(3);
+    expect(await jury(phone, ride).open(seat, 3, salt)).toMatchObject({ sent: 'refused' }); // not what was sealed
+    expect(await jury(phone, ride).open(seat, 2, salt)).toEqual({ sent: 'done' });
+    await phone.pass(61);
+    const votes = (await phone.panel(ride))!.votes.filter((v) => v !== null).sort();
+    const middle = votes[1]! * 0.25;
+    const back = Math.round(fare * middle);
+    expect(votes).toContain(2);
+    expect(await phone.settledBy(ride)).toEqual([`panel ${back} ${fare - back}`]);
+    expect([await phone.cents(ride), await phone.cents(phone.me), driver === rider]).toEqual([0, 100_00, false]);
+  });
+
+  it('says yes and gets no seat, when enough others were drawn before', async () => {
+    let seats = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      await open({ saysYes: () => true }, seed);
+      const { ride } = await invitation();
+      await jury(phone, ride).claim();
+      await phone.town.skip({ ride });
+      const seat = await jury(phone, ride).seat();
+      if (seat >= 0) seats += 1;
+      else {
+        expect((await phone.panel(ride))!.reviewers.filter((k) => k !== null)).toHaveLength(5);
+        const { accounts: [account] } = await phone.town.accounts({ keys: [sdk.claimsPda(ids, phone.key.publicKey).toBase58()] });
+        expect(sdk.decodeClaims(Buffer.from(account!.data, 'base64')).latest).toEqual([]); // that yes no longer counts
+        expect(await jury(phone, ride).seal(1, randomBytes(32))).toMatchObject({ sent: 'refused' });
+        return;
+      }
+      phone.close();
+    }
+    throw new Error(`a seat ${seats} times`);
+  });
+
+  it('does not answer: the others decide without them', async () => {
+    await open({ saysYes: () => true, votes: () => 5000, opens: () => true });
+    const { ride } = await invitation();
+    await phone.town.skip({ ride });
+    expect(await jury(phone, ride).seat()).toBe(-1);
+    await phone.until(6 * 24);
+    expect((await phone.settledBy(ride))[0]).toMatch(/^panel /);
+  });
+
+  it('has a seat and never votes', async () => {
+    await open({ saysYes: (place) => place >= 5, votes: () => 5000, opens: () => true });
+    const { ride } = await invitation();
+    await jury(phone, ride).claim();
+    await phone.town.skip({ ride });
+    const seat = await jury(phone, ride).seat();
+    await phone.town.skip({ ride });
+    const { commitments, commitDeadline } = (await phone.panel(ride))!;
+    expect(commitments[seat]).toBeNull();
+    expect(await phone.now()).toBe(Number(commitDeadline));
+    expect(await jury(phone, ride).seal(1, randomBytes(32))).toMatchObject({ sent: 'refused' }); // too late
+    await phone.town.skip({ ride });
+    expect((await phone.settledBy(ride))[0]).toMatch(/^panel /);
+  });
+
+  it('voted and never opened it: when the time is over the others count', async () => {
+    await open({ saysYes: (place) => place >= 5, votes: () => 7500, opens: () => true });
+    const { ride } = await invitation();
+    await jury(phone, ride).claim();
+    await phone.town.skip({ ride });
+    await jury(phone, ride).seal(0, randomBytes(32));
+    await phone.pass(200);
+    expect((await phone.ride(ride)).state).toBe('panel'); // it waits for the person's vote
+    await phone.town.skip({ ride });
+    const { openingDeadline } = (await phone.panel(ride))!;
+    expect(await phone.now()).toBe(Number(openingDeadline));
+    expect((await phone.settledBy(ride))[0]).toMatch(/^panel /);
+  });
+
+  it('nothing the town answers or writes down shows a choice before it is opened', async () => {
+    const written: string[] = [];
+    const spies = (['log', 'error', 'warn', 'info'] as const).map((how) => vi.spyOn(console, how).mockImplementation((...what) => { written.push(what.map(String).join(' ')); }));
+    await open({ saysYes: (place) => place >= 5, votes: () => 7500, opens: () => true });
+    const { ride } = await invitation();
+    await jury(phone, ride).claim();
+    await phone.town.skip({ ride });
+    const seat = await jury(phone, ride).seat();
+    // Two people who sealed different votes. To the town they look the same but for the seal itself.
+    const salt = randomBytes(32);
+    await jury(phone, ride).seal(4, salt);
+    await phone.pass(100);
+    const { key } = await phone.address(ride);
+    const sealedOnly = JSON.stringify([
+      await phone.town.info(), await phone.town.news({ after: 0, wait: false }), await phone.town.history({ ride }), await phone.town.accounts({ keys: [ride, key] }), written,
+    ]);
+    for (const how of ['hex', 'base64', 'base64url'] as const) expect(sealedOnly).not.toContain(salt.toString(how));
+    expect((await phone.panel(ride))!.votes[seat]).toBeNull();
+    const items = (await phone.town.news({ after: 0, wait: false })).items.filter((i) => i.ride === ride);
+    expect([...new Set(items.map((i) => i.what))].sort()).toEqual(['drawn', 'invited']);
+    // Every way the seal could have been made without the salt gives something else, so it gives nothing away.
+    const { disputedAt } = await phone.ride(ride);
+    const by = { ride: new PublicKey(ride), disputedAt: BigInt(disputedAt!), round: 0, reviewer: phone.key.publicKey };
+    const seen = Buffer.from((await phone.panel(ride))!.commitments[seat]!).toString('hex');
+    for (let vote = 0; vote <= 5; vote++) expect(sha256(sdk.voteCommitmentBytes(ids, { ...by, vote, salt: new Uint8Array(32) })).toString('hex')).not.toBe(seen);
+    // The played neighbors' choices stay closed as well while the person could still be told of them.
+    expect(written).toEqual([]);
+    spies.forEach((s) => s.mockRestore());
+  });
+
+  it('a case drawn late, and nobody votes: no time for another ten, so the rule decides', async () => {
+    await open({ saysYes: () => true, votes: () => null });
+    await phone.until(40);
+    const { ride } = await invitation();
+    const { disputedAt } = await phone.ride(ride);
+    for (let i = 0; i < 5 && (await phone.ride(ride)).state === 'panel'; i++) await phone.town.skip({ ride });
+    expect((await phone.said('no_draw')).filter((i) => i.ride === ride)).toMatchObject([{ why: 'too_late' }]);
+    expect(await phone.panel(ride, 1)).toBeNull();
+    expect((await phone.settledBy(ride))[0]).toMatch(/^fallback /);
+    expect((await phone.ride(ride)).settledAt).toBe(disputedAt! + 7 * 24 * HOUR);
+  });
+
+  it('two at once, and no more', async () => {
+    await open({ saysYes: (place) => place >= 5 });
+    for (let i = 0; i < 2; i++) expect(await jury(phone, (await invitation()).ride).claim()).toEqual({ sent: 'done' });
+    await expect(phone.town.findCase()).rejects.toMatchObject({ code: 'not_now' });
+  });
+
+  it('without internet: says so, and the problems stay ready', async () => {
+    await open({}, 7, { beacons: offline });
+    expect(await phone.town.findCase()).toEqual({ draws: 0, ride: null, nextAt: null, why: 'offline' });
+    expect(await phone.town.findCase()).toMatchObject({ why: 'offline' });
+  });
+
+  it('others can neither vote nor say yes for a case they were not asked about', async () => {
+    await open();
+    const { ride } = await invitation();
+    await expect(jury(phone, ride, 1).claim()).rejects.toMatchObject({ code: 'not_now' });
+    await expect(phone.act(ride, { call: 'concede' })).rejects.toMatchObject({ code: 'not_now' });
+    await expect(phone.tell(ride, { what: 'words', text: 'Hello' })).rejects.toMatchObject({ code: 'not_now' });
+  });
+});

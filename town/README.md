@@ -68,6 +68,19 @@ The first start builds the small chain program, which takes a few minutes. Later
 
 If port 8230 is taken: `npm run town --prefix town -- 8231`. If something is missing, the town says what, and how to get it.
 
+## Neighbors
+
+When you and the driver do not agree, ten neighbors are drawn, up to five get a seat, and the middle one of their answers divides the fare. You can also be one of the ten for a ride of others.
+
+- **The draw is real.** The jury program draws from its lists with a public random number of [drand](https://drand.love), and checks that number itself. The number is fixed by the time of the report. The town cannot choose it.
+- **The town's clock runs 60 days in the past**, so that those numbers exist already. That also means that this draw's result could be looked up in advance. With a real clock it could not.
+- **The other neighbors are played.** They do not always come, vote or agree. The problems of others are invented, but they are real rides on this chain.
+- **To be a neighbor you have to be drawn.** The town keeps 12 problems ready and submits their draws one after another until you are among the ten, about one draw in five. The app says how many it took.
+- **What you read about a ride comes from the town**, not from the chain: the words, the drawing, the times.
+- **Your vote stays on your phone** until the program lets it be opened. The town has only the sealed one.
+- **Internet:** the town asks `api.drand.sh` or `api2.drand.sh` for a number and sends nothing else. If it gets none, it says so, and the 7-day rule decides. To see that, start the town with `TOWN_OFFLINE=1` (PowerShell: `$env:TOWN_OFFLINE = '1'`).
+- **After 60 days of town time** there are no numbers any more. Then stop the town and start it again.
+
 ## Stop
 
 Press Ctrl+C in its window.
@@ -94,3 +107,5 @@ npm run typecheck --prefix town
 npm test --prefix town
 npm run e2e --prefix app -- --town     # needs Google Chrome and a build with EXPO_PUBLIC_GEO=bundled
 ```
+
+The tests never ask the internet. The drand numbers they need are in `town/test/beacons.json`; the program checks them like any others. A test that needs new ones: run the tests once with `TOWN_RECORD=1`.

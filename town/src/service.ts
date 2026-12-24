@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import type { Calls, Hello, Reply } from '../protocol';
 import type { Question } from './asks';
 import { openChain } from './chain';
+import { READY } from './problems';
 import type { Programs } from './programs';
 import { ids } from './solana';
 import { openTown, TownError, type Town, type TownInput } from './town';
@@ -11,14 +12,14 @@ const MOST_TOWNS = 12; // each has a chain program of its own
 export type Service = ReturnType<typeof createService>;
 
 /** All towns of this computer, one for each person. They live in memory only. */
-export function createService(programs: Programs, options: Pick<TownInput, 'realNow' | 'random' | 'script'> = {}) {
+export function createService(programs: Programs, options: Pick<TownInput, 'realNow' | 'random' | 'script' | 'beacons' | 'problems'> = {}) {
   const towns = new Map<string, Promise<Town>>(); // by person, the one used longest ago first
 
   async function join(me: string): Promise<Calls['join']['answer']> {
     let town = towns.get(me);
     if (!town) {
       const chain = openChain();
-      town = openTown({ ...options, chain, programs, me, number: randomInt(2 ** 32) });
+      town = openTown({ problems: READY, ...options, chain, programs, me, number: randomInt(2 ** 32) });
       town.catch((error: Error) => {
         console.error(`A town could not be opened: ${error.message}`);
         chain.stop();

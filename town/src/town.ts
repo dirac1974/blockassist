@@ -14,10 +14,13 @@ import { createRouter } from '../../app/src/adapters/geo/router';
 import { termsHash } from '../../app/src/adapters/town/terms';
 import { RideError } from '../../app/src/ports';
 import type { Calls, Clock, DriverFound, ErrorCode, News, NewsItem, NextTrip, Sent, Step, Tell, Told, Town as TownInfo, TownDriver, Trip, Words } from '../protocol';
+import { createBeacons, type Beacons } from './beacons';
 import type { Chain, Outcome } from './chain';
+import { createCourt, type NeighborScript } from './court';
 import { found } from './found';
 import { readSigned, type Action } from './guard';
 import { differences, sends, signerOf, type OnChain } from './mirror';
+import { BEFORE_OPENING, createProblems } from './problems';
 import type { Programs } from './programs';
 import { centsIn, genesisOf, ids, Keypair, mintTo, PublicKey, sdk, signBytes, signed, UNITS_PER_CENT, type TransactionInstruction } from './solana';
 
@@ -52,7 +55,10 @@ export interface TownInput {
   number: number;
   realNow?: () => number;
   random?: () => number;
-  script?: Script; // tests only: fixes what the played people would otherwise decide by chance
+  beacons?: Beacons;
+  problems?: number; // of played people, waiting for neighbors when the town opens
+  newKey?: () => Keypair; // tests only
+  script?: Script & NeighborScript; // tests only: fixes what the played people would otherwise decide by chance
 }
 
 export type Town = Awaited<ReturnType<typeof openTown>>;
@@ -63,19 +69,22 @@ export type Town = Awaited<ReturnType<typeof openTown>>;
  * if they ever differ. Whatever the person does arrives as a signed message, and counts only once the chain took it.
  */
 export async function openTown(input: TownInput) {
-  const { chain, me, number, realNow = Date.now, random = Math.random, script = {} } = input;
+  const { chain, me, number, realNow = Date.now, random = Math.random, beacons = createBeacons(realNow), problems: ready = 0, newKey = () => Keypair.generate(), script = {} } = input;
   const myKey = new PublicKey(me);
   const chance = createChance(random);
   const opensAt = Math.floor((realNow() - SCREEN_OFFSET) / SECOND);
-  const { mint, payer, bank, riders, drivers } = await found(chain, input.programs, myKey, opensAt, START_CENTS);
+  const startsAt = opensAt - (ready > 0 ? BEFORE_OPENING / SECOND : 0);
+  const people = await found(chain, input.programs, myKey, startsAt, START_CENTS, newKey);
+  const { mint, payer, bank, riders, drivers } = people;
 
   const net = { getJson: () => Promise.reject(new Error('the town never asks the internet')), remote: false };
-  const roads = createRoads(createPlaces(net), createRouter(net), chance);
+  const places = createPlaces(net);
+  const roads = createRoads(places, createRouter(net), chance);
   const world: World = {
     version: 1, stamp: { revision: 0, by: '', life: '' }, accounts: [], signedIn: me, code: null, unclaimed: null, ...freshPart(realNow()),
   };
   const { clock, desk } = world;
-  clock.at = opensAt * SECOND;
+  clock.at = startsAt * SECOND;
 
   const links = new Map<string, Link>();
   const trips = new Map<string, Trip>(); // told, but not booked yet
@@ -120,10 +129,14 @@ export async function openTown(input: TownInput) {
     return real;
   }
 
-  interface Due { at: number; run: () => void }
+  interface Due { at: number; run: () => void | Promise<void> }
   function upcoming(): Due | null {
     const due: Due[] = [];
-    for (const entry of world.entries) {
+    for (const entry of [...world.entries, ...problems.entries()]) {
+      if (entry.ride.state === 'panel') {
+        due.push(...court.due(entry));
+        continue;
+      }
       const deadline = nextDeadline(entry.ride);
       if (deadline === null) continue;
       due.push({ at: deadline, run: () => perform(entry, { type: 'tick' }) });
@@ -131,11 +144,12 @@ export async function openTown(input: TownInput) {
       if (leg && !leg.done) due.push({ at: legEnd(leg), run: () => { leg.done = true; } });
       for (const task of entry.tasks) due.push({ at: task.at, run: () => runTask(entry, task) });
     }
+    due.push(...problems.due());
     if (desk.offerAt !== null) due.push({ at: desk.offerAt, run: () => { desk.offerAt = null; void findRequest(); } });
     return due.reduce<Due | null>((first, d) => (first && first.at <= d.at ? first : d), null);
   }
 
-  function catchUp(): boolean {
+  async function catchUp(): Promise<boolean> {
     for (let happened = false; ; happened = true) {
       const real = wallClock();
       const speed = rate();
@@ -150,11 +164,11 @@ export async function openTown(input: TownInput) {
         clock.realAt = Math.min(real, clock.realAt + (next.at - clock.at) / speed);
         clock.at = next.at;
       }
-      next.run();
+      await next.run();
     }
   }
 
-  function jump(target: number, news: () => boolean): void {
+  async function jump(target: number, news: () => boolean): Promise<void> {
     while (!news()) {
       const next = upcoming();
       if (!next || next.at > target) {
@@ -162,7 +176,7 @@ export async function openTown(input: TownInput) {
         return;
       }
       clock.at = Math.max(clock.at, next.at);
-      next.run();
+      await next.run();
     }
   }
 
@@ -185,7 +199,7 @@ export async function openTown(input: TownInput) {
 
   const sim: Sim = {
     world: () => world, time, lang: () => 'en', chance,
-    script: { ...script, pool: [] }, // no panels yet: the seven-day rule decides
+    script,
     perform: (entry, event) => perform(entry, event),
     later(entry, what, fromSeconds, toSeconds, neighbor) {
       const at = time() + chance.between(fromSeconds * SECOND, toSeconds * SECOND);
@@ -195,7 +209,9 @@ export async function openTown(input: TownInput) {
   };
 
   const linkOf = (entry: Entry): Link => links.get(entry.ride.id)!;
-  const find = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride);
+  const find = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride) ?? problems.entries().find((e) => e.ride.id === ride);
+  /** A ride the person books, takes or pays for. Problems of others are not theirs to act on. */
+  const findMine = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride);
 
   function follow(ride: Ride, event: RideEvent): Ride {
     const result = step(ride, event, time());
@@ -242,7 +258,15 @@ export async function openTown(input: TownInput) {
       say(ride.id, { what: 'request_gone' });
     }
     if (entry.side === 'driver' && ride.state === 'ended') desk.at = ride.dropoff.at; // the next request looks for them there
-    if (ride.settlement && !before.settlement) payOut(entry);
+    if (ride.settlement && !before.settlement) {
+      payOut(entry);
+      if (before.state === 'panel') court.over(entry);
+    }
+    if (ride.state === 'panel') {
+      if (before.state !== 'panel') court.begin(entry);
+      return;
+    }
+    if (entry.side === 'reviewer') return; // everything about it is written in its story
     const leg = entry.leg;
     plan(sim, entry);
     if (entry.leg && entry.leg !== leg) say(ride.id, { what: 'drives', to: ride.state === 'on_the_way' ? 'pickup' : 'dropoff', drive: driveOf(entry.leg) });
@@ -264,6 +288,7 @@ export async function openTown(input: TownInput) {
 
   /** What the other person's phone would tell this one, besides what is on the chain. */
   function tellOf({ ride: { id }, side }: Entry, event: RideEvent, after: Ride): void {
+    if (side === 'reviewer') return;
     if (event.type === 'end') say(id, { what: 'stopped', metersFromDropoff: event.metersFromDropoff });
     if (event.type === 'statement') {
       const { kind } = after.problem!;
@@ -326,15 +351,23 @@ export async function openTown(input: TownInput) {
         terms: { fareCents, driver: me, rider: rider.id, pickup, dropoff, meters: route.meters, seconds: route.seconds, needs, pickupMinutes: minutesUntilPickup(approach) },
       };
       const hash = termsHash(salt, trip.terms);
-      queue(trip.ride, mintTo(payer.publicKey, mint, bank.publicKey, key.publicKey, fareCents), bank);
-      balances.set(rider.id, (balances.get(rider.id) ?? 0) + fareCents);
-      queue(trip.ride, [sdk.bookRideIx(ids, { payer: payer.publicKey, rider: key.publicKey, driver: myKey, usdcMint: mint, rideId, fare: BigInt(fareCents) * UNITS_PER_CENT, termsHash: hash })], key);
+      bookFor(key, trip, rideId, hash);
       booked(trip, 'driver', rider, null, hash).number = pinFromRandom(chance.bytes());
       say(trip.ride, { what: 'request', request: { ...trip, rideId: Buffer.from(rideId).toString('base64'), rider } });
     }).catch(() => {});
   }
 
-  function booked(trip: Trip, side: Role, rider: Person, driver: Driver | null, hash: Uint8Array): Entry {
+  /** A played rider gets the test dollars for one ride and pays them in. */
+  function bookFor(rider: Keypair, { ride, terms }: Trip, rideId: Uint8Array, hash: Uint8Array): void {
+    const { fareCents } = terms;
+    queue(ride, mintTo(payer.publicKey, mint, bank.publicKey, rider.publicKey, fareCents), bank);
+    balances.set(terms.rider, (balances.get(terms.rider) ?? 0) + fareCents);
+    queue(ride, [sdk.bookRideIx(ids, {
+      payer: payer.publicKey, rider: rider.publicKey, driver: new PublicKey(terms.driver), usdcMint: mint, rideId, fare: BigInt(fareCents) * UNITS_PER_CENT, termsHash: hash,
+    })], rider);
+  }
+
+  function booked(trip: Trip, side: Entry['side'], rider: Person, driver: Driver | null, hash: Uint8Array): Entry {
     const { terms, route, approach } = trip;
     const { pickup, dropoff, needs, pickupMinutes } = terms;
     const quote = quoteFare({ id: `price-${trip.ride}`, meters: terms.meters, seconds: terms.seconds });
@@ -348,6 +381,7 @@ export async function openTown(input: TownInput) {
       on: { ride: new PublicKey(trip.ride), fareCents: terms.fareCents, termsHash: hash }, rider: new PublicKey(terms.rider), driver: new PublicKey(terms.driver), told: {}, digits: null,
     });
     balances.set(terms.rider, (balances.get(terms.rider) ?? 0) - terms.fareCents);
+    if (side === 'reviewer') return entry;
     world.entries.push(entry);
     plan(sim, entry);
     return entry;
@@ -359,7 +393,11 @@ export async function openTown(input: TownInput) {
 
   /** Would the rules let the person do this now, and is it their part? The program checks again. */
   function allowed(actions: Action[]): void {
-    const [{ call, ride, args }] = actions as [Action];
+    const [{ call, about: ride, args }] = actions as [Action];
+    if (isNeighbors(call)) {
+      if (!court.find(problems.entries(), ride)) throw new TownError('not_now');
+      return;
+    }
     if (call === 'book_ride') {
       const trip = trips.get(ride);
       const { terms } = trip ?? {};
@@ -367,12 +405,13 @@ export async function openTown(input: TownInput) {
       if (actions.length !== 1 || !wanted?.equals(args.subarray(32))) throw new TownError('not_now'); // the driver was told something else, or nothing
       return;
     }
-    const entry = find(ride);
+    const entry = findMine(ride);
     if (!entry || entry.ride.held) throw new TownError('not_now');
   }
 
   /** The chain has taken these. The same thing now happens in the town, and the others hear of it. */
-  function happened({ call, ride, args }: Action): void {
+  function happened({ call, about: ride, args }: Action): void {
+    if (isNeighbors(call)) return court.happened(court.find(problems.entries(), ride)!, call, ride, args);
     if (call === 'book_ride') {
       const trip = trips.get(ride)!;
       trips.delete(ride);
@@ -459,6 +498,11 @@ export async function openTown(input: TownInput) {
 
   /** Sends what has happened since the last time, in order and each at its own moment, and compares the two records. */
   async function drain(): Promise<void> {
+    const touched = await sendAll();
+    for (const ride of touched) await compare(ride);
+  }
+
+  async function sendAll(): Promise<Set<string>> {
     const touched = new Set<string>();
     while (jobs.length > 0) {
       const { at, ride, instructions, signers } = jobs.shift()!;
@@ -469,11 +513,23 @@ export async function openTown(input: TownInput) {
       record(ride, at, bytes, writes, outcome);
       if (ride) touched.add(ride);
     }
-    for (const ride of touched) await compare(ride);
+    return touched;
+  }
+
+  /** One transaction of the town that may be refused, right after everything that has happened before it. */
+  async function sendNow(ride: string, instructions: TransactionInstruction[]): Promise<Outcome> {
+    await drain();
+    await chain.setTime(time() / SECOND);
+    const { bytes, writes } = signed(await chain.blockhash(), instructions, [payer]);
+    const outcome = await chain.send(bytes);
+    if (outcome.ok) record(ride, time() / SECOND, bytes, writes, outcome);
+    return outcome;
   }
 
   function record(ride: string | null, at: number, bytes: Buffer, writes: string[], outcome: Extract<Outcome, { ok: true }>): void {
-    for (const key of writes) if (key !== payer.publicKey.toBase58()) fresh.changed.add(key);
+    const entry = ride === null ? null : find(ride);
+    // Nobody tells the person about a problem of others before they are asked to help with it.
+    if (!entry || court.knows(entry)) for (const key of writes) if (key !== payer.publicKey.toBase58()) fresh.changed.add(key);
     if (!ride) return;
     const events = outcome.inner.filter((data) => Buffer.from(data, 'base64').subarray(0, 8).equals(EVENT_MARK));
     const signature = base58.encode(bytes.subarray(1, 65));
@@ -485,12 +541,14 @@ export async function openTown(input: TownInput) {
     if (entry.ride.held) return;
     const { on, rider, driver } = linkOf(entry);
     const wallets = [on.ride, rider, driver].map((owner) => sdk.usdcAta(mint, owner).toBase58());
-    const [account, ...money] = (await chain.accounts([ride, ...wallets])).map((a) => a && Buffer.from(a.data, 'base64'));
+    const data = (await chain.accounts([ride, ...wallets, ...court.keysOf(entry)])).map((a) => a && Buffer.from(a.data, 'base64'));
+    const [account, ...money] = data;
     const wrong = account ? differences(entry.ride, sdk.decodeRide(account)) : ['the ride is not on the chain'];
     const should = [entry.ride.settlement ? 0 : on.fareCents, balances.get(rider.toBase58()) ?? 0, balances.get(driver.toBase58()) ?? 0];
     should.forEach((cents, i) => {
       if (centsIn(money[i] ?? null) !== cents) wrong.push(`${['held', 'rider', 'driver'][i]}: ${cents} cents here, ${centsIn(money[i] ?? null)} on-chain`);
     });
+    wrong.push(...court.differences(entry, data.slice(4)));
     if (wrong.length > 0) throw new Error(`the records differ for ${ride}: ${wrong.join('; ')}`);
   }
 
@@ -503,13 +561,14 @@ export async function openTown(input: TownInput) {
     const turn = last.then(async () => {
       if (broken || stopped) throw new TownError('broken');
       try {
-        const due = catchUp();
+        const due = await catchUp();
         await drain();
         try {
           return await work();
         } finally {
           tidy();
           await drain();
+          await problems.tidy(); // forgets what is over, so only once the chain has all of it
           if (due || fresh.items.length > 0 || fresh.changed.size > 0) publish();
           arm();
         }
@@ -527,8 +586,8 @@ export async function openTown(input: TownInput) {
   }
 
   /** For changes that move the clock differently from now on: everybody has to look at it again. */
-  const change = (work: () => void): Promise<null> => exclusive(() => {
-    work();
+  const change = (work: () => void | Promise<void>): Promise<null> => exclusive(async () => {
+    await work();
     fresh.changed.add('clock');
     return null;
   });
@@ -540,13 +599,41 @@ export async function openTown(input: TownInput) {
   const driverKey = (cast: (typeof CAST_DRIVERS)[number]): string => drivers[CAST_DRIVERS.indexOf(cast)]!.publicKey.toBase58();
   const infoOf = (cast: (typeof CAST_DRIVERS)[number]): TownDriver => ({ ...driverOf(cast), car: { ...cast.car } });
 
+  const court = createCourt({
+    me, payer, lists: people.lists, beacons, sim, script, screenOffset: SCREEN_OFFSET, time, queue, put, say,
+    keyFor: (who) => keyFor(new PublicKey(who)),
+    partiesOf: (entry) => { const { on, rider, driver } = linkOf(entry); return { ride: on.ride, rider, driver }; },
+    send: sendNow,
+    changed: (keys) => keys.forEach((key) => fresh.changed.add(key)),
+    tick: (entry) => perform(entry, { type: 'tick' }),
+  });
+  const problems = createProblems({
+    people, places, roads, chance, court, time, perform,
+    book(tale, rider) {
+      const { trip, rideId } = tale;
+      const hash = termsHash(Buffer.from(trip.salt, 'base64'), trip.terms);
+      bookFor(tale.rider, trip, rideId, hash);
+      return booked(trip, 'reviewer', rider, null, hash);
+    },
+    forget(ride) {
+      links.delete(ride);
+      history.delete(ride);
+      court.forget(ride);
+    },
+  }, ready);
+
+  // What others have been through before the person arrives.
+  await problems.begin(opensAt * SECOND);
+  await jump(opensAt * SECOND, () => false);
+  await drain();
+  clock.realAt = realNow();
   arm();
 
   type Ask<C extends keyof Calls> = Omit<Calls[C]['ask'], 'town'>;
   return {
     number, me,
     info: (): Promise<TownInfo> => exclusive(() => ({
-      number, genesis: genesisOf(number), mint: mint.toBase58(), payer: payer.publicKey.toBase58(), screenOffset: SCREEN_OFFSET, neighborsCanDecide: false, clock: clockNow(),
+      number, genesis: genesisOf(number), mint: mint.toBase58(), payer: payer.publicKey.toBase58(), screenOffset: SCREEN_OFFSET, neighborsCanDecide: true, clock: clockNow(),
     })),
     accounts: ({ keys }: Ask<'accounts'>): Promise<Calls['accounts']['answer']> => exclusive(async () => ({
       accounts: (await chain.accounts(keys)).map((a) => a && { owner: a.owner, data: a.data }), clock: clockNow(),
@@ -573,7 +660,8 @@ export async function openTown(input: TownInput) {
         return refused;
       }
       answers.set(signature, { sent: 'done' });
-      const { ride } = read.actions[0]!;
+      const { call, about } = read.actions[0]!;
+      const ride = isNeighbors(call) ? court.find(problems.entries(), about)!.ride.id : about;
       record(ride, time() / SECOND, raw, read.writes, outcome);
       try {
         read.actions.forEach(happened);
@@ -617,9 +705,9 @@ export async function openTown(input: TownInput) {
     tell: ({ id, ride, tell }: Ask<'tell'>): Promise<null> => exclusive(() => {
       if (heardOf.has(id)) return null;
       if (tell.what === 'trip') {
-        if (!find(ride)) trips.set(ride, checkedTrip(tell.trip, ride, me, drivers.slice(0, CAST_DRIVERS.length)));
+        if (!findMine(ride)) trips.set(ride, checkedTrip(tell.trip, ride, me, drivers.slice(0, CAST_DRIVERS.length)));
       } else {
-        const entry = find(ride);
+        const entry = findMine(ride);
         if (!entry) throw new TownError('not_now');
         told(entry, tell);
       }
@@ -649,16 +737,26 @@ export async function openTown(input: TownInput) {
       if (speed) clock.speed = speed;
       if (nextTrip) world.nextTrip = nextTrip;
     }),
-    skip: ({ ride }: Ask<'skip'>): Promise<null> => change(() => {
+    findCase: (): Promise<Calls['findCase']['answer']> => exclusive(() => {
+      if (!court.mayClaim(me)) throw new TownError('not_now');
+      return problems.find();
+    }),
+    skip: ({ ride }: Ask<'skip'>): Promise<null> => change(async () => {
+      if (ride === null) {
+        const at = problems.nextAt();
+        const items = fresh.items.length;
+        if (at !== null) await jump(at, () => fresh.items.length > items);
+        return;
+      }
       const entry = find(ride);
       const deadline = entry ? nextDeadline(entry.ride) : null;
       if (!entry || deadline === null) return;
       // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
-      const news = (): string => `${newsOf(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
+      const news = (): string => `${newsOf(entry)}|${court.news(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
       const before = news();
       const { state, arrivedAt } = entry.ride;
       const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
-      jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
+      await jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
     }),
     stop(): void {
       stopped = true;
@@ -669,6 +767,7 @@ export async function openTown(input: TownInput) {
   };
 }
 
+const isNeighbors = (call: Action['call']): call is 'claim_seat' | 'commit_vote' | 'open_vote' => call === 'claim_seat' || call === 'commit_vote' || call === 'open_vote';
 const both = (say: (lang: 'en' | 'es') => string): Words => ({ en: say('en'), es: say('es') });
 const driveOf = ({ startAt, driveMs, holdShare, holdMs, stopShare }: Leg) => ({ startAt, driveMs, holdShare, holdMs, stopShare });
 

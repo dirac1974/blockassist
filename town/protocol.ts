@@ -21,7 +21,7 @@ export interface Town {
   mint: Key; // the test dollars, 6 decimals
   payer: Key; // pays fees and rent, and does nothing else in a message the app has built
   screenOffset: number; // fixed for the life of the town, whole days in milliseconds
-  neighborsCanDecide: boolean; // false until panels are drawn here: the 7-day rule decides
+  neighborsCanDecide: boolean; // enough people are on the lists for a draw
   clock: Clock;
 }
 
@@ -74,7 +74,35 @@ export type Told =
   | { what: 'digits_checked'; right: boolean; triesLeft: number } // of what you typed as the driver
   | { what: 'problem'; kind: ProblemKind; askedCents: number | null; words: Words | null }
   | { what: 'words'; words: Words }
-  | { what: 'stopped'; metersFromDropoff: number | null };
+  | { what: 'stopped'; metersFromDropoff: number | null }
+  // Neighbors. Who is invited, who said yes, seats, votes and every deadline are in the panel's account.
+  /**
+   * drand's 64 bytes, to repeat the draw with, for every ride the person takes part in, also as one of the ten. The
+   * beacon's number and the lists used are in the panel, the lists themselves in their Pool account.
+   */
+  | { what: 'drawn'; round: 0 | 1; signature: Base64 }
+  | { what: 'no_draw'; why: NoDraw } // final for this ride: the 7-day rule decides
+  | { what: 'invited'; round: 0 | 1; file: CaseFile }; // the person is among the ten asked about somebody else's ride
+
+/** offline: drand did not answer. not_published: the town's clock is ahead of the real one. too_late: the 7 days leave no time. */
+export type NoDraw = 'offline' | 'not_published' | 'too_late';
+
+export interface Way { miles: number; minutes: number }
+/**
+ * What a neighbor may read about a ride: no names, places or exact times. It comes through the town and not from the
+ * chain, so nobody can check on-chain that it is what the two people wrote. Fare, offers and deadlines are on the chain.
+ */
+export interface CaseFile {
+  kind: ProblemKind;
+  when: Words; // "Tuesday evening"
+  planned: Way;
+  actual: Way;
+  pickupLateMinutes: number | null; // null: not known
+  sketch: { x: number; y: number }[]; // 0..1, without streets, both ends cut off
+  plannedSketch: { x: number; y: number }[]; // in the same frame; [] if it is too short to draw
+  askedCents: number;
+  statements: { rider: Words | null; driver: Words | null };
+}
 
 export type NewsItem = Told & { n: number; at: ChainMs; ride: Key };
 export interface News {
@@ -100,7 +128,11 @@ export interface Calls {
   accounts: { ask: { town: number; keys: Key[] }; answer: { clock: Clock; accounts: (Account | null)[] } }; // all at one moment, at most 20
   history: { ask: { town: number; ride: Key }; answer: Step[] };
   blockhash: { ask: { town: number }; answer: { blockhash: Key } };
-  /** The message as signed, `payer` paying. The town adds the payer's signature only to calls of rides and jury signed by `me`. */
+  /**
+   * The message as signed, `payer` paying. The town adds the payer's signature only to calls signed by `me`: of rides, or
+   * claim_seat, commit_vote and open_vote of jury. All calls of one message are about the same ride or panel.
+   * A vote, its salt and its reason stay on the phone until the program lets it be opened; here they would be seen.
+   */
   send: { ask: { town: number; message: Base64; signature: Base64 }; answer: Sent };
   /** `keep`: the same driver as before, if these needs are fine for them. null: nobody can take this ride. */
   findDriver: { ask: { town: number; pickup: Place; needs: Needs; keep: Key | null }; answer: DriverFound | null };
@@ -112,8 +144,18 @@ export interface Calls {
   news: { ask: { town: number; after: number; wait: boolean }; answer: News };
   addDollars: { ask: { town: number; cents: number }; answer: null };
   practice: { ask: { town: number; speed?: 1 | 10 | 60; nextTrip?: NextTrip }; answer: null };
-  /** To the next deadline of this ride, or to the first thing that happens before it. */
-  skip: { ask: { town: number; ride: Key }; answer: null };
+  /**
+   * To the next deadline of this ride, or to the first thing that happens before it. For neighbors: the draw, the seats,
+   * the moment votes may be opened, a failed round, the end. null: to `nextAt` of findCase.
+   */
+  skip: { ask: { town: number; ride: Key | null }; answer: null };
+  /**
+   * For a person who wants to decide: submits waiting draws of practice problems, one after another, until the person is
+   * among the ten. No draw is bent: its number was fixed with the report. `draws` is how many it took.
+   * ride null: the person was in none of them. New ones can be drawn at `nextAt`, or `why` says what is missing.
+   * 'not_now' while the person has two seats or yeses, the program's limit.
+   */
+  findCase: { ask: { town: number }; answer: { draws: number; ride: Key | null; nextAt: ChainMs | null; why: NoDraw | null } };
 }
 export type Call = keyof Calls;
 

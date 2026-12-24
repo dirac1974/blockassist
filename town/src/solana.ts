@@ -3,7 +3,7 @@
 import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
 
-export { Keypair, Message, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
+export { ComputeBudgetProgram, Keypair, Message, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
 export * as sdk from '../../sdk/src/index';
 import * as sdk from '../../sdk/src/index';
 
