@@ -378,6 +378,19 @@ describe('the past stays', () => {
     expect(s.network.ride(id)).toEqual(before);
   });
 
+  it.each([['before seven days are over', 6, 'wrong'], ['after seven days', 8, null]])('the fixed rule %s', async (_when, days, trouble) => {
+    const s = await start();
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    await s.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: null });
+    town.pass(days * 24 * 3600);
+    town.settle(id, 'settled', 'fallback', town.driver);
+    if (trouble) await until(() => s.town.trouble() === trouble);
+    else await until(() => s.network.ride(id)!.state === 'settled');
+    expect(s.town.trouble()).toBe(trouble);
+  });
+
   it('money that is gone without a ride for it is noticed, and money that comes is not', async () => {
     const s = await start();
     await s.money.add(2000);

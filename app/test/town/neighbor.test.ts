@@ -35,11 +35,14 @@ function juryCall(message: string): { name: string; args: Uint8Array } | null {
   return { name, args: data.slice(8) };
 }
 
-function listener(between: Between = (_call, answer) => answer) {
+/** `instead`: an answer that the town never gave, because it was not asked. */
+function listener(between: Between = (_call, answer) => answer, instead: (call: Call, ask: unknown) => object | null = () => null) {
   const heard: { call: Call; body: string; jury: ReturnType<typeof juryCall> }[] = [];
   const listen: Fetch = async (to, init) => {
     const { call, ask } = JSON.parse(init.body) as { call: Call; ask: never };
     heard.push({ call, body: init.body, jury: call === 'send' ? juryCall((ask as Calls['send']['ask']).message) : null });
+    const made = instead(call, ask);
+    if (made) return { json: async () => ({ ok: made }) };
     const reply = await (await fetch(to, init)).json() as { ok?: unknown };
     const ok = 'ok' in reply ? between(call, reply.ok, ask) : undefined;
     if (ok === LOST) throw new TypeError('Failed to fetch');
@@ -70,11 +73,11 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
   }
   const onward = async (s: TownServices, id: string, done: (c: ReviewCase) => boolean) => skipUntil(s, id, () => { const c = find(s, id); return !!c && done(c); });
   /** New people, until one of them has said yes and got one of the five seats. */
-  async function seated(vote: 2500 | 7500, between?: Between) {
+  async function seated(vote: 2500 | 7500, between?: Between, instead?: Parameters<typeof listener>[1]) {
     for (let person = 0; person < 40; person += 1) {
       close();
       const storage = memoryStorage();
-      const ears = listener(between);
+      const ears = listener(between, instead);
       const s = keep(await begun({ link: ears.link, storage }));
       const id = await invited(s);
       await s.review.vote(id, vote, 'a reason that nobody gets');
@@ -129,6 +132,38 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(new Set([...sent('commit_vote'), ...ears.sent('commit_vote')].map(toBase64)).size).toBe(1);
     expect(ears.sent('open_vote').map((a) => toBase64(a.slice(2)))).toEqual([salt]);
     expect(find(again, id)!.seat).toBe('seated');
+  });
+
+  it('leaves nothing of an answer that did not count, and takes the next one', async () => {
+    let full = true;
+    const storage = memoryStorage();
+    const { link } = listener(undefined, (call, ask) => (full && call === 'send' && juryCall((ask as Calls['send']['ask']).message)?.name === 'claim_seat'
+      ? { sent: 'refused', program: JURY, error: 6099 } : null));
+    const s = keep(await begun({ link, storage }));
+    const id = await invited(s);
+    await expect(s.review.vote(id, 7500, null)).rejects.toMatchObject({ code: 'not_allowed_now' });
+    expect(ballots(storage)).toEqual([]);
+    expect(find(s, id)!.myVote).toBeNull();
+    full = false;
+    await s.review.vote(id, 2500, null);
+    expect(ballots(storage).map(({ vote }) => VOTES[vote])).toEqual([2500]);
+  });
+
+  it('a skip goes on when the answer that this phone owed has got its time by itself', async () => {
+    const skips: unknown[] = [];
+    let listening = false;
+    const { s, id } = await seated(7500, undefined, (call, ask) => {
+      if (!listening || call !== 'skip') return null;
+      skips.push((ask as Calls['skip']['ask']).ride);
+      return skips.length === 1 ? { skipped: 'over' } : null;
+    });
+    listening = true;
+    for (let i = 0; i < 20 && skips.length === 0; i += 1) { // a new question on the page makes a tap void
+      s.practice!.skipToNextDeadline(null);
+      await wait(500);
+    }
+    await until(() => skips.length > 1, 5000);
+    expect(skips[0]).toBe(id);
   });
 
   it('keeps the answer when a town that seemed to be gone is there after all, and drops it only for another town', async () => {
@@ -235,6 +270,93 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     await wait(300);
     expect(sent('claim_seat')).toEqual([]);
     at.lying = false;
+  });
+
+  /** Where things are in the account of a panel. */
+  const SEALED = 596, VOTE = 756, OPEN_BY = 777, NOT_OPENED = 255;
+  const isPanel = (data: Uint8Array) => toBase64(data.slice(0, 8)) === toBase64(Uint8Array.from(idl.accounts.find((a) => a.name === 'Panel')!.discriminator));
+  /** What the accounts say about panels, changed on the way. */
+  const panelsTold = (change: (data: Uint8Array) => Uint8Array | null) => {
+    const at = { lying: false };
+    const between: Between = (call, answer) => {
+      if (call !== 'accounts' || !at.lying) return answer;
+      const told = answer as Calls['accounts']['answer'];
+      return { ...told, accounts: told.accounts.map((a) => {
+        const data = a && a.owner === JURY ? fromBase64(a.data) : null;
+        if (!data || !isPanel(data)) return a;
+        const next = change(Uint8Array.from(data));
+        return next && { ...a, data: toBase64(next) };
+      }) };
+    };
+    return { at, between };
+  };
+  const emptySeat = (data: Uint8Array) => [0, 1, 2, 3, 4].find((i) => data.slice(SEALED + 32 * i, SEALED + 32 * (i + 1)).every((b) => b === 0));
+
+  it.each<[string, (data: Uint8Array) => Uint8Array | null]>([
+    ['is gone', () => null],
+    ['has another end', (data) => { data[OPEN_BY]! ^= 1; return data; }],
+    ['has a vote from somebody who has sealed none', (data) => { const seat = emptySeat(data); if (seat !== undefined) data[VOTE + seat] = 1; return data; }],
+  ])('says so when a panel it knows %s', async (_what, change) => {
+    const { at, between } = panelsTold(change);
+    const { s, id } = await seated(7500, between);
+    expect(s.town.trouble()).toBeNull();
+    at.lying = true;
+    s.practice!.skipToNextDeadline(id);
+    await until(() => s.town.trouble() === 'wrong');
+    expect(find(s, id)).toMatchObject({ seat: 'seated', result: null });
+  });
+
+  it('says so when a decision comes without the votes for it', async () => {
+    const { at, between } = panelsTold((data) => data.fill(NOT_OPENED, VOTE, VOTE + 5));
+    at.lying = true;
+    const { s, id } = await seated(7500, between);
+    for (let i = 0; i < 20 && s.town.trouble() !== 'wrong' && !find(s, id)?.result; i += 1) {
+      s.practice!.skipToNextDeadline(id);
+      await until(() => s.town.trouble() === 'wrong' || find(s, id)?.result, 3000).catch(() => {});
+    }
+    expect(s.town.trouble()).toBe('wrong');
+    expect(find(s, id)!.result).toBeNull();
+  });
+
+  it('shows nothing of a draw whose number nobody tells, and says so after half a minute', async () => {
+    let ahead = 0;
+    let missing = 0;
+    const { link, sent } = listener((call, answer) => {
+      if (call !== 'news') return answer;
+      const news = answer as Calls['news']['answer'];
+      missing += news.items.filter((i) => i.what === 'invited').length;
+      return { ...news, items: news.items.filter((i) => i.what !== 'drawn') };
+    });
+    const s = keep(await begun({ link, realNow: () => Date.now() + ahead }));
+    for (let i = 0; i < 40 && missing === 0; i += 1) {
+      s.practice!.skipToNextDeadline(null);
+      await until(() => missing > 0, 2500).catch(() => {});
+    }
+    await wait(1500);
+    expect(s.review.cases()).toEqual([]);
+    expect(s.town.trouble()).toBeNull();
+    ahead = 31_000;
+    await until(() => s.town.trouble() === 'draw', 40_000); // it looks again with the next news
+    expect(sent('claim_seat')).toEqual([]);
+  });
+
+  it('says so when it is asked to decide without having been drawn', async () => {
+    const items: NewsItem[] = [];
+    const first = keep(await begun({ link: listener((call, answer) => { if (call === 'news') items.push(...(answer as Calls['news']['answer']).items); return answer; }).link }));
+    const id = await invited(first);
+    const theirs = items.filter((i) => i.ride === id && (i.what === 'drawn' || i.what === 'invited'));
+    expect(theirs).toHaveLength(2);
+    let told = false;
+    const { link, sent } = listener((call, answer) => {
+      const news = answer as Calls['news']['answer'];
+      if (call !== 'news' || told) return answer;
+      told = true;
+      return { ...news, n: news.n + 2, items: [...news.items, ...theirs.map((i, at) => ({ ...i, n: news.n + 1 + at }))] };
+    });
+    const s = keep(await begun({ link }));
+    await until(() => s.town.trouble() === 'wrong');
+    expect(find(s, id)).toBeUndefined();
+    expect(sent('claim_seat')).toEqual([]);
   });
 
   it('shows no case that asks for another amount than the chain says', async () => {

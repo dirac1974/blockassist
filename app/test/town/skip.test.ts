@@ -87,6 +87,20 @@ describe('a tap that comes too late', () => {
     expect(asked[1]!.tapped!.at).toBe(asked[0]!.tapped!.at); // still the same tap
   });
 
+  it('names the time of now once a skip was done, because what has passed since is on the page', async () => {
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    answer = (n) => {
+      if (n > 1) return 'over';
+      town.pass(5000);
+      return 'done';
+    };
+    s.practice!.skipToNextDeadline(id);
+    await until(() => asked.length === 2);
+    expect(asked[1]!.tapped!.at - asked[0]!.tapped!.at).toBeGreaterThanOrEqual(5_000_000);
+  });
+
   it('ends when the time the page waited for is over', async () => {
     const { id } = await book(s);
     answer = () => 'over';
