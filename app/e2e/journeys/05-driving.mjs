@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASK, DAY, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, type, whoRides } from '../lib/ways.mjs';
+import { ASK, cleansTheOther, DAY, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, type, whoRides } from '../lib/ways.mjs';
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
@@ -177,6 +177,7 @@ export default [
       await p.see('drive-erased-trip', 'We no longer have the drop-off');
       await p.tap('We have arrived');
       await p.heading('You earned').waitFor();
+      await cleansTheOther(p, 'blockassist-town.world');
     },
   },
   {

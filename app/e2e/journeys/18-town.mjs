@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bookHome, moveIn, myMoney, ON_THE_WAY, rideHome, skipTo } from '../lib/ways.mjs';
+import { cleansTheOther, bookHome, moveIn, myMoney, ON_THE_WAY, rideHome, skipTo } from '../lib/ways.mjs';
 
 // About the test program on this computer itself, so these run only with --town.
 const kept = (p) => p.page.evaluate(() => Object.fromEntries(['blockassist.practice', 'blockassist-town.world'].map((key) => [key, localStorage.getItem(key)])));
@@ -135,6 +135,7 @@ export default [
       await p.see('town-money', 'How your money is held', { money: true });
       await p.reads(/held by a program on this computer, not by the app\. Nobody checked who the neighbors here are\. We play them\./);
       assert.equal((await kept(p))['blockassist.practice'], before, 'the practice rides changed meanwhile');
+      await cleansTheOther(p, 'blockassist.practice');
 
       await p.open('/me');
       await p.see('town-me', 'Bea');

@@ -130,6 +130,15 @@ export async function forgot(p, { id, name, places, spots }) {
   }
 }
 
+/** Opening the app erases riders from what the mode it is not in has saved, also if that cannot be read any more. */
+export async function cleansTheOther(p, key) {
+  const text = '{"entries":[{"side":"driver","id":"ride-1","rider":{"id":"rider-1","firstName":"Rosalinda"},"salt":"abc"}],"half":';
+  const before = await p.page.evaluate(([k, t]) => { const was = localStorage.getItem(k); localStorage.setItem(k, t); return was; }, [key, text]);
+  await p.open('/me');
+  await p.page.waitForFunction((k) => !localStorage.getItem(k)?.includes('Rosalinda'), key, { timeout: 5000 });
+  await p.page.evaluate(([k, was]) => (was === null ? localStorage.removeItem(k) : localStorage.setItem(k, was)), [key, before]);
+}
+
 /** A driver: from "You are offline" to the end of a ride, at the drop-off or right after it began. Returns what the phone knew about the rider on the way. */
 export async function driveOne(p, { early = false } = {}) {
   await p.tap('Go online');
