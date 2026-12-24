@@ -44,3 +44,64 @@ export function createBeacons(realNow: () => number = Date.now): Beacons {
     forget: (round) => { known.delete(round); },
   };
 }
+
+const GRACE = 300; // usually a number is there after a tenth of a second
+const NOT_AGAIN = 10_000;
+
+export type Numbers = ReturnType<typeof createNumbers>;
+
+/**
+ * Numbers for a town that does one thing at a time. Nothing there waits long for the internet: a number that takes longer
+ * is fetched on the side, and `arrived` is called when it is known or did not come.
+ */
+export function createNumbers(beacons: Beacons, arrived: () => void) {
+  const known = new Map<number, Buffer>();
+  const failed = new Map<number, { why: Extract<NoDraw, 'offline' | 'not_published'>; at: number }>();
+  const asking = new Map<number, Promise<void>>();
+  const awaited = new Set<number>();
+  let slow = false;
+
+  function ask(round: number): void {
+    if (known.has(round) || asking.has(round)) return;
+    failed.delete(round);
+    asking.set(round, beacons.get(round).then((beacon) => {
+      asking.delete(round);
+      if ('signature' in beacon) {
+        known.set(round, beacon.signature);
+        slow = false;
+      } else failed.set(round, { why: beacon.missing, at: Date.now() });
+      if (awaited.delete(round)) arrived();
+    }));
+  }
+
+  /** Until it is known or did not come, but not longer than this. */
+  async function settled(round: number, most: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([asking.get(round), new Promise<void>((done) => { timer = setTimeout(done, most); })]);
+    clearTimeout(timer);
+  }
+
+  return {
+    ask, settled,
+    isAsking: (round: number): boolean => asking.has(round),
+    /** The number, or why there is none, or null while it is on its way. */
+    async soon(round: number): Promise<Beacon | null> {
+      const before = failed.get(round);
+      if (!before || Date.now() - before.at > NOT_AGAIN) ask(round);
+      if (asking.has(round)) await settled(round, slow ? 0 : GRACE);
+      if (asking.has(round)) {
+        slow = true;
+        awaited.add(round);
+        return null;
+      }
+      const signature = known.get(round);
+      return signature ? { signature } : { missing: failed.get(round)!.why };
+    },
+    /** What came is not from drand. */
+    wrong(round: number): void {
+      known.delete(round);
+      beacons.forget(round);
+      failed.set(round, { why: 'offline', at: Date.now() });
+    },
+  };
+}

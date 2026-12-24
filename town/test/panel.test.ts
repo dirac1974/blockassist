@@ -1,3 +1,4 @@
+import type { Beacon } from '../src/beacons';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VoteChoice } from '@blockassist/core';
 import { ids, PublicKey, sdk, sha256 } from '../src/solana';
@@ -162,6 +163,87 @@ describe('neighbors decide', () => {
     await skip(id);
     expect(await panel(id)).not.toBeNull();
   });
+
+  /** Numbers that come only when the test lets them, or say that they do not come. */
+  function held() {
+    const open: ((comes: boolean) => void)[] = [];
+    const get = (round: number): Promise<Beacon> => new Promise((done) => { open.push((comes) => { done(comes ? recorded.get(round) : { missing: 'offline' }); }); });
+    return { beacons: { get, forget: () => {} }, asked: () => open.length, answer: (comes: boolean) => { open.splice(0).forEach((f) => f(comes)); } };
+  }
+  /** It must not take longer than a town without draws would. */
+  async function quickly<T>(work: Promise<T>, most = 1500): Promise<T> {
+    const began = Date.now();
+    const got = await work;
+    expect(Date.now() - began).toBeLessThan(most);
+    return got;
+  }
+
+  it('while the number is on its way only this draw waits: another ride goes on, and then the draw is made', async () => {
+    const drand = held();
+    const { id } = await atPanel({}, { beacons: drand.beacons });
+    const skipping = skip(id);
+    const other = await quickly(phone.takeRide());
+    expect((await phone.ride(other)).state).toBe('ended');
+    await quickly(phone.act(other, { call: 'confirm' }));
+    await quickly(phone.town.addDollars({ cents: 100 }));
+    expect([(await phone.ride(id)).state, await panel(id), await phone.said('no_draw')]).toEqual(['panel', null, []]);
+    drand.answer(true);
+    await skipping;
+    expect(await panel(id)).not.toBeNull();
+  });
+
+  it('the draw is made as soon as the number is there, although nobody asks the town for anything', async () => {
+    const drand = held();
+    const { id } = await atPanel({}, { beacons: drand.beacons });
+    skip(id).catch(() => {});
+    await phone.town.blockhash();
+    await phone.town.skip({ ride: id }); // both give up after some seconds
+    const { n } = await phone.town.news({ after: 0, wait: false });
+    const news = phone.town.news({ after: n, wait: true });
+    drand.answer(true);
+    expect((await quickly(news)).items.map((i) => i.what)).toContain('drawn');
+  }, 20_000);
+
+  it('a number that does not come is asked for once more, and then the rule decides', async () => {
+    const drand = held();
+    const { id } = await atPanel({}, { beacons: drand.beacons });
+    const skipping = skip(id);
+    await quickly(phone.town.blockhash());
+    drand.answer(false);
+    await phone.pass(1);
+    expect([drand.asked(), await phone.said('no_draw')]).toEqual([1, []]);
+    drand.answer(false);
+    await skipping;
+    expect(await phone.said('no_draw')).toMatchObject([{ ride: id, why: 'offline' }]);
+  });
+
+  it('a skip answers after a few seconds although no number has come, and decides nothing', async () => {
+    const drand = held();
+    const { id } = await atPanel({}, { beacons: drand.beacons });
+    await quickly(skip(id), 7500); // the app gives up after 8 seconds
+    await quickly(skip(id), 7500);
+    expect([(await phone.ride(id)).state, await panel(id), await phone.said('no_draw')]).toEqual(['panel', null, []]);
+    drand.answer(true);
+    await phone.pass(1);
+    expect(await panel(id)).not.toBeNull(); // by itself
+  }, 20_000);
+
+  it('no skip for other rides passes over the last moment for a draw whose number is on its way', async () => {
+    const drand = held();
+    const { id } = await atPanel({}, { beacons: drand.beacons });
+    skip(id).catch(() => {});
+    const reportedAt = Number((await phone.ride(id)).disputedAt);
+    await phone.town.addDollars({ cents: 200_00 });
+    for (let day = 0; day < 4; day++) { // each time a day passes, until the ride counts as fine by itself
+      const other = await phone.takeRide();
+      const skipping = phone.town.skip({ ride: other });
+      if (day === 3) drand.answer(true);
+      await skipping;
+    }
+    expect(await phone.now()).toBeGreaterThan(reportedAt + 90 * HOUR);
+    expect(await phone.said('no_draw')).toEqual([]);
+    expect(await panel(id)).not.toBeNull();
+  }, 20_000);
 
   it('stops at once if the panel on the chain is not what the rules say', async () => {
     const silent = vi.spyOn(console, 'error').mockImplementation(() => {});

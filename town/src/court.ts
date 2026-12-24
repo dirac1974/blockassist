@@ -5,7 +5,7 @@ import type { Script, Sim } from '../../app/src/adapters/sim/sim';
 import type { Entry } from '../../app/src/adapters/sim/world';
 import { RideError } from '../../app/src/ports';
 import type { NoDraw, Told } from '../protocol';
-import type { Beacons } from './beacons';
+import type { Numbers } from './beacons';
 import type { Outcome } from './chain';
 import type { Founded } from './found';
 import { caseFile, drawTimes } from './stories';
@@ -55,7 +55,7 @@ export interface CourtHost {
   me: string;
   payer: Keypair;
   lists: Founded['lists'];
-  beacons: Beacons;
+  numbers: Numbers;
   sim: Sim;
   script: Script & NeighborScript;
   screenOffset: number;
@@ -80,10 +80,11 @@ const seconds = (ms: number): bigint => BigInt(ms / SECOND);
 const some = (n: number | bigint): number => Number(n) * SECOND;
 
 export function createCourt(host: CourtHost) {
-  const { me, payer, sim, script, beacons, lists } = host;
+  const { me, payer, sim, script, numbers, lists } = host;
   const { chance } = sim;
   const rounds = new Map<string, Round[]>(); // by ride
   let claims: Claim[] = [];
+  const tries = new Map<string, number>(); // by ride: how often the number for the draw that is due was asked for
   const by = { signer: payer.publicKey };
   const roundsOf = (entry: Entry): Round[] => rounds.get(entry.ride.id) ?? [];
   const phaseOf = ({ ride }: Entry) => (ride.state === 'panel' ? ride.problem!.panel! : null);
@@ -112,14 +113,15 @@ export function createCourt(host: CourtHost) {
   const beaconOf = (entry: Entry): bigint => roundsOf(entry).at(-1)?.redrawBeacon ?? sdk.firstDrawBeacon(seconds(entry.ride.problem!.reportedAt));
 
   /** Draws this round, or says what is missing for it. Nobody chooses anything here: the number is fixed by the time. */
-  async function draw(entry: Entry): Promise<NoDraw | null> {
+  async function draw(entry: Entry): Promise<NoDraw | 'waiting' | null> {
     const { id, problem } = entry.ride;
     const now = host.time();
     const before = roundsOf(entry);
     const round = before.length as 0 | 1;
     if (now > drawTimes(problem!.reportedAt).last) return 'too_late';
     const number = beaconOf(entry);
-    const beacon = await beacons.get(Number(number));
+    const beacon = await numbers.soon(Number(number));
+    if (!beacon) return 'waiting';
     if ('missing' in beacon) return beacon.missing;
     const { signature } = beacon;
     const { ride, rider, driver } = host.partiesOf(entry);
@@ -130,7 +132,7 @@ export function createCourt(host: CourtHost) {
     ]);
     if (!outcome.ok) {
       if (outcome.old || outcome.program !== String(ids.jury) || outcome.error !== WRONG_BEACON) throw new Error(`the chain refused a draw: ${outcome.old ? 'old blockhash' : outcome.reason}`);
-      beacons.forget(Number(number)); // what came is not from drand
+      numbers.wrong(Number(number));
       return 'offline';
     }
     const drawn = sdk.repeatDraw(sha256, {
@@ -174,7 +176,19 @@ export function createCourt(host: CourtHost) {
   }
 
   async function drawOrGiveUp(entry: Entry): Promise<void> {
-    const why = (await draw(entry)) && (await draw(entry)); // asked twice: this decides for good
+    const { id } = entry.ride;
+    if (!tries.has(id)) { // what did not come long before the draw does not count
+      numbers.ask(Number(beaconOf(entry)));
+      tries.set(id, 1);
+    }
+    let why = await draw(entry);
+    if (why && why !== 'waiting' && tries.get(id) === 1) { // asked twice: this decides for good
+      numbers.ask(Number(beaconOf(entry)));
+      tries.set(id, 2);
+      why = await draw(entry);
+    }
+    if (why === 'waiting') return; // `due` leaves this draw out until the number has arrived or did not come
+    tries.delete(id);
     if (why) giveUp(entry, why);
   }
 
@@ -299,10 +313,18 @@ export function createCourt(host: CourtHost) {
     isNeeded: (who: string): boolean => claims.some((c) => c.who === who && c.busyUntil > host.time()),
     /** The ride goes to neighbors now. */
     begin(entry: Entry): void {
-      if (isParty(entry)) return void beacons.get(Number(beaconOf(entry)));
+      if (isParty(entry)) return numbers.ask(Number(beaconOf(entry)));
       // A practice problem waits until somebody asks for its draw, as long as there is time.
       entry.ride = until(entry.ride, drawTimes(entry.ride.problem!.reportedAt).last);
     },
+    /** A draw whose time has come, but whose number is still on its way: which number, and how long the draw can wait. */
+    late: (entry: Entry): { ride: string; number: number; last: number } | null => {
+      const { id, problem } = entry.ride;
+      if (!tries.has(id) || current(entry)) return null;
+      const number = Number(beaconOf(entry));
+      return numbers.isAsking(number) ? { ride: id, number, last: drawTimes(problem!.reportedAt).last } : null;
+    },
+    numberOf: (entry: Entry): number => Number(beaconOf(entry)),
     /** What comes next, for a ride with neighbors. */
     due(entry: Entry): Due[] {
       const panel = phaseOf(entry);
@@ -310,13 +332,14 @@ export function createCourt(host: CourtHost) {
       const at = panel.phaseEndsAt;
       const r = current(entry);
       if (panel.phase === 'failed') return [{ at, run: () => host.tick(entry) }];
+      if (!r && tries.has(entry.ride.id) && numbers.isAsking(Number(beaconOf(entry)))) return [];
       if (!r) return [{ at, run: () => (isParty(entry) || panel.round > 0 ? drawOrGiveUp(entry) : giveUp(entry, 'too_late')) }];
       const tasks = r.tasks.map((t) => ({ at: t.at, run: () => { r.tasks = r.tasks.filter((x) => x !== t); return t.run(); } }));
       if (panel.phase === 'seating') return [...tasks, { at, run: () => giveSeats(entry, r) }];
       return [...tasks, r.opening ? { at: r.openBy, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, run: () => openUp(entry, r) }];
     },
     over: (entry: Entry): void => release(entry, () => true),
-    forget: (id: string): void => { rounds.delete(id); },
+    forget: (id: string): void => { rounds.delete(id); tries.delete(id); },
     /** Changes with everything a neighbor would want to stop for. */
     news: (entry: Entry): string => String(current(entry)?.opening ?? ''),
     invites: (entry: Entry): boolean => current(entry)?.invited.includes(me) ?? false,

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { ids, PublicKey, sdk, sha256 } from '../src/solana';
 import type { TownInput } from '../src/town';
-import { offline } from './beacons';
+import { offline, recorded } from './beacons';
 import { jury } from './jury';
 import { openPhone, type Phone } from './phone';
 
@@ -242,6 +242,19 @@ describe('the person is the neighbor', () => {
     expect(await Promise.all(rides.map(async (ride) => (await phone.ride(ride)).state))).toEqual(['settled', 'settled', 'panel', 'panel']);
     expect(await openClaims()).toHaveLength(2);
     expect((await phone.town.findCase()).why).not.toBe('not_now');
+  });
+
+  it('a search whose number is on its way: everything else is answered, and the search goes on with the number', async () => {
+    let comes: (() => void) | null = null;
+    const gate = new Promise<void>((done) => { comes = done; });
+    await open({}, 7, { beacons: { get: (round) => gate.then(() => recorded.get(round)), forget: () => {} } });
+    const search = phone.town.findCase();
+    const began = Date.now();
+    await phone.town.addDollars({ cents: 100 });
+    await phone.takeRide();
+    expect(Date.now() - began).toBeLessThan(1500);
+    comes!();
+    expect((await search).draws).toBeGreaterThan(0);
   });
 
   it('without internet: says so, and the problems stay ready', async () => {

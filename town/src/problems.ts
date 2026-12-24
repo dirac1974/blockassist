@@ -89,12 +89,14 @@ export function createProblems(host: ProblemsHost, ready: number) {
       }
       if (ready > 0) await restock();
     },
-    async find(): Promise<Calls['findCase']['answer']> {
+    /** `waits`: the number that the next draw needs is still on its way. */
+    async find(): Promise<Calls['findCase']['answer'] & { waits?: number }> {
       const now = host.time();
       let draws = 0;
       for (const p of all.values()) {
         if (!waits(p) || drawAt(p) > now) continue;
         const why = await court.draw(p.entry!);
+        if (why === 'waiting') return { draws, ride: null, nextAt: now, why: null, waits: court.numberOf(p.entry!) };
         if (why) return { draws, ride: null, nextAt: null, why };
         draws += 1;
         if (court.invites(p.entry!)) return { draws, ride: p.tale.trip.ride, nextAt: null, why: null };

@@ -14,7 +14,7 @@ import { createRouter } from '../../app/src/adapters/geo/router';
 import { termsHash } from '../../app/src/adapters/town/terms';
 import { RideError } from '../../app/src/ports';
 import type { Calls, Clock, DriverFound, ErrorCode, News, NewsItem, NextTrip, Sent, Step, Tell, Told, Town as TownInfo, TownDriver, Trip, Words } from '../protocol';
-import { createBeacons, type Beacons } from './beacons';
+import { createBeacons, createNumbers, type Beacons } from './beacons';
 import type { Chain, Outcome } from './chain';
 import { createCourt, type NeighborScript } from './court';
 import { found } from './found';
@@ -62,6 +62,8 @@ export interface TownInput {
 }
 
 export type Town = Awaited<ReturnType<typeof openTown>>;
+
+const MOST_WAIT = 6000; // for a number from outside. The app gives up after 8 seconds; the next question goes on from there
 
 /**
  * One person's town. The rules are applied twice: here, by the same engine as in practice mode, so that the played
@@ -169,16 +171,21 @@ export async function openTown(input: TownInput) {
     }
   }
 
-  async function jump(target: number, news: () => boolean): Promise<void> {
+  /** Stops at news, and at a draw whose number is on its way if the draw is for this ride or would become impossible: then that number is the answer. */
+  async function jump(target: number, news: () => boolean, ride: string | null = null): Promise<number | null> {
     while (!news()) {
       const next = upcoming();
+      const step = Math.min(next?.at ?? target, target);
+      const late = [...world.entries, ...problems.entries()].flatMap((e) => court.late(e) ?? []).find((l) => l.ride === ride || l.last < step);
+      if (late) return late.number;
       if (!next || next.at > target) {
         clock.at = Math.max(clock.at, target);
-        return;
+        return null;
       }
       clock.at = Math.max(clock.at, next.at);
       await next.run();
     }
+    return null;
   }
 
   const clockNow = (): Clock => {
@@ -600,8 +607,9 @@ export async function openTown(input: TownInput) {
   const driverKey = (cast: (typeof CAST_DRIVERS)[number]): string => drivers[CAST_DRIVERS.indexOf(cast)]!.publicKey.toBase58();
   const infoOf = (cast: (typeof CAST_DRIVERS)[number]): TownDriver => ({ ...driverOf(cast), car: { ...cast.car } });
 
+  const numbers = createNumbers(beacons, () => { void exclusive(() => {}).catch(() => {}); });
   const court = createCourt({
-    me, payer, lists: people.lists, beacons, sim, script, screenOffset: SCREEN_OFFSET, time, queue, put, say,
+    me, payer, lists: people.lists, numbers, sim, script, screenOffset: SCREEN_OFFSET, time, queue, put, say,
     keyFor: (who) => keyFor(new PublicKey(who)),
     partiesOf: (entry) => { const { on, rider, driver } = linkOf(entry); return { ride: on.ride, rider, driver }; },
     send: sendNow,
@@ -738,27 +746,44 @@ export async function openTown(input: TownInput) {
       if (speed) clock.speed = speed;
       if (nextTrip) world.nextTrip = nextTrip;
     }),
-    findCase: (): Promise<Calls['findCase']['answer']> => exclusive(() => {
-      if (!court.mayClaim(me)) throw new TownError('not_now');
-      return problems.find();
-    }),
-    skip: ({ ride }: Ask<'skip'>): Promise<null> => change(async () => {
-      if (ride === null) {
-        const at = problems.nextAt();
-        const items = fresh.items.length;
-        if (at !== null) await jump(at, () => fresh.items.length > items);
-        return;
+    async findCase(): Promise<Calls['findCase']['answer']> {
+      let all = 0;
+      for (const end = Date.now() + MOST_WAIT; ;) {
+        const { waits, draws, ...found } = await exclusive(() => {
+          if (!court.mayClaim(me)) throw new TownError('not_now');
+          return problems.find();
+        });
+        all += draws;
+        if (waits === undefined || Date.now() >= end) return { draws: all, ...found };
+        await numbers.settled(waits, end - Date.now());
       }
-      const entry = find(ride);
-      const deadline = entry ? nextDeadline(entry.ride) : null;
-      if (!entry || deadline === null) return;
-      // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
-      const news = (): string => `${newsOf(entry)}|${court.news(entry)}|${fresh.items.filter((i) => i.ride === ride).length}`;
-      const before = news();
-      const { state, arrivedAt } = entry.ride;
-      const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
-      await jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before);
-    }),
+    },
+    async skip({ ride }: Ask<'skip'>): Promise<null> {
+      const told = (id: string | null): number => [...items, ...fresh.items].filter((i) => id === null || i.ride === id).length;
+      let before: string | null = null; // from the first turn, because a number that arrives moves the town on by itself
+      const goOn = async (): Promise<number | null> => {
+        if (ride === null) {
+          const at = problems.nextAt();
+          before ??= String(told(null));
+          return at === null ? null : jump(at, () => String(told(null)) !== before);
+        }
+        const entry = find(ride);
+        const deadline = entry ? nextDeadline(entry.ride) : null;
+        if (!entry || deadline === null) return null;
+        // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
+        const news = (): string => `${newsOf(entry)}|${court.news(entry)}|${told(ride)}`;
+        before ??= news();
+        const { state, arrivedAt } = entry.ride;
+        const mayLeaveAt = state === 'arrived' && entry.side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
+        return jump(mayLeaveAt > time() ? mayLeaveAt : deadline, () => news() !== before, ride);
+      };
+      for (const end = Date.now() + MOST_WAIT; ;) {
+        let waits: number | null = null;
+        await change(async () => { waits = await goOn(); });
+        if (waits === null || Date.now() >= end) return null;
+        await numbers.settled(waits, end - Date.now());
+      }
+    },
     /** Somebody still waits for the end of a ride here, or has promised to help decide one. */
     hasOpenRides: (): boolean => broken === null && (world.entries.some((e) => e.ride.settlement === null) || court.isNeeded(me)),
     stop(): void {
