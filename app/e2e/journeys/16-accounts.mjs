@@ -109,6 +109,7 @@ export default [
       assert.equal(await p.has(/Ana/), false);
       await p.open(`/ride/live/${id}`);
       await p.at('/welcome');
+      assert.ok(!p.page.url().includes(id), 'the address of the sign-in page names a ride');
       await signIn(p);
       await p.at(`/ride/live/${id}`); // no name, no questions, and the page that was asked for
       await p.heading('Looking for a driver').waitFor();
@@ -151,13 +152,15 @@ export default [
       await p.heading('Thank you, Ana').waitFor();
       const hers = await myMoney(p);
       await signOut(p);
+      await p.open(`/receipt/${id}`);
+      await p.at('/welcome');
       await signIn(p, { phone: '702 555 0199' });
       await p.write('First name', 'Luis');
       await p.tap('Continue');
       await p.tap('I need rides');
       await p.tap('Skip for now');
       await p.tap('Start practicing');
-      await p.heading('Where to?').waitFor();
+      await p.heading('Where to?').waitFor(); // not the receipt that somebody else wanted to see
       await p.tab('My rides');
       await p.reads('No rides yet');
       await p.open(`/receipt/${id}`);
@@ -169,6 +172,51 @@ export default [
       assert.deepEqual(await myMoney(p), hers);
       await p.open(`/receipt/${id}`);
       await p.heading('Receipt').waitFor();
+    },
+  },
+  {
+    name: 'A sign-in that is given up leaves no number behind',
+    async go(run) {
+      const p = await run.person();
+      const kept = () => p.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+      await p.open('/');
+      await p.tap('Continue in English');
+      await p.write('Cell phone number', '702 555 0134');
+      await p.tap('Continue');
+      await p.heading(CODE).waitFor();
+      assert.match(await kept(), /0134/);
+      await p.tap('Change the number');
+      await p.heading(PHONE).waitFor();
+      await p.tap('Use my email instead');
+      await p.heading('What is your email address?').waitFor();
+      await p.page.waitForTimeout(300); // it is saved a moment after leaving the page
+      assert.ok(!/0134/.test(await kept()), 'the number is still on this phone');
+    },
+  },
+  {
+    name: 'A damaged key to the test money is replaced, and the person is told once',
+    async go(run) {
+      const p = await run.person();
+      const notice = 'Your account number is new';
+      await moveIn(p);
+      const { free, text } = await myMoney(p);
+      assert.ok(!text.includes(notice), text);
+      await signOut(p);
+      await p.page.evaluate(() => {
+        for (const key of Object.keys(localStorage)) if (key.startsWith('blockassist.testkey.')) localStorage.setItem(key, 'damaged');
+      });
+      await p.page.reload();
+      await signIn(p);
+      await p.heading('Where to?').waitFor();
+      assert.equal((await myMoney(p)).free, free);
+      await p.reads(notice);
+      await p.see('balance-new-key', 'My money');
+      await p.open('/me/money');
+      await p.reads(notice);
+      await p.see('money-new-key', 'How your money is held', { money: true });
+      await p.tap('OK');
+      await p.text(notice).waitFor({ state: 'hidden' });
+      assert.ok(!(await myMoney(p)).text.includes(notice), 'the notice came back');
     },
   },
 ];

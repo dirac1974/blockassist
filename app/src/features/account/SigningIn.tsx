@@ -43,7 +43,12 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
     if (mine === null && kept.current !== null) setText((now) => (now === kept.current ? '' : now)); // the code is gone, and this page may lie open behind another one
     kept.current = mine;
   }, [pending, kind]);
-  useEffect(() => () => void signIn.cancel(), [signIn]); // leaving the question gives up; the page for the code lies on top of this one
+  // Leaving the question gives up, and so does choosing the other way. The page for the code lies on top of this one.
+  useEffect(() => () => void signIn.cancel(), [signIn]);
+  const other = () => {
+    void signIn.cancel();
+    onOther();
+  };
 
   const send = async () => {
     if (asking) return;
@@ -75,7 +80,7 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
           onChangeText={(next) => { setText(next); setTrouble(null); }}
         />
       )}
-      <Button kind="quiet" label={t(phone ? 'contact.useEmail' : 'contact.usePhone')} onPress={onOther} />
+      <Button kind="quiet" label={t(phone ? 'contact.useEmail' : 'contact.usePhone')} onPress={other} />
       <PracticeBox>{t(phone ? 'contact.practicePhone' : 'contact.practiceEmail')}</PracticeBox>
     </Screen>
   );

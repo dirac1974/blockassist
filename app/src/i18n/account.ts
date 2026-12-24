@@ -505,7 +505,7 @@ export const account = dictionary(
     'balance.free': 'Puede gastar',
     'balance.held': 'Apartado para viajes',
     'balance.heldWhy': 'Quien maneja lo recibe después de que usted llegue. Si el viaje se cancela, vuelve a usted.',
-    'balance.onHold': 'Hay {amount} retenidos por un aviso de seguridad. Por ahora no se paga a nadie. Tendría que decidirlo una persona capacitada, y esta aplicación de práctica no tiene ninguna.',
+    'balance.onHold': 'Hay {amount} detenidos por un aviso de seguridad. Por ahora no se paga a nadie. Tendría que decidirlo una persona capacitada, y esta aplicación de práctica no tiene ninguna.',
     'balance.heldRest': 'Quien maneja recibe el resto después de que usted llegue. Si el viaje se cancela, vuelve a usted.',
     'balance.heldNone': 'Cuando pide un viaje, su precio espera aquí hasta que usted llegue.',
     'balance.arriving': 'Llega por manejar',

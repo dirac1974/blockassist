@@ -125,6 +125,36 @@ export default [
       await p.see('me-sign-out', '¿Salir de la cuenta?');
       await p.tap('Sí, salir');
       await p.see('welcome-back', '¿Cuál es su número de celular?');
+
+      await p.page.evaluate(() => {
+        for (const key of Object.keys(localStorage)) if (key.startsWith('blockassist.testkey.')) localStorage.setItem(key, 'damaged');
+      });
+      await p.page.reload();
+      await p.tap('Usar mi correo');
+      await p.write('Correo electrónico', 'rosa@example.com');
+      await p.tap('Continuar');
+      await p.write('Su código', await readCode(p));
+      await p.tap('Continuar');
+      await p.heading('¿A dónde va?').waitFor();
+      await p.open('/me/balance');
+      await p.reads('Su número de cuenta es nuevo');
+      await p.see('balance-new-key', 'Mi dinero');
+      await p.tap('Entendido');
+      await p.text('Su número de cuenta es nuevo').waitFor({ state: 'hidden' });
+
+      await p.open('/ride');
+      await p.tap(/^Casa/);
+      await p.tap('Sí, pasen por mí aquí');
+      await p.tap('Pedir este viaje');
+      await p.at(/^\/ride\/live\//);
+      while (!(await p.heading(/ ya llegó/).count())) await p.changes(() => p.tap('Adelantar'));
+      await p.open(p.path().replace('/ride/live', '/safety'));
+      await p.tap('Avisar de un problema de seguridad');
+      await p.tap('Sí, avisar');
+      await p.reads('Este viaje está detenido por seguridad');
+      await p.open('/me/balance');
+      await p.reads(/detenidos por un aviso de seguridad\. Por ahora no se paga a nadie\./);
+      await p.see('balance-on-hold', 'Mi dinero');
     },
   },
   notEnough('phone'),
