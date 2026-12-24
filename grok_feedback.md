@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, a tap on "Skip ahead" that showed nothing
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: (1) After a neighbor had voted, a tap on "Skip ahead" could change nothing on the page. This came with the field `phoneMustSend` from the review: it changes when this phone has opened its own vote, the skip took that for news, and the page of the case does not show it. The skip no longer looks at it. It stopped a journey in both CI runs on 30d1f65. (2) The journey "neighbors decide and the money adds up" did not know the receipt of a ride that two groups could not decide. The app was right.
+**Test Results**: A new test forces (1): it failed 5 of 5 times before and passed 5 of 5 after. The three tests of `groups.test.ts` passed 30 of 30 times without an exception. App alone 839, connected 352. Town journeys: 48 of 48 with four different dice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: (2) needs two groups that fail, which is rare. The new check was written from the picture of the failure and may not have run since.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, closing a town while answers are on their way
 
 **Commit SHA**: the commit with this entry

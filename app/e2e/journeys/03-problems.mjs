@@ -40,11 +40,12 @@ async function shares(p) {
 }
 
 /** The receipt says the same as the result, to the cent. */
-async function receiptAddsUp(p, fare, result, shot) {
+async function receiptAddsUp(p, fare, result, shot, how) {
   await p.tap('See the receipt');
   await p.see(shot, 'Receipt');
   if (result.back === 0) { // nothing to divide, so it is one sentence
     assert.equal(result.driver, fare, 'nothing came back, but the driver did not get the whole fare');
+    if (how === 'fallback') { await p.reads(/^So a fixed rule settled it: \w+ got the whole fare\.$/); return; }
     await p.reads(/^No money came back to you\. \w+ got \$/);
     assert.ok((await p.allText()).includes(`got $${(fare / 100).toFixed(2)}.`), 'the receipt says another amount than the result');
     return;
@@ -127,7 +128,7 @@ export default [
       assert.equal(result.back + result.driver, fare, 'the two parts are not the fare');
       const { settlement } = (await p.saved()).entries.find((e) => e.ride.id === id).ride;
       assert.deepEqual(result, { back: settlement.refundCents, driver: settlement.driverCents }, 'the page and the saved ride differ');
-      await receiptAddsUp(p, fare, result, 'receipt-decided');
+      await receiptAddsUp(p, fare, result, 'receipt-decided', settlement.how);
       const { free, held } = await myMoney(p);
       assert.deepEqual([free, held], [10_000 - result.driver, 0], 'My money does not show what the neighbors decided');
     },

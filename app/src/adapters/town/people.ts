@@ -159,8 +159,8 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
     const entry = engine.find(rideId);
     if (entry) return JSON.stringify(seen(engine.view(entry), entry));
     const one = neighbor.review.cases().find((c) => c.id === rideId);
-    const waits = one?.seat === 'waiting' || one?.seat === 'seated'; // the others are not shown until when it goes on
-    return JSON.stringify(one ? { ...one, closesAt: waits ? one.closesAt : null } : null);
+    const waits = one?.seat === 'waiting' || one?.seat === 'seated'; // the others are not shown until when it goes on, and nobody sees there that this phone has sent its part
+    return JSON.stringify(one ? { ...one, closesAt: waits ? one.closesAt : null, phoneMustSend: null } : null);
   };
 
   /** The answer of this person that has to be sent or opened before the thing the page waits for, if there is one. */
