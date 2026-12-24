@@ -2,9 +2,9 @@ name: CI - Town
 
 on:
   push:
-    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/**', 'app/e2e/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
   pull_request:
-    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/adapters/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/**', 'app/e2e/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
 
 permissions:
   contents: read
@@ -45,6 +45,13 @@ jobs:
           for second in $(seq 30); do grep -q 'The town is running' town.log && break; sleep 1; done
           cd ../app
           TOWN_URL=http://127.0.0.1:8230/town npx vitest run test/town || { cat ../town/town.log; exit 1; }
+      - name: The app in Chrome, each journey with a town of its own
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: app
+        run: EXPO_PUBLIC_GEO=bundled npm run build:web && npm run e2e -- --town
+      - uses: actions/upload-artifact@v4
+        if: failure() && matrix.os == 'ubuntu-latest'
+        with: { name: pictures-of-failed-journeys, path: app/e2e/shots/town/failed-*, if-no-files-found: ignore }
 
   audits:
     runs-on: ubuntu-latest
