@@ -14,10 +14,12 @@ Everything here runs in practice mode: drivers, riders, neighbors and money are 
 | Four-digit number the driver must type | Only the rider's phone shows it, so a driver cannot start (and later be paid for) a ride without the rider there. Five wrong tries lock the start. |
 | "All good" pays the driver; silence pays after 24 hours | The driver is not left waiting on someone who forgot. It is 72 hours if the clock ended the trip, because nobody confirmed it. |
 | Free problem reports, with a dollar amount | A fee would stop the people who most need it. Choosing an amount gives both sides something concrete to agree on. |
-| 24 hours to agree, then five neighbors decide | Most problems need no vote. The panel is there when the two sides are stuck. |
+| 24 hours to agree, then five neighbors decide | Most problems need no vote. The panel is there when the two sides are stuck. Ten neighbors are drawn by lot 25 hours after the report. They have 12 hours to say yes, and the five who get a seat have 48 hours to decide. |
 | The middle answer wins | One very high or very low answer cannot decide the result alone. |
-| Two driver seats and two rider seats on every panel | Neither side can fill the panel with its own kind. |
-| A stated outcome when a panel fails | Money can never be stuck. A started trip pays the driver minus the highest refund the driver offered; a trip that never started is refunded. |
+| Five riders and five drivers are drawn; two seats are kept for each side | Neither side can fill the panel with its own kind. The draw also says which side gets the fifth seat. If too few of one side say yes, the other side gets the seats left over. |
+| The same panel rules as in the on-chain program | What people practise is what would happen. `core/rules/draw-vectors.json` checks both. In practice the phone itself draws the lot. |
+| A warning before booking when neighbors could not decide | At least 20 riders and 20 drivers must be on the lists. With fewer, the price page says that a fixed rule would settle a problem, and what the rule is. |
+| A stated outcome when a panel fails | Money can never be stuck. If two groups of neighbors cannot decide, or too few people are on the lists, a fixed rule settles it 7 days after the report. A started trip pays the driver minus the highest refund the driver offered; a trip that never started is refunded. |
 | Either side can give in at any time before the decision | People change their minds. The rider can drop the problem, or the driver can give the whole fare back, even while neighbors are deciding. |
 | Separate safety path | Neighbors are not trained for it and must never see it. The app offers 911 and says plainly that nobody at BlockAssist will answer. If someone reports during a ride, the ride stays on their screen and the other person is told nothing until it has ended. |
 | Reviewer desk and community page | People can see how decisions are made, what was decided, and the limits of the method. |
@@ -58,7 +60,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 
 ## Missing, and needed before real rides
 
-1. **A fair way to pick the reviewers on-chain.** A panel program (`jury`) exists as a draft, not merged, and runs on a local validator only. It draws the reviewers at random with a public beacon, but from lists that one operator writes, so an operator who fills the lists still decides. It needs a check of who may be a reviewer, a rule for how lists change, and an outside review of the draw. Until then neither program may hold real money. The app still simulates the panel on the device.
+1. **A fair way to pick the reviewers on-chain.** A panel program (`jury`) exists as a draft, not merged, and runs on a local validator only. It draws the reviewers at random with a public beacon, but from lists that one operator writes, so an operator who fills the lists still decides. It needs a check of who may be a reviewer, a rule for how lists change, and an outside review of the draw. Until then neither program may hold real money. The app follows the same rules, but it still simulates the panel on the device and does not call the program. Nothing checks yet whether a neighbor knows one of the two people.
 2. **The app connected to real accounts, drivers and the program.** Today each device simulates its own world.
 3. **Permission and protection.** A Nevada permit, insurance, driver and vehicle checks, and legal advice on holding other people's money.
 4. **A staffed safety line**, and a hold on the fare that the program itself enforces. In the app a safety report holds the fare. The program has no such hold yet.
@@ -67,4 +69,4 @@ The old code is still in `mobile/` until its own pull request retires it.
 
 ## Known limit of the panel
 
-In our simulation, a group that works together and makes up 10% of reviewers controls up to about 4% of panels. At 20% of reviewers it controls up to about 21%. The panel is harder to bend than one mediator, but it is not tamper-proof. The server also chooses the reviewers and can see their votes.
+In our simulation (`core/test/capture.test.ts`), a group that works together and makes up 10% of the people on the lists decides about 1 of 40 panels. At 20% it decides about 1 of 6, at a third about 4 of 10, at half about 3 of 4. The panel is harder to bend than one mediator, but it is not tamper-proof. The project team also writes the lists of people who can be drawn, and one other person approves them; the two together could fill them. The server can see the votes.

@@ -134,6 +134,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       <Screen key="price" back title={title} map={tripMap} footer={(
           <>
             {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
+            {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}
             <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
           </>
         )}

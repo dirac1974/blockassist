@@ -52,7 +52,9 @@ Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry
 
 **Auto-payment.** Receipt says "Paid automatically", never "You approved". 24 h after a person ended the ride, 72 h if the clock did.
 
-**If neighbors cannot decide** (too few available after one redraw): the driver is paid minus any refund the driver offered; a ride that never started is refunded. Say so in plain words.
+**If neighbors cannot decide** (two groups drawn and neither decided, or fewer than 20 riders or 20 drivers on the lists): 7 days after the report the driver is paid minus the highest refund the driver offered; a ride that never started is refunded. Say so in plain words, with the day. When the lists are too short, say it on the price page too, beside the button that books.
+
+**Times of a panel.** Drawn 25 hours after the report, also when somebody asks for it early. 12 hours to say yes, then 48 hours to decide. A second group is drawn 92 hours after the report. A neighbor who steps aside is not replaced. Never call the panel independent: the project team writes the lists, and one other person approves them.
 
 **When the other side says no.** If the other side sends words and no amount after your last amount, the page says "Marisol does not agree", shows their words first and makes "Ask the neighbors to decide" the main button. Before somebody sends words like that, the page tells them how it will be read.
 
