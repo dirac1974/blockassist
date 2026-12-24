@@ -59,6 +59,7 @@ export interface Entry {
   unsafeFrom: string | null;
   endedHere: EpochMs | null; // a trip under a safety report ends in the app only
   intent: Intent | null;
+  ended?: number; // when the last decision was made that is over, done or given up. A tab that still has it lets go of it
   /** Its booking has left this phone. From then on it is never forgotten, whatever the town says: it may still arrive. */
   sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
@@ -152,8 +153,16 @@ export function merged(newer: World, older: World): World {
   if (newer.stamp.life !== older.stamp.life || newer.signedIn !== older.signedIn || keyOf(newer) !== keyOf(older)) return newer;
   if (newer.town && older.town && newer.town.number !== older.town.number) return newer;
   const missing = older.entries.filter((e) => !newer.entries.some((n) => n.id === e.id));
-  if (missing.length === 0) return newer;
-  return { ...newer, town: newer.town ?? older.town, entries: [...newer.entries, ...missing] };
+  const known = newer.entries.map((entry) => withDecision(entry, older.entries.find((e) => e.id === entry.id)));
+  if (missing.length === 0 && known.every((e, i) => e === newer.entries[i])) return newer;
+  return { ...newer, town: newer.town ?? older.town, entries: [...known, ...missing] };
+}
+
+/** A tab that has read a ride just before the decision was saved knows the ride without it, and may still save more often. */
+function withDecision(entry: Entry, older: Entry | undefined): Entry {
+  if (!older?.intent || entry.intent || (entry.ended ?? -Infinity) >= older.intent.decidedAt) return entry;
+  const { intent, tells, sent } = older;
+  return { ...entry, intent, tells, ...(sent ? { sent } : {}) };
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });

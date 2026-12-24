@@ -247,7 +247,7 @@ export async function openTownEngine(input: EngineInput) {
       if (current.account !== bytes || current.heldCents !== heldCents) news = true;
       const said = announced.get(entry.id);
       Object.assign(current, { account: bytes, heldCents }, said ? { announced: said } : {});
-      if (current.intent && isDone(chain, current.intent.call, current.side)) current.intent = null;
+      if (current.intent && isDone(chain, current.intent.call, current.side)) endOf(current);
     }
     if (freeCents !== world.freeCents) news = true;
     world.freeCents = freeCents;
@@ -326,6 +326,12 @@ export async function openTownEngine(input: EngineInput) {
     }
   }
 
+  /** This decision is over. Other tabs that still know it are told by the time it was made. */
+  function endOf(entry: Entry): void {
+    if (entry.intent) entry.ended = Math.max(entry.ended ?? -Infinity, entry.intent.decidedAt);
+    entry.intent = null;
+  }
+
   /**
    * Lets go of a decision. A booking of which nothing has left this phone goes with it; one that was sent stays, and its
    * address is read again and again.
@@ -333,7 +339,7 @@ export async function openTownEngine(input: EngineInput) {
   const letGo = (id: string): void => change(() => {
     const entry = find(id);
     if (entry?.account === null && !entry.sent) world.entries = world.entries.filter((e) => e !== entry);
-    else if (entry) entry.intent = null;
+    else if (entry) endOf(entry);
   });
 
   /** After a while the person may want something else, for instance when the computer was asleep. Nothing is signed or sent for it any more. */
