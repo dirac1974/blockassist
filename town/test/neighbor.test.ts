@@ -8,6 +8,8 @@ import { openPhone, START, type Phone } from './phone';
 
 type Script = NonNullable<TownInput['script']>;
 const HOUR = 3600;
+/** So many that the person is drawn for twelve of them without waiting for new ones: about one draw in five. */
+const MANY = 120;
 let phone: Phone;
 afterEach(() => phone?.close());
 
@@ -284,29 +286,30 @@ describe('the person is the neighbor', () => {
     expect((await phone.town.findCase()).draws).toBeGreaterThan(0);
   });
 
-  it('two at once, and no more', async () => {
-    await open({ saysYes: (place) => place >= 5 });
-    for (let i = 0; i < 2; i++) expect(await jury(phone, (await invitation()).ride).claim()).toEqual({ sent: 'done' });
+  it('six at once, and no more', async () => {
+    await open({ saysYes: (place) => place >= 5 }, 7, { problems: MANY });
+    for (let i = 0; i < 6; i++) expect(await jury(phone, (await invitation()).ride).claim()).toEqual({ sent: 'done' });
     await expect(phone.town.findCase()).rejects.toMatchObject({ code: 'not_now' });
   });
 
-  it('four that are not settled, and no more, until the first of them are', async () => {
-    await open({ ...roomForMe, votes: () => null });
+  it('twelve that are not settled, and no more, until they are', async () => {
+    // Two riders and two drivers say yes, so with the person there are five at most and everybody gets a seat. One or two of them may have six already.
+    await open({ saysYes: (place) => [0, 1, 5, 6].includes(place), votes: () => null }, 7, { problems: MANY });
     const rides: string[] = [];
     for (const hours of [0, 67]) {
-      await phone.until(hours); // the first two panels have failed by then, but their rides wait for the seventh day
-      for (let i = 0; i < 2; i++) {
+      await phone.until(hours); // the first six panels have failed by then, but their rides wait for the seventh day
+      for (let i = 0; i < 6; i++) {
         const { ride } = await invitation();
         expect(await jury(phone, ride).claim()).toEqual({ sent: 'done' });
         rides.push(ride);
       }
     }
     await phone.until(134);
-    expect(await openClaims()).toHaveLength(4);
+    expect(await openClaims()).toHaveLength(12);
     await expect(phone.town.findCase()).rejects.toMatchObject({ code: 'not_now' });
     await phone.until(144);
-    expect(await Promise.all(rides.map(async (ride) => (await phone.ride(ride)).state))).toEqual(['settled', 'settled', 'panel', 'panel']);
-    expect(await openClaims()).toHaveLength(2);
+    expect(await Promise.all(rides.map(async (ride) => (await phone.ride(ride)).state))).toEqual(Array(12).fill('settled'));
+    expect(await openClaims()).toEqual([]);
     expect((await phone.town.findCase()).why).not.toBe('not_now');
   });
 
