@@ -1,9 +1,9 @@
-import { availableActions } from '@blockassist/core';
-import type { Ride } from '@blockassist/core';
+import { RULES, availableActions, panelTimes, reasonsNotListed, reasonsToMiss } from '@blockassist/core';
+import type { Panel, Ride } from '@blockassist/core';
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
 import { NEIGHBORS } from '../../src/adapters/sim/cast';
-import { book, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, pass, reach, rideTo, savedWorld, stateOf, until, useFakeTime } from './helpers';
+import { book, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, pass, reach, rideTo, savedWorld, skipToPanel, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -103,13 +103,13 @@ describe('a problem with a ride', () => {
     const ride = await rideTo(s, 'ended');
     await report(s, ride);
     await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
-    await until(() => s.network.ride(ride.id)!.problem!.panel!.phase === 'voting');
+    skipToPanel(s, ride.id, 'voting');
     await s.saved();
     const { seats } = savedWorld(storage).entries.find((e) => e.ride.id === ride.id)!.ride.problem!.panel!; // no screen knows who they are
     expect(seats).toHaveLength(5);
-    const roles = seats.map((x) => NEIGHBORS.find((n) => n.id === x.reviewerId)!.role);
-    expect(roles.filter((r) => r === 'rider').length).toBeGreaterThanOrEqual(2);
-    expect(roles.filter((r) => r === 'driver').length).toBeGreaterThanOrEqual(2);
+    const people = seats.map((x) => NEIGHBORS.find((n) => n.id === x.reviewerId)!);
+    for (const side of ['rider', 'driver'] as const) expect(people.filter((n) => n.roles.includes(side)).length).toBeGreaterThanOrEqual(2);
+    for (const n of people) expect([reasonsNotListed(n), reasonsToMiss(n)]).toEqual([[], []]);
     let open = 0;
     await until(() => {
       const now = s.network.ride(ride.id)!;
@@ -130,7 +130,7 @@ describe('a problem with a ride', () => {
       s.practice!.setNextTrip('late');
       const ride = await rideTo(s, 'ended');
       await report(s, ride);
-      await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
+      skipToPanel(s, ride.id, 'voting');
       await reach(s, ride.id, 'settled');
       results.push(s.network.ride(ride.id)!.settlement!.refundBps!);
       s.stop();
@@ -138,33 +138,76 @@ describe('a problem with a ride', () => {
     expect(results.filter((bps) => bps === 2500).length).toBeGreaterThan(results.length / 2);
   });
 
-  it('pays the driver, less what they offered, when there are too few neighbors', async () => {
-    const s = await onboarded({ script: { answers: 'counter', pool: NEIGHBORS.slice(0, 8) } });
+  it('tells before booking that neighbors could not decide, and lets a fixed rule settle it after 7 days', async () => {
+    const enough = await onboarded();
+    expect(enough.network.neighborsCanDecide()).toBe(true);
+    const s = await onboarded({ script: { answers: 'counter', pool: NEIGHBORS.slice(0, 40) } }); // 40 people, but not 20 of each on the lists
+    expect(s.network.neighborsCanDecide()).toBe(false);
     s.practice!.setNextTrip('short');
     const ride = await rideTo(s, 'ended');
     await report(s, ride, 600);
     await until(() => s.network.ride(ride.id)!.problem!.offers.length > 0);
-    const offered = s.network.ride(ride.id)!.problem!.offers[0]!.refundCents;
+    const { reportedAt, offers } = s.network.ride(ride.id)!.problem!;
     await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
-    await reach(s, ride.id, 'settled');
-    expect(s.network.ride(ride.id)!.settlement).toMatchObject({ how: 'fallback', refundCents: offered });
+    await pass(SECOND);
+    expect(s.network.ride(ride.id)).toMatchObject({ state: 'panel', problem: { panel: { round: 0, phase: 'failed', phaseEndsAt: panelTimes(reportedAt).settledBy } } });
+    skip(s, ride);
+    expect(s.network.ride(ride.id)!.settlement).toMatchObject({ how: 'fallback', refundCents: offers[0]!.refundCents, at: panelTimes(reportedAt).settledBy });
   });
 
-  it('asks other neighbors once more when nobody comes, then falls back', async () => {
+  it('draws ten others once more when nobody answers, then waits for the fixed rule', async () => {
     const storage = memoryStorage();
     const s = await onboarded({ storage, script: { answers: 'silent', neighborSaysYes: true, neighborVotes: () => null } });
     const ride = await rideTo(s, 'ended');
     await report(s, ride);
+    const { reportedAt } = s.network.ride(ride.id)!.problem!;
+    const times = panelTimes(reportedAt);
     await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
-    const invited = () => savedWorld(storage).entries.find((e) => e.ride.id === ride.id)!.invited;
-    skip(s, ride); // seated
-    skip(s, ride); // time is up with no answers
-    expect(s.network.ride(ride.id)!.problem!.panel).toMatchObject({ round: 1, phase: 'seating' });
-    await s.saved();
-    expect(new Set(invited()).size).toBe(20);
+    const panel = () => s.network.ride(ride.id)!.problem!.panel!;
+    const saved = async () => { await s.saved(); return savedWorld(storage).entries.find((e) => e.ride.id === ride.id)!; };
+    expect(panel()).toMatchObject({ round: 0, phase: 'waiting', phaseEndsAt: times.firstDraw });
+    expect((await saved()).invited).toEqual([]); // nobody is chosen before the draw
     skip(s, ride);
+    expect(panel()).toMatchObject({ round: 0, phase: 'seating' });
+    expect(new Set((await saved()).invited).size).toBe(10);
+    await until(() => panel().seats.length === 5, MINUTE);
     skip(s, ride);
-    expect(s.network.ride(ride.id)!.settlement).toMatchObject({ how: 'fallback', refundCents: 0, driverCents: ride.quote.totalCents });
+    expect(panel()).toMatchObject({ round: 0, phase: 'voting', phaseEndsAt: times.firstDecision });
+    skip(s, ride);
+    expect(panel()).toMatchObject({ round: 1, phase: 'waiting', phaseEndsAt: times.secondDraw });
+    skip(s, ride);
+    const second = await saved();
+    expect(new Set(second.invited).size).toBe(20);
+    skip(s, ride);
+    expect((await saved()).claims!.length).toBe(10); // five seats of each round: they count until the ride is settled
+    skip(s, ride);
+    expect(panel()).toMatchObject({ round: 1, phase: 'failed', phaseEndsAt: times.settledBy });
+    skip(s, ride);
+    expect(s.network.ride(ride.id)!.settlement).toMatchObject({ how: 'fallback', refundCents: 0, driverCents: ride.quote.totalCents, at: times.settledBy });
+  });
+
+  it('leaves out people who already help with enough open problems, until those are settled', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage, script: { answers: 'silent', neighborSaysYes: true, neighborVotes: () => null } });
+    let most = { atOnce: 0, unsettled: 0 };
+    for (let i = 0; i < 9; i++) {
+      const ride = await rideTo(s, 'ended');
+      await report(s, ride);
+      skipToPanel(s, ride.id, 'voting');
+      await s.saved();
+      const open = savedWorld(storage).entries.filter((e) => e.ride.state === 'panel');
+      const busiest = (counts: (round: number, now: Panel) => boolean) => {
+        const held = open.flatMap((e) => (e.claims ?? []).filter((c) => counts(c.round, e.ride.problem!.panel!)).map((c) => c.id));
+        return Math.max(...held.map((id) => held.filter((other) => other === id).length));
+      };
+      most = {
+        atOnce: Math.max(most.atOnce, busiest((round, now) => now.round === round && now.phase !== 'failed')),
+        unsettled: Math.max(most.unsettled, busiest(() => true)),
+      };
+    }
+    expect(most.atOnce).toBe(RULES.panel.maxOpenSeats);
+    expect(most.unsettled).toBeGreaterThan(RULES.panel.maxOpenSeats);
+    expect(most.unsettled).toBeLessThanOrEqual(RULES.panel.maxSeatsPer30Days);
   });
 
   it('goes to neighbors by itself after a day', async () => {
@@ -173,7 +216,7 @@ describe('a problem with a ride', () => {
     const { problem } = await report(s, ride);
     skip(s, ride);
     const now = s.network.ride(ride.id)!;
-    expect(now).toMatchObject({ state: 'panel', problem: { panel: { phase: 'seating' } } });
+    expect(now).toMatchObject({ state: 'panel', problem: { panel: { phase: 'waiting', phaseEndsAt: problem!.reportedAt + 25 * HOUR } } });
     expect(s.practice!.now()).toBe(problem!.reportedAt + 24 * HOUR);
   });
 
@@ -285,6 +328,7 @@ describe('a problem with a ride', () => {
     const ride = await rideTo(s, 'ended');
     await report(s, ride);
     if (state === 'panel') await s.network.act(ride.id, { type: 'ask_panel', by: 'rider' });
+    if (phase !== 'agreeing') skipToPanel(s, ride.id, phase);
     if (phase === 'voting') await until(() => asked === 2);
     const before = s.review.community();
     expect(s.network.ride(ride.id)!.state).toBe(state);

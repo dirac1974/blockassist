@@ -3,12 +3,14 @@ import { RULES, type Panel } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Icon, Text, radius, space, useTheme } from '@/ui';
 
-/** Five places. A green sign is a neighbor who agreed to help; a dashed one is still being asked. Never anything about answers. */
-export function Seats({ panel }: { panel: Panel }) {
+/** Five places. A green sign is a neighbor who agreed to help; a dashed one is still free. Never anything about answers. */
+export function Seats({ phase, count }: { phase: Panel['phase']; count: number }) {
   const { c } = useTheme();
   const t = useT('problem');
   const total = RULES.panel.seats;
-  const count = panel.seats.length;
+  const words = phase === 'waiting' ? t('panel.notYet')
+    : phase === 'seating' ? (count === 0 ? t('panel.asking') : t('panel.seats', { count, total }))
+    : count === total ? t('panel.allHere', { total }) : t('panel.here', { count });
   return (
     <View style={{ gap: space.md }}>
       <View aria-hidden style={{ flexDirection: 'row', gap: space.sm }}>
@@ -27,7 +29,7 @@ export function Seats({ panel }: { panel: Panel }) {
           );
         })}
       </View>
-      <Text variant="bodyBold">{panel.phase === 'seating' ? (count === 0 ? t('panel.asking') : t('panel.seats', { count, total })) : count === total ? t('panel.allHere', { total }) : t('panel.here', { count })}</Text>
+      <Text variant="bodyBold">{words}</Text>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { RULES, refundFor, signWordFor, step } from '@blockassist/core';
+import { RULES, clockMs, panelTimes, refundFor, signWordFor, step } from '@blockassist/core';
 import type { LngLat, Place, Ride, RideEvent, RouteInfo } from '@blockassist/core';
 import { RideError, type Places, type ReviewCase } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
@@ -7,18 +7,18 @@ import { PRACTICE_HOME } from '../geo/places.data';
 import { sketchRoutes } from '../geo/sketch';
 import { CAST_DRIVERS, chooseDriver } from './cast';
 import { STORIES, type Story } from './cases.data';
-import { invite } from './panels';
+import { drawNeighbors, releaseClaims } from './panels';
 import type { Sim } from './sim';
 import { caseEntry, type Roads } from './trips';
 import { roughTime } from './words';
-import { NO_NEEDS, type CaseFile, type Entry, type World } from './world';
+import { NO_NEEDS, myId, type CaseFile, type Entry, type World } from './world';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const METERS_PER_MILE = 1609.344;
 
 export const isWaiting = (e: Entry): boolean => e.file?.mine === 'invited';
-/** The same limit as in real panels: nobody holds more than this many cases at once. */
+/** The same limit as in real panels: nobody has more than this many cases at once. */
 export const MOST_OPEN = RULES.panel.maxOpenSeats;
 export const openCases = (world: World): Entry[] => world.entries.filter((e) => e.file && e.file.mine !== 'gone' && e.ride.state === 'panel');
 
@@ -63,10 +63,13 @@ function cutAfter(points: readonly LngLat[], share: number): LngLat[] {
   return [...kept, positionAlong(points, share)!.at];
 }
 
+/** From the report until the neighbors who said yes get their seats. */
+const UNTIL_SEATED = panelTimes(0).firstDraw + clockMs('panelSeating');
+
 /**
- * A finished practice ride between two invented people, taken through the real rules up to the moment neighbors are
- * asked. While seats are being filled, one of them is kept for the person holding the phone: answering takes it, and
- * stepping aside or not answering gives it to the next neighbor. Null if the rules find too few neighbors.
+ * A finished practice ride between two invented people, taken through the real rules up to the moment five neighbors
+ * have their seats. One of the five is the person holding the phone, as if they had been drawn and had said yes. The
+ * others answer once this person has, or before the time is up. Null if the rules find too few neighbors.
  */
 export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null {
   const now = sim.time();
@@ -77,7 +80,8 @@ export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null
   const answered = minutes(10, 60);
   const wait = 6 * MINUTE + (story.lateBy ?? 0) * MINUTE;
   const drive = trip.actual.seconds * SECOND;
-  const endedAt = now - told - answered - minutes(1, 6 * 60);
+  const reportedAt = now - UNTIL_SEATED;
+  const endedAt = reportedAt - told;
   const startedAt = endedAt - drive;
   const arrivedAt = startedAt - 2 * MINUTE;
   const acceptedAt = arrivedAt - wait;
@@ -85,15 +89,15 @@ export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null
   const entry = caseEntry(sim.world(), chance, { ...trip, driver, bookedAt: acceptedAt - 5 * SECOND });
   const fare = entry.ride.quote.totalCents;
   const problemEvents: [number, RideEvent][] = [
-    [endedAt + told, {
+    [reportedAt, {
       type: 'report', by: story.by, kind: story.kind, statement: story[story.by]?.en ?? null,
       askedCents: story.asks === null ? null : refundFor(fare, story.asks),
     }],
   ];
   const other = story.by === 'rider' ? 'driver' : 'rider';
-  if (story[other]) problemEvents.push([endedAt + told + answered / 2, { type: 'statement', by: other, text: story[other].en }]);
+  if (story[other]) problemEvents.push([reportedAt + answered, { type: 'statement', by: other, text: story[other].en }]);
   // `offers` is a share of the fare in stories; an offer is an amount of money, so round it like a person would.
-  if (story.offers !== null) problemEvents.push([endedAt + told + answered / 2, { type: 'offer', by: 'driver', refundCents: Math.round(refundFor(fare, story.offers) / 50) * 50 }]);
+  if (story.offers !== null) problemEvents.push([reportedAt + answered, { type: 'offer', by: 'driver', refundCents: Math.round(refundFor(fare, story.offers) / 50) * 50 }]);
 
   const events: [number, RideEvent][] = [
     [acceptedAt, { type: 'driver_accepts', by: 'driver', driver, signWord: signWordFor(entry.ride.id), promisedPickupAt: acceptedAt + 6 * MINUTE }],
@@ -101,12 +105,18 @@ export function openCase(sim: Sim, story: Story, trip: StoryRoute): Entry | null
     [startedAt, { type: 'pin_tried', by: 'driver', matches: true }],
     [endedAt, { type: 'end', by: 'driver', metersFromDropoff: story.shortBy ?? 15 }],
     ...problemEvents,
-    [now, { type: 'ask_panel', by: story.by }],
+    [now - clockMs('panelSeating'), { type: 'tick' }], // the draw
   ];
   entry.ride = events.reduce((ride, [at, event]) => follow(ride, event, Math.round(at)), entry.ride);
   entry.file = { story: story.id, sketch: trip.sketch, plannedSketch: trip.plannedSketch, actual: trip.actual, mine: 'invited' };
-  if (!invite(sim, entry, 0) || entry.accepted.length < RULES.panel.quorum) return null;
-  entry.tasks = [{ at: entry.ride.problem!.panel!.phaseEndsAt - 10 * MINUTE, do: 'seat' }];
+  if (!drawNeighbors(sim, entry)) return null;
+  const neighbors = entry.accepted.slice(0, RULES.panel.seats - 1).map((reviewerId) => ({ reviewerId, simulated: true }));
+  if (neighbors.length < RULES.panel.quorum) return null;
+  const seats = [{ reviewerId: myId(sim.world()), simulated: false }, ...neighbors];
+  entry.ride = follow(follow(entry.ride, { type: 'panel_seated', seats }, now - MINUTE), { type: 'tick' }, now);
+  releaseClaims(entry);
+  const { phaseEndsAt } = entry.ride.problem!.panel!;
+  entry.tasks = neighbors.map(({ reviewerId }) => ({ at: phaseEndsAt - minutes(1, 6 * 60), do: 'vote', neighbor: reviewerId }));
   return entry;
 }
 

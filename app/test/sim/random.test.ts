@@ -2,6 +2,7 @@ import { RULES } from '@blockassist/core';
 import type { ProblemKind, Ride, VoteChoice } from '@blockassist/core';
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
+import { NEIGHBORS } from '../../src/adapters/sim/cast';
 import { RideError } from '../../src/ports';
 import { HOUR, MINUTE, PLACE, SECOND, START, memoryStorage, onboarded, open, pass, seeded, useFakeTime } from './helpers';
 
@@ -94,7 +95,9 @@ describe('two weeks of random use', () => {
     it(`keeps every promise (seed ${seed})`, async () => {
       const storage = memoryStorage();
       const random = seeded(seed * 1000);
-      let s = await onboarded({ storage, seed });
+      // In the last one too few people are on the lists, so that a fixed rule has to settle some rides.
+      const script = seed === SEEDS ? { pool: NEIGHBORS.slice(0, 40) } : undefined;
+      let s = await onboarded({ storage, seed, script });
       const last = { now: 0, seen: new Map<string, string>() };
       let taps = 0;
       for (; s.practice!.now() < START + 14 * DAY; taps++) {
@@ -105,7 +108,7 @@ describe('two weeks of random use', () => {
         if (random() < 0.03) {
           await s.saved();
           s.stop();
-          s = await open({ storage, seed: seed * 77 + taps });
+          s = await open({ storage, seed: seed * 77 + taps, script });
           check(s, last);
         }
       }

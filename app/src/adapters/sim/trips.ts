@@ -81,7 +81,7 @@ export function bookedEntry(world: World, chance: Chance, now: number, from: Sav
   const { pickup, dropoff, route, quote, driver, approach, pickupMinutes } = from;
   return {
     ...blank, side: 'rider', driver, approach, pickupMinutes, tasks: [], invited: [], accepted: [],
-    number: pinFromRandom(chance.digits()),
+    number: pinFromRandom(chance.bytes()),
     ride: newRide({ id: nextId(world, chance), pickup, dropoff, route, quote, needs, rider }, now),
   };
 }
@@ -95,7 +95,7 @@ export function offeredEntry(world: World, chance: Chance, now: number, request:
   const quote = quoteFare({ id: `price-${id}`, meters: route.meters, seconds: route.seconds });
   return {
     ...blank, side: 'driver', driver: null, approach, pickupMinutes: minutesUntilPickup(approach), tasks: [], invited: [], accepted: [],
-    number: pinFromRandom(chance.digits()),
+    number: pinFromRandom(chance.bytes()),
     ride: newRide({ id, pickup, dropoff, route, quote, needs, rider }, now),
   };
 }

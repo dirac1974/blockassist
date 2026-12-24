@@ -14,6 +14,8 @@ export function readWorld(text: string | null): World | null {
     if (!isWorld(world)) return null;
     if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
     world.quotes = world.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
+    // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
+    world.entries = world.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
     return world;
   } catch {
     return null;
@@ -56,7 +58,7 @@ const PROBLEMS: Record<ProblemKind, true> = {
 const ENDINGS: Record<Settlement['how'], true> = { all_good: true, auto: true, agreed: true, conceded: true, panel: true, fallback: true, cancelled: true };
 const TASKS: Record<Task['do'], true> = {
   accept: true, arrive: true, type_number: true, leave: true, end: true, read_number: true, give_up: true, all_good: true, complain: true,
-  answer: true, answer_note: true, seat: true, vote: true,
+  answer: true, answer_note: true, no_draw: true, seat: true, vote: true,
 };
 
 const isSpot: Check = (x) => Array.isArray(x) && x.length === 2 && x.every(isNumber);
@@ -69,7 +71,7 @@ const isDriver = has({ ...person, car: has({ colorName: isText, colorHex: isText
 
 const isVote: Check = (x) => x === 'cannot_tell' || isTime(x);
 const isPanel = has({
-  round: isTime, phase: isOneOf({ seating: true, voting: true, closed: true }), phaseEndsAt: isTime,
+  round: isTime, phase: isOneOf({ waiting: true, seating: true, voting: true, failed: true, closed: true }), phaseEndsAt: isTime,
   seats: (x) => isList(x, has({ reviewerId: isText, vote: orNull(isVote), reason: orNull(isText) })),
 });
 const isProblem = has({
@@ -118,6 +120,7 @@ const entryFields = has({
   side: (x) => isRole(x) || x === 'reviewer', ride: isRide, number: isText, driver: orNull(isDriver), approach: isRoute, pickupMinutes: isTime,
   leg: orNull(has({ startAt: isTime, driveMs: isTime, holdShare: isNumber, holdMs: isTime, stopShare: isNumber })),
   tasks: (x) => isList(x, has({ at: isTime, do: isOneOf(TASKS) })), invited: (x) => isList(x, isText), accepted: (x) => isList(x, isText), answers: isTime,
+  claims: orMissing((x) => isList(x, has({ id: isText, round: isTime, seated: isYesNo }))),
   file: orNull(has({ story: isText, sketch: isSketch, plannedSketch: orMissing(isSketch), actual: has({ meters: isTime, seconds: isTime }), mine: isText })),
 });
 const isEntry: Check = (x) => entryFields(x) && isObject(x) && (x.side === 'reviewer') === (x.file !== null);
@@ -138,7 +141,6 @@ const worldFields = has({
   entries: (x) => isList(x, isEntry),
   desk: has({ at: isSpot, offer: orNull(isEntry), offerEndsAt: orNull(isTime), offerAt: orNull(isTime) }),
   cases: has({ nextAt: orNull(isTime), told: (x) => isList(x, isText), creditCents: isTime }),
-  seatLog: (x) => isObject(x) && Object.values(x).every((times) => isList(times, isTime)),
   resolved: (x) => isList(x, has({ how: isText, hours: isNumber, bps: isNumber })),
 });
 

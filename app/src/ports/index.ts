@@ -11,11 +11,13 @@ export interface Capabilities {
 }
 
 export type RideAction = Exclude<RideEvent,
-  { type: 'tick' } | { type: 'panel_seated' } | { type: 'pin_tried' } | { type: 'driver_accepts' } | { type: 'vote' } | { type: 'recuse' } | { type: 'end' }>
+  { type: 'tick' } | { type: 'no_draw' } | { type: 'panel_seated' } | { type: 'pin_tried' } | { type: 'driver_accepts' } | { type: 'vote' } | { type: 'recuse' } | { type: 'end' }>
   | { type: 'end'; by: Role };
 
 export interface RideNetwork {
   capabilities(): Capabilities;
+  /** False while too few people are on the lists for a panel. Then a fixed rule settles what two people cannot. */
+  neighborsCanDecide(): boolean;
   quote(pickup: Place, dropoff: Place, needs: Needs): Promise<{ quote: FareQuote; route: RouteInfo; pickupMinutes: number }>;
   /** The same price for other needs: how soon a driver who can take them gets there. */
   pickupFor(quoteId: string, needs: Needs): Promise<{ pickupMinutes: number }>;

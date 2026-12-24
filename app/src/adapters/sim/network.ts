@@ -4,6 +4,7 @@ import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
 import { distanceMeters } from '../geo/geometry';
 import { CAST_DRIVERS, canTake, chooseDriver, myPracticeCar } from './cast';
 import type { Engine } from './engine';
+import { neighborsCanDecide } from './panels';
 import { heard } from './people';
 import { metersLeft, positionOf } from './travel';
 import { bookedEntry, minutesUntilPickup, type Roads } from './trips';
@@ -82,6 +83,7 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
 
   return {
     capabilities: () => ({ practice: true, safetyTeam: false, onChain: false }),
+    neighborsCanDecide: () => neighborsCanDecide(sim),
 
     async quote(pickup, dropoff, needs) {
       if (!roads.serves(pickup.at) || !roads.serves(dropoff.at)) throw new RideError('outside_area');

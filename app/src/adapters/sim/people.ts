@@ -1,6 +1,6 @@
 import { RULES, pinMatches, refundFor, signWordFor, suggestRefund } from '@blockassist/core';
 import type { Cents, Ride, Role } from '@blockassist/core';
-import { invite, neighborVote, seat, supportedShare } from './panels';
+import { drawNeighbors, neighborVote, neighborsCanDecide, releaseClaims, supportedShare } from './panels';
 import type { Sim } from './sim';
 import { legEnd, metersLeft, pickupLeg, tripLeg } from './travel';
 import { answerWords, complaintWords } from './words';
@@ -44,6 +44,7 @@ export function plan(sim: Sim, entry: Entry): void {
       return;
     default:
       entry.leg = null;
+      if (entry.file?.mine === 'invited') entry.file.mine = 'gone'; // it was decided without this person
   }
 }
 
@@ -55,14 +56,25 @@ function planRiderAfterwards(sim: Sim, entry: Entry): void {
 
 function planPanel(sim: Sim, entry: Entry): void {
   const panel = entry.ride.problem!.panel!;
-  if (panel.phase === 'voting') {
-    for (const s of panel.seats) if (s.simulated) sim.later(entry, 'vote', 12, 60, s.reviewerId);
-    return;
+  releaseClaims(entry);
+  if (entry.file) entry.file.mine = 'gone'; // after the group this person was in, others are asked
+  switch (panel.phase) {
+    case 'waiting':
+      if (!neighborsCanDecide(sim)) sim.later(entry, 'no_draw', 0, 0);
+      return;
+    case 'seating':
+      if (drawNeighbors(sim, entry)) sim.later(entry, 'seat', 12, 25);
+      else sim.later(entry, 'no_draw', 0, 0);
+      return;
+    case 'voting':
+      askForVotes(sim, entry);
   }
-  if (entry.file && panel.round === 0) return; // openCase has already asked the neighbors
-  if (entry.file) entry.file.mine = 'gone'; // a second round is for other neighbors
-  const enough = invite(sim, entry, panel.round);
-  sim.later(entry, 'seat', enough ? 12 : 4, enough ? 25 : 6);
+}
+
+/** Everybody simulated who has a seat and has not answered yet does so within a minute. */
+export function askForVotes(sim: Sim, entry: Entry): void {
+  entry.tasks = entry.tasks.filter((t) => t.do !== 'vote');
+  for (const s of entry.ride.problem!.panel!.seats) if (s.simulated && s.vote === null) sim.later(entry, 'vote', 12, 60, s.reviewerId);
 }
 
 export function carryOut(sim: Sim, entry: Entry, task: Task): void {
@@ -81,10 +93,8 @@ export function carryOut(sim: Sim, entry: Entry, task: Task): void {
     case 'answer': return answer(sim, entry, by);
     case 'answer_note':
       return say(sim, entry, by);
-    case 'seat': {
-      if (entry.file) entry.file.mine = 'gone'; // nobody answered here in time, so the seat goes to somebody else
-      return seat(sim, entry, false);
-    }
+    case 'no_draw': return sim.perform(entry, { type: 'no_draw' });
+    case 'seat': return sim.perform(entry, { type: 'panel_seated', seats: entry.accepted.slice(0, RULES.panel.seats).map((reviewerId) => ({ reviewerId, simulated: true })) });
     case 'vote': {
       const seats = ride.problem!.panel!.seats;
       const choice = neighborVote(sim, entry, seats.findIndex((s) => s.reviewerId === task.neighbor));

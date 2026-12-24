@@ -5,7 +5,7 @@ import { PRACTICE_HOME } from '../geo/places.data';
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
 export interface Task {
   at: EpochMs;
-  do: 'accept' | 'arrive' | 'type_number' | 'leave' | 'end' | 'read_number' | 'give_up' | 'all_good' | 'complain' | 'answer' | 'answer_note' | 'seat' | 'vote';
+  do: 'accept' | 'arrive' | 'type_number' | 'leave' | 'end' | 'read_number' | 'give_up' | 'all_good' | 'complain' | 'answer' | 'answer_note' | 'no_draw' | 'seat' | 'vote';
   neighbor?: string;
 }
 
@@ -27,6 +27,9 @@ export interface CaseFile {
   mine: 'invited' | 'voted' | 'gone';
 }
 
+/** A neighbor's yes to one problem. */
+export interface Claim { id: string; round: number; seated: boolean }
+
 export interface Entry {
   side: Role | 'reviewer'; // which side the person holding the phone is on
   ride: Ride;
@@ -38,7 +41,8 @@ export interface Entry {
   leg: Leg | null;
   tasks: Task[];
   invited: string[]; // every neighbor asked so far
-  accepted: string[]; // those who said yes in this round, in draw order
+  accepted: string[]; // those who get the seats of this round, by seat
+  claims?: Claim[]; // every yes that still counts for its neighbor. Missing in rides saved before it was kept
   answers: number; // how often the simulated other side has answered
   numberRead: boolean;
   seen?: true; // the driver has left the last page of this ride
@@ -88,7 +92,6 @@ export interface World {
   entries: Entry[]; // oldest first
   desk: { online: boolean; at: LngLat; offer: Entry | null; offerEndsAt: EpochMs | null; offerAt: EpochMs | null; missed: number };
   cases: { nextAt: EpochMs | null; told: string[]; creditCents: Cents };
-  seatLog: Record<string, EpochMs[]>; // when each neighbor last took a seat
   resolved: Resolved[];
 }
 
@@ -109,7 +112,6 @@ export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   entries: [],
   desk: { online: false, at: PRACTICE_HOME.at, offer: null, offerEndsAt: null, offerAt: null, missed: 0 },
   cases: { nextAt: null, told: [], creditCents: 0 },
-  seatLog: {},
   resolved: [],
 });
 

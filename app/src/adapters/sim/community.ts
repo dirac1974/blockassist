@@ -6,11 +6,12 @@ const HOUR = 3_600_000;
 
 /**
  * Invented results from before the first practice ride, so the page is not empty. `community().simulated` is always
- * true and the page says so. Hours until solved, and the share of the fare that went back.
+ * true and the page says so. Hours until solved, and the share of the fare that went back. A first panel decides 37 to
+ * 85 hours after the report, a second one 104 to 152.
  */
 export const SEED_HISTORY: readonly Resolved[] = [
   ...[0.4, 0.7, 1.1, 1.5, 2, 2.2, 3, 3.4, 4.1, 5, 5.5, 6.3, 7, 8.2, 9, 11, 12.5, 14, 16, 19, 21, 22.5].map((hours, i) => solved('agreed', hours, [1000, 2500, 2500, 5000, 3000][i % 5]!)),
-  ...[18, 21, 24, 26, 27, 29, 30, 33, 35, 38, 41, 44, 47, 52].map((hours, i) => solved('panel', hours, [2500, 0, 2500, 5000, 0, 2500, 10000, 5000, 0, 2500, 7500, 2500, 0, 5000][i]!)),
+  ...[39, 41, 42, 44, 46, 48, 51, 53, 57, 62, 68, 74, 112, 121].map((hours, i) => solved('panel', hours, [2500, 0, 2500, 5000, 0, 2500, 10000, 5000, 0, 2500, 7500, 2500, 0, 5000][i]!)),
 ];
 
 function solved(how: Resolved['how'], hours: number, bps: number): Resolved {

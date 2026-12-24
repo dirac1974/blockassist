@@ -15,7 +15,7 @@ export function whoGaveIn(ride: Ride, role: Role, t: T): string {
 }
 
 /** What happened with a problem about money, and what comes next, seen by one of the two people on the ride. */
-export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: number) => string; inside: (ms: number) => string }): TimelineStep[] {
+export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: number) => string; inside: (ms: number) => string; then: string }): TimelineStep[] {
   const problem = ride.problem!;
   const { panel, offers, askedCents, reportedBy, reportedAt } = problem;
   const name = nameOf(ride, otherSide(role));
@@ -42,19 +42,27 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
   if (no) done(t('story.no', { name }), problem.statementAt[otherSide(role)]!);
   if (ride.state === 'agreeing') {
     until(no ? t('story.yourChoice') : turnOf(problem) === role ? t('story.yourTurn') : t('story.theirTurn', { name }), ride.stateDeadlineAt);
-    next(t('story.thenNeighbors'));
+    next(t('story.thenNeighbors', { then: say.then }));
     return steps;
   }
 
   const silent = mine && problem.statement[otherSide(role)] === null && offers.every((o) => o.by === role);
   if (panel && silent) steps.push({ title: t('story.silent', { name }), state: 'done' });
+  if (panel && panel.round > 0) steps.push({ title: t('story.firstFailed'), state: 'done' });
+  if (panel?.phase === 'failed') steps.push({ title: panel.round > 0 ? t('story.secondFailed') : t('story.noLists'), state: 'done' });
   const seatedAt = panel?.seats[0]?.acceptedAt ?? null;
   if (seatedAt !== null) done(t('story.seated', { count: panel!.seats.length }), seatedAt);
   if (ride.state === 'panel') {
-    if (panel!.phase === 'seating') {
-      until(t('story.finding'), panel!.phaseEndsAt);
-      next(t('story.thenDecide'));
-    } else until(t('story.deciding'), panel!.phaseEndsAt);
+    const { phase, phaseEndsAt } = panel!;
+    const at = (title: string) => steps.push({ title, when: say.onItsOwn(phaseEndsAt), state: 'now' });
+    if (phase === 'failed') {
+      at(t('story.rule'));
+      return steps;
+    }
+    if (phase === 'waiting') at(t('story.draw'));
+    if (phase === 'seating') until(t('story.finding'), phaseEndsAt);
+    if (phase === 'voting') until(t('story.deciding'), phaseEndsAt);
+    else next(t('story.thenDecide'));
     next(t('story.thenSee'));
     return steps;
   }
@@ -68,4 +76,11 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
     if (how === 'fallback') done(t('story.fallback', { amount }), at);
   }
   return steps;
+}
+
+/** The fixed rule for this ride, in one sentence, with the amount if there is one. */
+export function ruleOf({ startedAt, problem }: Ride, t: T): string {
+  if (startedAt === null) return t('result.ruleNotStarted');
+  const offered = problem!.offers.filter((o) => o.by === 'driver').map((o) => o.refundCents);
+  return offered.length > 0 ? t('result.ruleOffered', { amount: formatUsd(Math.max(...offered)) }) : t('result.ruleNothing');
 }

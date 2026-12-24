@@ -33,6 +33,7 @@ const calls = (id: string): Record<keyof typeof hooks, () => unknown> => ({
   useMyCar: () => hooks.useMyCar(),
   useWayToPickup: () => hooks.useWayToPickup(id),
   useEarnings: () => hooks.useEarnings(),
+  useNeighborsCanDecide: () => hooks.useNeighborsCanDecide(),
   useReviewCases: () => hooks.useReviewCases(),
   useReviewCredits: () => hooks.useReviewCredits(),
   useCommunity: () => hooks.useCommunity(),

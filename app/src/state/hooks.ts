@@ -27,6 +27,9 @@ export const useDriverPosition = (id: string): ReturnType<RideNetwork['driverPos
 /** The four digits for the rider to read out, only while the driver is at the pickup. */
 export const useRiderPin = (id: string): string | null => useRead((s) => s.network.riderPin(id), id);
 
+/** False: a problem on a ride booked now would go to a fixed rule, not to neighbors. */
+export const useNeighborsCanDecide = (): boolean => useRead((s) => s.network.neighborsCanDecide(), '');
+
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
 /** True while this phone fails to keep the latest changes. */
 export const useNotSaved = (): boolean => useRead((s) => s.account.notSaved(), '');

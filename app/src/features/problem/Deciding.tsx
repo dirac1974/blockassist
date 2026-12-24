@@ -1,32 +1,38 @@
 import type { Ride, Role } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { Screen, Text } from '@/ui';
+import { Notice, Screen, Text } from '@/ui';
 import { BothSides } from './BothSides';
 import { DangerRow } from './DangerRow';
 import { GiveIn } from './GiveIn';
+import { panelTitle } from './news';
 import { Seats } from './Seats';
 import { SkipWait } from './SkipWait';
 import { Story } from './Story';
+import { ruleOf } from './storyOf';
 import { useRideBackground } from './useRideBackground';
 import { useWhen } from './when';
 
-/** While the neighbors are asked and while they decide. There is nothing to do here, and the page says so. */
+/** Until the neighbors are drawn, while they are asked and while they decide. There is nothing to do here, and the page says so. */
 export function Deciding({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
-  const when = useWhen();
-  const panel = ride.problem!.panel!;
-  const seating = panel.phase === 'seating';
-  const until = when(panel.phaseEndsAt);
+  const { round, phase, phaseEndsAt, seats } = ride.problem!.panel!;
+  const when = useWhen()(phaseEndsAt);
+  const again = round > 0;
+  const words = {
+    waiting: { lead: again ? t('panel.waitAgain', { when }) : t('panel.waitLead', { when }), note: t('panel.waitNote') },
+    seating: { lead: again ? t('panel.again') : t('panel.findingLead'), note: t('panel.findingUntil', { when }) },
+    failed: { lead: again ? t('panel.failedTwice', { when }) : t('panel.failedLists', { when }), note: null },
+  }[phase as string] ?? { lead: t('panel.decidingLead', { when }), note: t('panel.sealed') };
   return (
     <Screen
-      key={`${panel.round}-${panel.phase}`} // each phase starts at the top of the page
+      key={`${round}-${phase}`} // each phase starts at the top of the page
       back
-      title={seating ? t('panel.finding') : t('panel.deciding')}
-      lead={seating ? (panel.round > 0 ? t('panel.again') : t('panel.findingLead')) : t('panel.decidingLead', { when: until })}
+      title={panelTitle(ride.problem!.panel!, t)}
+      lead={words.lead}
       map={useRideBackground(ride, role)}
     >
-      <Seats panel={panel} />
-      <Text>{seating ? t('panel.findingUntil', { when: until }) : t('panel.sealed')}</Text>
+      {phase === 'failed' ? <Notice title={ruleOf(ride, t)} /> : <Seats phase={phase} count={seats.length} />}
+      {words.note ? <Text>{words.note}</Text> : null}
       <SkipWait rideId={ride.id} />
       <Story ride={ride} role={role} />
       <BothSides ride={ride} role={role} />
