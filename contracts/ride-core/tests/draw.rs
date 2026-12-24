@@ -90,6 +90,23 @@ fn draws() {
     }
 }
 
+/// Real hashes never give such a number, so this one does, on the first try only.
+#[test]
+fn a_draw_skips_unfair_numbers() {
+    fn made_up(parts: &[&[u8]]) -> [u8; 32] {
+        match parts {
+            [_, _, _, [0, 0, 0, 0]] => [255; 32],
+            [_, _, _, k] => [k[0]; 32],
+            _ => [0; 32],
+        }
+    }
+    let draw = Draw::new(made_up, &[1; 32], &[2; 32], 0, 0);
+    let expected = [1u8, 2, 3, 4, 5].map(|k| Some((u64::from_le_bytes([k; 8]) % 20) as u32));
+    let fair = |k: u8| accept(u64::from_le_bytes([k; 8]), 20);
+    assert!(!fair(255) && (1..=5).all(fair));
+    assert_eq!(draw.riders(20, |_| false), expected);
+}
+
 #[test]
 fn an_empty_list_draws_nobody() {
     let draw = Draw::new(sha256, &[1; 32], &[2; 32], 0, 0);

@@ -235,7 +235,8 @@ mod tests {
         append(&mut draft, &mut data, List::Riders, &keys(&[6])).unwrap();
         append(&mut draft, &mut data, List::Drivers, &keys(&[2, 9])).unwrap();
         assert!(append(&mut draft.clone(), &mut data, List::Drivers, &keys(&[9])).is_err());
-        assert!(append(&mut draft.clone(), &mut data, List::Riders, &keys(&[7])).is_err(), "riders are complete");
+        // Above every key so far, so that only its list is wrong.
+        assert!(append(&mut draft.clone(), &mut data, List::Riders, &keys(&[10])).is_err(), "riders are complete");
         assert_eq!((draft.riders, draft.drivers), (3, 2));
         let stored: Vec<_> = (0..5).map(|i| key_at(&data, i)).collect();
         assert_eq!(stored, keys(&[1, 5, 6, 2, 9]));
@@ -265,6 +266,7 @@ mod tests {
         assert!(!old.serves(long_after, None, 2));
         assert!(!old.serves(long_after, Some(&newer), 2));
         assert!(!old.serves(long_after, Some(&draft), 2), "not the next one");
+        assert!(!old.serves(long_after, Some(&pool(2, long_after)), 3), "skips the one that applies");
         assert!(newer.serves(long_after, None, 2));
         assert!(newer.serves(long_after, Some(&draft), 2));
         assert!(!draft.serves(long_after, None, 2));

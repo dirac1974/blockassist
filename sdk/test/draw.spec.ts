@@ -46,6 +46,13 @@ describe('random draw', () => {
     }
   });
 
+  // Real hashes never give such a number, so this one does, on the first try only.
+  it('a draw skips unfair numbers', () => {
+    const madeUp = (bytes: Uint8Array) => new Uint8Array(32).fill(bytes.at(-4) || 255);
+    const drawn = sdk.drawFromList(madeUp, new Uint8Array(32), 'riders', 20, () => false);
+    expect(drawn).toEqual([1n, 2n, 3n, 4n, 5n].map((k) => Number((k * 0x0101010101010101n) % 20n)));
+  });
+
   it('gives the seats in the order drawn', () => {
     expect(vectors.seats.length).toBeGreaterThan(0);
     for (const c of vectors.seats) {
