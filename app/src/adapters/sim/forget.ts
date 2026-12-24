@@ -1,7 +1,7 @@
 import { step } from '@blockassist/core';
 import type { LngLat, Person, Place, Problem, Ride, RouteInfo } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../geo/areas';
-import { NO_NEEDS, isRiding, type Entry, type Part } from './world';
+import { NO_NEEDS, isRiding, type Entry, type Part, type SetBack } from './world';
 
 // What a driver's phone forgets of a ride once it is over, however it ended. The pickup is mostly somebody's home. So
 // the rider's name and face, both places, the way, and what the rider needed are erased where they are saved, not only
@@ -51,6 +51,21 @@ export function forgetRider(entry: Entry, stands: Ride = entry.ride): void {
 
 export const isForgotten = ({ side, ride }: Entry): boolean => side === 'driver' && !isRiding(ride);
 
+/**
+ * How much time has passed since `from`, by the clock on the wall. While that clock is behind `from`, it was set back, and
+ * time counts from the earliest it has shown since. Once it is past `from` again, `from` counts, so a clock that was wrong
+ * for a moment adds nothing. Only for erasing: what the rides themselves go by is never changed here.
+ */
+export function passedSince(from: number, at: { setBack?: SetBack }, wall: number): number {
+  if (wall >= from) {
+    delete at.setBack;
+    return wall - from;
+  }
+  const to = at.setBack?.from === from ? Math.min(at.setBack.to, wall) : wall;
+  at.setBack = { from, to };
+  return wall - to;
+}
+
 /** For what was saved by earlier versions. */
 export function forgetRiders({ entries, desk }: Part): void {
   for (const entry of entries) if (isForgotten(entry)) forgetRider(entry);
@@ -66,15 +81,15 @@ export function forgetRiders({ entries, desk }: Part): void {
 export function forgetAway(part: Part, realNow: number, left: boolean): boolean {
   const { clock, entries, desk } = part;
   const before = JSON.stringify([entries.filter((e) => e.side === 'driver'), desk]);
-  if (realNow < clock.realAt) clock.realAt = realNow; // the phone's clock was set back: from here it counts again
-  const now = clock.at + (realNow - clock.realAt) * clock.speed;
+  const now = clock.at + passedSince(clock.realAt, part, realNow) * clock.speed;
   let going = false;
   for (const entry of entries) {
     if (entry.side !== 'driver') continue;
     const played = step(entry.ride, { type: 'tick' }, now);
     const stands = played.ok ? played.ride : entry.ride;
     if (isRiding(stands)) going = true;
-    else forgetRider(entry, stands);
+    // What the played rider still has to do is done when this person is back, as if in time. Neighbors then need the exact figures.
+    else forgetRider(entry, entry.tasks.length > 0 ? entry.ride : stands);
   }
   if (!going && entries.some((e) => e.side === 'driver')) desk.at = parked(desk.at);
   if (left || (desk.offerEndsAt !== null && now >= desk.offerEndsAt)) dropOffer(desk);

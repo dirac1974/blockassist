@@ -87,6 +87,9 @@ export function isNewer(a: Stamp, b: Stamp): boolean {
 }
 
 /** Everything that belongs to one person, their own practice clock included. */
+/** The clock on the wall was behind `from`. `to` is the earliest it has shown since. See forget.ts. */
+export interface SetBack { from: number; to: number }
+
 export interface Part {
   clock: { at: number; realAt: number; speed: 1 | 10 | 60 };
   serial: number;
@@ -98,6 +101,7 @@ export interface Part {
   cases: { nextAt: EpochMs | null; told: string[]; creditCents: Cents };
   resolved: Resolved[];
   money: MoneyLine[]; // oldest first, never shortened: the balance is their sum
+  setBack?: SetBack;
 }
 
 /** Somebody who has signed in on this phone. The full number or address is never kept. */

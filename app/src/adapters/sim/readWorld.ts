@@ -76,6 +76,7 @@ function isUsable(part: Part): boolean {
   part.quotes = part.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
   // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
   part.entries = part.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
+  if (!isSetBack(part.setBack)) delete part.setBack; // without it, the wait begins again
   forgetRiders(part);
   return true;
 }
@@ -219,6 +220,8 @@ const isPart = has({
   resolved: (x) => isList(x, has({ how: isText, hours: isNumber, bps: isNumber })),
   money: isMoney,
 });
+
+const isSetBack = has({ from: isTime, to: isTime });
 
 const isFrame = has({
   version: (x) => x === 1,

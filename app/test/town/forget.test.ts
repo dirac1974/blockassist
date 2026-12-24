@@ -319,6 +319,22 @@ describe('without a town to ask, or signed out', () => {
     await nothingLeft(s, id, told);
   });
 
+  it('a clock that is wrong for a moment does not cost the pickup of a ride that is under way', async () => {
+    const { s, id, told } = await driving('on_the_way');
+    town.lose = () => 'question';
+    await until(() => s.town.trouble() === 'gone');
+    for (const back of [-48 * HOUR, 5 * MINUTE, -24 * HOUR, 10 * MINUTE]) {
+      ahead = back;
+      await s.account.update({ firstName: 'Ana' });
+    }
+    await s.saved();
+    expect(s.network.ride(id)!.rider.firstName).toBe('Rosa');
+    expect(tellsOf(told, driven())).toHaveLength(secretsOf(told).length);
+    ahead = 17 * HOUR;
+    await until(() => driven()[0]!.forgotten);
+    await nothingLeft(s, id, told);
+  });
+
   it('a request goes in time too, with no town and a clock that was set back', async () => {
     const { s, id, told } = await offered();
     town.lose = () => 'question';

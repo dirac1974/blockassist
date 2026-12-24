@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { step, type Ride, type RideEvent } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../../src/adapters/geo/areas';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import { forgetRider, withoutRiders } from '../../src/adapters/sim/forget';
+import { forgetRider, passedSince, withoutRiders } from '../../src/adapters/sim/forget';
 import { backupKey } from '../../src/adapters/sim/storage';
 import { putAway, takeOut } from '../../src/adapters/sim/accounts';
-import { freshPart, type Entry, type World } from '../../src/adapters/sim/world';
+import { freshPart, type Entry, type SetBack, type World } from '../../src/adapters/sim/world';
 import { cleanPractice, type SimServices } from '../../src/adapters/sim';
-import { BEA, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, open, pass, reach, reload, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
+import { BEA, HOUR, MINUTE, SECOND, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
 // After a ride the driver's phone keeps no name of the rider, no place and no way, whatever page asks and wherever it is saved.
 
@@ -253,6 +253,64 @@ describe('somebody who signs out', () => {
     expect(await left(t, storage, ride)).toEqual([]);
   });
 
+  it('a clock that is wrong for a moment costs nobody anything: no time has passed for a rider’s own ride', async () => {
+    for (const how of ['signed out', 'in the other mode'] as const) {
+      const storage = memoryStorage();
+      const s = await onboarded({ storage });
+      const { id } = await rideTo(s, 'ended');
+      const right = Date.now();
+      if (how === 'signed out') {
+        await s.signIn.signOut();
+        await signIn(s, BEA);
+        vi.setSystemTime(right - 48 * HOUR);
+        await s.account.update({ firstName: 'Bea' });
+        await pass(MINUTE);
+      } else {
+        await s.saved();
+        s.stop();
+        vi.setSystemTime(right - 48 * HOUR);
+        await cleanPractice(storage, Date.now());
+      }
+      vi.setSystemTime(right + MINUTE);
+      const t = how === 'signed out' ? s : await open({ storage });
+      if (how === 'signed out') await signIn(t);
+      expect(t.network.ride(id)!.state, how).toBe('ended');
+      expect(t.network.ride(id)!.stateDeadlineAt! - t.practice!.now(), how).toBeGreaterThan(23 * HOUR);
+      t.stop();
+    }
+  });
+
+  it('nor for a ride under way, whose pickup stays', async () => {
+    const { s, storage, ride } = await away('on_the_way');
+    const right = Date.now();
+    vi.setSystemTime(right - 48 * HOUR);
+    await pass(MINUTE + SECOND);
+    vi.setSystemTime(right + MINUTE);
+    await pass(MINUTE + SECOND);
+    expect((await left(s, storage, ride)).length).toBeGreaterThan(5);
+    await pass(2 * HOUR);
+    expect(await left(s, storage, ride)).toEqual([]);
+  });
+
+  it('the distance stays exact while the rider has not yet said what went wrong', async () => {
+    for (const trip of ['short', 'late'] as const) {
+      const storage = memoryStorage();
+      const s = await onboarded({ storage }, 'driver');
+      s.practice!.setNextTrip(trip);
+      const { id } = await driveTo(s, 'ended');
+      const { route: { meters, seconds }, quote } = s.network.ride(id)!;
+      expect(meters % 160.9344).toBeGreaterThan(1);
+      await s.signIn.signOut();
+      await pass(30 * HOUR);
+      await signIn(s);
+      const ride = s.network.ride(id)!;
+      expect(ride.problem, trip).not.toBeNull();
+      expect(ride.route, trip).toMatchObject({ meters, seconds, points: [] });
+      expect([ride.quote.meters, ride.quote.seconds], trip).toEqual([quote.meters, quote.seconds]);
+      s.stop();
+    }
+  });
+
   it('what the rider wrote goes when nothing can be decided any more', async () => {
     const storage = memoryStorage();
     const s = await onboarded({ storage }, 'driver');
@@ -268,6 +326,16 @@ describe('somebody who signs out', () => {
     await s.saved();
     expect(JSON.stringify(partOf(storage))).not.toContain(theirs);
   });
+});
+
+it('time passes only as far as the clock can be believed', () => {
+  const at: { setBack?: SetBack } = {};
+  const look = (wall: number, from = 1000) => passedSince(from, at, wall);
+  expect([look(1000), look(1400)]).toEqual([0, 400]);
+  expect([look(500), look(700), look(300), look(600)]).toEqual([0, 200, 0, 300]); // set back, twice: from the earliest
+  expect(look(1100)).toBe(100); // right again: only what has passed since the beginning
+  expect(look(900)).toBe(0); // set back once more: the earlier times do not count
+  expect(look(950, 2000)).toBe(0); // about something else
 });
 
 describe('what earlier versions have saved', () => {
@@ -451,6 +519,14 @@ describe('what earlier versions have saved', () => {
     const aside = storage.data.get(backupKey(STORAGE_KEY))!;
     expect(aside).toContain('account-broken');
     expect(tells(aside, secretsOf(ride))).toEqual([]);
+
+    // A note about the clock that cannot be read costs nobody their rides, and the wait begins again.
+    const odd = JSON.parse(under) as World;
+    putAway(odd, Date.now());
+    Object.assign(odd.accounts[0]!.part!, { setBack: { from: odd.accounts[0]!.part!.clock.realAt, to: 'x' } });
+    other.data.set(STORAGE_KEY, JSON.stringify(odd));
+    await cleanPractice(other, Date.now() - 48 * HOUR);
+    expect(savedWorld(other).accounts[0]!.part!.setBack!.to).toBe(Date.now() - 48 * HOUR);
 
     const half = JSON.stringify(world).slice(0, -3);
     storage.data.set(STORAGE_KEY, half);

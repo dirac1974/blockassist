@@ -1,5 +1,5 @@
 import { clockMs } from '@blockassist/core';
-import { NOBODY, NOT_KEPT, howFar, keepsWords, onlyArea, withoutWay } from '../sim/forget';
+import { NOBODY, NOT_KEPT, howFar, keepsWords, onlyArea, passedSince, withoutWay } from '../sim/forget';
 import { NO_NEEDS } from '../sim/world';
 import { isOver } from './announced';
 import type { ChainRide, ChainState } from './chain/accounts';
@@ -35,7 +35,7 @@ function stands(entry: Entry, { time, wall, lost }: When): 'going' | 'over' | 'c
   const chain = chainRide(entry);
   if (!chain) return 'going';
   if (isOver(chain)) return 'closed';
-  const alone = wall - entry.readAt!;
+  const alone = passedSince(entry.readAt!, entry, wall);
   if (chain.state === 'booked') {
     // Without a yes the request lapses. A yes that has left this phone may have arrived, whatever the town says and whatever
     // time it says it is: that ride is given up only when the chain says so, or when it would be long over.
@@ -66,7 +66,7 @@ export function forgetRiders(part: Part, when: When): boolean {
   const drives = part.entries.filter((e) => e.side === 'driver');
   const before = JSON.stringify([drives, part.request]);
   for (const entry of drives) {
-    entry.readAt = Math.min(entry.readAt ?? wall, wall); // later than now: the phone's clock was set back, and it counts again from here
+    entry.readAt ??= wall;
     const how = stands(entry, when);
     if (how !== 'going') forgetRider(entry, how === 'closed');
   }

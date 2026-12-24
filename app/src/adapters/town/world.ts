@@ -2,7 +2,7 @@ import type { Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Person, Place, P
 import type { Base64, CaseFile, Drive, Key, NoDraw, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
 import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
-import type { OpenCode, Profile, Stamp, Wait } from '../sim/world';
+import type { OpenCode, Profile, SetBack, Stamp, Wait } from '../sim/world';
 import type { RideCall } from './chain/rides';
 
 /** Something the person has decided and the chain has perhaps not heard of yet. Saved before it is sent. */
@@ -73,6 +73,7 @@ export interface Entry extends Drawn {
   seen: boolean;
   /** The driver's phone: when it last knew that the ride stands as `account` says, by the clock on the wall. */
   readAt?: EpochMs;
+  setBack?: SetBack;
   saidYes?: true; // the driver's yes was signed. It may have arrived, whatever the town says
   heardAt?: EpochMs; // a request: when this phone first had it, by the clock on the wall
   /** The driver's phone, after the ride: rider, places, way, needs and salt are erased; see forget.ts. */
