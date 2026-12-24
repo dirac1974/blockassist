@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-012, after the independent review
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: The review found ways in which a driver's phone kept a rider after all. Fixed: the next offer of the test program started where the last rider got out; a ride stayed for good if contact was lost or the driver signed out; an open offer stayed after signing out; the safety page explained a hold in other words; the town handed out finished rides again; damaged copies and the data of the other mode kept riders. A ride whose accept is unanswered is no longer erased early. If a wrong clock erases a ride that still goes on, a new page says so and lets the driver give it up or end it. The list of what a driver can still find out is in `docs/rides/SPEC.md`.
+**Test Results**: App 914 passed without a town, and the town folder 388 passed, 2 skipped with a live one. Core 546, town 160 passed, 1 skipped. Journeys: 61 of 61 in practice, 61 of 61 with the test program. 71 rules were removed one at a time, and in the end a test or a journey noticed each. The first list of removals was worth less than it looked: one test was already failing, so it seemed to notice everything. The script now refuses to start unless the tests pass. That showed 13 rules that no unit test noticed; 11 have a test now, and two conditions were never needed and are gone. 37 removals of the entry below were repeated the same way and are all noticed.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Without contact a ride can stay up to 16 hours, because it may still be open. An app that is closed erases nothing until it is opened. A phone whose clock is far ahead while it has no contact can lose the pickup of a ride that still goes on. Not checked on a real phone or by a native Spanish speaker.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-012
 
 **Commit SHA**: the commit that adds this entry

@@ -303,7 +303,9 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 2. The rider keeps the driver's name, car and plate. That protects the rider.
 3. What a rider wrote about a problem is erased from the driver's phone when the problem is settled. Words about something left in the car stay, because the driver needs them to give it back.
 4. Whoever did not report reads that the fare is on hold, that the app cannot say more, and that in practice nobody looks at it. This holds for riders and drivers. The hold itself is unchanged.
+5. Without contact, or signed out, the phone waits until the last moment the ride could still be open under the rules, and then erases it. That is up to 16 hours with the test program. Earlier could take the pickup from a driver who is still on the way.
+6. The safety page of a ride on hold leaves out what a report does to a fare, for whoever did not report. It would be the reason in other words.
 
-**Not solved by this**: the driver can remember, take pictures of the screen, and look into the history of their map app. On the public record the rider's address, the fare and the exact times of every step stay for ever, and the same rider can be recognized there again. A hold without a reason still lets a driver guess.
+**Not solved by this**: the driver can remember, take pictures of the screen, and look into the history of their map app. On the public record the rider's address, the fare and the exact times of every step stay for ever, and the same rider can be recognized there again. A hold without a reason still lets a driver guess. In a browser, directions open as a Google Maps address with the exact point, which stays in the browser's history. The full list is in `docs/rides/SPEC.md`.
 
 **Still open, for the owner**: whether a hold may be visible to the driver at all (`docs/architecture/safety-hold.md` recommends that it is not), whether a rider should use a new address for every ride, and how long words about a lost item may stay.
