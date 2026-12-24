@@ -169,12 +169,13 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
    */
   async function skip(rideId: string, shown: string): Promise<void> {
     await engine.quiet(rideId);
-    await engine.before(() => engine.refresh([rideId]));
+    await engine.before(() => engine.hearNow().then(() => engine.refresh([rideId])));
     if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     const atPickup = waitsAtPickup(rideId); // not if the driver only says so while this skip is ending
     for (let i = 0; i < MOST_STOPS; i += 1) {
       await engine.before(async () => {
         await link.ask('skip', { town: engine.townOf().number, ride: rideId });
+        await engine.hearNow();
         await engine.refresh([rideId]);
       });
       const entry = engine.find(rideId);
