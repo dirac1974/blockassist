@@ -354,7 +354,8 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
       return { ...news, n: news.n + 2, items: [...news.items, ...theirs.map((i, at) => ({ ...i, n: news.n + 1 + at }))] };
     });
     const s = keep(await begun({ link }));
-    await until(() => s.town.trouble() === 'wrong');
+    await until(() => told, 30_000); // a town with nothing to say holds the first question for 20 seconds
+    await until(() => s.town.trouble() === 'wrong', 3000);
     expect(find(s, id)).toBeUndefined();
     expect(sent('claim_seat')).toEqual([]);
   });
