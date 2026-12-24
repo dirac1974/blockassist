@@ -100,6 +100,10 @@ export type SignInProblem = 'bad_contact' | 'too_many_codes' | 'wrong_code' | 'c
 export interface SignIn {
   /** Who is signed in on this phone. The contact is shortened: "(•••) •••-0134", "r•••@example.com". */
   session(): { contact: string } | null;
+  /** A code that was asked for and not used yet; survives a reload. The contact is the full one, so that a mistyped number can be seen. */
+  pending(): { contact: Contact; practiceCode: string | null; againAt: number } | null;
+  /** Somebody has signed in on this phone before, or used the practice app before accounts existed. False after "Start over". */
+  returning(): boolean;
   /** Sends a code. In practice nothing is sent, and the code comes back here to be shown on the page. */
   start(contact: Contact): Promise<{ practiceCode: string | null; againAt: number }>; // throws SignInError
   confirm(code: string): Promise<{ isNew: boolean }>; // false: this account was used on this phone before
