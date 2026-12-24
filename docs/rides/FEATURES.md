@@ -58,7 +58,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 
 ## Missing, and needed before real rides
 
-1. **An on-chain neighbor panel.** The panel works in the app's simulation only. The `rides` program has a seat for it, but no jury program exists. Until it does, a driver could start and end a trip, offer nothing, and be owed the full fare after seven days. The program must not hold real money.
+1. **A fair way to pick the reviewers on-chain.** A panel program (`jury`) exists as a draft, not merged, and runs on a local validator only. Its operator names the five reviewers, so a dishonest operator would decide the refund. It needs a random draw and a check of who may be a reviewer. Until then neither program may hold real money. The app still simulates the panel on the device.
 2. **The app connected to real accounts, drivers and the program.** Today each device simulates its own world.
 3. **Permission and protection.** A Nevada permit, insurance, driver and vehicle checks, and legal advice on holding other people's money.
 4. **A staffed safety line**, and a hold on the fare that the program itself enforces. In the app a safety report holds the fare. The program has no such hold yet.

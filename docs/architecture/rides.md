@@ -11,9 +11,9 @@
 
 It holds one fixed fare for one ride between one rider and one driver, and divides it. It does not match riders with drivers, set prices or know where anybody is.
 
-Two things it does not do yet, which matter more than the rest of this page:
+Two weaknesses matter more than the rest of this page:
 
-- **There is no jury.** `resolve_dispute` is a reserved seat that nobody can use. A dispute ends only by an offer both sides signed, by one side giving up everything, or by the fallback after 7 days (§5).
+- **One operator picks the reviewers.** `resolve_dispute` takes its verdict from the jury program (`jury.md`). That program's operator names the five reviewers, so a dishonest operator decides the refund. There is no random draw and no check of who may be a reviewer yet.
 - **Users do not govern anything on-chain today.** The upgrade key can replace this code (§6).
 
 ## 2. States
@@ -26,7 +26,7 @@ Booked ──accept_ride──► OnTheWay ──mark_arrived──► Arrived �
                            ▼                                                                  Agreeing ──accept_offer──────────► Settled
                        Cancelled (full refund)                                                    │ ask_panel
                                                                                                   ▼
-                                                                                                Panel ──resolve_dispute (no caller exists)
+                                                                                                Panel ──resolve_dispute (jury program)──► Settled
                                                                                                       ──expire_dispute (fallback)──► Settled
 ```
 
@@ -87,46 +87,45 @@ A trip nobody ended can therefore be reported and paid in one go once 12 + 72 ho
 - Offers are whole cents and are kept exactly as signed. Only a verdict is a share (basis points), rounded up to the cent for the rider.
 - `close_ride` returns the rent, and any tokens somebody sent to the vault by hand, to `payer`.
 
-## 5. Disputes without a jury
+## 5. How a dispute ends
 
 | How it ends | Rider gets back |
 |---|---|
 | One side accepts the other's offer within 24 hours | The offer |
 | One side gives up (`concede`), at any time before the 7 days are over | Nothing if the rider gave up; the whole fare if the driver did |
+| A panel gives its verdict before the 7 days are over (`jury.md`) | 0 to 100%, rounded up to the cent |
 | 7 days pass | The highest refund the driver ever offered, else nothing |
 
 A trip that never started cannot be disputed and needs no dispute: `expire_ride` gives the whole fare back.
 
-This favours the driver. A driver who ends a started trip at once and offers nothing is owed the whole fare on day 7; a dispute only delays that. **No real money may be put in before a verdict is possible.**
+The fallback favours the driver. Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare on day 7. Whether there is a verdict depends on the jury's operator, who has to seat a panel in time. **No real money may be put in while one operator picks the reviewers.**
 
 ## 6. Trust limits
 
 | Who | Can | Cannot |
 |---|---|---|
 | Upgrade key | Replace the code, and so move every fare | Nothing is out of reach until the key is frozen or behind a time lock |
-| The jury seat | Nothing: nobody can sign for it (§7) | |
+| Jury operator, through the jury program | Pick the five reviewers, and so decide how a fare in `Panel` is divided; or seat nobody, so that the fallback applies | Pay a third party; touch a ride in any other state |
+| Upgrade key of the jury program | Decide every fare in `Panel` | The same |
 | Admin | Stop new bookings; hand over the role in two steps | Touch a booked ride |
 | USDC issuer | Freeze the vault or an account: payouts wait for the thaw | Change what is owed |
 | Rider, driver | What §2 says | Settle a dispute alone; take back a signed offer after it was accepted |
 
 Also outside the program: a ride's location or conduct is never proved on-chain; the app's safety hold does not stop the on-chain clocks (§3); the terms hash must be salted (32 random bytes), because an unsalted hash of an address or a name can be guessed. Keys, amounts and times are public.
 
-## 7. The jury seat, and why nobody can take it
+## 7. The jury seat
 
-`resolve_dispute` accepts one signature: the PDA `[b"resolver"]` of `JURY_PROGRAM_ID`. Until a jury exists, that constant is the **system program**. A PDA has no private key; only the program it is derived from can sign for it, and the system program does not do that for any address. It is part of the validator, so nobody can deploy over it. Nobody can therefore call `resolve_dispute`. Only an upgrade of rides changes that.
+`resolve_dispute` accepts one signature: the PDA `[b"resolver"]` of `JURY_PROGRAM_ID`. A PDA has no private key; only the program it is derived from can sign for it. So only the jury program can give a verdict (`jury.md`).
 
-(An earlier version used an unassigned placeholder ID. That is an ordinary address: somebody could have held its key and deployed there.)
+The ID is a constant, so no admin can appoint another resolver, and there is no build flag for tests. **It is a placeholder** (ADV-F-014), and rides trusts whatever runs there: whoever holds that key could deploy a program of their own. Real IDs come before any deployment outside localnet. `set-program-ids.ts --check`, whose tests run in CI, fails if the constant differs from the jury's `declare_id!` or cannot be read, also behind a `cfg` attribute.
 
-It is a constant so that no admin can appoint a resolver, and there is no build flag for tests. The tests call the program's entry point natively, with signatures that no transaction can carry (`contracts/programs/rides/src/verdict_tests.rs`). `set-program-ids.ts --check`, whose tests run in CI, fails on any `*_PROGRAM_ID` constant that differs from the listed value or that it cannot read, also behind a `cfg` attribute.
+Both programs stay on localnet until there is a random draw of the reviewers and a check of who may be one (`docs/decisions/DECISIONS.md`, 2026-12-23):
 
-Until the owner has decided on the jury (`docs/dispute/jury-spec.md` §13), rides stays on localnet, because a dispute without a verdict favours the driver (§5):
+- `scripts/devnet/deploy-programs.sh` and `.github/workflows/deploy-devnet.yml` refuse `rides` and `jury` on every cluster but a local validator.
+- `scripts/devnet/verify-deploy.ts` fails if anything is found at either ID on another cluster. Both scripts look at the genesis hash as well as the URL, because a loopback URL can be a tunnel.
+- The ID check fails if either program is taken off that list before both safeguards exist.
 
-- `scripts/devnet/deploy-programs.sh` and `.github/workflows/deploy-devnet.yml` refuse `rides` on every cluster but a local validator.
-- `scripts/devnet/verify-deploy.ts` fails if anything is found at the rides ID on another cluster. Both scripts look at the genesis hash as well as the URL, because a loopback URL can be a tunnel.
-
-When a jury program is built, its real ID replaces the constant, the entry in `cluster-policy.ts` is removed (the check then asks for it), and both programs are audited together.
-
-These are guards in our own tooling. They do not stop somebody else from deploying a copy.
+These are guards in our own tooling. They do not stop somebody else from deploying a copy. Both programs are audited together.
 
 ## 8. For whoever stores rides off-chain
 
@@ -143,7 +142,7 @@ Test names are from `contracts/tests/rides.spec.ts`.
 | 1 | A stranger redirects a payout | A stranger can only push to the side's own ATA, and after 30 days only to an account that side owns | `a stranger can only push money to the side's own ATA`, `after 30 days anyone can pay a side ...` |
 | 2 | Paying twice, or before settlement | `pay_out` takes the amount due and leaves zero | `pays nothing before the ride is settled, and nothing twice` |
 | 3 | Paying from another ride's vault or a fake one | The vault must be the associated account of this ride | `is paid only from its own vault` |
-| 4 | A forged verdict | Nobody can sign for the resolver (§7) | `nobody can give a verdict`; `verdict_tests.rs` |
+| 4 | A forged verdict | Only the jury program can sign for the resolver (§7) | `no key can give a verdict ...`; `verdict_tests.rs` |
 | 5 | The rider swaps in a cheaper ride while the driver accepts | The driver signs the fare and the terms hash | `a rider cannot swap in a cheaper ride` |
 | 6 | An offer is lowered just before it is accepted | Accepting names the amount | `an offer changed at the last moment is not accepted` |
 | 7 | A closed or frozen account blocks the other side | Settling needs no token account; payouts are separate | `a rider who closed their token account ...`, `a frozen token account blocks only its owner` |
@@ -153,9 +152,9 @@ Test names are from `contracts/tests/rides.spec.ts`.
 | 11 | A side gives away its ATA to keep the sponsor's rent locked | After 30 days the money can go to any account of that side | `after 30 days anyone can pay a side ...` |
 | 12 | Conceding for somebody else | Only the two sides can sign, each for itself | `either side can give up everything ...` |
 
-Not defended on-chain: the driver who ends a started trip at once (§5), a rider and driver who are the same person with two wallets (they only move their own money), and anything the upgrade key does.
+Not defended on-chain: a dishonest jury operator (§1), the driver who ends a started trip at once and gets no verdict (§5), a rider and driver who are the same person with two wallets (they only move their own money), and anything the upgrade key does.
 
 ## 10. Not tested
 
-- A successful `resolve_dispute` on a validator: nobody can sign it. It is tested natively, with a made-up signature.
 - Anything on devnet, with real USDC or under real load. No external review.
+- What the jury leaves open: `jury.md` §9.

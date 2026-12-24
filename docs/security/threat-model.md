@@ -4,7 +4,7 @@
 **Date**: 2026-05-25
 **Status**: Initial draft. Updates required as components are designed and implemented.
 **Revision 2026-12-13 (SEC-002)**: assets A13–A15, §3.10 (resolver PDA, mediator and config-admin keys, collateral-lock griefing, listing link, future jury oracle), CC-11 (no pause), backlog items 16–20. Pre-audit findings SEC-F-001..011 are in `docs/security/audit-scope.md` §7; key handling in `docs/ops/key-management.md`. To be logged in `docs/decisions/DECISIONS.md` by the PM (§7).
-**Revision 2026-12-23 (RIDE-002)**: assets A16–A17, §3.11 (rides program), CC-11 updated for the pause added by CONTRACT-005, CC-12 (reserved program IDs), backlog items 21–23. Same day, after review: the jury seat now belongs to the system program (A17, §3.11).
+**Revision 2026-12-23 (RIDE-002)**: assets A16–A17, §3.11 (rides program), CC-11 updated for the pause added by CONTRACT-005, CC-12 (reserved program IDs), backlog items 21–23. Same day (RIDE-003): a jury program holds the jury seat; its operator picks the reviewers (A17, §3.11).
 **Scope**: All components described in v2.1 architecture, including off-chain mobile/web clients, on-chain Anchor programs, dispute oracles, and operational infrastructure.
 **Method**: STRIDE per component, cross-cutting threats, and an asset-driven supplement (because some threats — e.g., custody loss — are easier to reason about asset-first).
 
@@ -32,7 +32,7 @@
 | A14 | Config admin keys (`DisputeConfig.admin`, `MarketplaceConfig.admin`) | MS-ADMIN | High | Dispute admin appoints the mediator, so effectively A13; marketplace admin redirects forfeited fees. |
 | A15 | Dispute resolver PDA `[b"resolver"]` | Dispute program code | Critical | No key exists; whoever controls dispute-program code (its upgrade authority, A4) controls every disputed escrow and collateral lock. |
 | A16 | USDC in ride vaults | Rider and driver | High | One fixed fare ($7–$250) per ride, held by the rides program. |
-| A17 | The jury seat (`rides::JURY_PROGRAM_ID`) | Nobody | Critical | Whoever can sign for it decides every disputed fare. No jury program exists; the seat belongs to the system program, which never signs. |
+| A17 | The jury seat (`rides::JURY_PROGRAM_ID`) and the jury operator's key | Jury program; its operator | Critical | Whoever controls them decides every disputed fare. The operator picks the five reviewers. |
 
 ---
 
@@ -176,11 +176,13 @@ Design: escrow trusts only the dispute program's resolver PDA; the dispute progr
 
 ### 3.11 Rides program (RIDE-002, added 2026-12-23)
 
-Design, states, clocks and the attacks tested: `docs/architecture/rides.md`. Refused on every cluster but localnet until the owner decides on the jury.
+Design, states, clocks and the attacks tested: `docs/architecture/rides.md` and `docs/architecture/jury.md`. Both programs are refused on every cluster but localnet until there is a random draw of the reviewers and a check of who may be one.
 
 | Threat | Description | Impact | Mitigation |
 |---|---|---|---|
-| **E**oP — somebody takes the jury seat | Whoever can sign as the resolver of `JURY_PROGRAM_ID` divides any fare in `Panel` between the two sides, so a colluding side takes the whole fare. | A16, A17 | The constant is the system program: no key, no deployment and no program can produce that signature (`docs/architecture/rides.md` §7). `contracts/programs/rides/src/verdict_tests.rs` refuses the signed resolver of every other program; CI fails on any other value, also behind a build flag. An upgrade can still change it (A4). Comes back with a jury program. |
+| **E**oP — **the jury operator seats their own accounts (open)** | Five keys of one person divide any fare in `Panel` between the two sides; with one side's help they take the whole fare. | A16, A17 | **None on-chain.** The program checks only that the five differ and have no part in the ride. A random draw and an eligibility check must exist before either program leaves localnet (`docs/architecture/jury.md` §1, §7). |
+| **E**oP — somebody else gives the verdict | A signature as the resolver of `JURY_PROGRAM_ID` divides any fare in `Panel`. | A16, A17 | Only the program at that ID can sign. `contracts/programs/rides/src/verdict_tests.rs` refuses the signed resolver of every other program; CI fails if the constant is not the jury's ID, also behind a build flag. The ID is a placeholder whose key we do not hold (ADV-F-014), and an upgrade can change either program (A4). |
+| **T**ampering — votes copied, late or withheld | A reviewer copies a sealed vote, votes after seeing others, or does not open theirs. | A16 | The hash names panel, round and reviewer; nothing opens while a vote can still be cast; an unopened vote stops counting after 6 hours. Whoever holds the salts can still read votes early or hold one back. |
 | **D**oS — sponsor's rent locked | A side signs its ATA over to somebody else; nobody could pay it, so the ride could never be closed. | A16 | From 30 days after settling, anyone can pay into any token account that side owns. |
 | **E**oP — upgrade key | Replacing the code moves every fare. | A4, A16 | MS-UPGRADE with a time lock before any real money; freezing the program later. **Open.** |
 | **T**ampering — no verdict possible | A driver ends a started trip at once and offers nothing. The dispute runs 7 days and the driver is owed the whole fare. | A16 | None on-chain. No real money before a verdict is possible; reputation and safety reports are off-chain. **Open.** |
@@ -273,7 +275,7 @@ Order is rough priority for the Security Lead's queue.
 18. **Two-step admin transfer + admin events** (SEC-F-002) — done in CONTRACT-005.
 19. **Collateral partial withdrawal while locked** (SEC-F-004) — done in CONTRACT-005.
 20. **Daily authority verifier + config/upgrade monitoring** (`scripts/ops/verify-authorities.ts`, `docs/ops/key-management.md` §7).
-21. **Jury decision for rides** (§3.11, A17) — owner signs `docs/dispute/jury-spec.md` §13 or changes the design; rides stays on localnet until then.
+21. **Random draw and eligibility check for ride reviewers** (§3.11, A17) — the owner approved a draft without them (`docs/decisions/DECISIONS.md`, 2026-12-23); rides and jury stay on localnet until both exist.
 22. **Who holds the rides upgrade key** (§3.11) — before any real fare.
 23. **A mediator who is a party**: `open_case` accepts the case and `rule` refuses them, so MS-ADMIN must appoint another before the 14-day window ends; alert on such cases.
 
