@@ -7,9 +7,9 @@ import { RIDES } from '../../src/adapters/town/chain/programs';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
 import type { World } from '../../src/adapters/town/world';
-import { memoryStorage, sharedStorage } from '../sim/helpers';
+import { ANA, NEEDS, memoryStorage, sharedStorage, signIn } from '../sim/helpers';
 import { createFakeTown, dollarsData, rideData, someone, type FakeTown } from './fakeTown';
-import { begun, book, openPhone, until, type Phone } from './phone';
+import { TRIP, begun, book, openPhone, until, type Phone } from './phone';
 
 // What a town could gain by not telling the truth: a fare paid twice, a ride that vanishes, a signature it should not get.
 
@@ -104,6 +104,7 @@ describe('a booking that was sent is never forgotten', () => {
     block = false;
     lie('news', (t) => ({ ...t, changed: [] }));
     await phone().link.ask('send', late!);
+    await until(() => s.network.activeRide('rider')?.state === 'searching');
     await expect(book(s)).rejects.toMatchObject(code('already_active'));
     expect(town.rides.size).toBe(1);
     expect([s.money.free(), s.money.held()]).toEqual([9050, 950]);
@@ -111,6 +112,28 @@ describe('a booking that was sent is never forgotten', () => {
     s.stop();
     const next = keep(await openPhone(phone()));
     expect((await until(() => next.network.activeRide('rider'))).state).toBe('searching');
+  });
+
+  it('it arrives while the next one is being booked: that one does not go out', async () => {
+    let landing = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (landing && call === 'accounts') {
+        landing = false;
+        await phone().link.ask('send', town.sent()[0]!);
+      }
+      return next();
+    }));
+    town.lose = (call) => (call === 'send' ? 'question' : null);
+    await expect(book(s)).rejects.toMatchObject(code('not_known_yet'));
+    ahead = THREE_MINUTES + 5000;
+    await until(() => !saved().entries[0]!.intent);
+    town.lose = () => null;
+    lie('news', (t) => ({ ...t, changed: [] }));
+    const { quote, pickupMinutes } = await s.network.quote(TRIP.pickup, TRIP.dropoff, NEEDS);
+    landing = true;
+    await expect(s.network.book({ ...TRIP, needs: NEEDS, quoteId: quote.id, pickupMinutes })).rejects.toMatchObject(code('already_active'));
+    expect(town.rides.size).toBe(1);
+    expect(s.network.myRides('rider')).toHaveLength(1);
   });
 
   it('it has arrived, the answers are lost, and the town wants a new signature: the first one counts', async () => {
@@ -177,11 +200,31 @@ describe('nothing is signed or sent', () => {
       return answer;
     };
     const signed = town.sent().length;
+    const blocks = () => town.asked.filter((a) => a.call === 'blockhash').length; // every signature needs one
+    const before = blocks();
     await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_known_yet'));
     await wait(300);
     expect(troubles).toEqual([null]);
+    expect(blocks()).toBe(before + 1);
     expect(town.sent()).toHaveLength(signed + 1);
     expect(s.town.trouble()).toBe('wrong');
+  });
+
+  it('for somebody who has signed out, and an answer that comes after that is not taken in', async () => {
+    let slow = false;
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (slow && call === 'accounts') await wait(80);
+      return next();
+    }));
+    slow = true;
+    town.pass(1);
+    const booking = book(s).catch(() => {});
+    await until(() => s.network.activeRide('rider') === null && saved().entries.length > 0);
+    await s.signIn!.signOut();
+    await booking;
+    await wait(200);
+    expect(town.sent()).toEqual([]);
+    expect([s.money.free(), saved().freeCents]).toEqual([0, 0]);
   });
 
   it('for what the ride no longer allows: the app looks before it signs', async () => {
@@ -362,7 +405,6 @@ it('a town that is full says so, sends nothing, and lets the person in once ther
   let full = true;
   const fetch = through(async (call, _ask, next) => (call === 'join' && full ? { json: async () => ({ error: { code: 'full' } }) } : next()));
   const s = keep(await openPhone(phone(fetch)));
-  const { ANA, signIn } = await import('../sim/helpers');
   await signIn(s, ANA);
   await s.account.update({ firstName: 'Ana', onboarded: true, mode: 'rider' });
   await until(() => s.town.trouble() === 'full');
@@ -370,4 +412,39 @@ it('a town that is full says so, sends nothing, and lets the person in once ther
   full = false;
   await until(() => s.town.trouble() === null && s.money.free() === 10_000);
   expect((await book(s)).state).toBe('searching');
+});
+
+describe('"Skip ahead"', () => {
+  let skips = 0;
+  const slowly = () => through(async (call, _ask, next) => {
+    if (call === 'skip') {
+      skips += 1;
+      await wait(150);
+    }
+    return next();
+  });
+  beforeEach(() => { skips = 0; });
+
+  it('counts a tap on the new page although the skip before is not quite over', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 }); // the page shows it before the skip has come back
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 2);
+  });
+
+  it('takes a double tap as one', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    await wait(400);
+    expect(skips).toBe(1);
+  });
 });

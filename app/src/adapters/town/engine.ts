@@ -11,10 +11,10 @@ import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
 import { isDone, messageFor, refusal } from './calls';
-import { CHAIN_STATES, NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
+import { NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
 import { fromBase64, toBase64, type Address } from './chain/bytes';
 import { dollarsAddress } from './chain/programs';
-import { checkClock, checkHello, checkNews, checkRequest, checkRide, checkTown, isAddress } from './genuine';
+import { checkClock, checkHello, checkNews, checkRequest, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import { readWorld } from './readWorld';
@@ -680,14 +680,5 @@ function raw(a: Account | null): RawAccount | null {
   } catch {
     throw new NotGenuine('Not an account');
   }
-}
-
-const STEPS = ['bookedAt', 'acceptedAt', 'arrivedAt', 'startedAt', 'endedAt', 'disputedAt', 'settledAt'] as const;
-const OFFERS = ['riderOfferCents', 'driverOfferCents', 'highestDriverOfferCents'] as const;
-/** A ride only goes on: what has happened stays, at the same time. An older answer that comes late is no news. */
-function goesOnFrom(before: ChainRide, now: ChainRide): boolean {
-  return CHAIN_STATES.indexOf(now.state) >= CHAIN_STATES.indexOf(before.state) && (!isOver(before) || now.state === before.state)
-    && STEPS.every((step) => before[step] === null || before[step] === now[step]) && OFFERS.every((offer) => before[offer] === null || now[offer] !== null)
-    && (now.highestDriverOfferCents ?? 0) >= (before.highestDriverOfferCents ?? 0);
 }
 const ignoreRideErrors = (error: unknown): void => { if (!(error instanceof RideError)) throw error; };

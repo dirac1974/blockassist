@@ -133,16 +133,22 @@ export function createReviewDesk(): ReviewDesk {
 export function createPractice(engine: TownEngine, link: Link): PracticeControls {
   const { world } = engine;
   let speed: 1 | 10 | 60 | null = null; // as asked for, until the town's next clock says so
-  let skipping = false;
+  let skips = 0; // under way or waiting
+  let lastSkip: Promise<void> = Promise.resolve();
   const quietly = (work: Promise<unknown>): void => { void work.catch(() => {}); }; // if the town is gone, the page says so already
   /** Right after opening the app this waits for the town, so that no choice gets lost. */
   const wish = (what: { speed?: 1 | 10 | 60; nextTrip?: PracticeTrip }) => engine.before(() => link.ask('practice', { town: engine.townOf().number, ...what }));
 
+  /** What the page says about a ride. Only a change that can be seen there makes a tap on "Skip ahead" pointless. */
+  const page = (rideId: string): string => {
+    const entry = engine.find(rideId);
+    return JSON.stringify(entry ? engine.view(entry) : null);
+  };
+
   /** At the pickup the rider reads out the digits first, and that ends a skip. The driver wants the end of the ten minutes. */
-  async function skip(rideId: string): Promise<void> {
-    const shown = engine.find(rideId)?.account;
+  async function skip(rideId: string, shown: string): Promise<void> {
     await engine.before(() => engine.refresh([rideId]));
-    if (engine.find(rideId)?.account !== shown) return; // it has already gone on, only the page did not know yet
+    if (page(rideId) !== shown) return; // it has already gone on, only the page did not know yet
     for (let i = 0; i < 3; i += 1) {
       await engine.before(async () => {
         await link.ask('skip', { town: engine.townOf().number, ride: rideId });
@@ -160,10 +166,12 @@ export function createPractice(engine: TownEngine, link: Link): PracticeControls
       engine.change(() => {});
       quietly(wish({ speed: x }).then(() => engine.refresh()).finally(() => { speed = null; }));
     },
+    /** A tap while the skip before is still under way waits for it. It then counts only if the page has not changed since. */
     skipToNextDeadline(rideId) {
-      if (skipping) return;
-      skipping = true;
-      quietly(skip(rideId).finally(() => { skipping = false; }));
+      if (skips > 1) return;
+      skips += 1;
+      const shown = page(rideId);
+      lastSkip = lastSkip.then(() => skip(rideId, shown)).catch(() => {}).finally(() => { skips -= 1; });
     },
     now: engine.now,
     nextTrip: () => world().nextTrip,
