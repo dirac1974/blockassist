@@ -193,6 +193,7 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
       const owed = owedBefore(rideId); // no skip passes over that
       const ride = owed ?? rideId;
       const { skipped } = await engine.before(() => link.ask('skip', { town: engine.townOf().number, ride, tapped: { after, at } }));
+      if (skipped === 'news') await engine.pause(50); // for what the town waits for
       if (skipped === 'over' && owed === null) return;
       after = await engine.before(() => look(ride));
       if (skipped !== 'news') at = chainNow(); // what has passed until here is on the page

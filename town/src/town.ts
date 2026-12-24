@@ -220,6 +220,9 @@ export async function openTown(input: TownInput) {
   };
 
   const linkOf = (entry: Entry): Link => links.get(entry.ride.id)!;
+  /** The driver is at the car, and has not heard the digits yet or not whether they were right. The phone does that by itself. */
+  const waitsForPhone = (entry: Entry): boolean => entry.side === 'rider' && entry.ride.state === 'arrived' && entry.ride.pinAttempts < RULES.start.maxPinAttempts
+    && (linkOf(entry).digits === null || !entry.tasks.some((t) => t.do === 'type_number'));
   const find = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride) ?? problems.entries().find((e) => e.ride.id === ride);
   /** A ride the person books, takes or pays for. Problems of others are not theirs to act on. */
   const findMine = (ride: string): Entry | undefined => world.entries.find((e) => e.ride.id === ride);
@@ -769,9 +772,9 @@ export async function openTown(input: TownInput) {
       let skipped: Skipped['skipped'] = 'done';
       let before: string | null = null; // from the first turn, because a number that arrives moves the town on by itself
       /** Only at the start of the first turn: here nothing can happen any more between the look and the skip. */
-      const tooLate = (...limits: number[]): boolean => {
+      const tooLate = (entry?: Entry, ...limits: number[]): boolean => {
         if (!tapped || before !== null) return false;
-        if (justNow || tapped.after !== n) skipped = 'news';
+        if (justNow || tapped.after !== n || (entry && waitsForPhone(entry))) skipped = 'news';
         else if (limits.some((at) => at > tapped.at && at <= time())) skipped = 'over';
         return skipped !== 'done';
       };
@@ -788,7 +791,7 @@ export async function openTown(input: TownInput) {
         const { ride: { state, arrivedAt }, side, leg } = entry;
         const mayLeaveAt = state === 'arrived' && side === 'driver' ? arrivedAt! + RULES.clocks.driverMayLeaveAfter * SECOND : 0;
         const droveUntil = side === 'driver' && leg?.done && (state === 'on_the_way' || state === 'in_trip') ? legEnd(leg) : 0;
-        if (tooLate(mayLeaveAt, droveUntil, passed.get(ride) ?? 0)) return null;
+        if (tooLate(entry, mayLeaveAt, droveUntil, passed.get(ride) ?? 0)) return null;
         // Anything told to the person counts too: when the driver has typed the digits, only the phone can go on.
         const news = (): string => `${newsOf(entry)}|${court.news(entry)}|${told(ride)}`;
         before ??= news();

@@ -45,10 +45,11 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
     const reach = (x: Harness, id: string, state: RideState) => x.until(() => x.services.network.ride(id)?.state === state);
     const rideTo = async (x: Harness, state: RideState): Promise<Ride> => {
       const { id } = await book(x);
-      for (const step of ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended'] as const) {
-        await reach(x, id, step);
-        if (step === state) break;
+      const steps: RideState[] = ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended'];
+      for (let i = 0; i < steps.indexOf(state); i += 1) { // time may have gone past a step already
+        await x.until(() => steps.indexOf(x.services.network.ride(id)!.state) >= i);
       }
+      await reach(x, id, state);
       return x.services.network.ride(id)!;
     };
 

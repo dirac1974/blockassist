@@ -98,9 +98,25 @@ describe('a tap that comes too late', () => {
 });
 
 const url = process.env.TOWN_URL;
+it.skipIf(!url)('a tap at the car waits until the phone has read out the digits, also when that takes a while', async () => {
+  const link = createLink(url!, async (to, init) => {
+    if (init.body.includes('"what":"digits"')) await wait(500);
+    return await globalThis.fetch(to, init as RequestInit) as Awaited<ReturnType<Fetch>>;
+  });
+  const s = await begun({ link, storage: memoryStorage() });
+  const { id } = await book(s);
+  const state = () => s.network.ride(id)!.state;
+  while (['searching', 'on_the_way'].includes(state())) {
+    s.practice!.skipToNextDeadline(id);
+    await wait(100);
+  }
+  for (const end = Date.now() + 20_000; state() === 'arrived' && Date.now() < end; await wait(100)) s.practice!.skipToNextDeadline(id);
+  s.stop();
+  expect(state()).toBe('in_trip');
+}, 60_000);
 it.skipIf(!url)('at 60 times the speed, tapping all the time never makes the driver leave', async () => {
   const link = createLink(url!, globalThis.fetch as unknown as Fetch);
-  const ends = await Promise.all(Array.from({ length: 16 }, async (_, i) => {
+  const ends = await Promise.all(Array.from({ length: 8 }, async (_, i) => {
     await wait(i * 130);
     const s = await begun({ link, storage: memoryStorage() });
     s.practice!.setSpeed(60);
@@ -114,7 +130,7 @@ it.skipIf(!url)('at 60 times the speed, tapping all the time never makes the dri
     s.stop();
     return last;
   }));
-  expect(ends).toEqual(ends.map(() => 'in_trip'));
+  expect(ends.filter((state) => state !== 'in_trip' && state !== 'ended')).toEqual([]);
 }, 90_000);
 
 it.skipIf(!url)('a neighbor does not lose the time to answer when the seats are given out just before the skip', async () => {

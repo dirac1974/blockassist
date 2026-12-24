@@ -53,6 +53,24 @@ describe('a skip counts for the page it was tapped on', () => {
     expect(await state(id)).toBe('arrived');
   });
 
+  it('does not let the driver leave while the phone has still to read out the digits, or to say that they are right', async () => {
+    phone = await openPhone();
+    const id = await phone.book();
+    await phone.pass(8);
+    while (await state(id) === 'on_the_way') await phone.town.skip({ ride: id });
+    const before = await now();
+    expect(await phone.town.skip({ ride: id, tapped: await look() })).toEqual({ skipped: 'news' }); // before, ten minutes later the ride was cancelled
+    expect(await now()).toBe(before);
+    await phone.tell(id, { what: 'digits', digits: '4071' });
+    expect(await phone.town.skip({ ride: id, tapped: await look() })).toEqual({ skipped: 'done' });
+    expect(await phone.said('digits')).toHaveLength(1);
+    expect(await phone.town.skip({ ride: id, tapped: await look() })).toEqual({ skipped: 'news' });
+    expect(await state(id)).toBe('arrived');
+    for (let i = 0; i < 5; i += 1) await phone.tell(id, { what: 'wrong_digits' });
+    while (await state(id) === 'arrived') expect(await phone.town.skip({ ride: id, tapped: await look() })).toEqual({ skipped: 'done' }); // no number can help any more
+    expect(await state(id)).toBe('cancelled');
+  });
+
   it('goes on when nothing has happened since', async () => {
     phone = await openPhone();
     const id = await phone.book();

@@ -130,7 +130,8 @@ export interface Tapped {
 }
 export type Skipped =
   | { skipped: 'done' }
-  | { skipped: 'news' } // not done: there is something newer. Look again, and ask again only if the page is still the same
+  /** Not done: there is something newer, or the driver at the car waits for the rider's phone. Look again, and ask again only if the page is still the same. */
+  | { skipped: 'news' }
   | { skipped: 'over' }; // not done: what the page waited for has come by itself
 
 export type NextTrip = 'smooth' | 'short' | 'late' | 'no_driver';
