@@ -633,6 +633,20 @@ describe('"Begin again" after the town was started again', () => {
     expect(s.town.startingAgain()).toBe(false);
   });
 
+  it('a town that comes back by itself: the phone goes on with the ride at the car', async () => {
+    let lost = false;
+    const s = await start('rider', through((call, _ask, next) => (lost && call !== 'hello' ? Promise.resolve({ json: async () => ({ error: { code: 'no_town' } }) }) : next())));
+    const { id } = await book(s);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    lost = true;
+    town.move(id, 'arrived', town.driver, { arrivedAt: 1_800_000_000 });
+    await until(() => s.town.trouble() === 'restarted');
+    lost = false;
+    await until(() => s.network.ride(id)!.state === 'in_trip', 4000);
+    expect(s.town.trouble()).toBeNull();
+  });
+
   it('what two tabs know is put together only for one key in one town', () => {
     const world = (change: Partial<World>, address = 'key'): World => ({
       ...freshWorld({ revision: 1, by: 'a', life: 'x' }), signedIn: 'ana', accounts: [{ id: 'ana', contact: '', known: '', address, part: null }], ...change,
@@ -818,6 +832,47 @@ describe('"Skip ahead"', () => {
     await until(() => s.network.ride(id)!.state === 'on_the_way');
     await wait(400);
     expect(skips).toBe(1);
+  });
+
+  it('looks at the ride first: what has already happened is shown instead of skipped', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    lie('news', (t) => ({ ...t, changed: [] })); // the page cannot know it
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await wait(100);
+    expect(s.network.ride(id)!.state).toBe('searching');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    await wait(300);
+    expect(skips).toBe(0);
+  });
+
+  it('that failed does not take the next tap with it', async () => {
+    const s = await start('rider', through(async (call, _ask, next) => {
+      if (call !== 'skip') return next();
+      skips += 1;
+      await wait(150);
+      if (skips === 1) throw new TypeError('Failed to fetch');
+      return next();
+    }));
+    const { id } = await book(s);
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 1);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 });
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
+    s.practice!.skipToNextDeadline(id);
+    await until(() => skips === 2, 3000);
+  });
+
+  it('works again, however often, once the one before is over', async () => {
+    const s = await start('rider', slowly());
+    const { id } = await book(s);
+    for (let n = 1; n <= 3; n += 1) {
+      s.practice!.skipToNextDeadline(id);
+      await until(() => skips === n, 3000);
+      await wait(500);
+      expect(skips).toBe(n);
+    }
   });
 });
 

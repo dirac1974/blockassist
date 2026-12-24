@@ -120,6 +120,19 @@ export type Sent =
   | { sent: 'refused'; program: Key | null; error: number | null } // by the chain; nothing has changed. The number is the program's own
   | { sent: 'sign_again' }; // the blockhash is too old; nothing has changed
 
+/**
+ * What the page showed that "Skip ahead" was tapped on. The town goes on by itself in the meantime, and a skip that starts
+ * from the next state would pass over it: the ten minutes at the pickup, for example.
+ */
+export interface Tapped {
+  after: number; // the last news in it
+  at: ChainMs; // when it was tapped, because some limits pass without a word: the end of a drive, of the wait at the pickup, of the time to answer
+}
+export type Skipped =
+  | { skipped: 'done' }
+  | { skipped: 'news' } // not done: there is something newer. Look again, and ask again only if the page is still the same
+  | { skipped: 'over' }; // not done: what the page waited for has come by itself
+
 export type NextTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 
 export interface Calls {
@@ -148,7 +161,7 @@ export interface Calls {
    * To the next deadline of this ride, or to the first thing that happens before it. For neighbors: the draw, the seats,
    * the moment votes may be opened, a failed round, the end. null: to `nextAt` of findCase.
    */
-  skip: { ask: { town: number; ride: Key | null }; answer: null };
+  skip: { ask: { town: number; ride: Key | null; tapped?: Tapped }; answer: Skipped }; // without `tapped`: from wherever it is now
   /**
    * For a person who wants to decide: submits waiting draws of practice problems, one after another, until the person is
    * among the ten. No draw is bent: its number was fixed with the report. `draws` is how many it took.

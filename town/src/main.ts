@@ -6,10 +6,12 @@ import { serve } from './server';
 import { createService, MOST_TOWNS } from './service';
 
 const port = Number(process.argv[2] ?? 8230);
-const most = Number(process.env.TOWN_MOST ?? MOST_TOWNS);
+const { TOWN_MOST = String(MOST_TOWNS) } = process.env;
 const app = process.env.TOWN_APP ?? fileURLToPath(new URL('../../app/dist', import.meta.url));
 
 try {
+  const most = Number(TOWN_MOST);
+  if (!Number.isInteger(most) || most < 1) throw new Error(`TOWN_MOST must be a whole number, 1 or more, not "${TOWN_MOST}"`);
   const offline = !!process.env.TOWN_OFFLINE; // to see what happens without neighbors
   const service = createService(readPrograms(), { most, ...(offline ? { beacons: noBeacons } : {}) });
   await serve(service, port, app);
