@@ -31,6 +31,7 @@ const notEnough = (way) => ({
     await p.tap('Add practice money');
     await p.see('price-add-money', 'Add practice money');
     await p.tap(/^Add \$/);
+    await p.page.getByRole('dialog').waitFor({ state: 'hidden' }); // the money can be there a moment before that
     await p.control('Book this ride').waitFor();
     assert.equal(p.path(), path);
     assert.ok((await p.amounts()).includes(cents(price)), 'the price changed');
