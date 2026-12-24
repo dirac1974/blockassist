@@ -142,7 +142,7 @@ export class JuryBench extends RideBench {
       .submitPool([...ELIGIBILITY])
       .accountsPartial({ operator: operator.publicKey, pool: this.pool(epoch), previous })
       .instruction();
-    return this.measure([ix], this.payer, operator);
+    return this.measure([ix], operator);
   }
 
   // Written out here on purpose: the byte layout is part of the interface.
@@ -157,7 +157,7 @@ export class JuryBench extends RideBench {
       .approvePool([...content])
       .accountsPartial({ approver: approver.publicKey, pool: this.pool(epoch), previous })
       .instruction();
-    await this.send([ix], this.payer, approver);
+    await this.send([ix], approver);
   }
 
   async draft(epoch: number, riders: PublicKey[], drivers: PublicKey[]): Promise<void> {
