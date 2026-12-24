@@ -83,7 +83,6 @@ describe('a random draw of the reviewers', () => {
       await refused(b.draw(r), 'AlreadyInUse');
       await refused(b.draw(r, { payer: attacker }), 'AlreadyInUse');
       expect(texts((await b.fetchPanel(r)).invited)).to.deep.equal(texts(invited));
-      await refused(b.draw(r, { round: 2 }), 'NoRedrawLeft');
     });
 
     it('passes over the rider, the driver, whoever paid for the ride, the admin and the operator', async () => {
@@ -200,6 +199,8 @@ describe('a random draw of the reviewers', () => {
       expect(second.redrawBeacon.toNumber()).to.equal(0);
       expect(second.claimDeadline.toNumber()).to.equal(REDRAW.time + 12 * HOUR);
       await refused(b.draw(r, { round: 1 }), 'AlreadyInUse');
+      await b.at(second.openingDeadline.toNumber());
+      await refused(b.draw(r, { round: 2 }), 'NoRedrawLeft');
     });
 
     it('needs the first panel of the same dispute, and that it has ended', async () => {
