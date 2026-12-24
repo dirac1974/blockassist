@@ -94,6 +94,7 @@ export async function openTown(input: TownInput) {
   const answers = new Map<string, Sent>(); // by signature, so that the same bytes get the same answer
   const heardOf = new Set<string>();
   const jobs: Job[] = [];
+  const touched = new Set<string>(); // rides to compare with the chain
   let looking = false;
   let broken: string | null = null;
   let stopped = false;
@@ -498,12 +499,6 @@ export async function openTown(input: TownInput) {
 
   /** Sends what has happened since the last time, in order and each at its own moment, and compares the two records. */
   async function drain(): Promise<void> {
-    const touched = await sendAll();
-    for (const ride of touched) await compare(ride);
-  }
-
-  async function sendAll(): Promise<Set<string>> {
-    const touched = new Set<string>();
     while (jobs.length > 0) {
       const { at, ride, instructions, signers } = jobs.shift()!;
       await chain.setTime(at);
@@ -513,7 +508,8 @@ export async function openTown(input: TownInput) {
       record(ride, at, bytes, writes, outcome);
       if (ride) touched.add(ride);
     }
-    return touched;
+    for (const ride of touched) await compare(ride);
+    touched.clear();
   }
 
   /** One transaction of the town that may be refused, right after everything that has happened before it. */
@@ -522,7 +518,10 @@ export async function openTown(input: TownInput) {
     await chain.setTime(time() / SECOND);
     const { bytes, writes } = signed(await chain.blockhash(), instructions, [payer]);
     const outcome = await chain.send(bytes);
-    if (outcome.ok) record(ride, time() / SECOND, bytes, writes, outcome);
+    if (outcome.ok) {
+      record(ride, time() / SECOND, bytes, writes, outcome);
+      touched.add(ride); // compared as soon as the town's own record says the same
+    }
     return outcome;
   }
 

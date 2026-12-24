@@ -158,6 +158,7 @@ describe('the person is the neighbor', () => {
     for (let i = 0; i < 5 && (await phone.ride(ride)).state === 'panel'; i++) await phone.town.skip({ ride });
     const { commitDeadline } = (await phone.panel(ride))!;
     expect((await phone.said('no_draw')).filter((i) => i.ride === ride)).toMatchObject([{ why: 'too_late', at: Number(commitDeadline) * 1000 }]); // at once
+    expect((await phone.said('no_draw')).map((i) => i.ride)).toEqual([ride]); // nothing about problems the person was not asked about
     expect(await phone.panel(ride, 1)).toBeNull();
     expect((await phone.settledBy(ride))[0]).toMatch(/^fallback /);
     expect((await phone.ride(ride)).settledAt).toBe(disputedAt! + 7 * 24 * HOUR);

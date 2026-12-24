@@ -32,6 +32,7 @@ interface Round {
   round: 0 | 1;
   ref: { ride: PublicKey; disputedAt: bigint; round: number };
   key: string; // of the panel's account
+  beacon: bigint;
   signature: Buffer; // drand's, which decided this draw
   invited: (string | null)[]; // by place
   fifthSeat: Role;
@@ -140,7 +141,7 @@ export function createCourt(host: CourtHost) {
     const sealBy = claimBy + clockMs('panelVoting');
     const openBy = sealBy + clockMs('panelOpening');
     const r: Round = {
-      round, ref, key: sdk.panelPda(ids, ref).toBase58(), signature, invited: drawn.invited.map((k) => k && k.toBase58()), fifthSeat: drawn.fifthSeat,
+      round, ref, key: sdk.panelPda(ids, ref).toBase58(), beacon: number, signature, invited: drawn.invited.map((k) => k && k.toBase58()), fifthSeat: drawn.fifthSeat,
       claimed: Array<boolean>(10).fill(false), reviewers: [], sealed: Array(5).fill(null), opened: Array(5).fill(null), secrets: Array(5).fill(null),
       opening: false, redrawBeacon: round === 0 ? sdk.beaconAt(seconds(openBy) + sdk.REDRAW_AFTER_SECS) : null, claimBy, sealBy, openBy, tasks: [],
     };
@@ -342,6 +343,7 @@ export function createCourt(host: CourtHost) {
         const p = sdk.decodePanel(data);
         const five = <T>(list: readonly T[]): (T | null)[] => Array.from({ length: 5 }, (_, seat) => list[seat] ?? null);
         const pairs: Record<string, [unknown, unknown]> = {
+          from: [[lists.epoch, r.beacon].join(), [p.pool, p.beacon].join()],
           invited: [r.invited.join(), p.invited.map((k) => k && k.toBase58()).join()],
           fifthSeat: [r.fifthSeat, p.fifthSeat],
           claimed: [r.claimed.join(), p.claimed.join()],

@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VoteChoice } from '@blockassist/core';
 import { ids, PublicKey, sdk, sha256 } from '../src/solana';
 import type { TownInput } from '../src/town';
+import { openChain } from '../src/chain';
 import { offline, recorded } from './beacons';
 import { openPhone, type Phone } from './phone';
 
@@ -160,6 +161,29 @@ describe('neighbors decide', () => {
     ({ id } = await atPanel({}, { beacons: slow })); // asked once beforehand, once at the draw, and once more
     await skip(id);
     expect(await panel(id)).not.toBeNull();
+  });
+
+  it('stops at once if the panel on the chain is not what the rules say', async () => {
+    const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Where each part begins in the account: pool, beacon, redraw, invited, claimed, fifth seat, seats, sealed, opened, the three times.
+    for (const at of [81, 89, 97, 105, 425, 435, 436, 596, 756, 761, 769, 777]) {
+      const chain = openChain();
+      let key = '';
+      const changed: typeof chain = {
+        ...chain,
+        accounts: async (keys) => (await chain.accounts(keys)).map((a, i) => {
+          if (!a || keys[i] !== key) return a;
+          const data = Buffer.from(a.data, 'base64');
+          data[at]! ^= 1;
+          return { ...a, data: data.toString('base64') };
+        }),
+      };
+      const { id } = await atPanel({}, { chain: changed });
+      ({ key } = await phone.address(id));
+      await expect(skip(id), `byte ${at}`).rejects.toMatchObject({ code: 'broken' });
+      phone.close();
+    }
+    silent.mockRestore();
   });
 
   it('the person gives in while neighbors are at work', async () => {
