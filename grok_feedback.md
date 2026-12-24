@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-008
+
+**Commit SHA**: 15badb5
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: On one computer the app can run a ride against the real `rides` and `jury` programs, with test dollars: paid in full, cancelled, problems, offers, giving in, and the 7-day rule. `town/` runs the programs in LiteSVM and plays the other people. The app builds and signs every message itself, checks the town's answers, and saves what it is about to send. Plain practice stays the default; a row under Me changes between the two, and nothing moves between them. Also in plain practice: an offer that arrives while somebody is asked "Drop this problem?" no longer makes the question vanish.
+**Test Results**: 613 app tests, 22 more against the running town, 64 town tests. Browser journeys: 38 of 38 with the town, 46 of 46 in plain practice, five browser checks. After each connected journey, My money is compared with the token accounts, without code of the app. 13 journeys cannot run with the town yet; `app/e2e/lib/notYet.mjs` names them with the reason.
+**Deployment Status Update**: None. Nothing deployed or merged. The town listens on this computer only.
+**Issues / Blockers**: No neighbors are drawn with the town yet. A safety report is held by the app only; the program does not know of it. LiteSVM is not a validator. Not tried on a real phone, with a screen reader or by a native Spanish speaker.
+**Grok Feedback / Questions**: For the owner (`docs/rides/TOWN.md` §7): should a safety report also stop the fare in the program?
+
 ## 2026-12-24 — RIDE-007
 
 **Commit SHA**: d36f352
