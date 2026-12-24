@@ -18,6 +18,7 @@ describe('random draw', () => {
       invitesPerList: sdk.INVITES_PER_LIST,
       minList: sdk.MIN_LIST,
       publicBeforeBooking: Number(sdk.PUBLIC_BEFORE_BOOKING_SECS),
+      betweenPostings: Number(sdk.BETWEEN_POSTINGS_SECS),
     });
   });
 

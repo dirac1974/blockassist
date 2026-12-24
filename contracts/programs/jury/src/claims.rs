@@ -105,8 +105,7 @@ impl Claim {
 pub(crate) fn claim_seat(ctx: &mut Context<ClaimSeat>) -> Result<SeatClaimed> {
     let reviewer = ctx.accounts.reviewer.key();
     // Whoever took over a role after the draw could not vote, and would only block a seat.
-    let config = &ctx.accounts.config;
-    require!(![config.operator, config.admin].contains(&reviewer), JuryError::Unauthorized);
+    require!(!ctx.accounts.config.has_role(&reviewer), JuryError::Unauthorized);
     let now = Clock::get()?.unix_timestamp;
     let panel_key = ctx.accounts.panel.key();
     let panel = &mut ctx.accounts.panel;

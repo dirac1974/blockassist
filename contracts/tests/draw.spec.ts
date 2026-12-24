@@ -1,5 +1,5 @@
-// jury program: the lists, the random draw, and who gets a seat. Votes and verdicts are in
-// jury.spec.ts. scripts/devnet/cluster-policy.ts looks for the name of the first suite.
+// jury program: the random draw, and who gets a seat. The lists are in lists.spec.ts, votes and
+// verdicts in jury.spec.ts. scripts/devnet/cluster-policy.ts looks for the name of the first suite.
 
 import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { expect } from 'chai';
@@ -11,13 +11,10 @@ import {
   JuryBench,
   LAST,
   NO_KEY,
-  PUBLIC,
   REDRAW,
   REJECTED,
   SEATING,
   VOTING,
-  keysOf,
-  sortedPeople,
 } from './jury-bench';
 
 describe('a random draw of the reviewers', () => {
@@ -59,7 +56,7 @@ describe('a random draw of the reviewers', () => {
 
     it('no instruction takes a reviewer: keys are arguments only for roles and for whole lists', () => {
       const withKeys = b.jury.idl.instructions.filter((ix) => JSON.stringify(ix.args).includes('pubkey')).map((ix) => ix.name);
-      expect(withKeys.sort()).to.deep.equal(['addToPool', 'initializeConfig', 'proposeAdmin', 'proposeOperator']);
+      expect(withKeys.sort()).to.deep.equal(['addToPool', 'initializeConfig', 'proposeAdmin', 'proposeApprover', 'proposeOperator']);
     });
 
     it('takes one beacon only: refuses another number and every changed signature', async () => {
@@ -261,10 +258,10 @@ describe('a random draw of the reviewers', () => {
 
     it('somebody who takes over a role after the draw cannot claim', async () => {
       const r = await b.drawn();
-      const [first, second] = b.invited(r);
+      const [first, second, third] = b.invited(r);
       try {
-        b.writeJuryConfig(2, 0, { operator: first.publicKey, admin: second.publicKey });
-        for (const person of [first, second]) await refused(b.claim(b.panel(r), person), 'Unauthorized');
+        b.writeJuryConfig(2, 0, { operator: first.publicKey, admin: second.publicKey, approver: third.publicKey });
+        for (const person of [first, second, third]) await refused(b.claim(b.panel(r), person), 'Unauthorized');
       } finally {
         b.writeJuryConfig();
       }
@@ -359,82 +356,5 @@ describe('a random draw of the reviewers', () => {
       expect(await b.exists(claims)).to.equal(false);
       expect(await b.lamports(payer.publicKey)).to.equal(before);
     });
-  });
-});
-
-describe('jury lists', () => {
-  const b = new JuryBench();
-  const { payer, attacker, operator } = b;
-  const refused = (call: Promise<unknown>, name: string) => b.refusedByJury(call, name);
-  const riders = keysOf(sortedPeople(20));
-  const drivers = keysOf(sortedPeople(20));
-
-  before(() => b.start());
-
-  it('only the operator writes and posts them, sorted, each key once, at least 20 in each', async () => {
-    await refused(b.startPool(2, attacker), 'Unauthorized');
-    await b.startPool(2);
-    await refused(b.startPool(2), 'AlreadyInUse');
-    await refused(b.startPool(3), 'ConstraintSeeds');
-    await refused(b.addToPool(2, 'riders', riders.slice(0, 1), attacker), 'Unauthorized');
-
-    await refused(b.addToPool(2, 'riders', [riders[1], riders[0]]), 'InvalidList');
-    await refused(b.addToPool(2, 'riders', [riders[0], riders[0]]), 'InvalidList');
-    await refused(b.addToPool(2, 'riders', [NO_KEY]), 'InvalidList');
-    await b.addToPool(2, 'riders', riders.slice(0, 10));
-    // Also across two calls.
-    await refused(b.addToPool(2, 'riders', [riders[9]]), 'InvalidList');
-    await b.addToPool(2, 'riders', riders.slice(10, 19));
-    await b.addToPool(2, 'drivers', drivers);
-    await refused(b.addToPool(2, 'riders', riders.slice(19)), 'InvalidList');
-    await refused(b.postPool(2), 'PoolTooSmall');
-
-    // A draft is thrown away by the operator only, and its rent comes back.
-    await refused(b.closePool(2, null), 'Unauthorized');
-    const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(b.pool(2))];
-    await b.closePool(2, null, operator);
-    expect((await b.lamports(payer.publicKey)) - before).to.equal(rent);
-
-    await b.startPool(2);
-    await b.addToPool(2, 'riders', riders);
-    await b.addToPool(2, 'drivers', drivers.slice(0, 19));
-    await refused(b.postPool(2), 'PoolTooSmall');
-    await b.addToPool(2, 'drivers', drivers.slice(19));
-    await refused(b.postPool(2, attacker), 'Unauthorized');
-    await b.postPool(2);
-    const pool = await b.jury.account.pool.fetch(b.pool(2));
-    expect([pool.epoch, pool.postedAt].map(Number)).to.deep.equal([2, await b.now()]);
-    expect([pool.riders, pool.drivers]).to.deep.equal([20, 20]);
-    const { data } = (await b.context.banksClient.getAccount(b.pool(2)))!;
-    const stored = Buffer.from(data).subarray(-40 * 32);
-    expect(stored.equals(Buffer.concat([...riders, ...drivers].map((key) => key.toBuffer())))).to.equal(true);
-  });
-
-  it('nothing changes after posting, not even by the operator', async () => {
-    const { data } = (await b.context.banksClient.getAccount(b.pool(2)))!;
-    await refused(b.addToPool(2, 'drivers', keysOf(sortedPeople(1))), 'PoolPosted');
-    await refused(b.postPool(2), 'PoolPosted');
-    await refused(b.closePool(2, null, operator), 'TooEarly');
-    expect(Buffer.from((await b.context.banksClient.getAccount(b.pool(2)))!.data).equals(Buffer.from(data))).to.equal(true);
-  });
-
-  it('old lists stay for 30 days after the next ones took over, then close in order, rent to the payer', async () => {
-    const tookOver = BOOKED_AT - PUBLIC + 1 + PUBLIC;
-    await b.at(tookOver + 30 * DAY - 1);
-    await refused(b.closePool(0, 1), 'TooEarly');
-    await b.wait(1);
-    await refused(b.closePool(0, null), 'TooEarly');
-    await refused(b.closePool(0, 2), 'TooEarly');
-    await refused(b.closePool(1, 2), 'TooEarly'); // pool 0 is still there
-    await refused(b.closePool(0, 1, attacker, attacker.publicKey), 'Unauthorized');
-    const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(b.pool(0))];
-    await b.closePool(0, 1);
-    expect((await b.lamports(payer.publicKey)) - before).to.equal(rent);
-    expect(await b.exists(b.pool(0))).to.equal(false);
-    await b.wait(DAY);
-    await b.closePool(1, 2);
-    // The newest lists stay, however old they are: without them there would be no panel at all.
-    await b.wait(400 * DAY);
-    await refused(b.closePool(2, null), 'TooEarly');
   });
 });

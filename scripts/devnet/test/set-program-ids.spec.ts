@@ -253,35 +253,40 @@ describe('set-program-ids on a temp copy of the repo', () => {
   });
 
   describe('rides and jury stay on localnet', () => {
-    const [draw, eligibility] = Object.keys(RIDE_SAFEGUARDS);
+    const [draw, lists, decision] = Object.keys(RIDE_SAFEGUARDS);
     const proof = 'contracts/tests/safeguards.spec.ts';
     const suites = (...lines: string[]): void => writeFileSync(join(root, proof), lines.join('\n'));
     const suite = (name: string): string => `describe('${name}', () => {`;
 
-    it('today: both are localnet-only, and the draw alone does not change that', () => {
+    it('today: both are localnet-only, and what is built does not change that: the owner has not decided', () => {
       expect(LOCALNET_ONLY).toEqual(['rides', 'jury']);
-      expect(RIDE_SAFEGUARDS).toEqual({ 'a random draw of the reviewers': 'contracts/tests/draw.spec.ts', 'a check of who may be a reviewer': null });
+      expect(RIDE_SAFEGUARDS).toEqual({
+        'a random draw of the reviewers': 'contracts/tests/draw.spec.ts',
+        'two signatures and slow changes for the lists of reviewers': 'contracts/tests/lists.spec.ts',
+        "the owner's decision to lift this block": null,
+      });
       expect(localnetErrors(root)).toEqual([]);
-      // Against the repository itself: the draw has its suite, the other safeguard is still missing.
-      const missing = ['rides', 'jury'].map((p) => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${eligibility}`);
+      // Against the repository itself: both suites are there, the decision is not.
+      const missing = ['rides', 'jury'].map((p) => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${decision}`);
       expect(localnetErrors(repo, [])).toEqual(missing);
     });
 
-    it('asks for the draw and the eligibility check before either may leave', () => {
+    it('asks for the draw, the lists and the decision before either may leave', () => {
       const asks = (p: string, missing: string): string => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${missing}`;
-      expect(localnetErrors(root, [], { [draw]: null, [eligibility]: null })).toEqual([asks('rides', `${draw}, ${eligibility}`), asks('jury', `${draw}, ${eligibility}`)]);
-      suites(suite(draw), suite(eligibility));
-      expect(localnetErrors(root, ['rides'], { [draw]: proof, [eligibility]: null })).toEqual([asks('jury', eligibility)]);
-      expect(localnetErrors(root, [], { [draw]: proof, [eligibility]: proof })).toEqual([]);
+      const all = [draw, lists, decision].join(', ');
+      expect(localnetErrors(root, [], { [draw]: null, [lists]: null, [decision]: null })).toEqual([asks('rides', all), asks('jury', all)]);
+      suites(suite(draw), suite(lists));
+      expect(localnetErrors(root, ['rides'], { [draw]: proof, [lists]: null })).toEqual([asks('jury', lists)]);
+      expect(localnetErrors(root, [], { [draw]: proof, [lists]: proof })).toEqual([]);
     });
 
     it('is not satisfied by any file that happens to exist', () => {
-      const missing = (file: string): number => localnetErrors(root, [], { [draw]: file, [eligibility]: file }).length;
-      suites(suite(draw), suite(eligibility));
+      const missing = (file: string): number => localnetErrors(root, [], { [draw]: file, [lists]: file }).length;
+      suites(suite(draw), suite(lists));
       expect(missing(proof)).toBe(0);
       for (const other of ['contracts/tests/rides.spec.ts', 'contracts/tests/no-such.spec.ts', 'contracts/tests', 'README.md', `./${proof}`]) expect(missing(other), other).toBe(2);
       for (const bad of [suite(draw).replace('describe', 'describe.skip'), `// ${suite(draw)}`, suite(`${draw} and more`)]) {
-        suites(bad, suite(eligibility));
+        suites(bad, suite(lists));
         expect(missing(proof), bad).toBe(2);
       }
     });
@@ -289,7 +294,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
     it('prints the warning on every check', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       main(['--check', '--root', root], here);
-      expect(log.mock.calls.flat().join('\n')).toContain('WARN  the jury operator fills the lists that reviewers are drawn from, so a dishonest operator still decides ride disputes');
+      expect(log.mock.calls.flat().join('\n')).toContain('WARN  whoever holds the keys of the jury operator and approver fills the lists that reviewers are drawn from, and so decides ride disputes');
     });
   });
 

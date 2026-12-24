@@ -40,6 +40,7 @@ fn limits() {
         ("invitesPerList", INVITES_PER_LIST as i64),
         ("minList", i64::from(MIN_LIST)),
         ("publicBeforeBooking", PUBLIC_BEFORE_BOOKING),
+        ("betweenPostings", BETWEEN_POSTINGS),
     ];
     let limits = vectors()["limits"].as_object().unwrap().clone();
     assert_eq!(limits.len(), expected.len());
@@ -66,6 +67,14 @@ fn beacon_numbers() {
     for name in ["first", "redraw", "last"] {
         let beacon = &panel[name];
         assert_eq!(beacon_at(beacon["time"].as_i64().unwrap()).to_string(), beacon["round"].as_str().unwrap());
+    }
+}
+
+#[test]
+fn slow_changes() {
+    for case in cases("slowChanges") {
+        let [before, after, kept] = ["before", "after", "kept"].map(|name| number(&case[name]));
+        assert_eq!(is_slow_change(before, after, kept), case["ok"].as_bool().unwrap(), "{case}");
     }
 }
 

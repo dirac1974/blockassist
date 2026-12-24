@@ -238,10 +238,19 @@ export interface PanelAccount {
 export interface PoolAccount {
   epoch: bigint;
   payer: PublicKey;
-  // null while the operator is still writing the lists.
-  postedAt: bigint | null;
   riders: PublicKey[];
   drivers: PublicKey[];
+  // How many of them were already in the same list of the pool before.
+  keptRiders: number;
+  keptDrivers: number;
+  // Who submitted the lists. null, like the two hashes, while they are still being written.
+  operator: PublicKey | null;
+  // SHA-256 of the published statement of who may be a reviewer, which both signers vouch for.
+  eligibility: Uint8Array | null;
+  // What the approver signs for (poolContentBytes).
+  content: Uint8Array | null;
+  // When the approver signed and the lists took effect. null before that.
+  postedAt: bigint | null;
   bump: number;
 }
 
@@ -256,10 +265,14 @@ export interface ClaimsAccount {
 export interface JuryConfigAccount {
   admin: PublicKey;
   pendingAdmin: PublicKey | null;
-  // Posts the lists; has no say in a draw, and cannot vote or move money.
+  // Writes the lists; has no say in a draw, and cannot vote or move money.
   operator: PublicKey;
   // null when no change is proposed.
   pendingOperator: PublicKey | null;
+  // Signs the lists after the operator. Never the operator or the admin.
+  approver: PublicKey;
+  // null when no change is proposed.
+  pendingApprover: PublicKey | null;
   // Pools ever posted; also the epoch of the draft.
   poolsPosted: bigint;
   // The oldest pool that is still on-chain.
@@ -471,8 +484,9 @@ export function decodePanel(data: Uint8Array): PanelAccount {
   };
 }
 
-// 8-byte discriminator, epoch, payer, riders, drivers, posted_at, bump; the keys follow.
-const POOL_KEYS_START = 8 + 8 + 32 + 4 + 4 + 8 + 1;
+// 8-byte discriminator, epoch, payer, riders, drivers, kept_riders, kept_drivers, operator, eligibility,
+// content, posted_at, bump; the keys follow.
+const POOL_KEYS_START = 8 + 8 + 32 + 4 * 4 + 3 * 32 + 8 + 1;
 
 export function decodePool(data: Uint8Array): PoolAccount {
   const r = decodeRaw('jury', 'pool', data);
@@ -480,12 +494,18 @@ export function decodePool(data: Uint8Array): PoolAccount {
     const start = POOL_KEYS_START + 32 * i;
     return new PublicKey(data.subarray(start, start + 32));
   });
+  const operator = optionalKey(r.operator);
   return {
     epoch: big(r.epoch),
     payer: r.payer,
-    postedAt: r.postedAt.isZero() ? null : big(r.postedAt),
     riders: keys.slice(0, r.riders),
     drivers: keys.slice(r.riders),
+    keptRiders: r.keptRiders,
+    keptDrivers: r.keptDrivers,
+    operator,
+    eligibility: operator && bytes(r.eligibility),
+    content: operator && bytes(r.content),
+    postedAt: r.postedAt.isZero() ? null : big(r.postedAt),
     bump: r.bump,
   };
 }
@@ -509,6 +529,8 @@ export function decodeJuryConfig(data: Uint8Array): JuryConfigAccount {
     pendingAdmin: optionalKey(r.pendingAdmin),
     operator: r.operator,
     pendingOperator: optionalKey(r.pendingOperator),
+    approver: r.approver,
+    pendingApprover: optionalKey(r.pendingApprover),
     poolsPosted: big(r.poolsPosted),
     oldestPool: big(r.oldestPool),
     bump: r.bump,
