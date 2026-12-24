@@ -147,10 +147,11 @@ export default [
       await p.tap('Sí, pasen por mí aquí');
       await p.tap('Pedir este viaje');
       await p.at(/^\/ride\/live\//);
+      while (!(await p.heading(/ ya llegó/).count())) await p.changes(() => p.tap('Adelantar'));
       await p.open(p.path().replace('/ride/live', '/safety'));
       await p.tap('Avisar de un problema de seguridad');
       await p.tap('Sí, avisar');
-      await p.heading('Este viaje está detenido por seguridad').waitFor();
+      await p.reads('Este viaje está detenido por seguridad');
       await p.open('/me/balance');
       await p.reads(/detenidos por un aviso de seguridad\. Por ahora no se paga a nadie\./);
       await p.see('balance-on-hold', 'Mi dinero');
