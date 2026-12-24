@@ -3,14 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { noBeacons } from './beacons';
 import { readPrograms } from './programs';
 import { serve } from './server';
-import { createService } from './service';
+import { createService, MOST_TOWNS } from './service';
 
 const port = Number(process.argv[2] ?? 8230);
+const most = Number(process.env.TOWN_MOST ?? MOST_TOWNS);
 const app = process.env.TOWN_APP ?? fileURLToPath(new URL('../../app/dist', import.meta.url));
 
 try {
   const offline = !!process.env.TOWN_OFFLINE; // to see what happens without neighbors
-  const service = createService(readPrograms(), offline ? { beacons: noBeacons } : {});
+  const service = createService(readPrograms(), { most, ...(offline ? { beacons: noBeacons } : {}) });
   await serve(service, port, app);
   console.log(`\nThe town is running on this computer only. Open http://localhost:${port}`);
   if (offline) console.log('TOWN_OFFLINE is set: no neighbors can be drawn, so the 7-day rule decides.');

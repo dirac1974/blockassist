@@ -11,10 +11,10 @@ export interface Link {
 }
 
 const PATIENCE = 8000;
-const KNOWN: readonly string[] = ['bad_request', 'no_town', 'not_ours', 'not_now', 'broken'] satisfies ErrorCode[];
+const KNOWN: readonly string[] = ['bad_request', 'no_town', 'not_ours', 'not_now', 'broken', 'full'] satisfies ErrorCode[];
 
-/** Only this computer, whatever the page's address says. */
-export const isThisComputer = (hostname: string): boolean => ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(hostname);
+/** Only this computer, whatever the page's address says. The town listens on 127.0.0.1 and answers to these two names. */
+export const isThisComputer = (hostname: string): boolean => ['127.0.0.1', 'localhost'].includes(hostname);
 
 export function createLink(url: string, fetch: Fetch): Link {
   if (!isThisComputer(new URL(url).hostname)) throw new Error('The town must be on this computer');

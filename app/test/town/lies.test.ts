@@ -131,7 +131,7 @@ describe('a town that lies', () => {
     const s = await start();
     const { id } = await book(s);
     lieOnce('history', () => []);
-    town.settle(id, 'cancelled', 'clock', town.payer);
+    town.settle(id, 'cancelled', 'cancel', town.payer);
     await until(() => s.town.trouble() === 'wrong');
     expect(s.network.ride(id)!.settlement).toBeNull();
   });

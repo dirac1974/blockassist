@@ -51,10 +51,10 @@ export const connected: Instead = {
     },
     reviewer: {
       'desk.emptyBody': 'El programa de prueba inventa problemas y elige vecinos por sorteo. Cuando le toque a usted, lo verá aquí. El sorteo necesita internet.',
-      'read.order': `${reviewer.es['read.order']} Lo que dicen llega por el programa de prueba. Nadie puede comprobar que lo escribieron ellos.`,
+      'read.order': `${reviewer.es['read.order']} Lo que dicen llega por el programa de prueba. No hay forma de comprobar que lo escribieron ellos.`,
       'vote.sealed': 'Lo que usted elija se queda en este teléfono hasta que termine la votación. Hasta entonces, los demás solo ven que usted respondió.',
       'sent.wait': `${reviewer.es['sent.wait']} Cuando termine la votación, este teléfono abre su respuesta por sí solo. Solo puede hacerlo con la aplicación abierta, así que vuelva a abrirla.`,
-      'community.practice': 'Aquí el programa de prueba hace de los otros vecinos. Nadie comprobó quiénes son. Inventa problemas y sortea vecinos para uno tras otro hasta que le toque a usted, casi siempre después de unos cinco. El sorteo no se cambia para eso. Su número viene de un servicio externo, pero el reloj de aquí va en el pasado, así que se podría consultar antes. Lo que leen los vecinos llega por el programa de prueba, así que nadie puede comprobarlo.',
+      'community.practice': 'Aquí el programa de prueba hace de los otros vecinos. Nadie comprobó quiénes son. Inventa problemas y sortea vecinos para uno tras otro hasta que le toque a usted, casi siempre después de unos cinco. El sorteo no se cambia para eso. Su número viene de un servicio externo, pero el reloj de aquí va en el pasado, así que se podría consultar antes. Lo que leen los vecinos llega por el programa de prueba, y no hay forma de comprobarlo.',
     },
   },
 };

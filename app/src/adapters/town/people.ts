@@ -10,7 +10,7 @@ import { freshProfile } from '../sim/world';
 import type { WalletService } from '../wallet/types';
 import type { TownEngine } from './engine';
 import { linesOf } from './lines';
-import type { Link } from './link';
+import { TownError, type Link } from './link';
 import type { Neighbor } from './neighbor';
 import { meAsPerson } from './network';
 import { bringBack, putAway } from './world';
@@ -44,7 +44,7 @@ export function createMoney(engine: TownEngine, link: Link): Money {
   };
 }
 
-export function createAccount(engine: TownEngine, language: () => Lang, forgetKeys: (accounts: readonly string[]) => Promise<void>): Account {
+export function createAccount(engine: TownEngine, language: () => Lang, eraseAll: (accounts: readonly string[]) => Promise<void>): Account {
   const { world } = engine;
   return {
     me() {
@@ -60,7 +60,7 @@ export function createAccount(engine: TownEngine, language: () => Lang, forgetKe
         world().me = { ...(world().me ?? freshProfile(`person-${engine.chance.code()}`)), ...given };
       });
     },
-    reset: () => engine.reset(forgetKeys),
+    reset: () => engine.reset(eraseAll),
     notSaved: engine.notSaved,
     subscribe: engine.subscribe,
   };
@@ -81,7 +81,9 @@ export function createSignIn(engine: TownEngine, wallets: WalletService, realNow
     const wallet = await wallets.open(id).catch((error: unknown) => {
       throw error instanceof SavedDataUnreadable ? new SignInError('phone_trouble') : error;
     });
-    await expected(wallet.address()).catch(() => { throw new SignInError('no_connection'); });
+    await expected(wallet.address()).catch((error: unknown) => {
+      if (!(error instanceof TownError && error.code === 'full')) throw new SignInError('no_connection'); // full: signed in all the same, and the notice above every page says it
+    });
     if (pending()?.sentAt !== sentAt) throw new SignInError('code_expired'); // signed in from another tab, cancelled or started over
     return engine.changePerson(() => {
       endWait(world(), known);

@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import type { Clock, Hello, Request, Town, Trip } from '../../../../town/protocol';
+import type { Clock, Drive, DriverFound, Hello, NewsItem, Request, Town, Trip } from '../../../../town/protocol';
+import { PROBLEMS, has, isList, isNeeds, isPlace, isRoute, isText, isYesNo, orNull, person } from '../sim/readWorld';
 import { NotGenuine, type ChainRide } from './chain/accounts';
 import { addressBytes, addressOf, equalBytes, fromBase64, utf8, type Address } from './chain/bytes';
 import { JURY, RIDES, rideAddress } from './chain/programs';
@@ -40,8 +41,46 @@ export function checkClock({ now, rate, until, speed }: Clock): void {
   must(isTime(now) && isTime(rate) && (until === null || isTime(until)) && [1, 10, 60].includes(speed), 'Not a clock');
 }
 
-export function checkDrive({ startAt, driveMs, holdShare, holdMs, stopShare }: { startAt: number; driveMs: number; holdShare: number; holdMs: number; stopShare: number }): void {
+export function checkDrive(drive: Drive): void {
+  must(typeof drive === 'object' && drive !== null, 'Not a drive');
+  const { startAt, driveMs, holdShare, holdMs, stopShare } = drive;
   must(isTime(startAt) && isTime(driveMs) && isPart(holdShare) && isPart(stopShare) && holdMs >= 0 && Number.isFinite(holdMs), 'Not a drive');
+}
+
+const isAmount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 0;
+const isWords = has({ en: isText, es: isText });
+const isWay = (value: unknown): boolean => isRoute(value) && (value as { points: unknown[] }).points.length >= 2;
+const isCar = has({ colorName: isWords, colorHex: isText, make: isText, model: isText, plate: isText, wheelchairReady: isYesNo });
+const isFound = has({ driver: isAddress, person: has({ ...person, car: isCar }), approach: isWay, pickupMinutes: isAmount });
+const isTerms = has({
+  fareCents: isAmount, driver: isAddress, rider: isAddress, pickup: isPlace, dropoff: isPlace, meters: isAmount, seconds: isAmount, needs: isNeeds, pickupMinutes: isAmount,
+});
+const isRequest = has({ ride: isAddress, rideId: isText, rider: has(person), terms: isTerms, salt: isText, route: isWay, approach: isWay });
+
+/** A driver the person can be shown, and to whom a fare can be promised. */
+export function checkFound(found: DriverFound, me: Address): void {
+  must(isFound(found), 'Not a driver');
+  must(found.driver !== me, 'The person as their own driver');
+}
+
+/** One piece of news in its shape, before anything of it is saved. What a request says is checked by itself. */
+export function checkNews(item: NewsItem): void {
+  must(has({ n: isAmount, at: isTime, ride: isText, what: isText })(item), 'Not news');
+  const fine = ((): boolean => {
+    switch (item.what) {
+      case 'drives': checkDrive(item.drive); return true;
+      case 'digits': return isText(item.digits) && item.digits.length < 40;
+      case 'digits_checked': return isYesNo(item.right);
+      case 'problem': return isText(item.kind) && Object.hasOwn(PROBLEMS, item.kind) && orNull(isAmount)(item.askedCents) && orNull(isWords)(item.words);
+      case 'words': return isWords(item.words);
+      case 'drawn': return (item.round === 0 || item.round === 1) && isText(item.signature);
+      case 'no_draw': return isText(item.why);
+      case 'invited': return item.round === 0 || item.round === 1;
+      case 'stopped': return orNull((x) => isTime(x) || x === 0)(item.metersFromDropoff);
+      default: return true; // a request is looked at by itself, and what this app does not know it leaves alone
+    }
+  })();
+  must(fine, 'News that cannot be shown');
 }
 
 /** The account says exactly what both people agreed on. Called with everything that is read about a ride, every time. */
@@ -55,6 +94,7 @@ export function checkRide(ride: ChainRide, { ride: address, terms, salt }: Pick<
 
 /** Somebody asks this person to drive. What the words say must be what is booked, for this person, with the fare held. */
 export function checkRequest(request: Request, ride: ChainRide, heldCents: number, me: Address, mint: Address): void {
+  must(isRequest(request), 'Not a request');
   const { terms, route, rideId } = request;
   checkRide(ride, request, mint);
   must(ride.driver === me && ride.rider !== me, 'Not for this person');

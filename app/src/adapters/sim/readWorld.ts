@@ -101,17 +101,17 @@ type Check = (x: unknown) => boolean;
 const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isTime = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x < 8e15;
 const isNumber: Check = (x) => Number.isFinite(x);
-const isText = (x: unknown): x is string => typeof x === 'string';
-const isYesNo: Check = (x) => typeof x === 'boolean';
+export const isText = (x: unknown): x is string => typeof x === 'string';
+export const isYesNo: Check = (x) => typeof x === 'boolean';
 const isRole: Check = (x) => x === 'rider' || x === 'driver';
 const isOneOf = (all: object): Check => (x) => isText(x) && Object.hasOwn(all, x);
-const isList = (x: unknown, each: Check): boolean => Array.isArray(x) && x.every(each);
-const orNull = (check: Check): Check => (x) => x === null || check(x);
+export const isList = (x: unknown, each: Check): boolean => Array.isArray(x) && x.every(each);
+export const orNull = (check: Check): Check => (x) => x === null || check(x);
 const orMissing = (check: Check): Check => (x) => x === undefined || check(x);
-const has = (fields: Record<string, Check>): Check => (x) => isObject(x) && Object.entries(fields).every(([key, check]) => check(x[key]));
+export const has = (fields: Record<string, Check>): Check => (x) => isObject(x) && Object.entries(fields).every(([key, check]) => check(x[key]));
 
 const KINDS: Record<Place['kind'], true> = { home: true, saved: true, medical: true, shop: true, airport: true, fun: true, food: true, worship: true, address: true, pin: true };
-const PROBLEMS: Record<ProblemKind, true> = {
+export const PROBLEMS: Record<ProblemKind, true> = {
   wrong_charge: true, wrong_place: true, wrong_route: true, very_late: true, no_show: true, car_condition: true, behaviour: true,
   damage_or_mess: true, something_else: true, lost_item: true, unsafe: true,
 };
@@ -122,11 +122,11 @@ const TASKS: Record<Task['do'], true> = {
 };
 
 const isSpot: Check = (x) => Array.isArray(x) && x.length === 2 && x.every(isNumber);
-const isPlace = has({ id: isText, name: isText, detail: isText, at: isSpot, kind: isOneOf(KINDS) });
-const isRoute = has({ points: (x) => isList(x, isSpot), meters: isTime, seconds: isTime });
+export const isPlace = has({ id: isText, name: isText, detail: isText, at: isSpot, kind: isOneOf(KINDS) });
+export const isRoute = has({ points: (x) => isList(x, isSpot), meters: isTime, seconds: isTime });
 const isQuote = has({ id: isText, totalCents: isTime, meters: isTime, seconds: isTime, lines: (x) => isList(x, has({ kind: isText, cents: isNumber })) });
-const isNeeds = has({ wheelchair: isYesNo, walker: isYesNo, doorHelp: isYesNo, serviceAnimal: isYesNo });
-const person = { id: isText, firstName: isText, photo: orNull(isText), ridesCompleted: isTime, ridesAllGood: isTime };
+export const isNeeds = has({ wheelchair: isYesNo, walker: isYesNo, doorHelp: isYesNo, serviceAnimal: isYesNo });
+export const person = { id: isText, firstName: isText, photo: orNull(isText), ridesCompleted: isTime, ridesAllGood: isTime };
 const isDriver = has({ ...person, car: has({ colorName: isText, colorHex: isText, make: isText, model: isText, plate: isText, wheelchairReady: isYesNo }) });
 
 const isVote: Check = (x) => x === 'cannot_tell' || isTime(x);

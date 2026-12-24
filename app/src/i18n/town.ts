@@ -25,6 +25,10 @@ export const town = dictionary(
     'draw.title': 'The draw of neighbors does not add up',
     'draw.body': 'This phone repeated the draw and could not get the same people. We send nothing until it is right again.',
 
+    'full.title': 'The test program on this computer is full',
+    'full.body': 'Too many people have rides there right now. As soon as one of them has finished, we go on by ourselves. You can wait, or practice without it.',
+    'error.full': 'The test program on this computer is full. Nothing was sent. Please try again later.',
+
     'error.silent': 'The test program on this computer does not answer. Nothing was sent.',
     'error.unknownTitle': 'We do not know yet if this arrived',
     'error.unknown': 'We are checking.',
@@ -54,6 +58,10 @@ export const town = dictionary(
     'wrong.body': 'El programa de prueba de esta computadora mostró algo que no puede ser correcto. No enviamos nada hasta que vuelva a estar bien.',
     'draw.title': 'El sorteo de vecinos no coincide',
     'draw.body': 'Este teléfono repitió el sorteo y no le salieron las mismas personas. No enviamos nada hasta que vuelva a estar bien.',
+
+    'full.title': 'El programa de prueba de esta computadora está lleno',
+    'full.body': 'Ahora mismo hay demasiadas personas con viajes allí. En cuanto una de ellas termine, seguimos solos. Puede esperar o practicar sin él.',
+    'error.full': 'El programa de prueba de esta computadora está lleno. No se envió nada. Inténtelo más tarde.',
 
     'error.silent': 'El programa de prueba de esta computadora no responde. No se envió nada.',
     'error.unknownTitle': 'Todavía no sabemos si esto llegó',

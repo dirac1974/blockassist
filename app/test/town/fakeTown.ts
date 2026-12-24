@@ -29,6 +29,8 @@ export const rideData = (r: ChainRide): Uint8Array => join(
 );
 export const dollarsData = (mint: Address, owner: Address, cents: number): Uint8Array => join(addressBytes(mint), addressBytes(owner), u64(toUnits(cents)), new Uint8Array(93));
 
+/** An announcement of the rides program. */
+export const eventData = (name: string, ride: Address, ...parts: Uint8Array[]): Base64 => toBase64(join(EVENT, mark(`event:${name}`), addressBytes(ride), ...parts));
 const EVENT = Uint8Array.of(0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d);
 const HOW = ['cancel', 'rider', 'clock'] as const;
 const CALLS = ['book_ride', 'accept_ride', 'cancel_ride', 'mark_arrived', 'start_trip', 'end_trip', 'confirm'] as const;
@@ -80,7 +82,7 @@ export function createFakeTown(number = 77) {
   }
   function announce(id: Address, from: ChainState, by: Address, settled?: { how: (typeof HOW)[number]; riderCents: number; driverCents: number }): void {
     const ride = rides.get(id)!;
-    const event = (name: string, ...parts: Uint8Array[]) => toBase64(join(EVENT, mark(`event:${name}`), addressBytes(id), ...parts));
+    const event = (name: string, ...parts: Uint8Array[]) => eventData(name, id, ...parts);
     const events = [event('RideMoved', Uint8Array.of(CHAIN_STATES.indexOf(from), CHAIN_STATES.indexOf(ride.state)), addressBytes(by), i64(time()))];
     if (settled) events.push(event('RideSettled', Uint8Array.of(HOW.indexOf(settled.how)), u64(toUnits(settled.riderCents)), u64(toUnits(settled.driverCents))));
     steps.set(id, [...(steps.get(id) ?? []), { at: time() * 1000, signature: `step-${n}`, events }]);
@@ -195,12 +197,12 @@ export function createFakeTown(number = 77) {
     pass(seconds: number) { ahead += seconds; n += 1; wake(); },
     sent: () => asked.filter((a) => a.call === 'send').map((a) => a.ask as Calls['send']['ask']),
     /** Somebody asks the person at the app to drive. */
-    request(change: (terms: Terms) => Partial<{ fareCents: number; driver: Address; termsHash: Uint8Array }> = () => ({})): { ride: Address; told: Extract<Told, { what: 'request' }>['request'] } {
+    request(change: (terms: Terms) => Partial<{ fareCents: number; driver: Address; termsHash: Uint8Array }> = () => ({}), say: Partial<Terms> = {}): { ride: Address; told: Extract<Told, { what: 'request' }>['request'] } {
       const rideId = sha256(utf8(`ride ${n}`)), salt = sha256(utf8(`salt ${n}`));
       const [pickup, dropoff] = [PLACE('home'), PLACE('umc')];
       const needs: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
       const [meters, seconds] = [4747, 364];
-      const terms: Terms = { fareCents: quoteFare({ id: '', meters, seconds }).totalCents, driver: me, rider, pickup, dropoff, meters, seconds, needs, pickupMinutes: 7 };
+      const terms: Terms = { fareCents: quoteFare({ id: '', meters, seconds }).totalCents, driver: me, rider, pickup, dropoff, meters, seconds, needs, pickupMinutes: 7, ...say };
       const ride = book(rider, { rideId, driver: me, fareCents: terms.fareCents, termsHash: termsHash(salt, terms), ...change(terms) });
       const way = { points: [pickup.at, dropoff.at], meters, seconds, source: 'estimate' as const };
       return { ride, told: { ride, rideId: toBase64(rideId), rider: person(rider, 'Rosa'), terms, salt: toBase64(salt), route: way, approach: { ...way, meters: 1500, seconds: 300 } } };
