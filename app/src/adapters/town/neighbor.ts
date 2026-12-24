@@ -36,6 +36,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
   let askAt = 0; // chain time when new cases can be drawn
   let askNotBefore = 0; // the same on the clock on the wall
   let asked = '';
+  let coming: { id: string; until: number } | null = null; // found, but the news of it may still be on the way
 
   /** The answer counts from here on, for the screens too. */
   function note(one: Case, ballot: Ballot): void {
@@ -133,6 +134,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
   async function seek(): Promise<void> {
     const { me, town } = world();
     const open = world().cases.filter((c) => !c.left && c.announced.settled === null);
+    if (coming && !find(coming.id) && engine.realNow() < coming.until) return;
     const state = open.map((c) => `${c.id}${c.ballot !== null}`).join();
     if (!me?.onboarded || !town?.neighborsCanDecide || open.length >= MOST || open.filter((c) => !c.ballot).length >= UNANSWERED) return;
     if (state === asked && (engine.realNow() < askNotBefore || engine.chainNow() < askAt)) return; // nothing new since the last time
@@ -141,6 +143,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     askAt = 0;
     try {
       const { ride, nextAt } = await link.ask('findCase', { town: town.number });
+      coming = ride ? { id: ride, until: engine.realNow() + ASK_AGAIN } : null;
       if (ride) asked = ''; // the invitation comes with the news; then there may be room for one more
       else if (nextAt !== null) {
         askAt = nextAt;

@@ -104,6 +104,28 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(kept).toEqual([1]);
   });
 
+  it('goes on deciding while earlier answers wait for the others, with six open cases at most', async () => {
+    let most = 0;
+    for (let person = 0; person < 6 && most < 3; person += 1) {
+      close();
+      const s = keep(await begun({ link: listener().link }));
+      s.network.subscribe(() => { most = Math.max(most, s.review.cases().filter((c) => !c.result).length); });
+      for (let i = 0; i < 5; i += 1) await s.review.vote(await invited(s), 5000, null);
+    }
+    expect(most).toBeGreaterThanOrEqual(3); // with two at once there never were
+    expect(most).toBeLessThanOrEqual(6);
+  });
+
+  it('has two cases to answer at most, although more could be drawn', async () => {
+    let most = 0;
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      const s = keep(await begun({ link: listener().link }));
+      s.network.subscribe(() => { most = Math.max(most, s.review.cases().filter((c) => !c.result).length); });
+      await wait(6000);
+    }));
+    expect(most).toBe(2);
+  });
+
   it('sends nothing of the answer before votes may be opened', async () => {
     const { s: one, id, storage: phone, heard, sent } = await seated(7500);
     const [{ salt, vote }] = ballots(phone) as [Ballot];
