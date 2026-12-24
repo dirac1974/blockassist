@@ -170,6 +170,8 @@ export interface Calls {
    * 'not_now' while the person has two seats or yeses, the program's limit.
    */
   findCase: { ask: { town: number }; answer: { draws: number; ride: Key | null; nextAt: ChainMs | null; why: NoDraw | null } };
+  /** Ends the town at once, whatever is still open in it. Only for tests, which found many: the app never asks for it, and the town refuses unless it was started for tests. */
+  leave: { ask: { town: number }; answer: null };
 }
 export type Call = keyof Calls;
 

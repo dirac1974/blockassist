@@ -48,7 +48,12 @@ interface Round {
   openBy: number;
   tasks: Due[];
 }
-interface Due { at: number; run: () => void | Promise<void>; ends?: string }
+export interface Due {
+  at: number;
+  run: () => void | Promise<void>;
+  ends?: string; // the ride of which this is a limit that nobody is told about
+  stops?: boolean; // the person's phone has something to send now, so no more time passes before it has heard of this
+}
 interface Claim { who: string; ride: string; key: string; round: number; at: number; busyUntil: number }
 
 export interface CourtHost {
@@ -305,6 +310,9 @@ export function createCourt(host: CourtHost) {
     if (nextAt > drawTimes(problem.reportedAt).last) giveUp(entry, 'too_late');
   }
 
+  /** All have sealed early, so the others open already. The person's phone waits until the time for sealing is over, whatever the seals say. */
+  const opensLater = (r: Round): boolean => r.opening && r.opened[r.reviewers.indexOf(me)] === null && host.time() < r.sealBy;
+
   // --- The town's side ---
 
   return {
@@ -335,14 +343,19 @@ export function createCourt(host: CourtHost) {
       if (panel.phase === 'failed') return [{ at, run: () => host.tick(entry) }];
       if (!r && tries.has(entry.ride.id) && numbers.isAsking(Number(beaconOf(entry)))) return [];
       if (!r) return [{ at, run: () => (isParty(entry) || panel.round > 0 ? drawOrGiveUp(entry) : giveUp(entry, 'too_late')) }];
-      const tasks = r.tasks.map((t) => ({ at: t.at, run: () => { r.tasks = r.tasks.filter((x) => x !== t); return t.run(); } }));
-      if (panel.phase === 'seating') return [...tasks, { at, ends, run: () => giveSeats(entry, r) }];
-      return [...tasks, r.opening ? { at: r.openBy, ends, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, ends, run: () => openUp(entry, r) }];
+      const stops = r.reviewers.includes(me) || r.claimed[r.invited.indexOf(me)] === true;
+      const tasks: Due[] = r.tasks.map((t) => ({ at: t.at, run: () => { r.tasks = r.tasks.filter((x) => x !== t); return t.run(); } }));
+      if (panel.phase === 'seating') return [...tasks, { at, ends, stops, run: () => giveSeats(entry, r) }];
+      if (opensLater(r)) tasks.push({ at: r.sealBy, ends, stops, run: () => {} });
+      return [...tasks, r.opening ? { at: r.openBy, ends, run: () => decide(entry, r, { type: 'tick' }) } : { at: r.sealBy, ends, stops, run: () => openUp(entry, r) }];
     },
     over: (entry: Entry): void => release(entry, () => true),
     forget: (id: string): void => { rounds.delete(id); tries.delete(id); },
     /** Changes with everything a neighbor would want to stop for. */
-    news: (entry: Entry): string => String(current(entry)?.opening ?? ''),
+    news(entry: Entry): string {
+      const r = current(entry);
+      return r ? `${r.opening} ${opensLater(r)}` : '';
+    },
     invites: (entry: Entry): boolean => current(entry)?.invited.includes(me) ?? false,
 
     /** The person's own calls. `find` answers with the panel this is about, if it is one the person was invited to. */
