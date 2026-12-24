@@ -46,9 +46,10 @@ function shareAt(leg: Leg, now: number): number {
   return Math.min(leg.stopShare, driven / leg.driveMs);
 }
 
+type Driven = Pick<Entry, 'ride' | 'approach' | 'leg'>;
 export interface Position { at: LngLat; bearing: number; etaSeconds: number }
 
-export function positionOf(entry: Entry, now: number): Position | null {
+export function positionOf(entry: Driven, now: number): Position | null {
   const { state, pickup, route, dropoff } = entry.ride;
   if (state === 'arrived') return { at: pickup.at, bearing: positionAlong(entry.approach.points, 1)?.bearing ?? 0, etaSeconds: 0 };
   if (!entry.leg || (state !== 'on_the_way' && !onTrip(entry.ride))) return null;
@@ -59,7 +60,7 @@ export function positionOf(entry: Entry, now: number): Position | null {
 }
 
 /** How far the car is from the drop-off. A car that drove all the way stops at the curb, not on the exact point. */
-export function metersLeft(entry: Entry, now: number, chance: Chance): number | null {
+export function metersLeft(entry: Driven, now: number, chance: Chance): number | null {
   const position = positionOf(entry, now);
   if (!position) return null;
   return position.etaSeconds === 0 ? chance.between(4, 25) : Math.round(distanceMeters(position.at, entry.ride.dropoff.at));

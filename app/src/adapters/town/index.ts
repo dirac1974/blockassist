@@ -1,0 +1,61 @@
+import type { Services } from '../../ports';
+import type { Lang } from '../../i18n/dictionary';
+import type { SimOptions } from '../sim';
+import { createChance } from '../sim/chance';
+import { readSaved } from '../sim/storage';
+import { createRoads } from '../sim/trips';
+import { createStandInWallets, testKeyOf } from '../wallet/standIn';
+import { createDriverDesk } from './driver';
+import { openTownEngine, type Trouble } from './engine';
+import { checkHello } from './genuine';
+import type { Link } from './link';
+import { createNetwork } from './network';
+import { createAccount, createMoney, createPractice, createReviewDesk, createSignIn } from './people';
+
+export { createLink, isThisComputer } from './link';
+export type { Trouble } from './engine';
+
+export interface TownOptions extends Pick<SimOptions, 'storage' | 'random' | 'randomBytes' | 'realNow' | 'places' | 'router' | 'locator' | 'watch' | 'forget'> {
+  link: Link;
+  language?: () => Lang;
+  pause?: (ms: number) => Promise<void>;
+}
+
+/** What the app has to say about the town itself. */
+export interface TownState {
+  trouble(): Trouble | null;
+  /** After the town was started again: forget its rides and dollars, stay the same person, and join the new one. */
+  startAgain(): void;
+}
+
+export type TownServices = Services & { town: TownState; stop(): void; saved(): Promise<void> };
+
+const KEYS = 'blockassist-town.';
+
+/** The app on the real programs, run by a small service on this computer. Test keys and test dollars only. */
+export async function createTownServices(options: TownOptions): Promise<TownServices> {
+  const { storage, link, random, randomBytes, realNow, places, router, locator, language = () => 'en', watch, forget } = options;
+  const pause = options.pause ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const wallets = createStandInWallets({
+    read: (key) => readSaved(storage, KEYS + key), write: (key, value) => storage.setItem(KEYS + key, value), randomBytes, practice: () => true,
+  });
+  const forgetKeys = async (accounts: readonly string[]): Promise<void> => {
+    await Promise.all(accounts.map((id) => storage.removeItem(KEYS + testKeyOf(id)).catch(() => {})));
+  };
+  const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });
+  return {
+    network: createNetwork(engine, createRoads(places, router, createChance(random)), (town, pickup, needs, keep) => link.ask('findDriver', { town, pickup, needs, keep }), randomBytes),
+    driver: createDriverDesk(engine, {
+      online: (town, on, at) => link.ask('online', { town, on, at }), decline: (town, ride) => link.ask('decline', { town, ride }),
+    }, language, pause),
+    review: createReviewDesk(),
+    account: createAccount(engine, language, forgetKeys),
+    signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {}))),
+    money: createMoney(engine, link),
+    practice: createPractice(engine, link),
+    places, router, locator,
+    town: { trouble: engine.trouble, startAgain: engine.startAgain },
+    stop: engine.stop,
+    saved: engine.saved,
+  };
+}
