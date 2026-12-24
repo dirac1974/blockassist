@@ -64,6 +64,9 @@ describe('after a ride somebody drove', () => {
     const text = await allAbout(asked.ride);
     for (const secret of secretsOf(asked)) expect(text).not.toContain(secret);
     expect(text).toContain('drives');
+    const numbers = (await phone.said('digits')).filter((d) => d.ride === asked.ride);
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(numbers.every((d) => d.digits === '')).toBe(true);
   });
 
   it('nor of a request that was declined, or that nobody answered', async () => {
@@ -92,5 +95,39 @@ describe('after a ride somebody drove', () => {
     expect(await count()).toBeGreaterThanOrEqual(before); // none is taken away: "Skip ahead" counts them
     expect(await allAbout(asked.ride)).not.toContain(problem!.words!.en);
     expect((await phone.said('problem'))[0]).toMatchObject({ kind: problem!.kind, askedCents: problem!.askedCents });
+  });
+
+  it('also what the rider answered when the driver had reported', async () => {
+    for (const share of [0, 1]) {
+      const asked = await online({ riderAfterwards: 'silent' });
+      await driveToTheEnd(asked);
+      await phone.act(asked.ride, { call: 'open_dispute', cents: 100 });
+      await phone.act(asked.ride, { call: 'make_offer', cents: share * asked.terms.fareCents });
+      const words = async () => (await phone.said('words')).filter((w) => w.ride === asked.ride);
+      for (let i = 0; i < 60 && (await words()).length === 0; i++) await phone.pass(1);
+      const [said] = await words();
+      const { state } = await phone.ride(asked.ride);
+      if (share === 1) { // the answer was a yes: said and settled at once
+        expect([state, said!.words.en]).toEqual(['settled', '']);
+      } else {
+        expect(state).toBe('agreeing');
+        expect(said!.words.en).toMatch(/\w/);
+        await phone.act(asked.ride, { call: 'concede' });
+        expect(await allAbout(asked.ride)).not.toContain(said!.words.en);
+      }
+      phone.close();
+    }
+  });
+
+  it('a rider’s own ride keeps the driver’s words: that phone still shows them', async () => {
+    phone = await openPhone();
+    const id = await phone.takeRide();
+    await phone.act(id, { call: 'open_dispute', cents: 500 });
+    const words = async () => (await phone.said('words')).filter((w) => w.ride === id);
+    for (let i = 0; i < 60 && (await words()).length === 0; i++) await phone.pass(1);
+    const [said] = await words();
+    await phone.act(id, { call: 'concede' });
+    expect((await phone.ride(id)).state).toBe('settled');
+    expect((await words())[0]).toEqual(said);
   });
 });

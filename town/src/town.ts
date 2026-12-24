@@ -118,13 +118,13 @@ export async function openTown(input: TownInput) {
    * as it is answered: whoever said yes has saved it before. The items themselves stay, because "Skip ahead" counts them.
    */
   function forgetRider({ side, ride }: Entry): void {
-    if (side !== 'driver' || ride.state === 'searching') return;
+    if (side !== 'driver') return;
     const nothing: Words = { en: NOT_KEPT, es: NOT_KEPT };
     const drop = <T extends Omit<NewsItem, 'n'>>(told: T): T => {
       const item = told as unknown as Told & { ride: string; at: number };
       if (item.ride !== ride.id) return told;
       if (item.what === 'request') return { n: (told as Partial<NewsItem>).n, at: item.at, ride: ride.id, what: 'forgotten' } as unknown as T;
-      if (item.what === 'digits' && !isRiding(ride)) return { ...told, digits: '' };
+      if (item.what === 'digits') return { ...told, digits: '' };
       if ((item.what === 'words' || item.what === 'problem') && item.words && !keepsWords(ride.problem?.kind, isClosed(ride))) return { ...told, words: nothing };
       return told;
     };
