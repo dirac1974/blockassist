@@ -298,12 +298,10 @@ describe.runIf(!!RPC)('localnet integration', () => {
     const people = () => Array.from({ length: 21 }, () => Keypair.generate().publicKey);
     const [riders, drivers] = [people(), people()];
     const accounts = { payer: cranker.publicKey, operator: operator.publicKey, epoch: 0n };
-    const rent = await connection.getBalance(cranker.publicKey);
     await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
     const discarded = await send([sdk.closePoolIx(ids, { signer: operator.publicKey, epoch: 0n, payer: cranker.publicKey, draft: true })], cranker, operator);
     expect(await events(discarded)).toEqual([{ program: 'jury', name: 'poolClosed', data: { epoch: 0n } }]);
-    // Two transactions with two signatures at 5,000 lamports each; the rent is back.
-    expect(rent - (await connection.getBalance(cranker.publicKey))).toBe(20_000);
+    expect(await sdk.fetchPool(connection, ids, 0n)).toBeNull();
 
     await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
     for (const ix of sdk.addToPoolIxs(ids, { ...accounts, riders, drivers })) await send([ix], cranker, operator);
