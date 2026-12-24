@@ -94,6 +94,10 @@ export const reviewer = dictionary(
     'vote.no': 'Go back',
     'vote.error': 'Your answer was not sent',
     'vote.errorBody': 'Nothing was changed. Try again.',
+    'vote.full': 'You have all the cases you can take',
+    'vote.fullBody': 'You already said yes to as many as one person can help with at a time. Your answer to this one was not sent.',
+    'vote.fullLater': 'When one of the others is done, you can answer this one, if it is still open then.',
+    'vote.fullNext': 'See my cases',
 
     'sent.title': 'Your answer is in',
     'sent.lead': 'Thank you. You do not have to do anything else.',
@@ -277,6 +281,10 @@ export const reviewer = dictionary(
     'vote.no': 'Volver',
     'vote.error': 'No se envió su respuesta',
     'vote.errorBody': 'No cambió nada. Intente de nuevo.',
+    'vote.full': 'Ya tiene todos los casos que puede tomar',
+    'vote.fullBody': 'Ya dijo que sí a todos los casos en los que una persona puede ayudar a la vez. Su respuesta a este no se envió.',
+    'vote.fullLater': 'Cuando termine uno de los otros, podrá contestar este, si todavía está abierto.',
+    'vote.fullNext': 'Ver mis casos',
 
     'sent.title': 'Recibimos su respuesta',
     'sent.lead': 'Gracias. No tiene que hacer nada más.',

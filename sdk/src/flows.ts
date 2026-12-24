@@ -424,8 +424,9 @@ export class BlockAssistClient {
     };
   }
 
-  // Whatever still counts towards a reviewer's limits without need. Anyone can send these; send them
-  // before claimSeatIx, or the last ones with it. A full record takes two transactions.
+  // Whatever still counts towards a reviewer's limits without need. A full record takes two transactions.
+  // Send them first and claimSeatIx separately after them. Anyone may release a claim, and one that is
+  // gone already fails its whole transaction: after a failure, call this again and send what it says then.
   // now: the chain's time, if it differs from this device's.
   async releaseClaims(p: { signer: PublicKey; reviewer: PublicKey; now?: bigint }): Promise<FlowResult[]> {
     const { now = BigInt(Math.floor(Date.now() / 1_000)) } = p;
