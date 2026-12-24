@@ -118,6 +118,10 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
         run: anchor build
 
+      # Silent memory corruption otherwise; see the script.
+      - name: Stack frames
+        run: python3 check-frames.py "$(find ~/.cache/solana -name llvm-objdump | head -n 1)" target/sbf-solana-solana/release/*.so
+
       # contracts/idl/*.json and sdk/src/idl/*.ts are the committed anchor build output (SDK-001);
       # the SDK is generated from them, so they must match this build exactly.
       - name: IDL drift check

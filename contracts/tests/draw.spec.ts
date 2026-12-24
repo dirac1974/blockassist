@@ -125,6 +125,17 @@ describe('a random draw of the reviewers', () => {
       await refused(b.draw(later, { pool: 1, nextPool: null, disputedAt }), 'WrongBeacon');
     });
 
+    it('a first draw takes no advice from another panel passed along with it', async () => {
+      // Otherwise a caller could keep ten people out by naming a panel they were on.
+      const earlier = await b.drawn();
+      const invited = new Set(texts(b.reference(earlier.key).invited));
+      const overlaps = (ride: PublicKey) => texts(b.reference(ride).invited).some((key) => invited.has(key));
+      const r = await b.disputed(FARE, b.rideRef(FARE, overlaps));
+      await b.at(FIRST.time);
+      await b.draw(r, { previous: b.panel(earlier) });
+      await expectDrawnAsReference(r);
+    });
+
     it('needs a ride that is waiting for a panel', async () => {
       await b.at(BOOKED_AT);
       const agreeing = await b.rideIn('agreeing');

@@ -6,7 +6,8 @@ use crate::{
 };
 use anchor_lang::{prelude::*, solana_program::hash::hashv};
 use ride_core::{
-    beacon_at, clocks, median, seat, Draw, CHOICES_BPS, FIRST_DRAW_AFTER, INVITES, MAX_REDRAWS, QUORUM, REDRAW_AFTER, SEATS,
+    beacon_at, clocks, median, seat, Draw, CHOICES_BPS, FIRST_DRAW_AFTER, INVITES, INVITES_PER_LIST, MAX_REDRAWS, QUORUM,
+    REDRAW_AFTER, SEATS,
 };
 use rides::{Ride, RideState};
 
@@ -69,64 +70,23 @@ pub struct DrawPanel<'info> {
     pub system_program: Program<'info, System>,
 }
 
+// In several functions because of the stack: a frame has 4 KB, and a function that nearly fills it
+// overwrites its own variables when it passes more than five arguments (contracts/check-frames.py).
+#[inline(never)]
 pub(crate) fn draw_panel(ctx: &mut Context<DrawPanel>, round: u8, signature: [u8; 64]) -> Result<PanelDrawn> {
     let accounts = &mut ctx.accounts;
-    let (config, ride, pool) = (&accounts.config, &accounts.ride, &accounts.pool);
     let now = Clock::get()?.unix_timestamp;
 
     require!(round <= MAX_REDRAWS, JuryError::NoRedrawLeft);
-    let (beacon, invited_before) = if round == 0 {
-        (beacon_at(ride.disputed_at.saturating_add(FIRST_DRAW_AFTER)), [Pubkey::default(); INVITES])
-    } else {
-        let previous = accounts.previous.as_ref().ok_or(JuryError::WrongPreviousPanel)?;
-        require!(previous.is_for(ride.key(), ride) && previous.round + 1 == round, JuryError::WrongPreviousPanel);
-        require!(previous.voting_is_over(now), JuryError::StillVoting);
-        require!(previous.verdict().is_none(), JuryError::HasVerdict);
-        (previous.redraw_beacon, previous.invited)
-    };
-
+    let beacon = accounts.beacon(round, now)?;
     let next_pool = accounts.next_pool.as_ref().map(|next| &***next);
-    require!(pool.serves(ride.booked_at, next_pool, config.pools_posted), JuryError::WrongPool);
-
-    let claim_deadline = now.saturating_add(clocks::PANEL_SEATING);
-    let commit_deadline = claim_deadline.saturating_add(clocks::PANEL_VOTING);
-    let opening_deadline = commit_deadline.saturating_add(clocks::PANEL_OPENING);
-    let ride_deadline = ride.disputed_at.saturating_add(clocks::DISPUTE_DEADLINE);
-    require!(opening_deadline.saturating_add(FINALIZE_RESERVE_SECS) <= ride_deadline, JuryError::TooLate);
-
+    let serves = accounts.pool.serves(accounts.ride.booked_at, next_pool, accounts.config.pools_posted);
+    require!(serves, JuryError::WrongPool);
+    accounts.start(round, beacon, now)?;
     drand::verify(beacon, &signature).map_err(|_| JuryError::WrongBeacon)?;
-    let sha256 = |parts: &[&[u8]]| hashv(parts).to_bytes();
-    let draw = Draw::new(sha256, &drand::randomness(&signature), &ride.key().to_bytes(), ride.disputed_at, round);
-
-    let parties = [ride.rider, ride.driver, ride.payer, config.admin, config.operator];
-    let pool_info = pool.to_account_info();
-    let data = pool_info.try_borrow_data()?;
-    let barred = |key: &Pubkey| parties.contains(key) || invited_before.contains(key);
-    let rider = |i: u32| key_at(&data, i);
-    let driver = |i: u32| key_at(&data, pool.riders + i);
-    let riders = draw.riders(pool.riders, |i| barred(&rider(i))).map(|i| i.map(rider));
-    // Somebody in both lists is drawn once.
-    let drivers = draw
-        .drivers(pool.drivers, |i| barred(&driver(i)) || riders.contains(&Some(driver(i))))
-        .map(|i| i.map(driver));
+    accounts.invite(&drand::randomness(&signature))?;
 
     let panel = &mut accounts.panel;
-    panel.ride = ride.key();
-    panel.disputed_at = ride.disputed_at;
-    panel.round = round;
-    panel.payer = accounts.payer.key();
-    panel.pool = pool.epoch;
-    panel.beacon = beacon;
-    panel.redraw_beacon =
-        if round < MAX_REDRAWS { beacon_at(opening_deadline.saturating_add(REDRAW_AFTER)) } else { 0 };
-    for (place, key) in panel.invited.iter_mut().zip(riders.iter().chain(&drivers)) {
-        *place = key.unwrap_or_default();
-    }
-    panel.fifth_is_rider = draw.fifth_is_rider(pool.riders, pool.drivers);
-    panel.votes = [VOTE_NOT_OPENED; SEATS];
-    panel.claim_deadline = claim_deadline;
-    panel.commit_deadline = commit_deadline;
-    panel.opening_deadline = opening_deadline;
     panel.bump = ctx.bumps.panel;
     Ok(PanelDrawn {
         ride: panel.ride,
@@ -136,10 +96,79 @@ pub(crate) fn draw_panel(ctx: &mut Context<DrawPanel>, round: u8, signature: [u8
         beacon,
         invited: panel.invited,
         fifth_is_rider: panel.fifth_is_rider,
-        claim_deadline,
-        commit_deadline,
-        opening_deadline,
+        claim_deadline: panel.claim_deadline,
+        commit_deadline: panel.commit_deadline,
+        opening_deadline: panel.opening_deadline,
     })
+}
+
+impl DrawPanel<'_> {
+    // The one beacon that decides this round.
+    #[inline(never)]
+    fn beacon(&self, round: u8, now: i64) -> Result<u64> {
+        let ride = &self.ride;
+        if round == 0 {
+            return Ok(beacon_at(ride.disputed_at.saturating_add(FIRST_DRAW_AFTER)));
+        }
+        let previous = self.previous.as_ref().ok_or(JuryError::WrongPreviousPanel)?;
+        require!(previous.is_for(ride.key(), ride) && previous.round + 1 == round, JuryError::WrongPreviousPanel);
+        require!(previous.voting_is_over(now), JuryError::StillVoting);
+        require!(previous.verdict().is_none(), JuryError::HasVerdict);
+        Ok(previous.redraw_beacon)
+    }
+
+    // Everything but the people.
+    #[inline(never)]
+    fn start(&mut self, round: u8, beacon: u64, now: i64) -> Result<()> {
+        let claim_deadline = now.saturating_add(clocks::PANEL_SEATING);
+        let commit_deadline = claim_deadline.saturating_add(clocks::PANEL_VOTING);
+        let opening_deadline = commit_deadline.saturating_add(clocks::PANEL_OPENING);
+        let ride_deadline = self.ride.disputed_at.saturating_add(clocks::DISPUTE_DEADLINE);
+        require!(opening_deadline.saturating_add(FINALIZE_RESERVE_SECS) <= ride_deadline, JuryError::TooLate);
+
+        let panel = &mut self.panel;
+        panel.ride = self.ride.key();
+        panel.disputed_at = self.ride.disputed_at;
+        panel.round = round;
+        panel.payer = self.payer.key();
+        panel.pool = self.pool.epoch;
+        panel.beacon = beacon;
+        panel.redraw_beacon =
+            if round < MAX_REDRAWS { beacon_at(opening_deadline.saturating_add(REDRAW_AFTER)) } else { 0 };
+        panel.votes = [VOTE_NOT_OPENED; SEATS];
+        panel.claim_deadline = claim_deadline;
+        panel.commit_deadline = commit_deadline;
+        panel.opening_deadline = opening_deadline;
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn invite(&mut self, randomness: &[u8; 32]) -> Result<()> {
+        let (ride, pool, config) = (&self.ride, &self.pool, &self.config);
+        let panel = &mut self.panel;
+        let sha256 = |parts: &[&[u8]]| hashv(parts).to_bytes();
+        let draw = Draw::new(sha256, randomness, &panel.ride.to_bytes(), panel.disputed_at, panel.round);
+
+        let parties = [ride.rider, ride.driver, ride.payer, config.admin, config.operator];
+        // Only for a redraw: in the first round an account passed here has no say.
+        let before = self.previous.as_ref().filter(|_| panel.round > 0);
+        let barred = |key: &Pubkey| parties.contains(key) || before.is_some_and(|p| p.invited.contains(key));
+
+        let info = pool.to_account_info();
+        let data = info.try_borrow_data()?;
+        let (riders, drivers) = panel.invited.split_at_mut(INVITES_PER_LIST);
+        for (place, index) in riders.iter_mut().zip(draw.riders(pool.riders, |i| barred(&key_at(&data, i)))) {
+            *place = index.map(|i| key_at(&data, i)).unwrap_or_default();
+        }
+        let driver = |i: u32| key_at(&data, pool.riders + i);
+        // Somebody in both lists is drawn once.
+        let picked = draw.drivers(pool.drivers, |i| barred(&driver(i)) || riders.contains(&driver(i)));
+        for (place, index) in drivers.iter_mut().zip(picked) {
+            *place = index.map(driver).unwrap_or_default();
+        }
+        panel.fifth_is_rider = draw.fifth_is_rider(pool.riders, pool.drivers);
+        Ok(())
+    }
 }
 
 impl Panel {
