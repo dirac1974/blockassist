@@ -31,6 +31,10 @@ pub const INVITES: usize = 2 * INVITES_PER_LIST;
 pub const MIN_LIST: u32 = 20;
 /// The lists must have been public this long when the ride was booked.
 pub const PUBLIC_BEFORE_BOOKING: i64 = 72 * 60 * 60;
+/// New lists may take effect only this long after the ones before did.
+pub const BETWEEN_POSTINGS: i64 = 7 * 24 * 60 * 60;
+/// At most one in this many may join a list per posting, and as many may leave it.
+const ONE_IN: u32 = 10;
 
 /// `ride-rules.json` `panel.maxOpenSeats` and `panel.maxSeatsPer30Days`.
 pub const MAX_OPEN_SEATS: usize = 2;
@@ -49,6 +53,13 @@ pub fn accept(x: u64, n: u32) -> bool {
     let n = u64::from(n);
     let left_over = (u64::MAX % n + 1) % n;
     x <= u64::MAX - left_over
+}
+
+/// Whether one list changed slowly enough. `kept`: how many keys are in the list before and after.
+/// Rounded down, so never above a tenth; `MIN_LIST` still allows two.
+pub fn is_slow_change(before: u32, after: u32, kept: u32) -> bool {
+    let most = before / ONE_IN;
+    after.saturating_sub(kept) <= most && before.saturating_sub(kept) <= most
 }
 
 #[derive(Clone, Copy)]

@@ -1,0 +1,8 @@
+{
+  "note": "Every key is one byte repeated 32 times, and so is the eligibility hash.",
+  "epoch": 3,
+  "eligibility": 7,
+  "riders": [1, 5, 200],
+  "drivers": [2, 9, 250],
+  "content": "bc8f62d8624b86da5e0168e6dfa31e7fc3018d3fe5857a066e66fe17e7ca36d6"
+}
