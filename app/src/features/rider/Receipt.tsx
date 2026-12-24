@@ -6,7 +6,7 @@ import { RideMap } from '@/map/RideMap';
 import { useNow, useRide } from '@/state';
 import { FactRow, ListRow, MatchSign, Notice, Screen, Section, SplitBar, Text, Timeline, type TimelineStep } from '@/ui';
 import { milesShort } from './Done';
-import { livePath, problemPath } from './gate';
+import { livePath, problemPath, useDriversPage } from './gate';
 import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
 import { FareLines } from './PriceLines';
@@ -18,7 +18,9 @@ import { capital } from './when';
 export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ride = useRide(id);
+  const drivers = useDriversPage(ride);
   if (!ride) return <UnknownRide />;
+  if (drivers) return <Redirect href={drivers} />;
   return goingOn(ride) ? <Redirect href={livePath(id)} /> : <ReceiptOf ride={ride} />;
 }
 

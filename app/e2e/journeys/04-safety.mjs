@@ -1,5 +1,42 @@
 import assert from 'node:assert/strict';
-import { bookHome, DAY, hearNumber, HERE, moveIn, myMoney, nextOffer, skipTo, type } from '../lib/ways.mjs';
+import { bookHome, DAY, forgot, hearNumber, HERE, moveIn, myMoney, nextOffer, skipTo, type, whoRides } from '../lib/ways.mjs';
+
+/** The simulated people never report each other, so the report is written into what the phone keeps. */
+const reported = (p, id, by, from) => p.page.evaluate(([mine, who, state]) => {
+  const world = JSON.parse(localStorage.getItem('blockassist.practice'));
+  const entry = world.entries.find((e) => e.ride.id === mine);
+  const at = Date.now();
+  if (state !== 'in_trip') Object.assign(entry, { tasks: [], leg: null });
+  Object.assign(entry.ride, {
+    state: 'safety_hold', held: { from: state, at, by: who }, ...(state === 'in_trip' ? {} : { stateDeadlineAt: null }),
+    problem: {
+      kind: 'unsafe', reportedBy: who, reportedAt: at, askedCents: null, statement: { rider: null, driver: null }, statementAt: { rider: null, driver: null },
+      suggestion: null, offers: [], panel: null, deadlineAt: at + 604_800_000,
+    },
+  });
+  localStorage.setItem('blockassist.practice', JSON.stringify(world));
+}, [id, by, from]);
+
+/** What somebody can read on these pages. The clock is held, so only a report can change it. */
+async function everyPage(p, paths) {
+  const said = {};
+  for (const path of paths) {
+    await p.open(path);
+    await p.heading(/./).waitFor();
+    await p.still();
+    said[`${path} (now on ${p.path()})`] = await p.allText();
+  }
+  return said;
+}
+
+/** Every page says that the fare is on hold, or nothing. None says that anybody reported anything, or that it is about safety. */
+function noReason(pages) {
+  for (const [path, text] of Object.entries(pages)) {
+    // The safety page asks everybody the same question, and anybody may report. Those words are there without a report too.
+    const said = path.startsWith('/safety') ? text.replace(/Report this as a safety problem/g, '') : text;
+    assert.ok(!/was reported|has reported|reported (a|this|the|by|as)|safety (report|problem)|for safety|trained person would have/i.test(said), `${path} gives a reason: ${text}`);
+  }
+}
 
 export default [
   {
@@ -87,7 +124,7 @@ export default [
       await p.open('/rides');
       await p.reads(/The fare is on hold/);
       const { held, text } = await myMoney(p);
-      assert.ok(held > 0 && text.includes(`$${(held / 100).toFixed(2)} is on hold after a safety report. Nobody gets it for now.`), text);
+      assert.ok(held > 0 && text.includes(`$${(held / 100).toFixed(2)} is on hold. Nobody gets it for now.`), text);
       assert.ok(!text.includes('The driver gets'), 'My money promises the driver a fare that is on hold');
       await p.see('balance-on-hold', 'My money');
     },
@@ -144,50 +181,76 @@ export default [
       await p.tap('I’m here');
       await type(p, await hearNumber(p));
       await p.heading(/minutes? to go$/).waitFor();
-      const { id } = (await p.saved()).entries.findLast((e) => e.side === 'driver').ride;
-      /** What this driver can read anywhere in the app. The clock is held, so only the report can change it. */
-      const everyPage = async () => {
-        const said = {};
-        for (const path of ['/drive', '/drive/earnings', '/help', `/problem/${id}`, `/safety/${id}`]) {
-          await p.open(path);
-          await p.heading(/./).waitFor();
-          await p.still();
-          said[`${path} (now on ${p.path()})`] = await p.allText();
-        }
-        return said;
-      };
-      const before = await everyPage();
-      // The simulated rider never reports anything, so the report is written into what the phone keeps.
-      await p.page.evaluate((mine) => {
-        const world = JSON.parse(localStorage.getItem('blockassist.practice'));
-        const { ride } = world.entries.find((e) => e.ride.id === mine);
-        const at = Date.now();
-        Object.assign(ride, {
-          state: 'safety_hold', held: { from: 'in_trip', at, by: 'rider' },
-          problem: {
-            kind: 'unsafe', reportedBy: 'rider', reportedAt: at, askedCents: null, statement: { rider: null, driver: null }, statementAt: { rider: null, driver: null },
-            suggestion: null, offers: [], panel: null, deadlineAt: at + 604_800_000,
-          },
-        });
-        localStorage.setItem('blockassist.practice', JSON.stringify(world));
-      }, id);
-      assert.deepEqual(await everyPage(), before, 'a page tells the driver about the report while the rider is still in the car');
+      const rider = await whoRides(p);
+      const { id } = rider;
+      const pages = ['/drive', '/drive/earnings', '/help', `/problem/${id}`, `/safety/${id}`];
+      const before = await everyPage(p, pages);
+      await reported(p, id, 'rider', 'in_trip');
+      assert.deepEqual(await everyPage(p, pages), before, 'a page tells the driver about the report while the rider is still in the car');
       assert.equal((await p.saved()).entries.find((e) => e.ride.id === id).ride.state, 'safety_hold', 'the report was lost');
       await p.open('/drive');
       await p.tap('Skip ahead');
       await p.heading('You are at the drop-off').waitFor();
       assert.ok(!/safety|on hold|report/i.test(await p.allText()), 'the driver sees it at the drop-off, with the rider still in the car');
       await p.tap('We have arrived');
-      await p.see('drive-held', 'This ride is on hold');
+      await p.see('drive-held', 'This fare is on hold');
       const after = await p.allText();
-      assert.ok(after.includes(`$${fare.toFixed(2)} stays on hold`), after);
-      assert.ok(!/rider reported|reported a problem/i.test(after), `the page says who reported: ${after}`);
+      for (const words of [`Nobody gets the $${fare.toFixed(2)} for now.`, 'We cannot say more here.', 'nobody looks at it']) assert.ok(after.includes(words), after);
+      noReason(await everyPage(p, [...pages, '/me/balance']));
+      await forgot(p, rider);
+      await p.open(`/problem/${id}`);
+      await p.see('driver-hold', 'This fare is on hold');
+      await p.open('/drive');
       await p.tap('Stop for now');
       await p.comeBackAfter(9 * DAY);
       await p.open('/drive/earnings');
-      await p.heading('Earnings').waitFor();
+      await p.see('earnings-hold', 'Earnings');
       const earnings = await p.allText();
-      assert.ok(/Earned so far \| \$0\.00/.test(earnings) && /On hold/.test(earnings), `the fare is not on hold: ${earnings}`);
+      assert.ok(/Earned so far \| \$0\.00/.test(earnings) && /This fare is on hold/.test(earnings), `the fare is not on hold: ${earnings}`);
+    },
+  },
+  {
+    name: 'Safety: a driver whose ride was stopped at the pickup is told to drive on, and no reason',
+    async go(run) {
+      const p = await run.person({ way: 'small' });
+      await moveIn(p, { name: 'Omar', drives: true });
+      await p.tap('Go online');
+      await nextOffer(p);
+      await p.tap(/^Accept/);
+      await p.tap('Skip ahead');
+      await p.heading('You are at the pickup').waitFor();
+      await p.tap('I’m here');
+      const rider = await whoRides(p);
+      await reported(p, rider.id, 'rider', 'arrived');
+      await p.open('/drive');
+      await p.see('drive-stopped', 'This ride is stopped');
+      await p.reads('You can drive on without your rider.');
+      noReason(await everyPage(p, ['/drive', '/drive/earnings', '/me/balance', '/help', `/problem/${rider.id}`, `/safety/${rider.id}`]));
+      await forgot(p, rider);
+    },
+  },
+  {
+    name: 'Safety: a rider learns that the fare is on hold when the driver reported, only after the ride, and no reason',
+    async go(run) {
+      const p = await run.person({ way: 'small' });
+      await moveIn(p);
+      const id = await bookHome(p);
+      await skipTo(p, 'On the way home');
+      const pages = [`/ride/live/${id}`, '/ride', '/rides', '/me/balance', '/help', `/problem/${id}`, `/safety/${id}`, `/receipt/${id}`];
+      const before = await everyPage(p, pages);
+      await reported(p, id, 'driver', 'in_trip');
+      assert.deepEqual(await everyPage(p, pages), before, 'a page tells the rider about the report while they are still in the car');
+      await p.open(`/ride/live/${id}`);
+      await skipTo(p, 'Your ride has ended');
+      await p.see('done-held-other', 'Your ride has ended');
+      await p.reads(/We cannot say more here\./);
+      noReason(await everyPage(p, [`/ride/done/${id}`, ...pages]));
+      await p.open(`/receipt/${id}`);
+      await p.see('receipt-held-other', 'Receipt');
+      await p.open(`/problem/${id}`);
+      await p.see('rider-hold', 'This fare is on hold');
+      await p.tap('See the receipt');
+      await p.heading('Receipt').waitFor();
     },
   },
 ];

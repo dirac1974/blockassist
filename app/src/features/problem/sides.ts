@@ -1,12 +1,17 @@
 import { choiceAmounts, type Bps, type Cents, type Panel, type Problem, type Ride, type Role } from '@blockassist/core';
+import type { useT } from '@/i18n';
 
 export const otherSide = (role: Role): Role => (role === 'rider' ? 'driver' : 'rider');
 
 /** Which side of this ride the person holding the phone is on. */
 export const sideOf = (ride: Ride, myId: string | undefined): Role => (ride.driver && ride.driver.id === myId ? 'driver' : 'rider');
 
-/** Empty only while no driver has been found, when no problem can be reported yet. */
-export const nameOf = (ride: Ride, role: Role): string => (role === 'rider' ? ride.rider.firstName : ride.driver?.firstName ?? '');
+/**
+ * A driver's phone forgets the rider's name when the ride is over: from then on it is "your rider".
+ * Empty only while no driver has been found, when no problem can be reported yet.
+ */
+export const nameOf = (ride: Ride, role: Role, t: ReturnType<typeof useT<'problem'>>): string =>
+  (role === 'rider' ? ride.rider.firstName || t('who.rider') : ride.driver?.firstName ?? '');
 
 /** The amount somebody stands for now: their latest offer, or what they asked for when they reported. */
 export function wants(problem: Problem, role: Role): Cents | null {

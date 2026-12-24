@@ -58,7 +58,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
   const isNote = lost || back === 0;
   const fare = ride.quote.totalCents;
   const other = otherSide(role);
-  const name = nameOf(ride, other);
+  const name = nameOf(ride, other, t);
   const order: Step[] = lost ? ['danger', 'what', 'words', 'check'] : ['danger', 'what', 'fair', 'words', 'check'];
   const go = (to: Step) => change({ step: to });
   const at = order.indexOf(step);

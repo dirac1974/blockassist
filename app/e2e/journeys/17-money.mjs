@@ -154,7 +154,7 @@ export default [
       await p.tap('Sí, avisar');
       await p.reads('Este viaje está detenido por seguridad');
       await p.open('/me/balance');
-      await p.reads(/detenidos por un aviso de seguridad\. Por ahora no se paga a nadie\./);
+      await p.reads(/detenidos\. Por ahora no se paga a nadie\./);
       await p.see('balance-on-hold', 'Mi dinero');
     },
   },

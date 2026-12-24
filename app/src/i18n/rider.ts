@@ -222,7 +222,7 @@ export const rider = dictionary(
     'held.title': 'Your ride has ended',
     'held.fare': 'The fare is on hold',
     'held.fareMine': 'You reported this ride. {name} is not paid for now, and the {amount} stays set aside.',
-    'held.fareOther': 'Nobody is paid for now. The {amount} stays set aside.',
+    'held.fareOther': 'Nobody is paid for now. The {amount} stays set aside. We cannot say more here. This is a practice app, so nobody looks at it.',
     'held.see': 'See your report',
 
     'rides.title': 'My rides',
@@ -289,7 +289,8 @@ export const rider = dictionary(
     'settled.ruleOpen': 'A fixed rule settles it {time}. The fare stays on hold until then.',
     'settled.held': 'The fare stays on hold until this is settled.',
     'settled.safety': 'The fare is on hold',
-    'settled.safetyHelp': 'A safety problem was reported. Nobody is paid for now.',
+    'settled.safetyMine': 'You reported this ride. Nobody is paid for now.',
+    'settled.safetyOther': 'Nobody is paid for now. We cannot say more here.',
 
     'unknown.title': 'We cannot find this ride',
     'unknown.body': 'It may have been made on another phone, or before you started over.',
@@ -516,7 +517,7 @@ export const rider = dictionary(
     'held.title': 'Su viaje terminó',
     'held.fare': 'El dinero está retenido',
     'held.fareMine': 'Usted informó de un problema en este viaje. Por ahora no se paga a {name}, y los {amount} siguen apartados.',
-    'held.fareOther': 'Por ahora no se paga a nadie. Los {amount} siguen apartados.',
+    'held.fareOther': 'Por ahora no se paga a nadie. Los {amount} siguen apartados. Aquí no podemos decir más. Esta es una aplicación de práctica, así que nadie lo revisa.',
     'held.see': 'Ver su aviso',
 
     'rides.title': 'Mis viajes',
@@ -583,7 +584,8 @@ export const rider = dictionary(
     'settled.ruleOpen': 'Lo resuelve una regla fija {time}. El dinero queda retenido hasta entonces.',
     'settled.held': 'El dinero queda retenido hasta que esto se resuelva.',
     'settled.safety': 'El dinero está retenido',
-    'settled.safetyHelp': 'Se informó de un problema de seguridad. Por ahora no se paga a nadie.',
+    'settled.safetyMine': 'Usted informó de un problema en este viaje. Por ahora no se paga a nadie.',
+    'settled.safetyOther': 'Por ahora no se paga a nadie. Aquí no podemos decir más.',
 
     'unknown.title': 'No encontramos este viaje',
     'unknown.body': 'Puede ser de otro teléfono o de antes de que usted empezara de nuevo.',

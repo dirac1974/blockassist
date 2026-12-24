@@ -17,7 +17,7 @@ export function NotePage({ ride, role, onMoney }: { ride: Ride; role: Role; onMo
   const when = useWhen();
   const now = useNow();
   const { kind, reportedBy, statement } = ride.problem!;
-  const name = nameOf(ride, otherSide(role));
+  const name = nameOf(ride, otherSide(role), t);
   const mine = reportedBy === role;
   const open = ride.state === 'ended';
   const answered = statement[otherSide(role)] !== null;

@@ -94,6 +94,62 @@ export async function type(p, digits) {
   for (const digit of digits) await p.page.getByRole('button', { name: digit, exact: true }).click();
 }
 
+/** Everything this browser keeps for the app, as it is: with the town and without. */
+const kept = (p) => p.page.evaluate(() => ({ ...localStorage, ...Object.fromEntries(Object.entries(sessionStorage).map(([k, v]) => [`this tab: ${k}`, v])) }));
+const worldIn = (all) => JSON.parse(all['blockassist-town.world'] ?? all['blockassist.practice']);
+
+/** What a driver's phone knows about the rider of the ride under way, to look for it afterwards with `forgot`. */
+export async function whoRides(p) {
+  const { id, ride, terms, rider } = worldIn(await kept(p)).entries.findLast((e) => e.side === 'driver');
+  const { pickup, dropoff } = terms ?? ride;
+  const name = (rider ?? ride.rider).firstName;
+  assert.ok(name && pickup.name && dropoff.name, 'the driver does not know who rides, or where');
+  return { id: id ?? ride.id, name, places: [pickup.name, pickup.detail, dropoff.name, dropoff.detail].filter(Boolean), spots: [pickup.at, dropoff.at].map((at) => at.join(',')) };
+}
+
+/** After a ride: no page of the driver and nothing the browser keeps says who the rider was or where they went. */
+export async function forgot(p, { id, name, places, spots }) {
+  const all = await kept(p);
+  const world = worldIn(all);
+  const drives = JSON.stringify([world.entries.filter((e) => e.side === 'driver'), world.request ?? null]);
+  for (const secret of [`"${name}"`, ...places, ...spots]) assert.ok(!drives.includes(secret), `still saved after the ride: ${secret}`);
+  for (const [key, text] of Object.entries(all)) if (key.startsWith('this tab')) assert.ok(!new RegExp(`\\b${name}\\b`).test(text), `still in ${key}: ${name}`);
+  for (const path of ['/drive', '/drive/earnings', '/me/balance', '/help', `/problem/${id}`, `/safety/${id}`, `/receipt/${id}`, `/ride/live/${id}`, `/ride/done/${id}`]) {
+    await p.knowing(() => p.open(path));
+    await p.heading(/./).first().waitFor();
+    await p.still();
+    const [shown, besideMap] = await p.page.evaluate(() => {
+      const page = document.body.cloneNode(true);
+      for (const map of page.querySelectorAll('[data-testid="ride-map"]')) map.remove(); // a map of the town names its best-known places
+      return [[document.title, document.body.innerHTML].join(), page.innerHTML];
+    });
+    assert.ok(!new RegExp(`\\b${name}\\b`).test(shown), `${path} names the rider ${name}: ${await p.allText()}`);
+    for (const place of places) assert.ok(!besideMap.includes(place), `${path} says where: ${place}: ${await p.allText()}`);
+    assert.ok(!/^\/(receipt|ride)\//.test(p.path()), `${path} opens a page of the rider for the driver`);
+  }
+}
+
+/** A driver: from "You are offline" to the end of a ride, at the drop-off or right after it began. Returns what the phone knew about the rider on the way. */
+export async function driveOne(p, { early = false } = {}) {
+  await p.tap('Go online');
+  await nextOffer(p);
+  await p.tap(/^Accept/); // a small phone has room for one word
+  await p.tap('Skip ahead');
+  await p.heading('You are at the pickup').waitFor(); // before that, the app asks whether it is true
+  await p.tap('I’m here');
+  await type(p, await hearNumber(p));
+  await p.heading(/minutes? to go$/).waitFor();
+  const rider = await whoRides(p);
+  if (!early) {
+    await p.tap('Skip ahead');
+    await p.heading('You are at the drop-off').waitFor();
+  }
+  await p.tap('We have arrived');
+  if (early) await p.tap('Yes, end it here');
+  await p.heading('You earned').waitFor();
+  return rider;
+}
+
 /** On the Me page: what the next practice ride will be like. */
 export async function nextRide(p, kind) {
   await p.tab('Me');

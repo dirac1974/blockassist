@@ -2,12 +2,13 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
-import { daysFrom, longDay, useLanguage, useT } from '@/i18n';
+import { useT } from '@/i18n';
 import { useEarnings, useMe, useMoney, useNow, useServices } from '@/state';
 import { Button, EmptyState, List, ListRow, Price, Screen, Section, Text, space } from '@/ui';
 import { SignInFirst } from '@/features/account/SignInFirst';
 import { noneDrawn } from '../problem/sides';
 import { sortRides } from './money';
+import { useRideTitle, useRoughDay } from './rideTitle';
 import { useWhen } from './when';
 
 const FIRST = 8;
@@ -70,7 +71,7 @@ function useRow(ride: Ride) {
   const t = useT('driver');
   return {
     t,
-    title: t('earnings.ride', { name: ride.rider.firstName, place: ride.dropoff.name }),
+    title: useRideTitle()(ride),
     page: { pathname: '/problem/[id]', params: { id: ride.id } } as const,
   };
 }
@@ -84,21 +85,17 @@ function ArrivingRow({ ride }: { ride: Ride }) {
 
 function HeldRow({ ride }: { ride: Ride }) {
   const { t, title, page } = useRow(ride);
-  const stage = ride.state === 'safety_hold' ? t('earnings.heldSafety') : ride.state === 'panel' ? t(ride.problem?.panel?.phase === 'failed' ? `earnings.heldRule${noneDrawn(ride.problem.panel)}` : 'earnings.heldPanel') : t('earnings.heldAgree', { name: ride.rider.firstName });
+  const stage = ride.state === 'safety_hold' ? t('earnings.heldFare') : ride.state === 'panel' ? t(ride.problem?.panel?.phase === 'failed' ? `earnings.heldRule${noneDrawn(ride.problem.panel)}` : 'earnings.heldPanel') : t('earnings.heldAgree');
   return <ListRow title={title} detail={stage} value={formatUsd(ride.quote.totalCents)} to={page} />;
 }
 
 /** Only rides that had a problem have a page behind them. */
 function PastRow({ ride }: { ride: Ride }) {
   const { t, title, page } = useRow(ride);
-  const { lang } = useLanguage();
-  const at = ride.endedAt ?? ride.settlement!.at;
-  const now = useNow();
-  const when = useWhen();
-  const day = daysFrom(at, now) === 0 ? when(at, now) : longDay(at, lang);
+  const day = useRoughDay()(ride.endedAt ?? ride.settlement!.at, useNow());
   const { refundCents, driverCents } = ride.settlement!;
   const outcome = ride.state === 'cancelled' ? t('earnings.cancelled')
-    : refundCents > 0 ? t('earnings.refunded', { name: ride.rider.firstName, amount: formatUsd(refundCents) }) : null;
-  const detail = [outcome, day.charAt(0).toUpperCase() + day.slice(1)].filter(Boolean).join('. ');
+    : refundCents > 0 ? t('earnings.refunded', { amount: formatUsd(refundCents) }) : null;
+  const detail = [outcome, day].filter(Boolean).join('. ');
   return <ListRow title={title} detail={detail} value={formatUsd(driverCents)} to={ride.problem ? page : undefined} />;
 }

@@ -13,7 +13,7 @@ export function panelTitle(panel: Panel, t: T): string {
 /** What the page about this problem is called while the two people or the neighbors are at work, and at the end. */
 function headingOf(ride: Ride, role: Role, t: T): string | null {
   const other = otherSide(role);
-  const name = nameOf(ride, other);
+  const name = nameOf(ride, other, t);
   const { problem, state, settlement } = ride;
   if (state === 'agreeing') {
     if (saidNo(problem!, role)) return t('turn.no', { name });
@@ -47,6 +47,6 @@ export function newsOf(before: Ride, after: Ride, role: Role, t: T, headingSpoke
   const news: (string | null)[] = [];
   if (!headingSpoken && pageOf(before, role) !== pageOf(after, role)) news.push(headingOf(after, role, t));
   const words = after.problem?.statement[other] ?? null;
-  if (words !== null && words !== (before.problem?.statement[other] ?? null)) news.push(t('news.wrote', { name: nameOf(after, other), text: words }));
+  if (words && words !== (before.problem?.statement[other] ?? null)) news.push(t('news.wrote', { name: nameOf(after, other, t), text: words }));
   return news.filter(Boolean).join('. ');
 }

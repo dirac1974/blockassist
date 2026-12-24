@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { formatUsd, panelTimes, type Ride, type Role } from '@blockassist/core';
-import { useT } from '@/i18n';
+import { capital, useT } from '@/i18n';
 import { useNeighborsCanDecide } from '@/state';
 import { Button, ConfirmDialog, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides, Said } from './BothSides';
@@ -32,7 +32,7 @@ export function Agreeing({ ride, role, givingIn }: { ride: Ride; role: Role; giv
   const problem = ride.problem!;
   const fare = ride.quote.totalCents;
   const other = otherSide(role);
-  const name = nameOf(ride, other);
+  const name = nameOf(ride, other, t);
   const no = saidNo(problem, role);
   const myTurn = turnOf(problem) === role;
   const cents = wants(problem, myTurn ? other : role) ?? 0;
@@ -79,7 +79,7 @@ export function Agreeing({ ride, role, givingIn }: { ride: Ride; role: Role; giv
         )}
       >
         <TroubleNotice trouble={trouble} name={name} />
-        {no ? <Said who={name} text={problem.statement[other]} /> : (
+        {no ? <Said who={capital(name)} text={problem.statement[other]} /> : (
           <View style={{ gap: 8 }}>
             <Text variant="bodyBold">{myTurn ? t('turn.ifYes') : t('turn.ifTheyYes', { name })}</Text>
             <SplitBar fareCents={fare} refundCents={cents} viewer={role} />

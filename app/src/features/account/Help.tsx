@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { Ride, Role } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { useRideTitle } from '@/features/driver/rideTitle';
+import { underWay } from '@/features/driver/underWay';
 import { useMe, useMyRides, useServices } from '@/state';
 import { Button, List, ListRow, Notice, Screen, Section, Text, TextField, size, space, useTheme } from '@/ui';
 import { isWeb } from '@/ui/theme';
@@ -104,13 +106,14 @@ function Problems() {
   const driving = useMe()?.mode === 'driver';
   const rides = useMyRides(driving ? 'driver' : 'rider');
   const open = rides.find((ride) => OPEN.includes(ride.state));
+  const drove = useRideTitle();
   return (
     <Section title={t('help.problem')}>
       {rides.length === 0 ? <Text>{t('help.problemNone')}</Text> : (
         <List>
           {open ? (
             <ListRow
-              icon="flag" title={t(driving ? 'help.problemDrive' : 'help.problemRide', { place: inWords(open.dropoff, t).name })} detail={t('help.problemRideDetail')}
+              icon="flag" title={driving && !underWay(open) ? drove(open) : t(driving ? 'help.problemDrive' : 'help.problemRide', { place: inWords(open.dropoff, t).name })} detail={t('help.problemRideDetail')}
               to={{ pathname: '/problem/[id]', params: { id: open.id } }}
             />
           ) : null}

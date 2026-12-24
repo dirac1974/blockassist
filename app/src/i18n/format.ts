@@ -10,6 +10,19 @@ export const clock = (ms: number, lang: Lang) => new Date(ms).toLocaleTimeString
 /** "Tuesday, December 23" */
 export const longDay = (ms: number, lang: Lang) => new Date(ms).toLocaleDateString(LOCALE[lang], { weekday: 'long', month: 'long', day: 'numeric' });
 
+const PARTS: Record<Lang, [night: string, morning: string, afternoon: string, evening: string]> = {
+  en: ['night', 'morning', 'afternoon', 'evening'],
+  es: ['por la noche', 'por la mañana', 'por la tarde', 'por la noche'],
+};
+/** "evening", "por la noche": as much of the time as may be told about somebody else's ride. */
+export function partOfDay(ms: number, lang: Lang): string {
+  const hour = new Date(ms).getHours();
+  return PARTS[lang][hour < 5 ? 0 : hour < 12 ? 1 : hour < 17 ? 2 : hour < 21 ? 3 : 0];
+}
+
+/** Spanish writes days in lower case, also where a line starts. */
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Whole calendar days from `now` to `ms` on this phone: 0 today, 1 tomorrow, -1 yesterday. */
 export function daysFrom(ms: number, now: number): number {
   const midnight = (t: number) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };

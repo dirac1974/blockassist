@@ -1,5 +1,6 @@
 import type { ProblemKind, Role } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
+import { partOfDay } from '../../i18n/format';
 
 export type Said = Record<Lang, string>;
 
@@ -63,13 +64,9 @@ const DAYS: Record<Lang, string[]> = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   es: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
 };
-const PARTS: Record<Lang, string[]> = { en: ['night', 'morning', 'afternoon', 'evening'], es: ['noche', 'mañana', 'tarde', 'noche'] };
 
 /** "Tuesday evening": enough to picture the ride, not enough to look anybody up. */
 export function roughTime(at: number, lang: Lang): string {
-  const date = new Date(at);
-  const hour = date.getHours();
-  const day = DAYS[lang][date.getDay()]!;
-  const part = PARTS[lang][hour < 5 ? 0 : hour < 12 ? 1 : hour < 17 ? 2 : hour < 21 ? 3 : 0]!;
-  return lang === 'es' ? `${day.charAt(0).toUpperCase()}${day.slice(1)} por la ${part}` : `${day} ${part}`;
+  const day = DAYS[lang][new Date(at).getDay()]!;
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${partOfDay(at, lang)}`;
 }

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { clock, daysFrom, longDay, useLanguage, useT } from '@/i18n';
 import type { MoneyLine } from '@/ports';
+import { useRideTitle, useRoughDay } from '@/features/driver/rideTitle';
 import { ridePath } from '@/features/rider/gate';
 import { usePlaceWords } from '@/features/rider/places';
 import { capital } from '@/features/rider/when';
@@ -69,14 +70,17 @@ function Line({ line }: { line: MoneyLine }) {
   const now = useNow();
   const ride = useRide(line.rideId ?? '');
   const driving = line.kind === 'fare_earned';
+  const drove = useRideTitle();
+  const roughly = useRoughDay();
   const title = line.kind === 'fare_paid' ? t('line.fare_paid', { name: ride?.driver?.firstName ?? t('line.driver') }) : t(`line.${line.kind}`);
   const day = daysFrom(line.at, now) === 0 ? common('time.today') : capital(longDay(line.at, lang));
-  const where = ride && (driving ? t('line.drove', { name: ride.rider.firstName, place: words(ride.dropoff).name }) : words(ride.dropoff).name);
+  const where = ride && (driving ? drove(ride) : words(ride.dropoff).name);
+  const at = driving ? roughly(line.at, now) : `${day}, ${clock(line.at, lang)}`;
   const paid = line.kind === 'fare_paid' ? t('line.fromHeld', { amount: formatUsd(line.cents) }) : null;
   const cents = change(line);
   return (
     <ListRow
-      title={title} detail={[paid, where, `${day}, ${clock(line.at, lang)}`].filter(Boolean).join('. ')}
+      title={title} detail={[paid, where, at].filter(Boolean).join('. ')}
       value={cents === 0 ? undefined : `${cents < 0 ? '−' : '+'}${formatUsd(Math.abs(cents))}`}
       to={ride ? (driving ? drivePath(ride) : ridePath(ride)) : undefined}
     />

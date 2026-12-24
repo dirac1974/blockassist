@@ -23,6 +23,10 @@ export function translator<E extends Entries>(dict: Dictionary<E>, lang: Lang): 
     if (entry === undefined) return key;
     // English and Spanish both use "one" for exactly 1 in the whole numbers this app shows.
     const text = typeof entry === 'string' ? entry : Number(vars?.count) === 1 ? entry.one : entry.other;
-    return text.replace(/\{(\w+)\}/g, (whole, name: string) => String(vars?.[name] ?? whole));
+    return text.replace(/\{(\w+)\}/g, (whole, name: string, at: number) => {
+      const value = String(vars?.[name] ?? whole);
+      // Somebody may be called "your rider", and sentences start with whoever it is.
+      return name === 'name' && /(^|[.?!] )$/.test(text.slice(0, at)) ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+    });
   };
 }

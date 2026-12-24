@@ -9,7 +9,7 @@ interface Props { ride: Ride; role: Role; open: boolean; busy: boolean; onClose:
 export function OfferSheet({ ride, role, open, busy, onClose, onSend }: Props) {
   const t = useT('problem');
   const [picked, setPicked] = useState<number | null>(null);
-  const name = nameOf(ride, otherSide(role));
+  const name = nameOf(ride, otherSide(role), t);
   const options = amountsToOffer(ride, role).map(({ cents, middle, bps }): ChoiceOption<number> => ({
     value: cents,
     label: middle ? t('offer.middle') : cents === 0 && role === 'rider' ? t('offer.nothingRider', { name }) : t(`share.${bps as 0 | 2500 | 5000 | 7500 | 10000}`),

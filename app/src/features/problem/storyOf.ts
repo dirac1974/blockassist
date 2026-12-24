@@ -8,7 +8,7 @@ type T = ReturnType<typeof useT<'problem'>>;
 /** Who gave in, in one sentence. Only the person who reported can have dropped the problem. */
 export function whoGaveIn(ride: Ride, role: Role, t: T): string {
   const by = ride.settlement?.concededBy;
-  const name = nameOf(ride, otherSide(role));
+  const name = nameOf(ride, otherSide(role), t);
   if (by === 'driver') return role === 'driver' ? t('gaveIn.backMe') : t('gaveIn.backOther', { name });
   if (ride.problem?.reportedBy === 'rider') return role === 'rider' ? t('gaveIn.dropMe') : t('gaveIn.dropOther', { name });
   return role === 'rider' ? t('gaveIn.payMe') : t('gaveIn.payOther', { name });
@@ -18,7 +18,7 @@ export function whoGaveIn(ride: Ride, role: Role, t: T): string {
 export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: number) => string; inside: (ms: number) => string; then: string }): TimelineStep[] {
   const problem = ride.problem!;
   const { panel, offers, askedCents, reportedBy, reportedAt } = problem;
-  const name = nameOf(ride, otherSide(role));
+  const name = nameOf(ride, otherSide(role), t);
   const mine = reportedBy === role;
   const steps: TimelineStep[] = [];
   const done = (title: string, at: number, detail?: string) => steps.push({ title, when: say.onItsOwn(at), detail, state: 'done' });

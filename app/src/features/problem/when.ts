@@ -1,8 +1,7 @@
 import { useCallback } from 'react';
-import { clock, daysFrom, longDay, useLanguage, useT, type Lang } from '@/i18n';
+import { capital, clock, daysFrom, longDay, useLanguage, useT, type Lang } from '@/i18n';
 import { useNow } from '@/state';
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const weekday = (ms: number, lang: Lang) => new Date(ms).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long' });
 
 /** Inside a sentence: "tomorrow at 2:40 PM", "Friday at 9:00 AM". */

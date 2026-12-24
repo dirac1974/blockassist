@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASK, DAY, hearNumber, moveIn, nextOffer, OFFER, type } from '../lib/ways.mjs';
+import { ASK, DAY, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, type, whoRides } from '../lib/ways.mjs';
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
@@ -44,6 +44,7 @@ export default [
       await p.see('drive-in-trip', /minutes? to go$/);
       await noTabs(p, 'during the ride');
       await p.reloadsTheSame('driving the rider');
+      const rider = await whoRides(p);
       await p.tap('We have arrived');
       await p.see('drive-really-end', 'End the ride here?');
       await p.tap('Keep driving');
@@ -53,6 +54,8 @@ export default [
       await p.see('drive-earned', 'You earned');
       assert.equal((await p.amounts())[0], fare, 'the driver earns something else than was offered');
       await p.reloadsTheSame('earned');
+      await forgot(p, rider);
+      await p.open('/drive');
       await p.tap('Stop for now');
       await p.see('drive-offline-after', 'You are offline');
       assert.equal((await p.amounts())[0], fare, '"Earned today" is not the fare');
@@ -62,7 +65,10 @@ export default [
       assert.match(await p.allText(), new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
       await p.comeBackAfter(DAY + 60_000);
       await p.see('earnings-now', 'Earnings');
-      assert.match(await p.allText(), new RegExp(`Earned so far \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
+      const earned = await p.allText();
+      assert.match(earned, new RegExp(`Earned so far \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
+      assert.match(earned, /\| [^|]+, [\d.]+ miles? \| [^|]+, (night|morning|afternoon|evening) \|/, 'a ride is not listed by area, distance and rough time');
+      await forgot(p, rider);
     },
   },
   {
@@ -88,15 +94,21 @@ export default [
       }
       await p.see('drive-locked', 'This ride cannot start');
       await p.reloadsTheSame('locked');
+      const locked = await whoRides(p);
       await p.changes(() => p.tap('Skip ahead'));
-      await p.see('drive-rider-cancelled', /cancelled the ride$/);
+      await p.see('drive-rider-cancelled', 'Your rider cancelled the ride');
+      await forgot(p, locked);
+      await p.open('/drive');
       await p.tap(/Look for the next ride|See the new ride/);
 
       await accept();
+      const givenUp = await whoRides(p);
       await p.tap('I can’t do this ride');
       await p.see('drive-give-up', 'Give up this ride?');
       await p.tap('Yes, give it up');
       await p.see('drive-gave-up', 'You gave up this ride');
+      await forgot(p, givenUp);
+      await p.open('/drive');
       await p.tap(/Look for the next ride|See the new ride/);
 
       await accept();
@@ -111,6 +123,72 @@ export default [
       await p.tab('Earnings');
       await p.heading('Earnings').waitFor();
       assert.match(await p.allText(), /Earned so far \| \$0\.00/, 'cancelled rides earned something');
+    },
+  },
+  {
+    name: 'Driving: something left in the car, in Spanish on a small phone, and nobody is named',
+    async go(run) {
+      const p = await run.person({ way: 'small' });
+      await moveIn(p, { name: 'Omar', drives: true });
+      const rider = await driveOne(p);
+      await p.open('/me');
+      await p.tap(/^Language/);
+      await p.tap('Español', 'radio');
+      Object.assign(p, { lang: 'es', names: ['Omar'] });
+      await p.open('/drive');
+      await p.see('drive-earned', 'Usted ganó');
+      await p.tap(/^Informar de un problema/);
+      await p.tap('No, todos están bien');
+      await p.tap('Dejaron algo en mi auto');
+      const note = 'Un paraguas azul. Mi teléfono es 702 555 0100.';
+      await p.write('¿Qué es y cómo pueden comunicarse con usted?', note);
+      await p.see('driver-lost-words', '¿Qué quedó en el auto?');
+      await p.tap('Siguiente');
+      await p.tap('Enviar a su pasajero');
+      await p.see('driver-lost-sent', 'Su pasajero tiene su mensaje');
+      await p.reads('Su pasajero todavía no ha contestado');
+      await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
+      const answered = (await p.text('Su pasajero contestó').count()) > 0;
+      if (answered) await p.see('driver-lost-answer', 'Su pasajero tiene su mensaje');
+      await p.reloadsTheSame('what was said about something lost');
+      const answer = (await p.allText()).match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
+      assert.equal(answer !== 'Nada todavía.', answered, `the page shows as the answer: ${answer}`);
+      await forgot(p, rider);
+      await p.comeBackAfter(DAY + 60_000);
+      await p.open('/drive/earnings');
+      await p.see('earnings-now', 'Ganancias');
+      await p.open(`/problem/${rider.id}`);
+      await p.heading('Su pasajero tiene su mensaje').waitFor();
+      const kept = await p.allText();
+      for (const words of [note, answer]) assert.ok(kept.includes(words), `gone after the fare was paid: ${words}`); // or nobody gets the thing back
+      await forgot(p, rider);
+    },
+  },
+  {
+    name: 'Driving: the rider asks for money back, and stays "your rider" to the end',
+    async go(run) {
+      const p = await run.person({ way: 'small' });
+      await moveIn(p, { name: 'Omar', drives: true });
+      const rider = await driveOne(p, { early: true });
+      for (let i = 0; i < 5 && !(await p.heading('Your rider reported a problem').count()); i += 1) await p.changes(() => p.tap('Skip ahead'));
+      await p.see('drive-problem', 'Your rider reported a problem');
+      await forgot(p, rider);
+      await p.open('/drive');
+      await p.tap('See what your rider says');
+      await p.see('driver-asked', /^Your rider asks for \$[\d.]+ back$/);
+      await p.open('/drive/earnings');
+      await p.see('earnings-held', 'Earnings');
+      await p.reads('You and your rider can still agree');
+      await p.open(`/problem/${rider.id}`);
+      await p.tap(/^Give \$[\d.]+ back$/);
+      await p.tap('Yes, agree');
+      await p.see('driver-agreed', 'You and your rider agreed');
+      await p.reads('This is settled, so your phone no longer keeps these words.');
+      await forgot(p, rider);
+      await p.open(`/problem/${rider.id}`);
+      await p.tap('See my earnings');
+      await p.see('earnings-refunded', 'Earnings');
+      await p.reads(/^Your rider got \$[\d.]+ back\. /);
     },
   },
 ];

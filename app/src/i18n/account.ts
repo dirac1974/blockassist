@@ -170,7 +170,7 @@ export const account = dictionary(
     'balance.free': 'You can spend',
     'balance.held': 'Set aside for rides',
     'balance.heldWhy': 'The driver gets it after you arrive. If you report a problem, it waits until that is settled. If the ride is cancelled, it comes back to you.',
-    'balance.onHold': '{amount} is on hold after a safety report. Nobody gets it for now. A trained person would have to decide, and this practice app has none.',
+    'balance.onHold': '{amount} is on hold. Nobody gets it for now. This is a practice app, so nobody looks at it.',
     'balance.heldRest': 'The driver gets the rest after you arrive. If you report a problem, it waits until that is settled. If the ride is cancelled, it comes back to you.',
     'balance.heldNone': 'When you book a ride, its price waits here until you arrive.',
     'balance.arriving': 'Arriving from driving',
@@ -195,7 +195,6 @@ export const account = dictionary(
     'line.fare_earned': 'Earned by driving',
     'line.driver': 'Your driver',
     'line.fromHeld': '{amount} of the money set aside',
-    'line.drove': '{name} to {place}',
 
     'practice.title': 'Practice controls',
     'practice.speed': 'How fast time goes',
@@ -557,7 +556,7 @@ export const account = dictionary(
     'balance.free': 'Puede gastar',
     'balance.held': 'Apartado para viajes',
     'balance.heldWhy': 'Quien maneja lo recibe después de que usted llegue. Si usted avisa de un problema, espera hasta que se resuelva. Si el viaje se cancela, vuelve a usted.',
-    'balance.onHold': 'Hay {amount} detenidos por un aviso de seguridad. Por ahora no se paga a nadie. Tendría que decidirlo una persona capacitada, y esta aplicación de práctica no tiene ninguna.',
+    'balance.onHold': 'Hay {amount} detenidos. Por ahora no se paga a nadie. Esta es una aplicación de práctica, así que nadie lo revisa.',
     'balance.heldRest': 'Quien maneja recibe el resto después de que usted llegue. Si usted avisa de un problema, espera hasta que se resuelva. Si el viaje se cancela, vuelve a usted.',
     'balance.heldNone': 'Cuando pide un viaje, su precio espera aquí hasta que usted llegue.',
     'balance.arriving': 'Llega por manejar',
@@ -582,7 +581,6 @@ export const account = dictionary(
     'line.fare_earned': 'Ganado por manejar',
     'line.driver': 'quien manejó',
     'line.fromHeld': '{amount} del dinero apartado',
-    'line.drove': '{name} a {place}',
 
     'practice.title': 'Controles de práctica',
     'practice.speed': 'Qué tan rápido pasa el tiempo',

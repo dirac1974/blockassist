@@ -7,6 +7,7 @@ import { nameOf, noneDrawn, otherSide } from './sides';
 import { Story } from './Story';
 import { ruleOf, whoGaveIn } from './storyOf';
 import { phoneFact } from './suggestion';
+import { MoneyButton } from './MoneyButton';
 import { useRideBackground } from './useRideBackground';
 import { Votes } from './Votes';
 
@@ -17,9 +18,9 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
   const { how, refundCents, driverCents, votes } = ride.settlement!;
   const amount = formatUsd(refundCents);
   const map = useRideBackground(ride, role);
-  const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : driverCents === 0 ? t('result.nothingDriver', { name: nameOf(ride, 'rider') }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
+  const yours = role === 'rider' && refundCents === 0 ? t('result.nothing') : role === 'rider' ? t('result.panelRider', { amount }) : driverCents === 0 ? t('result.nothingDriver', { name: nameOf(ride, 'rider', t) }) : t('result.panelDriver', { amount: formatUsd(driverCents) });
   const words = {
-    agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role)) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },
+    agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role), t) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },
     conceded: { title: whoGaveIn(ride, role, t), lead: yours },
     panel: refundCents === 0 ? { title: t('result.zero'), lead: role === 'rider' ? t('result.zeroWhy') : `${yours} ${t('result.zeroWhy')}` } : { title: t('result.panel'), lead: yours },
     fallback: { title: t('result.fallback'), lead: `${t(({ '': 'result.fallbackLead', None: 'result.fallbackNone', NoOthers: 'result.fallbackNoOthers' } as const)[noneDrawn(ride.problem?.panel)])} ${yours}` },
@@ -35,7 +36,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
       footer={(
         <>
           <Button label={t('result.done')} onPress={() => router.replace('/')} />
-          <Button kind="secondary" label={t('result.receipt')} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: ride.id } })} />
+          <MoneyButton ride={ride} role={role} kind="secondary" />
         </>
       )}
     >
