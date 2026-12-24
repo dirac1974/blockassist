@@ -1,4 +1,4 @@
-import { ON_THE_WAY, HERE } from '../lib/ways.mjs';
+import { ON_THE_WAY, HERE, readCode } from '../lib/ways.mjs';
 
 export default [
   {
@@ -7,6 +7,14 @@ export default [
       const p = await run.person({ way: 'wide' });
       await p.open('/');
       await p.pressOn('Continue in English');
+      await p.heading('What is your cell phone number?').waitFor();
+      await p.tabTo('Cell phone number', 'textbox');
+      await p.page.keyboard.type('7025550134');
+      await p.page.keyboard.press('Enter');
+      await p.heading('Type your code').waitFor();
+      await p.tabTo('Your code', 'textbox');
+      await p.page.keyboard.type(await readCode(p));
+      await p.page.keyboard.press('Enter');
       await p.heading('What is your first name?').waitFor();
       await p.tabTo('First name', 'textbox');
       await p.page.keyboard.type('Ana');

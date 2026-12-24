@@ -55,7 +55,7 @@ Crypto words are allowed only in `account` keys that start with `money.`. Browse
 | Do something here | `<ListRow icon title detail value onPress />`: `onPress` makes a button; `<ToggleRow label value onChange />` |
 | Your own card that opens a page | `<PressLink to style>`; never `role="link"` by hand, Enter does nothing on it |
 | One answer of several | `<ChoiceGroup label options value onChange />`, dollars in `amount` |
-| Typing | `<TextField label hint error value onChangeText />` |
+| Typing | `<TextField label hint error value onChangeText />`; `digits={14}` for a phone number or a code: sign type, as large as 14 characters allow |
 | Driver and car | `<CarCard driver={ride.driver} />` (`photo: 'long:2:0'` picks the drawn face) |
 | Dated steps / shares of a fare | `<Timeline label steps />` / `<SplitBar fareCents refundCents viewer />` |
 | On a short window (`useTheme().short`) | `<MatchSign height={88} />`, `<NumberPlates height={80} />`, `<CarAndPlate car compact />` |

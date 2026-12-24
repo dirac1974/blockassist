@@ -1,6 +1,7 @@
 // What axe cannot see: where the focus goes when a page moves on by itself, what is read out, and what Back does. About a minute.
 // Usage, with a build served: node scripts/focus-check.mjs http://localhost:8201
 import { chromium } from 'playwright-core';
+import { signIn } from './sign-in.mjs';
 
 const [base = 'http://localhost:8201'] = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -44,8 +45,11 @@ async function phone() {
       await page.goto(base);
       await this.heading(/^A ride at one/);
       await this.press('Continue in English');
-      await this.heading('What is your first name?');
+      await this.heading('What is your cell phone number?');
       await this.atHeading('after choosing the language');
+      await signIn(page);
+      await this.heading('What is your first name?');
+      await this.atHeading('after signing in');
       await page.getByRole('textbox', { name: 'First name' }).fill('Rosa');
       await this.press('Continue');
       await this.press(role);

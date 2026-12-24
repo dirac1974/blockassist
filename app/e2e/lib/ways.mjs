@@ -1,4 +1,7 @@
 // Things many journeys do on the way to what they are about.
+import assert from 'node:assert/strict';
+import { cents } from './person.mjs';
+
 export const DAY = 86_400_000;
 
 export const ON_THE_WAY = /minutes? away$|is almost here$/;
@@ -6,10 +9,30 @@ export const HERE = /is here$/;
 /** How a panel's decision is titled. With $0 back there is no "decided", only what it means. */
 export const DECIDED = /^Your neighbors decided$|^No money goes back$|^A fixed rule settled it$/;
 
+/** From "What is your cell phone number?" to signed in, or to the first name for somebody new. */
+export async function signIn(p, { phone = '702 555 0134', email = null } = {}) {
+  if (email) await p.tap('Use my email instead');
+  await p.write(email ? 'Email address' : 'Cell phone number', email ?? phone);
+  await p.tap('Continue');
+  await typeCode(p, await readCode(p));
+}
+
+/** The code that only practice shows on the page. */
+export async function readCode(p) {
+  const said = await p.page.getByRole('img', { name: /^(Your code|Su código): / }).filter({ visible: true }).getAttribute('aria-label');
+  return said.match(/\d/g).join('');
+}
+
+export async function typeCode(p, code) {
+  await p.write('Your code', code);
+  await p.tap('Continue');
+}
+
 /** First visit, without looking around. Ends on the first page of a rider or a driver. */
-export async function moveIn(p, { name = 'Ana', drives = false } = {}) {
+export async function moveIn(p, { name = 'Ana', drives = false, ...contact } = {}) {
   await p.open('/');
   await p.tap('Continue in English');
+  await signIn(p, contact);
   await p.write('First name', name);
   await p.tap('Continue');
   await p.tap(drives ? 'I drive' : 'I need rides');
@@ -76,4 +99,24 @@ export async function nextRide(p, kind) {
   await p.tap('Close');
   await p.tab('Ride');
   await p.heading('Where to?').waitFor();
+}
+
+/** Opens My money and checks that its lines add up to what can be spent. */
+export async function myMoney(p) {
+  await p.open('/me/balance');
+  await p.heading('My money').waitFor();
+  while (await p.has('Show older ones')) await p.changes(() => p.tap('Show older ones'));
+  const text = await p.allText();
+  const [, free, held] = text.match(/You can spend \| (\$[\d,.]+) \| Set aside for rides \| (\$[\d,.]+)/) ?? assert.fail(`no balance in: ${text}`);
+  const changes = [...text.matchAll(/([+−])(\$[\d,.]+)/g)].map(([, sign, amount]) => (sign === '+' ? 1 : -1) * cents(amount));
+  assert.equal(changes.reduce((a, b) => a + b, 0), cents(free), `the lines do not add up to ${free}: ${text}`);
+  return { free: cents(free), held: cents(held), text };
+}
+
+export async function signOut(p) {
+  await p.open('/me');
+  await p.tap('Sign out');
+  await p.tap('Yes, sign out');
+  await p.at('/welcome');
+  await p.heading('What is your cell phone number?').waitFor();
 }

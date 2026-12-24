@@ -62,7 +62,7 @@ export default [
       assert.match(await p.allText(), new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
       await p.comeBackAfter(DAY + 60_000);
       await p.see('earnings-now', 'Earnings');
-      assert.match(await p.allText(), new RegExp(`Yours now \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
+      assert.match(await p.allText(), new RegExp(`Earned so far \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
     },
   },
   {
@@ -105,7 +105,7 @@ export default [
       await p.tap('Stop for now');
       await p.tab('Earnings');
       await p.heading('Earnings').waitFor();
-      assert.match(await p.allText(), /Yours now \| \$0\.00/, 'cancelled rides earned something');
+      assert.match(await p.allText(), /Earned so far \| \$0\.00/, 'cancelled rides earned something');
     },
   },
 ];

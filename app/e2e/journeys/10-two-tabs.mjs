@@ -40,9 +40,7 @@ export default [
       await a.tap('Start over');
       await a.tap('Yes, erase it all');
       await a.at('/welcome');
-      await b.reads('We cannot find this ride'); // gone in the other tab too, and it does not bring the old ride back
-      await b.tap('Back to the start');
-      await b.at('/welcome');
+      await b.at('/welcome'); // gone in the other tab too, and it does not bring the old ride back
       assert.deepEqual((await a.saved())?.entries ?? [], []);
     },
   },

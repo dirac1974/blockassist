@@ -23,11 +23,11 @@ Route files in `app/src/app/` only re-export a screen from `app/src/features/`. 
 
 | Route | Screen | What it must do |
 |---|---|---|
-| `/` | gate | not onboarded -> `/welcome`; an active ride -> that ride; else `/ride` or `/drive` by mode |
-| `/welcome` | account/Welcome | language (English, Español), first name, "I need rides" or "I drive", practice-mode explanation. No phone number, no password: nothing real to protect yet |
+| `/` | gate | not signed in, or not onboarded -> `/welcome`; an active ride -> that ride; else `/ride` or `/drive` by mode |
+| `/welcome` | account/Welcome | language (English, Español), signing in, first name, "I need rides" or "I drive", practice-mode explanation. Signing in: cell phone number, or email as the other way, then a code of six digits. Never a password. In practice no message is sent: the code is shown in the practice box, and a made-up number is fine. Somebody who was here before starts at signing in and goes from there to the page they wanted, without the other questions |
 | `/ride` | rider/WhereTo | map behind; "Where to?"; big saved places (Home first), familiar places, search. If a ride is active, it takes over |
 | `/ride/pickup` | rider/Pickup | "Pick you up here?" address + map pin; Yes / choose another place. Unknown location: ask, with search and saved places |
-| `/ride/price` | rider/Price | one price, large; to where; how long; "This price will not change."; needs (wheelchair, walker, help to the door, service animal); how the price is made (expandable); **Book this ride** |
+| `/ride/price` | rider/Price | one price, large; to where; how long; "This price will not change."; needs (wheelchair, walker, help to the door, service animal); how the price is made (expandable); **Book this ride**. Not enough money: how much is missing, and **Add practice money** in place of booking, on the same page and at the same price |
 | `/ride/live/[id]` | rider/Live | searching -> driver on the way (name, car, plate, minutes, sign word) -> arrived (word HUGE, then "Tell your driver this number": 4 digits) -> in trip -> arrived. Cancel with a plain confirmation. Help always visible |
 | `/ride/done/[id]` | rider/Done | "You have arrived." fare; **All good, pay the driver** / **Something went wrong**; says when payment happens by itself |
 | `/rides`, `/receipt/[id]` | rider/MyRides, rider/Receipt | plain list; receipt with sign word, times, price lines, how it was settled |
@@ -36,13 +36,18 @@ Route files in `app/src/app/` only re-export a screen from `app/src/features/`. 
 | `/review`, `/review/[id]` | reviewer/Desk, reviewer/Case | "Your neighbors need a fair decision. About 4 minutes." facts, sketch, both sides in equal space, five dollar choices + "I can't tell", submit; "I know these people" and "Not today" without penalty; result after closing |
 | `/community` | reviewer/Community | read-only: how it works, the rules in plain words, totals. Marked simulated |
 | `/drive` | driver/Drive | online switch; offer (what you earn, distance to pickup, destination, needs; Accept / No thanks, no penalty); on the way; "I'm here"; type the 4 digits; in trip; "We have arrived"; done |
-| `/drive/earnings` | driver/Earnings | "Yours now" and "Arriving later", with the date; rides |
+| `/drive/earnings` | driver/Earnings | "Earned so far" (all of it already in My money, whose balance is shown and linked) and "Arriving later", with the date; rides |
 | `/drive-setup` | driver/Setup | car details (practice car), what a real driver would need (permit checks, insurance) stated honestly |
-| `/me` | account/Me | name, language, my places, my people, what I need, how your money is held, community, switch to driving, practice controls, start over |
-| `/me/places`, `/me/people`, `/me/needs`, `/me/money` | account/* | `money` is the one page allowed to say blockchain; it states exactly what is and is not true today |
+| `/me` | account/Me | my money, name, language, my places, my people, what I need, how your money is held, community, switch to driving, who is signed in and sign out (rides and money stay for the next time), practice controls, start over |
+| `/me/balance` | account/MyMoney | "My money": what can be spent, what is set aside for rides, what is arriving from driving, every change with its ride, add practice money. Practice money cannot be paid out |
+| `/me/places`, `/me/people`, `/me/needs`, `/me/money` | account/* | `money` is the one page allowed to say blockchain; it states exactly what is and is not true today, shows the account number, and says that the key is on this phone only |
 | `/help` | account/Help | Call 911 (tel:911, says what it does); text my people (sms: link, editable, says it does not update); problem with a ride; how it works |
 
 Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry: a card on Me and on the home screen when a case is waiting.
+
+**One balance.** Only "My money" says what a person has, as a rider and as a driver. A booked fare moves from "You can spend" to "Set aside"; from there it goes to the driver or comes back. A driver's fare arrives once it is settled. The plus and minus lines always add up to "You can spend". Everybody new starts with $100.00 of practice money.
+
+**Two people on one phone.** Each sees only their own rides, places and money. Signing out erases nothing; "Start over" erases everybody's.
 
 **Start of a ride.** Driver taps "I'm here". Both phones show the word (HERON) and the rider checks car and plate. Only the rider's phone shows four digits; the rider reads them out; the driver types them; the rider's phone checks and starts the ride with no tap. Five wrong tries lock it (rider cancels free).
 

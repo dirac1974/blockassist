@@ -3,7 +3,7 @@ import { moveIn } from '../lib/ways.mjs';
 
 const PAGES = [
   ['/ride', 'ride-where-to', 'Where to?'], ['/me', 'me', 'Ana'], ['/me/places', 'places-list', 'My places'], ['/me/people', 'people-empty', 'My people'], ['/me/needs', 'needs', 'What I need'],
-  ['/me/money', 'money', 'How your money is held', { money: true }], ['/help', 'help', 'Help'], ['/community', 'community', 'Neighbors decide what is fair'], ['/drive-setup', 'drive-setup', 'Your car'],
+  ['/me/balance', 'balance', 'My money'], ['/me/money', 'money', 'How your money is held', { money: true }], ['/help', 'help', 'Help'], ['/community', 'community', 'Neighbors decide what is fair'], ['/drive-setup', 'drive-setup', 'Your car'],
   ['/review', 'review-desk', 'Your neighbors need a fair decision'], ['/drive', 'drive-as-rider', 'You are set up to ride'],
 ];
 const tour = (way, wayName) => ({

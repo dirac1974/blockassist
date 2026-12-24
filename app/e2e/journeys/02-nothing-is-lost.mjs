@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DECIDED, HERE, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { DECIDED, HERE, nextRide, ON_THE_WAY, readCode, skipTo, typeCode } from '../lib/ways.mjs';
 
 export default [
   {
@@ -8,6 +8,11 @@ export default [
       const p = await run.person();
       await p.open('/');
       await p.tap('Continue in English');
+      await p.write('Cell phone number', '702 555 0134');
+      await p.tap('Continue');
+      await p.heading('Type your code').waitFor();
+      await p.reloadsTheSame('waiting for the code');
+      await typeCode(p, await readCode(p));
       await p.write('First name', 'Ana');
       await p.tap('Continue');
       await p.heading('What brings you here, Ana?').waitFor();

@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { bookHome, DAY, moveIn, myMoney, readCode, rideHome, signIn, signOut, typeCode } from '../lib/ways.mjs';
+
+const PHONE = 'What is your cell phone number?';
+const CODE = 'Type your code';
+const wrongCode = (right, n = 1) => String((Number(right) + n) % 1_000_000).padStart(6, '0');
+
+export default [
+  {
+    name: 'Signing up by email, with a mistake on the way',
+    async go(run) {
+      const p = await run.person();
+      await p.open('/');
+      await p.tap('Continue in English');
+      await p.write('Cell phone number', '555 0134');
+      await p.tap('Continue');
+      await p.reads('A U.S. number has 10 digits, with the area code first.');
+      await p.see('welcome-phone-short', PHONE);
+      await p.tap('Use my email instead');
+      await p.see('welcome-email', 'What is your email address?');
+      await p.write('Email address', 'rosa');
+      await p.tap('Continue');
+      await p.reads(/needs an @/);
+      await p.write('Email address', 'rosa@exmaple.com');
+      await p.tap('Continue');
+      await p.reads('It is for rosa@exmaple.com.');
+      const first = await readCode(p);
+      await p.tap('Change the email address');
+      const field = p.page.getByLabel('Email address', { exact: true });
+      assert.equal(await field.inputValue(), 'rosa@exmaple.com', 'what was typed is gone, so nobody can see the mistake');
+      await p.write('Email address', 'rosa@example.com');
+      await p.tap('Continue');
+      await p.reads('It is for rosa@example.com.');
+      const second = await readCode(p);
+      if (first !== second) {
+        await typeCode(p, first); // the code for the other address opens nothing
+        await p.reads(/^That is not the code/);
+      }
+      await typeCode(p, await readCode(p));
+      await p.heading('What is your first name?').waitFor();
+      await p.write('First name', 'Rosa');
+      await p.tap('Continue');
+      await p.tap('I need rides');
+      await p.tap('Skip for now');
+      await p.tap('Start practicing');
+      await p.heading('Where to?').waitFor();
+      await p.page.goBack().catch(() => {});
+      assert.notEqual(new URL(p.page.url()).searchParams.get('step'), 'code', 'Back returns to the code of somebody who is signed in');
+      await p.open('/me');
+      await p.reads('r•••@example.com');
+    },
+  },
+  ...['en', 'es'].map((lang) => ({
+    name: `A wrong code and a code that is too old, ${lang === 'en' ? 'in English' : 'in Spanish'}`,
+    async go(run) {
+      const w = lang === 'en'
+        ? { language: 'Continue in English', phone: 'Cell phone number', next: 'Continue', title: CODE, field: 'Your code', short: /^The code has 6 numbers/, wrong: /^That is not the code\. .* \d+ tr(y|ies) left\.$/, old: 'That code no longer works', again: 'Get a new code', restart: 'Start again', wait: /^You can get a new code in \d+ seconds?\.$/, ask: PHONE, name: 'What is your first name?' }
+        : { language: 'Seguir en español', phone: 'Número de celular', next: 'Continuar', title: 'Escriba su código', field: 'Su código', short: /^El código tiene 6 números/, wrong: /^Ese no es el código\. .* Quedan? \d+ intentos?\.$/, old: 'Ese código ya no sirve', again: 'Pedir un código nuevo', restart: 'Empezar otra vez', wait: /^Puede pedir un código nuevo en \d+ segundos?\.$/, ask: '¿Cuál es su número de celular?', name: '¿Cuál es su nombre?' };
+      const p = await run.person({ lang });
+      const typed = async (code) => { await p.write(w.field, code); await p.tap(w.next); };
+      await p.open('/');
+      await p.tap(w.language);
+      await p.write(w.phone, '+1 702.555.0134'); // pasted from somewhere
+      await p.tap(w.next);
+      await p.reads(/\(702\) 555-0134/);
+      await p.reads(w.wait);
+      await typed('12');
+      await p.reads(w.short);
+      const code = await readCode(p);
+      await typed(wrongCode(code));
+      await p.reads(w.wrong);
+      await p.see('welcome-wrong-code', w.title);
+      for (let n = 2; n < 12 && !(await p.heading(w.old).count()); n++) { await typed(wrongCode(code, n)); await p.still(); }
+      await p.see('welcome-old-code', w.old); // tried too many times
+      await p.tap(w.again);
+      await p.heading(w.title).waitFor();
+      await p.comeBackAfter(DAY);
+      await p.heading(w.old).waitFor(); // too old, and after a day nobody remembers the number
+      await p.tap(w.restart);
+      await p.heading(w.ask).waitFor();
+      await p.write(w.phone, '7025550134');
+      await p.tap(w.next);
+      await typed(`Code: ${(await readCode(p)).replace(/(...)/, '$1 ')}.`); // the whole message pasted
+      await p.heading(w.name).waitFor();
+    },
+  })),
+  {
+    name: 'Signing out during a ride and coming back to it',
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const id = await bookHome(p);
+      await p.open('/me');
+      await p.tap('Sign out');
+      await p.see('me-sign-out', 'Sign out?');
+      await p.reads(/^Your rides and your money stay on this phone.* Your ride keeps going/);
+      await p.tap('Stay signed in');
+      await p.heading('Ana').waitFor();
+      await signOut(p);
+      await p.see('welcome-back', PHONE);
+      assert.equal(await p.has(/Ana/), false);
+      await p.open(`/ride/live/${id}`);
+      await p.at('/welcome');
+      await signIn(p);
+      await p.at(`/ride/live/${id}`); // no name, no questions, and the page that was asked for
+      await p.heading('Looking for a driver').waitFor();
+      await p.open('/me');
+      await p.heading('Ana').waitFor();
+      await p.reads('(•••) •••-0134');
+    },
+  },
+  {
+    name: 'Two people on one phone see only their own rides and money',
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const id = await rideHome(p);
+      await p.tap('All good, pay the driver');
+      await p.heading('Thank you, Ana').waitFor();
+      const hers = await myMoney(p);
+      await signOut(p);
+      await signIn(p, { phone: '702 555 0199' });
+      await p.write('First name', 'Luis');
+      await p.tap('Continue');
+      await p.tap('I need rides');
+      await p.tap('Skip for now');
+      await p.tap('Start practicing');
+      await p.heading('Where to?').waitFor();
+      await p.tab('My rides');
+      await p.reads('No rides yet');
+      await p.open(`/receipt/${id}`);
+      await p.reads('We cannot find this ride');
+      assert.notEqual((await myMoney(p)).free, hers.free);
+      await signOut(p);
+      await signIn(p);
+      await p.heading('Where to?').waitFor();
+      assert.deepEqual(await myMoney(p), hers);
+      await p.open(`/receipt/${id}`);
+      await p.heading('Receipt').waitFor();
+    },
+  },
+];

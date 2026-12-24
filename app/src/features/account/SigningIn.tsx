@@ -6,10 +6,20 @@ import type { Contact } from '@/ports';
 import { usePending, useServices } from '@/state';
 import { Button, NumberPlates, PracticeBox, Screen, Text, TextField, announce } from '@/ui';
 import { formatPhone } from './phone';
-import { askForCode, CODE_LENGTH, codeIn, readContact, tryCode, type Trouble } from './signingIn';
+import { askForCode, CODE_LENGTH, codeIn, readContact, tryCode, type Trouble } from './codes';
 
 const PHONE_LENGTH = 14; // (702) 555-0134
 const sayContact = (contact: Contact) => (contact.kind === 'phone' ? formatPhone(contact.value) : contact.value);
+
+type T = ReturnType<typeof useT<'account'>>;
+/** Why no code could be asked for. */
+function sayTrouble(t: T, trouble: Trouble): string {
+  switch (trouble) {
+    case 'short': case 'wrong': case 'often': return t(`contact.${trouble}`);
+    case 'email': return t('contact.emailWrong');
+    default: return t('contact.failed');
+  }
+}
 
 export interface SigningInProps { back: () => void; progress: ReactNode; known: boolean }
 
@@ -35,7 +45,7 @@ export function ContactPage({ kind, back, progress, known, onSent, onOther }: Si
     if (!failed) onSent();
   };
   const field = {
-    value: text, returnKeyType: 'next' as const, autoCorrect: false, autoCapitalize: 'none' as const, onSubmitEditing: () => void send(), error: trouble ? t(`contact.${trouble}`) : null,
+    value: text, returnKeyType: 'next' as const, autoCorrect: false, autoCapitalize: 'none' as const, onSubmitEditing: () => void send(), error: trouble ? sayTrouble(t, trouble) : null,
   };
   return (
     <Screen
@@ -97,14 +107,14 @@ export function CodePage({ back, progress, onChange }: Omit<SigningInProps, 'kno
 
   const change = <Button kind="quiet" label={t(contact?.kind === 'email' ? 'code.changeEmail' : 'code.changePhone')} onPress={() => onChange(contact?.kind ?? 'phone')} />;
   if (!pending) {
-    const failed = trouble && trouble.trouble !== 'old' && trouble.trouble !== 'code' && trouble.trouble !== 'short' ? trouble.trouble : null;
+    const failed = trouble && !['old', 'code', 'short'].includes(trouble.trouble) ? trouble.trouble : null;
     return (
       <Screen
         key="old" back={{ onPress: back }} help={false} title={t('code.oldTitle')} lead={t('code.oldLead')}
         footer={contact ? <Button label={t('code.again')} loading={busy} onPress={() => void sendAgain(contact)} /> : <Button label={t('code.startAgain')} onPress={() => onChange('phone')} />}
       >
         {contact ? <Text>{t('code.for', { contact: sayContact(contact) })}</Text> : null}
-        {failed ? <Text role="alert" variant="smallBold" tone="danger">{t(`contact.${failed}`)}</Text> : null}
+        {failed ? <Text role="alert" variant="smallBold" tone="danger">{sayTrouble(t, failed)}</Text> : null}
         {contact ? change : null}
       </Screen>
     );
@@ -115,7 +125,7 @@ export function CodePage({ back, progress, onChange }: Omit<SigningInProps, 'kno
   const error = !trouble ? null
     : trouble.trouble === 'short' ? t('code.short', { count: CODE_LENGTH })
       : trouble.trouble === 'code' ? (trouble.left === null ? t('code.wrong') : `${t('code.wrong')} ${t('code.left', { count: trouble.left })}`)
-        : trouble.trouble === 'old' ? t('code.oldLead') : t(`contact.${trouble.trouble}`);
+        : trouble.trouble === 'old' ? t('code.oldLead') : sayTrouble(t, trouble.trouble);
   return (
     <Screen
       key="code" back={{ onPress: back }} help={false} title={t('code.title')} lead={t(practiceCode ? 'code.made' : 'code.sent', to)}

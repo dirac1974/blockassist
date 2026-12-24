@@ -20,7 +20,7 @@ const RIDER_STEPS = ['language', ...SIGN_IN, 'name', 'role', 'home', 'how'] as c
 type Step = (typeof RIDER_STEPS)[number];
 const stepsFor = (role: Role | undefined): readonly Step[] => (role === 'driver' ? RIDER_STEPS.filter((s) => s !== 'home') : RIDER_STEPS);
 /** What a person counts: the phone number and the email address are two ways to answer one question. */
-const counted = (steps: readonly Step[]) => steps.filter((s) => s !== 'language' && s !== 'email');
+const counted = (steps: readonly Step[]): readonly Step[] => steps.filter((s) => s !== 'language' && s !== 'email');
 const isStep = (text: unknown): text is Step => RIDER_STEPS.includes(text as Step);
 
 /**

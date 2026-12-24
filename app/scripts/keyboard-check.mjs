@@ -1,6 +1,7 @@
 // Walks the main pages with the Tab key alone: every control must be reached, and Enter must work it (Space too, unless it is a link).
 // Usage, with a build served: node scripts/keyboard-check.mjs http://localhost:8201 [part of a page name]
 import { chromium } from 'playwright-core';
+import { signIn } from './sign-in.mjs';
 
 const [base = 'http://localhost:8201', only = ''] = process.argv.slice(2);
 const AT_ONCE = 4;
@@ -26,6 +27,7 @@ async function people() {
     const page = await (await phone()).newPage();
     await page.goto(base);
     await tap(page, 'Continue in English');
+    await signIn(page);
     await page.getByRole('textbox', { name: 'First name' }).fill('Rosa');
     await tap(page, 'Continue');
     await tap(page, role);

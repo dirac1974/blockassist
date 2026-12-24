@@ -49,7 +49,7 @@ export default [
       const kept = () => p.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
       for (const when of ['right away', 'after a reload']) {
         const left = await kept();
-        for (const trace of ['Zoraida', 'Filiberto', '5550134', 'Pancakes', 'Peppermill', 'singing', id]) assert.ok(!left.includes(trace), `"${trace}" is still on the phone ${when}: ...${left.slice(Math.max(0, left.indexOf(trace) - 80), left.indexOf(trace) + 60)}...`);
+        for (const trace of ['5550134', 'Zoraida', 'Filiberto', 'Pancakes', 'Peppermill', 'singing', id]) assert.ok(!left.includes(trace), `"${trace}" is still on the phone ${when}: ...${left.slice(Math.max(0, left.indexOf(trace) - 80), left.indexOf(trace) + 60)}...`);
         await p.page.reload();
         await p.heading('A ride at one fixed price.').waitFor();
       }
