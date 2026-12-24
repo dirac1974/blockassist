@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, a test that expected too many votes
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: The test "another group decides" expected four votes of the second group and once got three in CI. The town was right. Nobody may hold more than two seats at once, and the prepared problems use the same people, so a second group can have three or four seats instead of five, or not come about. The test now reads from the chain how many seats were given, and expects exactly the votes that follow. If nobody can decide, the round ends once fewer than three votes can still count.
+**Test Results**: Recorded for 160 people: 1,292 second groups with seats, 1,176 with five, 70 with four, 46 with three. In the 160 cases the test looks at, no sealed vote was missing. The one with three seats showed the result from CI. With at most three yeses forced, the old test failed the same way and the new one passes. The new one fails if a sealed vote is not opened. 30 repeats: both tests passed each time, but 2 of the 30 runs also reported an exception from the town (next point).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: If a town is closed while answers of its chain program are on their way, `town/src/chain.ts` throws, and nothing catches it. Reproduced 200 of 200 times in a small program. Open with this commit; it is with the Simulator Engineer.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, after review
 
 **Commit SHA**: the commit with this entry
