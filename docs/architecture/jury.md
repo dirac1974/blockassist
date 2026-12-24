@@ -34,7 +34,7 @@ Lists need two signatures, the operator's and the approver's, and change slowly:
 
 The program sees keys. If one person holds two of them, the row for both applies.
 
-**How long a take-over takes.** From honest lists, if every posting brings in as many accomplices and drops as many honest people as the program allows:
+**How long a take-over takes.** From honest lists, if every posting brings in as many accomplices and drops as many honest people as the program allows. **This table is a lower bound**: these accomplices only vote. With staged disputes they are faster (next table).
 
 | Posting | Day | Their share of each list | Disputes they decide, 20 + 20 | 100 + 100 |
 |---|---|---|---|---|
@@ -47,10 +47,34 @@ The program sees keys. If one person holds two of them, the row for both applies
 | 7 | 42 | 70% | 95% | 94% |
 | 8 | 49 | 80% | 99% | 98% |
 
-- Each posting serves rides booked 3 days later. **So they decide most disputes about rides booked from day 24 on. From day 31 they hold half of the lists in use, from day 38 more than half.** That is sooner than the seven weeks named when the owner decided (`docs/decisions/DECISIONS.md`): that figure is right only if accomplices leave the lists as often as honest people do.
-- The size of the lists makes no difference, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
+- Each posting serves rides booked 3 days later. So even without any trick they decide most disputes about rides booked from day 24 on, hold half of the lists in use from day 31, and more than half from day 38. The owner was first told seven weeks (`docs/decisions/DECISIONS.md`): that is right only if accomplices leave the lists as often as honest people do.
+- The size of the lists makes no difference to this table, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
 - The clock starts with the first posting, which can come at any time if the last one is a week old. Accomplices who got into the lists before count as a head start.
-- The figures come from a simulation of 20,000 disputes for each row. `contracts/ride-core/tests/take_over.rs` repeats it in CI with the program's own limit and draw: it tries every path for 20 + 20, the first four postings for 100 + 100, and 4,000 disputes for each row, to within 3 points. Honest people say yes in 60% of cases and then vote in 90%; accomplices always do. Those two numbers are assumptions.
+
+**With staged disputes most verdicts can be theirs from day 10.** A few helpers book rides with each other and dispute them, so that the panels are drawn just before the real one, and again before its redraw. Honest reviewers use up their two claims there (§7, attack 21). The accomplices claim nothing in the staged disputes and stay free for the real one. If they are losing the first round, they also leave votes unopened when that forces a redraw. In each cell: real disputes they decide / real disputes that end without a verdict.
+
+| Their share of each list | In use from day | 20 + 20, staged: 0 | 8 | 16 | 24 |
+|---|---|---|---|---|---|
+| None | | 0 / 0% | 0 / 6% | 0 / 66% | 0 / 97% |
+| 10% | 3 | 3 / 0% | 8 / 3% | 23 / 40% | 22 / 72% |
+| 20% | 10 | 17 / 0% | 35 / 1% | **68 / 12%** | **71 / 26%** |
+| 30% | 17 | 40 / 0% | **62 / 0%** | **90 / 2%** | **95 / 4%** |
+
+| Their share of each list | In use from day | 100 + 100, staged: 0 | 16 | 60 | 120 |
+|---|---|---|---|---|---|
+| 20% | 10 | 18 / 0% | 21 / 0% | **49 / 6%** | **67 / 28%** |
+| 30% | 17 | 39 / 0% | 44 / 0% | **75 / 1%** | **90 / 8%** |
+
+- **On lists of 20 + 20, a fifth of the lists and 16 staged disputes decide two of three real disputes**, for rides booked from day 10 on. On 100 + 100 it takes about 60 staged disputes to reach half.
+- **"No verdict" is a win for a dishonest driver**: the fallback then pays the whole fare unless the driver offered less. For that, nobody in the lists is needed (first row).
+- **It costs little**: at least $7 for each staged ride, locked for some days and returned, and network fees. What could be done about it: [`staged-disputes.md`](staged-disputes.md), a study, nothing decided.
+- **Longer first lists help here**, unlike in the table above: about five times as many people need about five times as many staged disputes.
+
+About both tables:
+
+- The figures come from simulations, 20,000 disputes a cell or more. `contracts/ride-core/tests/take_over.rs` repeats them in CI with the program's own limit and draw, 4,000 disputes a cell, to within 3 points. For the path to a take-over it tries every one for 20 + 20, and the first four postings for 100 + 100.
+- **Two numbers are assumptions**: honest people say yes in 60% of cases and then vote in 90%; accomplices always do. If honest people say yes in only 40%, 20% of the lists decide 34% instead of 17% without any staged dispute.
+- The second table is a worst case: every staged dispute is drawn before the real one. If the claims come in a random order, 16 staged disputes help much less.
 - **What this buys is time in public, not safety.** Lists, both signers and every change are on-chain. Somebody has to look, and riders have to stop booking or the admin has to act.
 - **None of this notices keys that are sold or lent.** Somebody who gets the keys of people already in the lists needs no posting.
 - **A repair is as slow as a take-over**, and needs both signatures too.
@@ -103,7 +127,9 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 - **Unused changes do not add up.** After a pause of a month it is still a tenth.
 - **The first lists** have nothing before them, so only the two signatures and the minimum of 20 apply.
 - **What the approver signs**: `SHA-256("blockassist:pool:1" ‖ number of the posting ‖ riders ‖ drivers ‖ eligibility hash ‖ all keys)`, with the two counts as 4 bytes. The approver works it out from the keys they have read (`reviewSubmittedPool` in the SDK). If the lists differ in anything, the approval is refused.
-- **Nothing lies between approval and effect**: they are one instruction. The program stores no approval, so none can be used for another draft. The 72 hours before a ride can use the lists run from there.
+- **Nothing lies between approval and effect in the program**: they are one instruction. It stores no approval, and an approval fits one content only. The 72 hours before a ride can use the lists run from there.
+- **Outside the program an approval can wait.** A multisig keeps its members' approvals until somebody executes the transaction, and a transaction signed with a durable nonce stays valid until it is sent or the nonce is used. Whoever holds it then chooses the moment. The content is still the one that was signed for, and it only works while exactly these lists wait under this number. So approve and execute at once, and cancel what nobody wants any more.
+- **Notice.** `submit_pool` emits `PoolSubmitted` with the number, the lengths, the operator and the hash. Anybody can read the keys from then on. How long that is before the lists take effect is up to the approver; the program sets no minimum.
 - **If the operator is replaced** while a draft waits for the approver, that draft can no longer take effect.
 
 ## 3. The draw
@@ -192,7 +218,7 @@ In the app's plan the salts are on the reviewer's phone and on the operator's se
 - **If the approver's key is lost, the lists are frozen for good.** Panels go on with the last ones, which never expire. People who leave stay on them, and over the years too few may answer. Only an upgrade of the program could change that.
 - **If it is stolen**, the thief can hand the role to themself. It gives them no list without the operator.
 
-**Against losing the key**, the approver should be several people, for example two of three, behind one shared address (a multisig such as Squads). The program takes any address that can sign. This needs no exception in the rules, and it can be done by handing the role over. It is not tested here.
+**Against losing the key**, the approver should be several people, for example two of three, behind one shared address (a multisig such as Squads). The program takes any address that can sign. This needs no exception in the rules, and it can be done by handing the role over. It is not tested here. Such an approval waits until somebody executes it (§2): execute it at once, and cancel the ones nobody wants any more.
 
 The alternative is an exception: the admin could replace the approver after a long public wait, say 90 days, unless the approver objects. It would end a freeze without an upgrade. But admin and operator would then only have to wait for an approver who is ill or does not look. It is not built; the owner can choose it (§9).
 
@@ -239,7 +265,7 @@ Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec
 | 20 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
 | 21 | A rider and driver who work together stage disputes, so that the reviewers have no claims left for a real one | **While the staged disputes are open, it works** (below). Once they end, every claim can be released | C `16 of them block a real panel while they are open ...`, `disputes that end with a verdict ...` |
 | 22 | The operator posts lists without the approver, or changes them after the approver has looked | Submitted lists cannot change. The approver signs their hash, and in the same instruction they take effect | L `nobody but the approver can approve ...`, `nothing changes between submitting and approving`, `an approval fits one content only ...` |
-| 23 | An approval is kept and used for another draft | It is never stored, and it names one content | L `an approval signed for one draft is useless for the next one` |
+| 23 | An approval is kept and used later, or for another draft | It names one content, so it is useless for another draft. The program does not store it. **A multisig or a durable nonce does**: that approval can be used later, for the same content, as long as the draft waits (§2) | L `an approval signed for one draft is useless for the next one` |
 | 24 | More than a tenth a week: several drafts, two postings in a week, a comparison with older lists, moving people between the lists | Each is counted against the latest posted lists, list by list | L `a tenth of each list ...`, `somebody who moves ...`, `is measured against the latest posted lists ...`, `takes effect when the approver signs ...`, `several drafts do not add up ...` |
 | 25 | Admin and operator get rid of the approver, or one of them becomes the approver | Only the approver can hand over the role, never to them | J `only the current approver proposes ...`, `never becomes the operator or the admin ...`; `admin.spec.ts` |
 | 26 | A dismissed operator and the approver post a draft that was still waiting | The draft must come from the present operator | L `an operator who was replaced ...` |
@@ -256,13 +282,14 @@ Attack 14 has a second side: a reviewer who sees the other votes opened can deci
 | 16 | 98% | 62% |
 | 24 | 100% | 92% |
 
-With 100 in each list, 16 staged disputes block nothing; it takes about 60 to block 70%. (A simulation of the draw and the limits, 4,000 runs each.)
+With 100 in each list, 16 staged disputes block nothing; it takes about 60 to block 70%. (A simulation of the draw and the limits, 4,000 runs each. These are single panels. The tables in §1 count a dispute as blocked only if its redraw fails too, and only 60% say yes there.)
 
 - **What it costs**: at least $7 for each staged ride, locked while the ride is open. The two get it back, and the rent too. Only network fees are lost.
 - **What is needed**: the staged disputes must be drawn at about the same time as the real one, and again for its redraw 67 hours later.
 - **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, 16 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and 32 in a month could block for the rest of it.
 - **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming.
-- **What would help**: longer lists; or a limit on how many disputes one person may have open, which would change the rules of `rides` and is a question for the owner (§9). New keys get round such a limit unless there is a check of who may ride.
+- **With accomplices in the lists it is worse**: honest people are busy, accomplices are not. With a fifth of the lists and 16 staged disputes they decide 68% of real ones on 20 + 20 (§1).
+- **What would help**: [`staged-disputes.md`](staged-disputes.md) compares a limit on open disputes with four other remedies. Not decided.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.
 
@@ -285,13 +312,13 @@ None of these is decided. Each has a place where it would go.
 | Question | Where |
 |---|---|
 | Who is the approver? One key that can be lost, or several people behind a shared address (§5) | Named when the config is created |
-| Is a tenth a week slow enough, now that a take-over takes 24 to 38 days and not seven weeks (§1)? | `ONE_IN` and `BETWEEN_POSTINGS` in `ride-core/src/draw.rs` |
+| Is a tenth a week slow enough? Two dishonest signers decide most disputes of rides booked from day 24, and with staged disputes from day 10 (§1), not after seven weeks | `ONE_IN` and `BETWEEN_POSTINGS` in `ride-core/src/draw.rs` |
 | Who is on the first lists? Nothing limits them but the two signatures | The first `approve_pool` |
 | What is the text of the statement of who may be a reviewer, and where is it published? | Its hash goes into `submit_pool` |
 | Should an approver who cannot be reached be replaceable after a long public wait (§5)? | Not built, on purpose |
 | Should the fallback still favour the driver when no panel was possible? | `rides::expire_dispute` |
 | Are reviewers paid (D9)? | Not decided |
-| Should one person have only so many disputes open, against staged disputes (§7)? | `rides::open_dispute`, and a count per person |
+| What is to be done about staged disputes (§1, §7)? Recommended for a decision: six claims at once instead of two ([`staged-disputes.md`](staged-disputes.md)) | `MAX_OPEN_SEATS` in `ride-core/src/draw.rs`, `ride-rules.json`, the size of `Claims` |
 | Should somebody decide at most four disputes a month, as `ride-rules.json` says? Counting finished disputes makes staged ones stronger: on 20 + 20 lists, 32 of them in 30 days would use up everybody | `release_claim` |
 
 ## 10. Not tested
