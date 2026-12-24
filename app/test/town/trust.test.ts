@@ -242,6 +242,8 @@ describe('nothing is signed or sent', () => {
   it('for a step that got no answer for three minutes: the person decides again', async () => {
     const s = await start();
     const { id } = await book(s);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_000 }); // nobody waits longer than three minutes for a driver
+    await until(() => s.network.ride(id)!.state === 'on_the_way');
     town.lose = (call) => (call === 'send' ? 'question' : null);
     await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_known_yet'));
     ahead = THREE_MINUTES + 5000;
@@ -252,7 +254,7 @@ describe('nothing is signed or sent', () => {
     town.pass(1);
     await wait(100);
     expect(town.sent()).toHaveLength(length);
-    expect(s.network.ride(id)!.state).toBe('searching');
+    expect(s.network.ride(id)!.state).toBe('on_the_way');
     expect((await s.network.act(id, { type: 'cancel', by: 'rider' })).state).toBe('cancelled');
   });
 
@@ -434,6 +436,20 @@ describe('"Skip ahead"', () => {
     await until(() => s.network.ride(id)!.state === 'on_the_way');
     s.practice!.skipToNextDeadline(id);
     await until(() => skips === 2);
+  });
+
+  it('that is still ending does not go on when the driver has just arrived', async () => {
+    const s = await start('driver', slowly());
+    await s.driver.setOnline(true);
+    const { ride, told } = town.request();
+    town.say(ride, { what: 'request', request: told });
+    await until(() => s.driver.currentOffer());
+    await s.driver.acceptOffer(ride);
+    s.practice!.skipToNextDeadline(ride);
+    await until(() => skips === 1);
+    expect((await s.network.act(ride, { type: 'arrive', by: 'driver' })).state).toBe('arrived');
+    await wait(500);
+    expect(skips).toBe(1); // more would take the ten minutes at the pickup away
   });
 
   it('takes a double tap as one', async () => {
