@@ -62,7 +62,7 @@ export function useReviewCases(): ReviewCase[] {
 export const useReviewCredits = (): number => useRead((s) => s.review.credits(), '');
 export const useCommunity = (): ReturnType<ReviewDesk['community']> => useRead((s) => s.review.community(), '');
 
-/** The time in the app, at most once a second. In practice mode it can run faster than the clock on the wall. */
+/** The time in the app, once a second and with every change. In practice mode it can run faster than the clock on the wall. */
 export function useNow(): number {
   const ticker = tickerOf(useServices());
   return useSyncExternalStore(ticker.subscribe, ticker.getSnapshot, ticker.getSnapshot);
