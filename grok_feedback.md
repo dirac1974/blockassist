@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-008, order of waiting steps
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (lead)
+**Task ID**: RIDE-008
+**Changes Made**: With the test program, two offers made in quick succession could go out in the wrong order, because each waiting step looked for itself whether it was its turn. The offer the person made last could then arrive first. Waiting steps now go in the order they were made (`myTurn` in `app/src/adapters/town/engine.ts`).
+**Test Results**: A CI run on Windows showed it (51649742029). A new test with uneven waits fails with the old code and passes with the new one. The pull request names the CI jobs.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None new.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-008, two tabs and the speed
 
 **Commit SHA**: 9d9f6d7 and the commit with this entry
