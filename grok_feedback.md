@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, a journey that failed by chance
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: Tests only. "Their group cannot decide, and another one does" failed in 6 of 230 runs, although the app was right. Three things are now a new try and not a failure: the draw came too late for a second group (the town's reason `too_late`), the person was asked only for the second group, or fewer than three of the ten asked for the second group said yes (read from its account). Any other case without a second group fails. Each of up to five tries is a new person with a town of their own, because in one town the waiting problems get too old together. `groups.test.ts` makes the same distinctions.
+**Test Results**: The journey passed 63 of 63 times beside the other neighbor journeys, which all passed too (693 in all). 7 of its 70 tries were new tries, so five in a row by chance is about 1 in 100,000. The person asked only for the second group did not come up there; with fewer waiting problems, in a copy, it came up three times in the journey and three times in the test, and all passed. With a second group that has seats and cannot decide, the journey fails as it should. `groups.test.ts` 30 of 30, all town journeys 48 of 48, plain journeys 46 of 46, app alone 839.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None new.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009, a tap on "Skip ahead" that showed nothing
 
 **Commit SHA**: the commit with this entry
