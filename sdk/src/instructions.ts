@@ -651,8 +651,8 @@ export function acceptOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint 
 export function concedeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'concede', {}, p);
 }
-// Rider or driver; anyone after 24 hours without agreement. Ends the offers. There is no jury
-// program yet, so the ride then waits for the 7-day fallback (expireRideDisputeIx).
+// Rider or driver; anyone after 24 hours without agreement. Ends the offers. The jury can
+// draw a panel an hour after those 24 (drawPanelIx); without a verdict the 7-day fallback decides.
 export function askPanelIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'askPanel', {}, p);
 }

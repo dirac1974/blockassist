@@ -1276,7 +1276,10 @@ export type Jury = {
           "name": "panel"
         },
         {
-          "name": "ride"
+          "name": "ride",
+          "docs": [
+            "Any account if the panel is gone."
+          ]
         },
         {
           "name": "claims",

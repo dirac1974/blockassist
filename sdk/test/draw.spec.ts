@@ -82,6 +82,7 @@ describe('random draw', () => {
       expect(all.invited.map((key) => key!.toBytes()[0] > 100)).toEqual([...Array(5).fill(false), ...Array(5).fill(true)]);
       const again = sdk.repeatDraw(sha256, { ...input, firstRound: all.invited });
       expect(new Set([...keys(all), ...keys(again)]).size).toBe(20);
+      expect(keys(sdk.repeatDraw(sha256, { ...input, firstRound: [] }))).not.toEqual(keys(all));
       // Everybody else keeps their place in the order.
       const [first, second, third] = all.invited.map((key) => key!);
       expect(keys(without(first, second, third)).slice(0, 2)).toEqual(keys(all).slice(3, 5));
