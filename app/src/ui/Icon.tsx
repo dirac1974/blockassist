@@ -15,6 +15,7 @@ import CircleQuestionMark from 'lucide-react-native/icons/circle-question-mark';
 import Clock from 'lucide-react-native/icons/clock';
 import Delete from 'lucide-react-native/icons/delete';
 import Dog from 'lucide-react-native/icons/dog';
+import Copy from 'lucide-react-native/icons/copy';
 import DoorOpen from 'lucide-react-native/icons/door-open';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import FastForward from 'lucide-react-native/icons/fast-forward';
@@ -38,11 +39,13 @@ import ReceiptText from 'lucide-react-native/icons/receipt-text';
 import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import Scale from 'lucide-react-native/icons/scale';
 import Search from 'lucide-react-native/icons/search';
+import Send from 'lucide-react-native/icons/send';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import Star from 'lucide-react-native/icons/star';
 import Ticket from 'lucide-react-native/icons/ticket';
 import Trash2 from 'lucide-react-native/icons/trash-2';
 import User from 'lucide-react-native/icons/user';
+import UserPlus from 'lucide-react-native/icons/user-plus';
 import Users from 'lucide-react-native/icons/users';
 import Utensils from 'lucide-react-native/icons/utensils';
 import X from 'lucide-react-native/icons/x';
@@ -77,6 +80,9 @@ const ICONS = {
   car: CarFront,
   user: User,
   people: Users,
+  invite: UserPlus,
+  send: Send,
+  copy: Copy,
   clock: Clock,
   calendar: Calendar,
   wheelchair: Accessibility,

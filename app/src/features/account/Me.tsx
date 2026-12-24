@@ -63,6 +63,7 @@ export default function Me() {
           <List>
             <ListRow icon="help" title={t('me.money')} detail={practice ? t('me.moneyDetail') : undefined} to="/me/money" />
             <ListRow icon="community" title={t('me.community')} detail={t('me.communityDetail')} to="/community" />
+            <ListRow icon="invite" title={t('me.invite')} to="/me/invite" />
           </List>
         </Section>
         <Button kind="secondary" icon={driver ? 'user' : 'car'} label={t(driver ? 'me.toRiding' : 'me.toDriving')} onPress={() => void switchSide()} />

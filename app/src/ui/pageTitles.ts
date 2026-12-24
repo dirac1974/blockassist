@@ -5,7 +5,7 @@ const TITLES = {
   rides: 'page.rides', receipt: 'page.receipt', problem: 'page.problem', safety: 'page.safety',
   review: 'page.review', 'review/case': 'page.case', community: 'page.community',
   drive: 'page.drive', 'drive/earnings': 'page.earnings', 'drive-setup': 'page.setup',
-  me: 'page.me', 'me/places': 'page.places', 'me/people': 'page.people', 'me/needs': 'page.needs', 'me/balance': 'page.balance', 'me/money': 'page.money',
+  me: 'page.me', 'me/places': 'page.places', 'me/people': 'page.people', 'me/needs': 'page.needs', 'me/balance': 'page.balance', 'me/money': 'page.money', 'me/invite': 'page.invite',
 } as const;
 export type PageTitleKey = (typeof TITLES)[keyof typeof TITLES];
 
