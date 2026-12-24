@@ -1,0 +1,66 @@
+# Temporary: removed again after the measurement.
+name: TEMP - drand trial
+
+on:
+  push:
+    branches: [feature/RIDE-004-draw]
+    paths: ['contracts/trial/**']
+
+permissions:
+  contents: read
+
+env:
+  SOLANA_VERSION: '1.18.26'
+
+jobs:
+  trial:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.79.0'
+      - uses: actions/cache@v4
+        id: solana-cache
+        with:
+          path: |
+            ~/.local/share/solana/install
+            ~/.cache/solana
+          key: solana-${{ runner.os }}-${{ env.SOLANA_VERSION }}
+      - if: steps.solana-cache.outputs.cache-hit != 'true'
+        run: sh -c "$(curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install)"
+      - run: echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: yarn install --frozen-lockfile
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: drand's own library
+        working-directory: contracts/trial/go
+        env:
+          GOFLAGS: -mod=mod
+        run: |
+          key=$(python3 -c "import re; s=open('../../drand/src/lib.rs').read().split('PUBLIC_KEY: [u8; 128] = [')[1].split('];')[0]; print(''.join(re.findall('0x(..)', s)))")
+          go mod tidy
+          go run . ../../drand/src/vectors.json "$key" /tmp/points.json
+      - name: Build
+        run: |
+          sed -E 's/^(fn|const) /pub \1 /; s/^#\[cfg\(test\)\]$//; s/^mod tests;$//; s#^//!.*##' drand/src/lib.rs > trial/src/drand.rs
+          cp Cargo.lock trial/
+          (cd trial && cargo build-sbf 2>&1 | tee /tmp/build.log | tail -20)
+          if grep -i 'stack' /tmp/build.log; then echo "::warning::stack message in the build"; fi
+          grep -A1 -E 'name = "(ark-ff|ark-bn254|solana-program)"' trial/Cargo.lock
+          ls -l trial/target/deploy
+      - name: Stack
+        run: |
+          objdump=$(find -L ~/.cache/solana ~/.local/share/solana -name 'llvm-objdump' | head -1)
+          "$objdump" -d --no-show-raw-insn trial/target/sbf-solana-solana/release/drand_trial.so | python3 trial/stack.py
+      - name: Bankrun
+        run: SBF_OUT_DIR=$PWD/trial/target/deploy BPF_OUT_DIR=$PWD/trial/target/deploy node trial/run.cjs /tmp/points.json
