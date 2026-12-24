@@ -77,6 +77,7 @@ export interface Panel {
   phase: 'waiting' | 'seating' | 'voting' | 'failed' | 'closed';
   phaseEndsAt: EpochMs;
   seats: PanelSeat[]; // while seating: who will sit, once that is known
+  noOthers?: true; // round 0 only: a first group was drawn and could not decide, and no second one could be drawn
 }
 
 export interface Problem {

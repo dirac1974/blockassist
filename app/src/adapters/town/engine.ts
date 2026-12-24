@@ -1,5 +1,5 @@
 import type { Ride } from '@blockassist/core';
-import { clockMs, quoteFare, refundFor, step } from '@blockassist/core';
+import { quoteFare, step } from '@blockassist/core';
 import type { Account, Base64, Clock, Drive, News, NewsItem, Request, Sent, Tell } from '../../../../town/protocol';
 import { RideError, type Unsubscribe } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
@@ -10,7 +10,7 @@ import { forgetOld, forgetsAt } from '../sim/codes';
 import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
-import { checkCase, checkFile } from './cases';
+import { checkCase, checkFile, myPanel } from './cases';
 import { isDone, messageFor, messageOf, refusal } from './calls';
 import { NotGenuine, decodeDollars, decodeRide, type ChainRide, type RawAccount } from './chain/accounts';
 import { fromBase64, toBase64, type Address } from './chain/bytes';
@@ -19,7 +19,7 @@ import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { linesOf } from './lines';
-import { WrongDraw, checkLater, checkPanel, decided, panelsOf, repeatDraw, type Lists } from './panels';
+import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw, type Lists } from './panels';
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
@@ -99,6 +99,8 @@ export async function openTownEngine(input: EngineInput) {
     checkClock(said);
     clock = { said, at: realNow() };
   }
+  /** In seconds, as the town has said it last. The chain cannot be behind that; the time worked out from it since may be ahead. */
+  const told = (): number => (clock?.said.now ?? 0) / 1000;
   const offset = (): number => world.town?.screenOffset ?? 0;
   const now = (): number => (world.town ? chainNow() + offset() : realNow());
 
@@ -154,10 +156,10 @@ export async function openTownEngine(input: EngineInput) {
 
   const isCase = (thing: Thing): thing is Case => 'file' in thing;
   /**
-   * What is still of interest: everything but rides that are paid out and cases that are over. A booking that was sent and
+   * What is still of interest: everything but rides that are paid out and cases that are over for good. A booking that was sent and
    * never seen may still turn up.
    */
-  const live = (thing: Thing): boolean => (isCase(thing) ? !thing.left && thing.announced.settled === null : thing.account === null || thing.heldCents > 0);
+  const live = (thing: Thing): boolean => (isCase(thing) ? !thing.left && (thing.announced.settled === null || (thing.ballot !== null && !thing.closed)) : thing.account === null || thing.heldCents > 0);
 
   /**
    * Reads this person's money and rides, checks all of it, and only then takes it over. A ride can move on between two
@@ -257,7 +259,11 @@ export async function openTownEngine(input: EngineInput) {
 
   function readCase(thing: Case, account: RawAccount | null): Omit<Read, 'panels'> | null {
     if (!account) throw new NotGenuine('A case about no ride');
-    return { thing, chain: decodeRide(account), bytes: toBase64(account.data), heldCents: 0 };
+    if (thing.tooEarly) throw new NotGenuine('A vote was asked for before its time');
+    const chain = decodeRide(account);
+    const before = chainRide(thing);
+    if (before && !goesOnFrom(before, chain)) throw new NotGenuine('The past has changed');
+    return { thing, chain, bytes: toBase64(account.data), heldCents: 0 };
   }
 
   function readRide(entry: Entry, ride: RawAccount | null, vault: RawAccount | null, mint: Address): Omit<Read, 'panels'> | null {
@@ -316,17 +322,6 @@ export async function openTownEngine(input: EngineInput) {
     return { posted: decodePoolsPosted(config), used: decodePool(used), next: next ? decodePool(next) : null };
   }
 
-  /** How a ride with neighbors ended follows from their votes, or from the fixed rule. */
-  function checkDecision(chain: ChainRide, { settled }: Entry['announced'], panels: Base64[]): void {
-    if (!settled) return;
-    const { fareCents, disputedAt, settledAt } = chain;
-    if (settled.how === 'panel') {
-      const bps = decided({ ...NOTHING_DRAWN(), panels });
-      if (bps === null || refundFor(fareCents, bps) !== settled.riderCents) throw new NotGenuine('Not what the neighbors decided');
-    }
-    if (settled.how === 'fallback' && settledAt! < disputedAt! + clockMs('disputeDeadline') / 1000) throw new NotGenuine('Too early for the fixed rule');
-  }
-
   /** What must be there at least: everything the rides account for, except what a ride still owes this person. */
   function expected(read: readonly Read[], announced: ReadonlyMap<string, Entry['announced']>): number {
     let owed = 0;
@@ -348,10 +343,16 @@ export async function openTownEngine(input: EngineInput) {
       if (current.account !== bytes || panels.join() !== current.panels.join()) news = true;
       const said = announced.get(thing.id);
       Object.assign(current, { account: bytes, panels }, said ? { announced: said } : {});
-      if (isCase(current)) continue;
+      if (isCase(current)) {
+        if (isOver(chain) && !current.closed && told() >= (myPanel(current)?.openBy ?? 0)) {
+          current.closed = true;
+          news = true;
+        }
+        continue;
+      }
       if (current.heldCents !== heldCents) news = true;
       current.heldCents = heldCents;
-      if (current.intent && isDone(chain, current.intent.call, current.side)) current.intent = null;
+      if (current.intent && isDone(chain, current.intent.call, current.side)) endOf(current);
     }
     if (freeCents !== world.freeCents) news = true;
     world.freeCents = freeCents;
@@ -433,6 +434,12 @@ export async function openTownEngine(input: EngineInput) {
     }
   }
 
+  /** This decision is over. Other tabs that still know it are told by the time it was made. */
+  function endOf(entry: Entry): void {
+    if (entry.intent) entry.ended = Math.max(entry.ended ?? -Infinity, entry.intent.decidedAt);
+    entry.intent = null;
+  }
+
   /**
    * Lets go of a decision. A booking of which nothing has left this phone goes with it; one that was sent stays, and its
    * address is read again and again.
@@ -440,7 +447,7 @@ export async function openTownEngine(input: EngineInput) {
   const letGo = (id: string): void => change(() => {
     const entry = find(id);
     if (entry?.account === null && !entry.sent) world.entries = world.entries.filter((e) => e !== entry);
-    else if (entry) entry.intent = null;
+    else if (entry) endOf(entry);
   });
 
   /** After a while the person may want something else, for instance when the computer was asleep. Nothing is signed or sent for it any more. */
@@ -823,6 +830,7 @@ export async function openTownEngine(input: EngineInput) {
     chance,
     now,
     chainNow,
+    told,
     offset,
     change,
     find,

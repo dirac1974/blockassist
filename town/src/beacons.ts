@@ -18,11 +18,24 @@ export const publishedAt = (round: number): number => Number(sdk.DRAND_GENESIS) 
 /** As without internet: no neighbors are drawn, and the 7-day rule decides. */
 export const noBeacons: Beacons = { get: async () => ({ missing: 'offline' }), forget: () => {} };
 
+/** Stops at once when it gets too long: how much there is going to be is only what the server says. */
+async function shortText(answer: Response): Promise<string | null> {
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  for await (const part of answer.body ?? []) {
+    length += part.length;
+    if (length > MOST_LETTERS) return null; // leaving the loop ends the connection
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString();
+}
+
 async function ask(host: string, round: number, late: AbortSignal): Promise<Buffer | null> {
   try {
     const answer = await fetch(`${host}/${NETWORK}/public/${round}`, { signal: late, redirect: 'error' });
-    if (!answer.ok || Number(answer.headers.get('content-length')) > MOST_LETTERS) return null;
-    const said = JSON.parse((await answer.text()).slice(0, MOST_LETTERS)) as { round?: unknown; signature?: unknown };
+    const text = answer.ok ? await shortText(answer) : null;
+    if (text === null) return null;
+    const said = JSON.parse(text) as { round?: unknown; signature?: unknown };
     return said.round === round && typeof said.signature === 'string' && /^[0-9a-f]{128}$/.test(said.signature) ? Buffer.from(said.signature, 'hex') : null;
   } catch {
     return null;

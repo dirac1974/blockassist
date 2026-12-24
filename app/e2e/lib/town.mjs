@@ -1,7 +1,8 @@
 // The test program on this computer, for one journey: the real rides and jury programs, and a town around them that is
-// founded for this journey and gone after it. `offline`: it gets no numbers from outside, so no neighbors can be drawn. It also serves the build, because the app looks for it under its own address.
+// founded for this journey and gone after it. `offline`: it gets no numbers from outside, so no neighbors can be drawn. `twoGroups`: the first neighbors cannot decide. It also serves the build, because the app looks for it under its own address.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 
 /** Other programs of this computer may have a port already. The next journeys take the ports right after this one, so it goes further. */
 async function freePort(port) {
@@ -11,14 +12,14 @@ async function freePort(port) {
   return free ? port : freePort(port + 100);
 }
 
-export async function startTown({ folder, dist, port: wanted, offline = false }) {
+export async function startTown({ folder, dist, port: wanted, offline = false, twoGroups = false }) {
   const port = await freePort(wanted);
   let program = null;
   let said = '';
   let away = false;
   async function start() {
     const begins = said.length;
-    program = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts', String(port)], {
+    program = spawn(process.execPath, ['--import', 'tsx', twoGroups ? fileURLToPath(new URL('twoGroups.mjs', import.meta.url)) : 'src/main.ts', String(port)], {
       cwd: folder, env: { ...process.env, TOWN_APP: dist, TOWN_OFFLINE: offline ? 'yes' : '' }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const stopped = new Promise((_, failed) => program.once('exit', (code) => failed(new Error(`The town stopped (${code}): ${said.trim()}`))));

@@ -16,6 +16,30 @@
 **Issues / Blockers**: The share window and the clipboard were stand-ins in the journeys. Neither was tried on a real phone, and the square code was not photographed with one. Not checked by a native Spanish speaker. Tests of neighbors on the real programs fail in CI at times, on the base branch too.
 **Grok Feedback / Questions**: For the owner: the address, once there is one.
 
+## 2026-12-24 — RIDE-009, after review
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: The review of pull request 58 found that money, draw and privacy hold, and named eight points; one is in the RIDE-008 entry below. (1) Medium: the town says once that the driver gave in, and then the truth again. The phone deleted the vote and showed a false result. Now a case may not change its past, a settled case is read again until the time for opening votes is over, and the vote stays on the phone until then. (2) Medium: one lie was enough to get a vote early. The phone no longer opens because all seem to have sealed, only when the town says that the time for sealing is over; a panel that claims to be drawn before its time is refused; and if the program says "too early", the app says that something is wrong and sends nothing more for good. A false clock is still enough to see one vote. A check against the phone's own clock is now a condition in `docs/rides/TOWN.md` for any network with more than one real person. (3) The page says who checks the random number: the test program, not this phone. (4) "No other neighbors could be drawn" after a first group. (5) An answer also does not count if the person was signed out; the page says so, and the question before signing out names an answer that still waits. (6) The town reads at most 2000 characters of a drand answer. (7) If the two agree or one gives in while neighbors vote, the neighbor reads that, not "a fixed rule". Opening later uncovered a fault in the town: a skip could pass over the time to open, in particular when the others had already ended the round. It stops there now.
+**Test Results**: App: 839 tests, and 53 more against the running town. Town: 153. Of the new rules 19 were taken out one at a time, and a test failed each time. The test of the vote that had looked lost and the shaky "settles when the rider gives in" passed 30 of 30 times under load. Journeys: 48 of 48 with the town, with each of two dice, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A town with a false clock, or an account that hides that a draw came late, can still see one vote too early. Once the app says that a town asked too early, only a new town helps. The played people never give in while neighbors vote, so that page was tested with a changed record. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, a vote that looked lost
+
+**Commit SHA**: 8f29e55
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: A CI run ended with a neighbor's answer missing among the counted votes, while the page said nothing. The case was made to happen on the real programs with the same numbers: the vote was sealed and opened in time, but too few in that group gave an amount, and a second group decided. The page then showed the answers of the second group as if this person had been one of them. Now `ReviewCase.seat` has the value `group_undecided` and the page says so, in English and Spanish. The app also stops if the chain shows another vote for this person than the one they gave.
+**Test Results**: App: 821 tests, and 50 more against the running town. Two of these force the case with a town whose neighbors are told what to answer; both fail without the fix. The live test that had failed passed 40 of 40 times under load. Beside it, 1,366 neighbors were counted: all 943 with a seat had their vote opened on the chain, and in 11 cases (1.2%) their group could not decide. Journeys: 48 of 48 with the town, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The CI run kept no accounts, so its cause is concluded from the code and from the repeated case. Until 8f29e55 three CI runs failed: two tests and one journey did not allow for these outcomes, and one journey looked twice at a page that can go on at any moment. The entry below still holds.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-009
 
 **Commit SHA**: dc93839
@@ -25,7 +49,18 @@
 **Changes Made**: Milestones 3 and 4 of `docs/rides/TOWN.md`, on one computer with test dollars. A problem the two do not settle goes to neighbors: the real `jury` program draws ten, gives out up to five seats, takes sealed votes, opens them, and the middle answer divides the fare; a second draw and the 7-day rule follow if they cannot decide. The person can be a neighbor: one tap to answer, the phone does the rest. The app repeats every draw itself and signs nothing if other people sit there. The vote and its salt stay on the phone until the program lets votes be opened. The pages say that this draw could have been looked up in advance and that we play the neighbors.
 **Test Results**: App: 818 tests, and 48 more against the running town. Town: 145. Journeys: 47 of 47 with the town, with each of four dice, and 46 of 46 in plain practice. 54 rules of the app's neighbor code were removed one at a time: 52 removals make a test fail; the other two have something behind them, and the pull request names them. One live test failed once in the last runs: it waited 15 seconds for an answer that a quiet town holds for 20. The test was changed, not the app.
 **Deployment Status Update**: None. Nothing deployed or merged.
-**Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock and the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+**Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock or the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+
+## 2026-12-24 — RIDE-008, two tabs and the speed
+
+**Commit SHA**: 9d9f6d7 and the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: Two faults from the review of RIDE-009. (1) Low: a second tab opened at the moment of a booking had read the ride before the decision to book it was saved. It then saved more often, its state won, and the booking ended with "We do not know yet if this arrived". Now a decision that only the older of two states has is kept, and each ride notes when its last decision was over, so that a finished one does not come back. (2) Low: two quick choices of the speed could overtake each other on their way to the town, and the first one stayed. They now go one after the other.
+**Test Results**: App: 777 tests, and 24 more against the running town. The two tabs were opened at 60 different moments: before the fix 6 to 9 of 60 bookings failed, after it none of 180. Each of the new rules was taken out once, and a test failed each time.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The entries below still hold.
 **Grok Feedback / Questions**: None new.
 
 ## 2026-12-24 — RIDE-008, after the second check

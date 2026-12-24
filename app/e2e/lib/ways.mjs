@@ -46,7 +46,7 @@ export async function bookHome(p) {
   await p.tap(/^Home/);
   await p.tap('Yes, pick me up here');
   await p.tap('Book this ride');
-  await p.heading('Looking for a driver').waitFor();
+  await p.at(/^\/ride\/live\/[^/]+$/); // not its heading: when time goes faster, a driver may have said yes before anybody looks
   return p.path().split('/').at(-1);
 }
 

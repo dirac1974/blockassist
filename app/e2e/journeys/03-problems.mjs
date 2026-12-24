@@ -114,8 +114,12 @@ export default [
       await p.see('problem-ask-neighbors', 'Ask five neighbors to decide?');
       await p.tap('Yes, ask the neighbors');
       await p.see('problem-finding-neighbors', 'Finding five neighbors');
+      let looked = false; // once: after the next tap this page can go at any moment
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i++) {
-        if (await p.heading('Your neighbors are deciding').count()) await p.see('problem-neighbors-deciding', 'Your neighbors are deciding');
+        if (!looked && await p.heading('Your neighbors are deciding').count()) {
+          await p.see('problem-neighbors-deciding', 'Your neighbors are deciding');
+          looked = true;
+        }
         await p.changes(() => p.skipUnless(DECIDED));
       }
       await p.see('problem-decided', DECIDED);

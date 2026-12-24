@@ -66,6 +66,18 @@ describe('the public random numbers', () => {
     expect(await createBeacons(NOW).get(ROUND)).toEqual({ missing: 'offline' });
   });
 
+  it('stops reading an answer that does not end', async () => {
+    let [letters, ended] = [0, 0];
+    const endless = (): Response => new Response(new ReadableStream({
+      pull(to) { letters += 1000; to.enqueue(new TextEncoder().encode(' '.repeat(1000))); },
+      cancel() { ended += 1; },
+    }));
+    drand(endless(), endless());
+    expect(await createBeacons(NOW).get(ROUND)).toEqual({ missing: 'offline' });
+    expect(letters).toBeLessThan(10_000); // of both together
+    expect(ended).toBe(2);
+  });
+
   it('does not ask for a number that does not exist yet', async () => {
     const asked = drand();
     expect(await createBeacons(() => NOW() - 1).get(ROUND)).toEqual({ missing: 'not_published' });

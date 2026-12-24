@@ -165,12 +165,15 @@ describe('the same for a problem of others, when the person is the neighbor', ()
 });
 
 describe('TOWN_MOST', () => {
-  it.each(['many', '0', '-3', '1.5', ''])('"%s" ends the start with a sentence that says what is wrong', (most) => {
+  it.each([
+    ...['many', '0', '-3', '1.5', ''].map((most) => [most, `TOWN_MOST must be a whole number, 1 or more, not "${most}"`]),
+    ...['101', '900'].map((most) => [most, `TOWN_MOST can be 100 at most, not ${most}: every town runs a chain program of its own`]),
+  ])('"%s" ends the start with a sentence that says what is wrong', (most, sentence) => {
     const { status, stderr, stdout } = spawnSync(process.execPath, ['--import', 'tsx', 'src/main.ts', '4398'], {
       cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, TOWN_MOST: most }, encoding: 'utf8', timeout: 30_000,
     });
     expect(status).toBe(1);
-    expect(stderr).toContain(`TOWN_MOST must be a whole number, 1 or more, not "${most}"`);
+    expect(stderr).toContain(sentence);
     expect(stderr).not.toContain('    at ');
     expect(stdout).not.toContain('running');
   });

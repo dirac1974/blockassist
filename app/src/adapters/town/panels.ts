@@ -1,10 +1,10 @@
-import { INVITES_PER_LIST, RULES, clockMs, drawFifthSeat, drawFromList, drawSeed, seatOrder, tally, type Panel, type PanelSeat, type Role, type VoteChoice } from '@blockassist/core';
+import { INVITES_PER_LIST, RULES, clockMs, drawFifthSeat, drawFromList, drawSeed, refundFor, seatOrder, tally, type Panel, type PanelSeat, type Role, type VoteChoice } from '@blockassist/core';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { NotGenuine, type ChainRide } from './chain/accounts';
 import { addressBytes, equalBytes, fromBase64, type Address } from './chain/bytes';
 import { VOTES, decodePanel, type ChainPanel, type ChainPool } from './chain/jury';
 import { JURY } from './chain/programs';
-import type { Drawn } from './world';
+import type { Announced, Drawn } from './world';
 
 // The neighbors of one ride. Who is asked is worked out here once more, from drand's public number and the lists on the
 // chain, before the app shows or signs anything. That says nobody picked the ten for this ride; not who is on the lists,
@@ -32,6 +32,7 @@ export function repeatDraw(panel: ChainPanel, first: ChainPanel | null, ride: Ch
   must(disputedAt === ride.disputedAt && round === (first ? 1 : 0), 'The panel of something else');
   must(panel.beacon === (first ? first.redrawBeacon : beaconAt(disputedAt + RULES.panel.firstDrawAfter)), 'Another number than the one fixed by the report');
   must(panel.sealBy === panel.claimBy + seconds('panelVoting') && panel.openBy === panel.sealBy + seconds('panelOpening'), 'Other times');
+  must(panel.claimBy >= (first ? first.openBy + RULES.panel.redrawAfter : disputedAt + RULES.panel.firstDrawAfter) + seconds('panelSeating'), 'Drawn before its time');
   must(panel.redrawBeacon === (first ? null : beaconAt(panel.openBy + RULES.panel.redrawAfter)), 'Another number for the second draw');
 
   const { posted, used, next } = lists;
@@ -79,7 +80,7 @@ export function checkPanel(panel: ChainPanel, address: Address, round: number): 
 export const panelsOf = ({ panels }: Drawn): ChainPanel[] => panels.map((data) => decodePanel({ owner: JURY, data: fromBase64(data) }));
 
 export const seatsIn = ({ reviewers }: ChainPanel): number => reviewers.filter((who) => who !== null).length;
-/** From here on, and not before, the program takes opened votes. `now` in seconds. */
+/** From here on, and not before, the program takes opened votes. `now` in seconds. This phone waits longer with its own: see nextMove. */
 export const mayOpen = (panel: ChainPanel, now: number): boolean =>
   seatsIn(panel) > 0 && (now >= panel.sealBy || panel.reviewers.every((who, i) => who === null || panel.sealed[i] !== null));
 
@@ -105,7 +106,9 @@ export function panelView(ride: ChainRide, drawn: Drawn, now: number, me: Addres
   const end = disputedAt + seconds('disputeDeadline');
   const panels = panelsOf(drawn);
   const last = panels.at(-1);
-  const view = (round: number, phase: Panel['phase'], endsAt: number, seats: PanelSeat[] = []): Panel => ({ round, phase, phaseEndsAt: Math.min(endsAt, end) * 1000, seats });
+  const noOthers = last?.round === 0 && (drawn.noDraw !== null || roundOf(last, ride.settledAt ?? now / 1000) === 'failed');
+  const view = (round: number, phase: Panel['phase'], endsAt: number, seats: PanelSeat[] = []): Panel =>
+    ({ round, phase, phaseEndsAt: Math.min(endsAt, end) * 1000, seats, ...(noOthers && round === 0 ? { noOthers } : {}) });
   if (ride.settledAt !== null) return view(last?.round ?? 0, 'closed', ride.settledAt, last && seats(last, me));
   if (drawn.noDraw) return view(0, 'failed', end);
   if (!last) return view(0, 'waiting', disputedAt + RULES.panel.firstDrawAfter);
@@ -133,4 +136,15 @@ export const votesOf = (drawn: Drawn): VoteChoice[] =>
 export function decided(drawn: Drawn): number | null {
   const result = tally(votesOf(drawn));
   return result.ok ? result.bps : null;
+}
+
+/** How a ride with neighbors ended follows from their votes, or from the fixed rule. */
+export function checkDecision(chain: ChainRide, { settled }: Announced, panels: Drawn['panels']): void {
+  if (!settled) return;
+  const { fareCents, disputedAt, settledAt } = chain;
+  if (settled.how === 'panel') {
+    const bps = decided({ panels, numbers: {}, noDraw: null });
+    if (bps === null || refundFor(fareCents, bps) !== settled.riderCents) throw new NotGenuine('Not what the neighbors decided');
+  }
+  if (settled.how === 'fallback' && settledAt! < disputedAt! + seconds('disputeDeadline')) throw new NotGenuine('Too early for the fixed rule');
 }

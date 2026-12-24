@@ -175,7 +175,7 @@ export function createFakeTown(number = 77) {
       const known: TownDriver = { ...person(driver, 'Marisol'), car: { colorName: { en: 'Blue', es: 'azul' }, colorHex: '#2F5F9E', make: 'Toyota', model: 'Camry', plate: 'DEMO 21', wheelchairReady: false } };
       return { driver, person: known, approach: { points: [[-115.2, 36.16], [-115.2, 36.15]], meters: 1500, seconds: 300, source: 'estimate' }, pickupMinutes: 7 };
     },
-    online: () => null, decline: () => null, addDollars: ({ cents }) => { free.set(me, free.get(me)! + cents); return null; }, practice: () => null, skip: () => ({ skipped: 'done' }), findCase: () => ({ draws: 0, ride: null, nextAt: null, why: 'offline' as const }),
+    online: () => null, decline: () => null, addDollars: ({ cents }) => { free.set(me, free.get(me)! + cents); return null; }, practice: () => null, skip: () => ({ skipped: 'done' }), findCase: () => ({ draws: 0, ride: null, nextAt: null, why: 'offline' as const }), leave: () => null,
     tell: ({ ride, tell }) => {
       if (tell.what === 'digits' && rides.get(ride)?.driver === driver) say(ride, { what: 'digits', digits: tell.digits });
       return null;

@@ -8,6 +8,8 @@ import { MOST, isOpen, myPanel, nextMove, nextTime, reviewCase, type Move } from
 import { fromBase64, type Address } from './chain/bytes';
 import { VOTES, claimSeat, commitVote, openVote, panelAddress, sealOf, type ChainPanel } from './chain/jury';
 import type { Instruction } from './chain/message';
+import { NotGenuine } from './chain/accounts';
+import { JURY } from './chain/programs';
 import type { TownEngine } from './engine';
 import { TownError, type Link } from './link';
 import { chainRide } from './view';
@@ -21,6 +23,7 @@ const CLOSED_SHOWN = 10;
 const PASSED_KEPT = 50;
 const ASK_AGAIN = 60_000; // on the clock on the wall
 const TOO_MANY_SEATS = 6019;
+const STILL_VOTING = 6005;
 
 export type Neighbor = ReturnType<typeof createNeighbor>;
 
@@ -73,7 +76,16 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       if (!ballot) return;
       const move = nextMove(panel, ride, ballot, me, now());
       if (!move || move === taken) return; // what the program has taken is not sent again, even if the account could not be read since
+      if (move === 'open' && engine.told() < panel.sealBy) { // by this phone's own count only
+        await engine.refresh([id]);
+        if (engine.told() < panel.sealBy) return;
+        continue;
+      }
       const answer = await engine.once((payer) => instructionFor(move, panel, ballot, me, payer));
+      if (move === 'open' && answer.sent === 'refused' && answer.program === JURY && answer.error === STILL_VOTING) {
+        engine.change(() => { find(id)!.tooEarly = true; }); // stays, so that the vote is not sent again after a while
+        throw new NotGenuine('A vote was asked for before its time');
+      }
       await engine.refresh([id]);
       if (answer.sent === 'done') taken = move;
       if (answer.sent !== 'refused') continue;
@@ -91,7 +103,8 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       const ride = one && chainRide(one);
       if (!panel || !ride) continue;
       if (ride.settledAt !== null) {
-        if (one.ballot) await ballots.drop(panelAddress(panel), me); // it has been opened, or is of no use any more
+        if (one.ballot && !one.closed && engine.told() >= panel.openBy) await engine.refresh([id]);
+        if (one.ballot && find(id)?.closed) await ballots.drop(panelAddress(panel), me); // it has been opened, or is of no use any more
         continue;
       }
       const ballot = await ballots.read(panelAddress(panel), me);
@@ -105,7 +118,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
   /** Lets go of what was never answered and of what was decided long ago. There may still be news of a case for a while. */
   function tidy(): void {
     const { cases } = world();
-    const closed = cases.filter((c) => c.ballot && c.announced.settled).slice(0, -CLOSED_SHOWN);
+    const closed = cases.filter((c) => c.ballot && c.closed).slice(0, -CLOSED_SHOWN);
     const passed = cases.filter((c) => c.left).slice(0, -PASSED_KEPT);
     const missed = cases.filter((c) => c.file && c.account !== null && !c.ballot && !c.left && !isOpen(c, engine.me(), now()));
     if (closed.length + passed.length + missed.length === 0) return;

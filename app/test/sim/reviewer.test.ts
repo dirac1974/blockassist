@@ -44,7 +44,7 @@ describe('the reviewer desk', () => {
     await expect(s.review.vote(id, 0, null)).rejects.toMatchObject({ code: 'already_voted' });
     await expect(s.review.recuse(id)).rejects.toMatchObject({ code: 'already_voted' });
     expect(await until(() => mine().result)).toBeLessThanOrEqual(61_000);
-    expect(mine().result).toEqual({ refundCents: Math.ceil(fareCents / 2), votes: [0, 2500, 5000, 7500, 10000] });
+    expect(mine().result).toEqual({ how: 'panel', gaveIn: null, refundCents: Math.ceil(fareCents / 2), votes: [0, 2500, 5000, 7500, 10000] });
     expect(s.review.credits()).toBe(100);
   });
 

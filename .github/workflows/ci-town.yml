@@ -41,7 +41,7 @@ jobs:
       - run: npm test
       - name: The app's side against a running town
         run: |
-          TOWN_MOST=100 node --import tsx src/main.ts 8230 > town.log 2>&1 &
+          TOWN_MOST=100 TOWN_FOR_TESTS=1 node --import tsx src/main.ts 8230 > town.log 2>&1 &
           for second in $(seq 30); do grep -q 'The town is running' town.log && break; sleep 1; done
           cd ../app
           TOWN_URL=http://127.0.0.1:8230/town npx vitest run test/town --no-file-parallelism || { cat ../town/town.log; exit 1; }

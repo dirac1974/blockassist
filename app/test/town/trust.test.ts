@@ -2,13 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Call, Calls, ErrorCode } from '../../../town/protocol';
 import type { TownServices } from '../../src/adapters/town';
 import type { ChainRide } from '../../src/adapters/town/chain/accounts';
-import { toBase64 } from '../../src/adapters/town/chain/bytes';
-import { RIDES } from '../../src/adapters/town/chain/programs';
+import { addressBytes, fromBase64, join, toBase64, u64 } from '../../src/adapters/town/chain/bytes';
+import { commitVote, panelAddress } from '../../src/adapters/town/chain/jury';
+import { messageOf } from '../../src/adapters/town/calls';
+import { genesisOf } from '../../src/adapters/town/genuine';
+import recorded from '../../../town/examples/panels.json';
+import { JURY, RIDES } from '../../src/adapters/town/chain/programs';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
 import { freshWorld, merged, type World } from '../../src/adapters/town/world';
 import { ANA, NEEDS, memoryStorage, sharedStorage, signIn } from '../sim/helpers';
-import { createFakeTown, dollarsData, rideData, someone, type FakeTown } from './fakeTown';
+import { createFakeTown, dollarsData, eventData, rideData, someone, type FakeTown } from './fakeTown';
 import { TRIP, begun, book, openPhone, until, type Phone } from './phone';
 
 // What a town could gain by not telling the truth: a fare paid twice, a ride that vanishes, a signature it should not get.
@@ -673,6 +677,99 @@ describe('"Begin again" after the town was started again', () => {
     expect(ids(world({ town: at(78) }))).toEqual([78, []]);
     expect(ids(world({ town: null }))).toEqual([77, ['ride']]); // a tab that has not joined yet
     expect(ids(world({ town: null }, 'another key'))).toEqual([null, []]);
+  });
+
+  it('a decision that only the older of two tabs knows is kept, unless the newer one is through with it', () => {
+    const world = (ride: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), entries: [{ id: 'ride', intent: null, tells: [], ...ride }] as unknown as World['entries'] });
+    const decided = { intent: { decidedAt: 1000 }, tells: [{ id: 'trip' }], sent: true };
+    const now = (newer: object) => merged(world(newer), world(decided)).entries;
+    expect(now({})).toEqual([{ id: 'ride', ...decided }]);
+    expect(now({ ended: 999 })).toEqual([{ id: 'ride', ended: 999, ...decided }]);
+    expect(now({ ended: 1000 })).toEqual([{ id: 'ride', ended: 1000, intent: null, tells: [] }]);
+    expect(now({ intent: { decidedAt: 2000 } })).toEqual([{ id: 'ride', intent: { decidedAt: 2000 }, tells: [] }]);
+  });
+
+  it('what one tab knows of the cases of others is kept by the other one: an answer, and that a vote was asked for too early', () => {
+    const world = (...cases: object[]): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), cases: cases as World['cases'] });
+    const [answered, asked] = [{ id: 'answered', ballot: { vote: 1, salt: '' } }, { id: 'asked', ballot: null }];
+    expect(merged(world(), world(answered, asked)).cases).toEqual([answered]);
+    expect(merged(world(asked), world(answered)).cases).toEqual([asked, answered]);
+    expect(merged(world(answered), world({ ...answered, tooEarly: true })).cases).toEqual([{ ...answered, tooEarly: true }]);
+    expect(merged(world({ ...answered, tooEarly: true }), world(answered)).cases).toEqual([{ ...answered, tooEarly: true }]);
+  });
+
+  it('erasing everything also erases the answers that are still on the phone', async () => {
+    const s = await start();
+    await s.saved();
+    storage.data.set(`${TOWN_KEY}.vote.panel.somebody`, '{}');
+    await s.account.reset();
+    await s.saved();
+    expect([...storage.data.keys()].filter((key) => key.includes('.vote.'))).toEqual([]);
+  });
+
+  it('a call of a neighbor is made only for the network that was checked', () => {
+    const where = { number: 77, genesis: genesisOf(77), payer: someone('payer') } as NonNullable<World['town']>;
+    const call = commitVote(someone('me'), { ride: someone('ride'), disputedAt: 1, round: 0 }, new Uint8Array(32));
+    expect(messageOf(call, where, someone('block')).length).toBeGreaterThan(0);
+    expect(() => messageOf(call, { ...where, genesis: genesisOf(78) }, someone('block'))).toThrow('Another network');
+    expect(() => messageOf(call, { ...where, number: 78 }, someone('block'))).toThrow('Another network');
+  });
+
+  it('once a draw was wrong nothing is signed, also when the next answer looks right again', async () => {
+    let still = false;
+    const pause = (ms: number) => (still ? new Promise<void>(() => {}) : wait(Math.min(ms, 20)));
+    const s = keep(await begun({ ...phone(), pause }));
+    const { id } = await book(s);
+    town.move(id, 'agreeing', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_000, startedAt: 1_800_000_000, endedAt: 1_800_000_000, disputedAt: 1_800_000_000 }, eventData('DisputeOpened', id, addressBytes(town.rides.get(id)!.rider), Uint8Array.of(...new Uint8Array(8))));
+    await until(() => s.network.ride(id)?.state === 'agreeing');
+    // A panel for this ride, and nobody tells the number of its draw.
+    const panel = fromBase64(recorded.steps.drawn.accounts[1]!.data);
+    panel.set(join(addressBytes(id), u64(1_800_000_000n)), 8);
+    const key = panelAddress({ ride: id, disputedAt: 1_800_000_000, round: 0 });
+    lie('accounts', (t, { keys }) => ({ ...t, accounts: t.accounts.map((a, i) => (keys[i] === key ? { owner: JURY, data: toBase64(panel) } : a)) }));
+    s.practice!.setSpeed(1); // the app looks at everything again
+    await wait(100);
+    expect(s.town.trouble()).toBeNull(); // it may still come
+    ahead = 31_000;
+    s.network.subscribe(() => { still ||= s.town.trouble() === 'draw'; });
+    town.pass(1);
+    await until(() => s.town.trouble() === 'draw', 4000);
+    truth();
+    await expect(s.network.concede(id)).rejects.toMatchObject(code('not_genuine'));
+    expect(town.rides.get(id)!.state).toBe('agreeing');
+  });
+
+  it('writes down when a decision is over, whether it was done or refused', async () => {
+    let no = false;
+    const s = await start('rider', through(async (call, _ask, next) => (no && call === 'send' ? { json: async () => ({ ok: { sent: 'refused', program: RIDES, error: 6000 } }) } : next())));
+    const { id } = await book(s);
+    await s.saved();
+    const booked = saved().entries[0]!;
+    expect(booked).toMatchObject({ intent: null, ended: expect.any(Number) });
+    ahead = 1000;
+    no = true;
+    await expect(s.network.act(id, { type: 'cancel', by: 'rider' })).rejects.toMatchObject(code('not_allowed_now'));
+    await s.saved();
+    expect(saved().entries[0]).toMatchObject({ intent: null });
+    expect(saved().entries[0]!.ended).toBeGreaterThanOrEqual(booked.ended! + 1000);
+  });
+
+  it('a tab that is opened at the moment of a booking does not stop it', async () => {
+    const ends = await Promise.all(Array.from({ length: 20 }, async (_, i) => { // the ride is saved first, and the decision only after a look at the chain
+      const own = createFakeTown();
+      const shared = sharedStorage();
+      const link = createLink('http://localhost:8230/town', async (url, init) => {
+        await wait(init.body.includes('"accounts"') ? 25 : 2);
+        return own.fetch(url, init);
+      });
+      const one = keep(await begun({ link, ...shared.tab() }));
+      await one.saved();
+      const booking = book(one).then((ride) => ride.state, (error: { code: string }) => error.code);
+      await wait(2 * i);
+      keep(await openPhone({ link, ...shared.tab() }));
+      return `${await booking} ${own.rides.size}`;
+    }));
+    expect(new Set(ends)).toEqual(new Set(['searching 1']));
   });
 
   it('is still wanted after a reload before the new town has answered', async () => {

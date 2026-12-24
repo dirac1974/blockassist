@@ -55,14 +55,60 @@ export default [
       await p.reloadsTheSame('answer sealed');
       const kept = await p.page.evaluate((id) => JSON.parse(localStorage.getItem('blockassist-town.world')).cases.find((c) => c.id === id), path.split('/').at(-1));
       assert.ok(kept?.ballot, 'the answer is not on this phone');
+      await p.open('/me');
+      await p.tap('Sign out');
+      await p.see('me-sign-out-answer', 'Sign out?');
+      await p.reads(/An answer of yours to a case still waits on this phone\./);
+      await p.tap('Stay signed in');
+      await p.open(path);
+      await p.heading('Your answer is in').waitFor();
       for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
       await p.see('review-town-result', DECIDED);
-      await p.reads(/^You chose the same\.$|^You chose something else\.|^So a fixed rule/);
+      await p.reads(/^You chose the same\.$|^You chose something else\.|^Your answer is not one of these\. It came in time|^Your answer came in time/); // the last two if their group could not decide
       await p.reloadsTheSame('decided');
       await p.open('/community');
       await p.heading(/./).waitFor();
       await p.inspect('town-community');
       await p.reads(/Its number comes from an outside service, but the clock here runs in the past/);
+    },
+  },
+  {
+    name: 'Neighbor with the test program: their group cannot decide, and another one does',
+    town: true,
+    twoGroups: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const UNDECIDED = 'Your group could not decide';
+      let path = '';
+      const speak = async (now, words, next, short, name) => {
+        await p.open('/me');
+        await p.tap(now);
+        await p.tap(next, 'radio');
+        Object.assign(p, { lang: short, names: ['Ana'] });
+        await p.open(path);
+        await p.heading(words).waitFor();
+        await p.inspect(name);
+      };
+      for (let turn = 0; turn < 5; turn += 1) {
+        path = await oneOfTheFive(p);
+        for (let i = 0; i < 8 && !(await p.heading(UNDECIDED).count()); i += 1) await p.changes(() => p.skipUnless(UNDECIDED));
+        await p.see('review-group-undecided', UNDECIDED);
+        await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+        if (turn === 0) {
+          await p.reloadsTheSame('group undecided');
+          await speak(/^Language/, 'Su grupo no pudo decidir', 'Español', 'es', 'review-group-undecided');
+          await speak(/^Idioma/, UNDECIDED, 'English', 'en', 'review-group-undecided');
+        }
+        for (let i = 0; i < 8 && !(await p.heading(DECIDED).count()); i += 1) await p.changes(() => p.skipUnless(DECIDED));
+        if (await p.heading('The neighbors decided').count()) break;
+        await p.see('review-no-other-group', 'Too few neighbors could tell'); // drawn so late that there was no time to ask others
+        await p.reads(/^Your answer came in time, but too few in your group gave an amount\./);
+      }
+      await p.see('review-other-group', 'The neighbors decided');
+      await p.reads(/^Your answer is not one of these\. It came in time/);
+      assert.ok(!/You chose/.test(await p.allText()), 'the page compares the answer with those of another group');
+      await speak(/^Language/, 'Los vecinos decidieron', 'Español', 'es', 'review-other-group');
     },
   },
   {
@@ -102,6 +148,23 @@ export default [
       await p.heading(DECIDED).waitFor();
       await p.reads(/^Your answer did not count\. It had to be sent and opened in time/);
       await p.inspect('review-missed');
+      // The played people never give in while neighbors vote, though the program lets them. So the end of this case is told differently.
+      for (const [how, by, title, short] of [['concession', 'driver', 'The driver gave in', 'gave-in'], ['agreement', null, 'The rider and the driver agreed', 'agreed']]) {
+        await p.page.evaluate(([id, change]) => {
+          const world = JSON.parse(localStorage.getItem('blockassist-town.world'));
+          const one = world.cases.find((c) => c.id === id);
+          Object.assign(one, { closed: true });
+          Object.assign(one.announced.settled, change);
+          if (change.how === 'concession') Object.assign(one.announced.settled, { riderCents: one.announced.settled.riderCents + one.announced.settled.driverCents, driverCents: 0 });
+          world.stamp.revision += 1000;
+          localStorage.setItem('blockassist-town.world', JSON.stringify(world));
+        }, [path.split('/').at(-1), { how, by }]);
+        await p.open(path);
+        await p.heading(title).waitFor();
+        await p.reads(/^Your answer was not needed in the end\./);
+        assert.ok(!/fixed rule|did not count|You chose/.test(await p.allText()), 'the page still gives another reason');
+        await p.inspect(`review-${short}`);
+      }
     },
   },
   {

@@ -66,7 +66,7 @@ The first start builds the small chain program, which takes a few minutes. Later
 2. Sign in as in practice mode. The code is shown on the page.
 3. On the page with your name, among the practice controls, press **Use the test program on this computer**. You sign in once more, because rides and test dollars there are separate. Practice without the town stays as it was.
 
-Up to 12 people can have a town at the same time, for example in different browser profiles. When a 13th comes, the town that nobody has used for the longest time ends, but never one with an open ride, a promised vote or an open app. If all 12 have one, the 13th is told that the town is full. The environment variable `TOWN_MOST` sets another number. The tests of the app need that, because they leave many open rides behind.
+Up to 12 people can have a town at the same time, for example in different browser profiles. When a 13th comes, the town that nobody has used for the longest time ends, but never one with an open ride, a promised vote or an open app. If all 12 have one, the 13th is told that the town is full. The environment variable `TOWN_MOST` sets another number, 100 at most, because every town runs a chain program of its own. The tests of the app need more than 12, and give their towns back when the town was started with `TOWN_FOR_TESTS=1`; otherwise nobody can end a town from outside.
 
 If port 8230 is taken: `npm run town --prefix town -- 8231`. If something is missing, the town says what, and how to get it.
 
@@ -79,7 +79,7 @@ When you and the driver do not agree, ten neighbors are drawn, up to five get a 
 - **The other neighbors are played.** They do not always come, vote or agree. The problems of others are invented, but they are real rides on this chain.
 - **To be a neighbor you have to be drawn.** The town keeps 12 problems ready and submits their draws one after another until you are among the ten, about one draw in five. The app says how many it took.
 - **What you read about a ride comes from the town**, not from the chain: the words, the drawing, the times.
-- **Your vote stays on your phone** until the program lets it be opened. The town has only the sealed one.
+- **Your vote stays on your phone** until the town says that the time for sealing is over. Until then the town has only the sealed one. A town that lies about the clock or the account could get it earlier; `docs/rides/TOWN.md`, section 4, says what has to be added before real people take part.
 - **Internet:** the town asks `api.drand.sh` or `api2.drand.sh` for a number and sends nothing else. If it gets none, it says so, and the 7-day rule decides. To see that, start the town with `TOWN_OFFLINE=1` (PowerShell: `$env:TOWN_OFFLINE = '1'`).
 - **After 60 days of town time** there are no numbers any more. Then stop the town and start it again.
 

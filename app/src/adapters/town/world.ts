@@ -66,6 +66,7 @@ export interface Entry extends Drawn {
   unsafeFrom: string | null;
   endedHere: EpochMs | null; // a trip under a safety report ends in the app only
   intent: Intent | null;
+  ended?: number; // when the last decision was made that is over, done or given up. A tab that still has it lets go of it
   /** Its booking has left this phone. From then on it is never forgotten, whatever the town says: it may still arrive. */
   sent?: true;
   tells: { id: string; tell: Tell }[]; // to be told before the intent is sent, and again until the town has heard it
@@ -84,6 +85,9 @@ export interface Case extends Drawn {
   announced: Announced;
   ballot: Ballot | null; // a copy for the screens
   left: boolean; // stepped aside: nothing was sent, and it is not shown again
+  /** Read as over, and that after the time for opening votes had ended. Before that a vote is still kept, and the end is looked at again. */
+  closed?: true;
+  tooEarly?: true; // the town asked for this vote before its time. It gets nothing more
 }
 
 export interface SavedQuote {
@@ -179,8 +183,17 @@ export function merged(newer: World, older: World): World {
   const missing = <T extends { id: string }>(from: T[], into: T[]): T[] => from.filter((x) => !into.some((n) => n.id === x.id));
   const entries = missing(older.entries, newer.entries);
   const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null);
-  if (entries.length + cases.length === 0) return newer;
-  return { ...newer, town: newer.town ?? older.town, entries: [...newer.entries, ...entries], cases: [...newer.cases, ...cases] };
+  const known = newer.entries.map((entry) => withDecision(entry, older.entries.find((e) => e.id === entry.id)));
+  const theirs = newer.cases.map((c) => (!c.tooEarly && older.cases.some((o) => o.id === c.id && o.tooEarly) ? { ...c, tooEarly: true as const } : c));
+  if (entries.length + cases.length === 0 && known.every((e, i) => e === newer.entries[i]) && theirs.every((c, i) => c === newer.cases[i])) return newer;
+  return { ...newer, town: newer.town ?? older.town, entries: [...known, ...entries], cases: [...theirs, ...cases] };
+}
+
+/** A tab that has read a ride just before the decision was saved knows the ride without it, and may still save more often. */
+function withDecision(entry: Entry, older: Entry | undefined): Entry {
+  if (!older?.intent || entry.intent || (entry.ended ?? -Infinity) >= older.intent.decidedAt) return entry;
+  const { intent, tells, sent } = older;
+  return { ...entry, intent, tells, ...(sent ? { sent } : {}) };
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });

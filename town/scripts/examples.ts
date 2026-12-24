@@ -9,7 +9,7 @@ import { HERE, openPhone, request } from '../test/phone';
 const phone = await openPhone({ answers: 'agree' }, 7, false, { problems: 12 }); // a fixed clock and recorded beacons
 const { town, info, me } = phone;
 const recorded: Partial<{ [C in Call]: { ask: unknown; answer: Calls[C]['answer'] } }> = {};
-type Asked = Exclude<Call, 'hello' | 'join'>;
+type Asked = Exclude<Call, 'hello' | 'join' | 'leave'>;
 async function record<C extends Asked>(call: C, ask: Omit<Calls[C]['ask'], 'town'>): Promise<void> {
   const answer = await (town[call] as unknown as (ask: unknown) => Promise<Calls[C]['answer']>)(ask);
   Object.assign(recorded, { [call]: { ask: { town: info.number, ...ask }, answer } });
