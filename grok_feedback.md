@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-23 — RIDE-003
+
+**Commit SHA**: 230e5eb9b16655e9239903077475819f98a13daf
+**Date**: 2026-12-23
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-003
+**Changes Made**: Draft `jury` program. **Its operator picks the five reviewers, so a dishonest operator decides the refund.** There is no random draw, no check of who may be a reviewer, no alternates and no pay. Five sealed votes divide the fare of a disputed ride; `rides` accepts a verdict from this program only. SDK support and IDL. `rides` and `jury` are refused on every cluster but a local validator, and the ID check asks for the draw and the eligibility check before either may leave. New page `docs/architecture/jury.md`.
+**Test Results**: See the pull request for the CI run of the final commit.
+**Deployment Status Update**: None. Nothing deployed, no keys created, not merged. Program IDs are placeholders. Branch `feature/RIDE-003-jury`.
+**Issues / Blockers**: The random draw is next (`contracts/programs/jury/src/seats.rs`), then the eligibility check. No outside audit. `scripts/ops` does not cover the jury yet.
+**Grok Feedback / Questions**: None open; the limits are in `docs/decisions/DECISIONS.md` (2026-12-23).
+
 ## 2026-12-23 — RIDE-001
 
 **Commit SHA**: 00e7e8247e5dc8c5751b11bb0f494ce93532045f
