@@ -12,7 +12,9 @@ import {
 import {
   EscrowStatus,
   RideParty,
+  RideStatus,
   fetchCase,
+  fetchClaims,
   fetchCollateral,
   fetchCollateralConfig,
   fetchDisputeConfig,
@@ -32,11 +34,18 @@ import {
   type RideAccount,
 } from './accounts.js';
 import { clusterConfig, type Cluster, type ClusterConfig, type ProgramIds } from './config.js';
-import { DEFAULT_LISTING_DURATION_SECS, DRAW_COMPUTE_UNITS, MIN_BOND_USDC_BASE } from './constants.js';
+import { DEFAULT_LISTING_DURATION_SECS, DRAW_COMPUTE_UNITS, MIN_BOND_USDC_BASE, QUORUM } from './constants.js';
 import { firstDrawBeacon, wasPublicBeforeBooking } from './draw.js';
 import { parseTransactionEvents, type BlockAssistEvent } from './events.js';
 import * as ix from './instructions.js';
 import { casePda, collateralPda, escrowPda, escrowVault, listingPda, panelPda, ridePda, rideVault, usdcAta, type Bytes32 } from './pda.js';
+
+// Claimed a seat and did not get one: known once the panel is seated, or never can be.
+function passedOver(panel: PanelAccount, reviewer: PublicKey, now: bigint): boolean {
+  const seated = panel.reviewers.some((key) => key !== null);
+  if (seated) return !panel.reviewers.some((key) => key?.equals(reviewer));
+  return now >= panel.claimDeadline && panel.claimed.filter(Boolean).length < QUORUM;
+}
 
 export type FlowResult<T = object> = T & { instructions: TransactionInstruction[] };
 
@@ -398,6 +407,22 @@ export class BlockAssistClient {
         }),
       ],
     };
+  }
+
+  // Whatever still counts towards a reviewer's limits without need. Anyone can send these; send them
+  // before claimSeatIx. now: the chain's time, if it differs from this device's.
+  async releaseClaims(p: { signer: PublicKey; reviewer: PublicKey; now?: bigint }): Promise<FlowResult> {
+    const { now = BigInt(Math.floor(Date.now() / 1_000)) } = p;
+    const record = await fetchClaims(this.connection, this.ids, p.reviewer, this.commitment);
+    const instructions: TransactionInstruction[] = [];
+    for (const { panel: address } of record?.latest ?? []) {
+      const panel = await fetchPanel(this.connection, this.ids, address, this.commitment);
+      const ride = panel && (await fetchRide(this.connection, this.ids, panel.ride, this.commitment));
+      const awaited = !!panel && ride?.status === RideStatus.Panel && ride.disputedAt === panel.disputedAt;
+      if (awaited && !passedOver(panel, p.reviewer, now)) continue;
+      instructions.push(ix.releaseClaimIx(this.ids, { ...p, panel: address, ride: panel?.ride ?? null }));
+    }
+    return { instructions };
   }
 
   // payer (rent only) and rider (fare) both sign; they may be the same key.

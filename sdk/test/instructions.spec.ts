@@ -208,7 +208,7 @@ const cases: Case[] = [
   },
   { program: 'jury', name: 'claimSeat', build: () => sdk.claimSeatIx(ids, { payer: cranker, reviewer, ...panel }), args: {} },
   { program: 'jury', name: 'seatPanel', build: () => sdk.seatPanelIx(ids, { signer: cranker, ...panel }), args: {} },
-  { program: 'jury', name: 'releaseClaim', build: () => sdk.releaseClaimIx(ids, { signer: cranker, reviewer, ...panel }), args: {} },
+  { program: 'jury', name: 'releaseClaim', build: () => sdk.releaseClaimIx(ids, { signer: cranker, reviewer, panel: sdk.panelPda(ids, panel), ride: panel.ride }), args: {} },
   { program: 'jury', name: 'closeClaims', build: () => sdk.closeClaimsIx(ids, { signer: cranker, reviewer, payer: admin }), args: {} },
   { program: 'jury', name: 'commitVote', build: () => sdk.commitVoteIx(ids, { reviewer, ...panel, commitment: hash }), args: { commitment: hash } },
   { program: 'jury', name: 'openVote', build: () => sdk.openVoteIx(ids, { signer: cranker, ...panel, seat: 2, vote: 4, salt: hash }), args: { seat: 2, vote: 4, salt: hash } },

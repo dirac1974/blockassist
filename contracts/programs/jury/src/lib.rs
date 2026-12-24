@@ -13,7 +13,7 @@
 //
 //   start_pool, add_to_pool, post_pool
 //                  the operator publishes a list of riders and one of drivers, 20 or more in each
-//   draw_panel     anyone, 24 h after the dispute: five of each are invited, by a public beacon
+//   draw_panel     anyone, 25 h after the dispute: five of each are invited, by a public beacon
 //   claim_seat     12 h: an invited person says yes
 //   seat_panel     anyone, then: five of them get the seats, in the order drawn
 //   commit_vote    until 60 h after the draw: each reviewer signs a sealed vote (a salted hash)
@@ -181,7 +181,8 @@ pub mod jury {
         Ok(())
     }
 
-    // Frees a claim that led to no seat, so that it does not count towards the reviewer's limits.
+    // Frees a claim whose panel no longer needs that person, so that it stops counting towards their
+    // limits.
     pub fn release_claim(ctx: Context<ReleaseClaim>) -> Result<()> {
         claims::release_claim(ctx)
     }
@@ -261,13 +262,8 @@ pub mod jury {
     }
 
     pub fn close_panel(ctx: Context<ClosePanel>) -> Result<()> {
-        let ride = &ctx.accounts.ride;
         let panel = &ctx.accounts.panel;
-        // The ride may be settled, already closed, or a new ride booked under the same address.
-        if *ride.owner == rides::ID {
-            let ride = Ride::try_deserialize(&mut &ride.try_borrow_data()?[..])?;
-            require!(!panel.is_for(panel.ride, &ride), JuryError::StillVoting);
-        }
+        require!(!panel.is_awaited_by(&ctx.accounts.ride)?, JuryError::StillVoting);
         let closed = PanelClosed { ride: panel.ride, disputed_at: panel.disputed_at, round: panel.round };
         emit_cpi!(closed);
         Ok(())
@@ -411,8 +407,7 @@ pub struct ClosePanel<'info> {
         bump = panel.bump
     )]
     pub panel: Box<Account<'info, Panel>>,
-    /// CHECK: the panel's ride, which may no longer exist; read in the handler.
-    #[account(address = panel.ride @ JuryError::RideNotWaiting)]
+    /// CHECK: the panel's ride, which may no longer exist; checked and read by is_awaited_by.
     pub ride: UncheckedAccount<'info>,
     /// CHECK: rent recipient; pinned to whoever paid for the panel.
     #[account(mut, address = panel.payer @ JuryError::Unauthorized)]
@@ -425,7 +420,7 @@ pub struct JuryConfig {
     pub admin: Pubkey,
     // Proposed by propose_admin; default when no transfer is pending.
     pub pending_admin: Pubkey,
-    // Posts the lists. Cannot vote, and has no say in a draw.
+    // Posts the lists. Cannot claim a seat or vote, and has no say in a draw.
     pub operator: Pubkey,
     // Proposed by propose_operator; default when no change is pending.
     pub pending_operator: Pubkey,

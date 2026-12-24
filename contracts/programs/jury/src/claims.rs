@@ -1,5 +1,10 @@
 // What a reviewer has claimed lately: at most two seats at once and four in 30 days. The limits
 // count keys, so somebody with several keys in the lists gets round them.
+//
+// Anyone can release a claim as soon as the panel no longer needs that person: they got no seat, or
+// the dispute has ended. That includes those who sat on the panel and voted. If a finished dispute
+// went on counting, a rider and driver working together could use up everybody's claims with staged
+// disputes, and a real one would find nobody free. While staged disputes are open they still can.
 
 use crate::{panel::Panel, JuryConfig, JuryError, CONFIG_SEED, PANEL_SEED};
 use anchor_lang::prelude::*;
@@ -55,11 +60,11 @@ pub struct ClaimSeat<'info> {
 #[derive(Accounts)]
 pub struct ReleaseClaim<'info> {
     pub signer: Signer<'info>,
-    #[account(
-        seeds = [PANEL_SEED, panel.ride.as_ref(), &panel.disputed_at.to_le_bytes(), &[panel.round]],
-        bump = panel.bump
-    )]
-    pub panel: Box<Account<'info, Panel>>,
+    /// CHECK: the claim in `claims` names it, so it is or was a panel; read in the handler.
+    pub panel: UncheckedAccount<'info>,
+    /// CHECK: the panel's ride, which may no longer exist; checked and read by Panel::is_awaited_by.
+    /// Any account if the panel is gone.
+    pub ride: UncheckedAccount<'info>,
     #[account(mut, seeds = [CLAIMS_SEED, claims.reviewer.as_ref()], bump = claims.bump)]
     pub claims: Box<Account<'info, Claims>>,
 }
@@ -84,6 +89,7 @@ impl Claims {
     }
 
     fn release(&mut self, panel: Pubkey) -> Result<()> {
+        require_keys_neq!(panel, Pubkey::default(), JuryError::NothingToRelease);
         let entry = self.latest.iter_mut().find(|c| c.panel == panel).ok_or(JuryError::NothingToRelease)?;
         *entry = Claim::default();
         Ok(())
@@ -118,9 +124,16 @@ pub(crate) fn claim_seat(ctx: &mut Context<ClaimSeat>) -> Result<SeatClaimed> {
 
 pub(crate) fn release_claim(ctx: Context<ReleaseClaim>) -> Result<()> {
     let claims = &mut ctx.accounts.claims;
-    let passed_over = ctx.accounts.panel.passed_over(&claims.reviewer, Clock::get()?.unix_timestamp);
-    require!(passed_over, JuryError::NothingToRelease);
-    claims.release(ctx.accounts.panel.key())
+    let account = &ctx.accounts.panel;
+    // A panel is closed only when its dispute has ended, and its address is never used again: the
+    // time of the dispute is part of it.
+    if *account.owner == crate::ID {
+        let panel = Panel::try_deserialize(&mut &account.try_borrow_data()?[..])?;
+        let ended = !panel.is_awaited_by(&ctx.accounts.ride)?;
+        let passed_over = panel.passed_over(&claims.reviewer, Clock::get()?.unix_timestamp);
+        require!(ended || passed_over, JuryError::NothingToRelease);
+    }
+    claims.release(account.key())
 }
 
 pub(crate) fn close_claims(ctx: Context<CloseClaims>) -> Result<()> {
@@ -172,6 +185,7 @@ mod tests {
         assert!(claims.release(c).is_err());
         claims.release(a).unwrap();
         assert!(claims.release(a).is_err());
+        assert!(claims.release(Pubkey::default()).is_err(), "a free entry is not a claim");
         claims.add(c, now + 10, now).unwrap();
         assert!(claims.add(a, now + 10, now).is_err());
     }

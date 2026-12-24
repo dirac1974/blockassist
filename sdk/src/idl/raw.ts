@@ -13338,6 +13338,9 @@ export const juryIdl = {
           "name": "panel"
         },
         {
+          "name": "ride"
+        },
+        {
           "name": "claims",
           "writable": true,
           "pda": {

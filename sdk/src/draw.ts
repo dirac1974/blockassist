@@ -5,7 +5,7 @@
 // for this ride; it says nothing about who is in the lists.
 
 import type { PublicKey } from '@solana/web3.js';
-import type { PoolAccount } from './accounts.js';
+import type { PoolAccount, RideAccount } from './accounts.js';
 import {
   DRAND_GENESIS,
   DRAND_PERIOD,
@@ -85,12 +85,13 @@ export interface DrawInput {
   // The 64 bytes drand published for the beacon of this round.
   signature: Uint8Array;
   ride: PublicKey;
+  // The ride's own people are passed over. Nobody else is, whatever role they hold.
+  parties: Pick<RideAccount, 'rider' | 'driver' | 'payer'>;
   disputedAt: bigint;
-  round: number;
   pool: Pick<PoolAccount, 'riders' | 'drivers'>;
-  // The ride's rider, driver and payer, the jury's admin and operator when the draw landed and, for
-  // a redraw, the ten people of the first round.
-  barred: readonly PublicKey[];
+  // For a redraw, PanelAccount.invited of the first round: these ten are passed over too. null for
+  // the first draw.
+  firstRound: readonly (PublicKey | null)[] | null;
 }
 
 export interface DrawResult {
@@ -102,9 +103,10 @@ export interface DrawResult {
 // What draw_panel writes for these inputs. Does not check the signature; the program does.
 export function repeatDraw(sha256: Sha256, p: DrawInput): DrawResult {
   if (p.signature.length !== 64) throw new Error(`a beacon signature has 64 bytes, got ${p.signature.length}`);
-  const seed = drawSeed(sha256, { randomness: sha256(p.signature), ride: p.ride.toBytes(), disputedAt: p.disputedAt, round: p.round });
+  const seed = drawSeed(sha256, { randomness: sha256(p.signature), ride: p.ride.toBytes(), disputedAt: p.disputedAt, round: p.firstRound ? 1 : 0 });
   const { riders, drivers } = p.pool;
-  const barred = new Set(p.barred.map((key) => key.toBase58()));
+  const { rider, driver, payer } = p.parties;
+  const barred = new Set([rider, driver, payer, ...(p.firstRound ?? [])].map((key) => key?.toBase58()));
   const draw = (list: 'riders' | 'drivers') => {
     const people = p.pool[list];
     return drawFromList(sha256, seed, list, people.length, (i) => barred.has(people[i].toBase58())).map((i) => people[i]);

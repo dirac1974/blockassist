@@ -1276,6 +1276,9 @@ export type Jury = {
           "name": "panel"
         },
         {
+          "name": "ride"
+        },
+        {
           "name": "claims",
           "writable": true,
           "pda": {

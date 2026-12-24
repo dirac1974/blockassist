@@ -1,5 +1,5 @@
 // The draw, from the beacon to the verdict, on a real validator. The program accepts one beacon only,
-// 24 hours after the dispute, so this test starts a validator of its own whose clock runs at the time
+// 25 hours after the dispute, so this test starts a validator of its own whose clock runs at the time
 // of a recorded beacon (core/rules/draw-vectors.json), and puts rides in the states it needs into the
 // genesis block. The programs, the beacon and its signature check are the real ones.
 //
@@ -156,6 +156,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     await putPanel(claimed, [0, 1, 2, 5, 6, 7], BigInt(START) - 1n);
     await putPanel(failed, [3], BigInt(START) - 55n * HOUR);
     await putClaims(earlier[3].publicKey, sdk.panelPda(ids, ref(failed)), BigInt(START) - 67n * HOUR);
+    for (const { publicKey } of earlier.slice(0, 2)) await putClaims(publicKey, sdk.panelPda(ids, ref(claimed)), BigInt(START) - 13n * HOUR);
     await putClaims(earlier[9].publicKey, Keypair.generate().publicKey, BigInt(START) - 31n * DAY);
   }
 
@@ -193,17 +194,18 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
   // The keys as an event has them, where an empty place is the all-zero key.
   const inEvent = (list: (PublicKey | null)[]) => list.map((key) => key ?? NOBODY);
 
-  async function draw(d: ReturnType<typeof dispute>, round: number, barredBefore: PublicKey[]) {
+  async function draw(d: ReturnType<typeof dispute>, round: number, firstRound: PublicKey[] | null) {
     expect(await client.getDrawBeacon(d.ride)).toEqual({ round, beacon: BEACON.number });
     const { instructions, panel } = await client.drawPanel({ payer: payer.publicKey, ride: d.ride, round, signature: BEACON.signature });
     const sig = await client.send(instructions, [payer]);
     const drawn = (await client.getPanel(d.ride))!;
-    const config = (await sdk.fetchJuryConfig(client.connection, ids))!;
     const expected = sdk.repeatDraw(sha256, {
-      ...ref(d, round),
+      ride: d.ride,
+      parties: await client.getRide(d.ride),
+      disputedAt: d.disputedAt,
       signature: BEACON.signature,
       pool: (await sdk.fetchPool(client.connection, ids, drawn.pool))!,
-      barred: [rider.publicKey, driver.publicKey, payer.publicKey, config.admin, config.operator, ...barredBefore],
+      firstRound,
     });
     expect({ invited: drawn.invited, fifthSeat: drawn.fifthSeat }).toEqual(expected);
     const { claimDeadline, commitDeadline, openingDeadline } = drawn;
@@ -230,7 +232,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
   }, T);
 
   it('anyone submits the beacon, and the SDK repeats the draw; an invited person claims a seat', async () => {
-    const { panel, drawn } = await draw(undrawn, 0, []);
+    const { panel, drawn } = await draw(undrawn, 0, null);
     const first = everybody.get(drawn.invited[0]!.toBase58())!;
     const claim = sdk.claimSeatIx(ids, { ...ref(undrawn), payer: payer.publicKey, reviewer: first.publicKey });
     const sig = await client.send([claim], [payer, first]);
@@ -241,6 +243,10 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
   }, T);
 
   it('five are seated, vote, and divide the fare', async () => {
+    // The panel still needs this person, so the claim stays.
+    const release = async (who: Keypair) =>
+      (await client.releaseClaims({ signer: payer.publicKey, reviewer: who.publicKey, now: BigInt(START) })).instructions;
+    expect(await release(earlier[0])).toEqual([]);
     const seat = await client.send([sdk.seatPanelIx(ids, { ...ref(claimed), signer: payer.publicKey })], [payer]);
     const { claimed: claims, fifthSeat } = (await client.getPanel(claimed.ride))!;
     const five = sdk.seatOrder(claims, fifthSeat).map((place) => earlier[place]);
@@ -268,10 +274,20 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     seen.push(...(await jury(verdict)));
     expected.push(['panelDecided', { ...ref(claimed), votes: Uint8Array.from(votes), riderBps: 7_500 }]);
 
+    // The dispute has ended: claims stop counting once somebody releases them, before or after the
+    // panel's account is gone.
+    const released = async (who: Keypair) => {
+      await client.send(await release(who), [payer]);
+      expect((await sdk.fetchClaims(client.connection, ids, who.publicKey))?.latest).toEqual([]);
+      expect(await release(who)).toEqual([]);
+    };
+    await released(earlier[0]);
+
     seen.push(...(await jury(await client.send([sdk.closePanelIx(ids, { ...ref(claimed), signer: payer.publicKey, payer: payer.publicKey })], [payer]))));
     expected.push(['panelClosed', ref(claimed)]);
     expect(seen).toEqual(expected);
     expect(await client.getPanel(claimed.ride)).toBeNull();
+    await released(earlier[1]);
   }, T);
 
   it('a panel that failed is drawn again from ten other people; claims that led nowhere are released', async () => {
@@ -282,7 +298,7 @@ describe.runIf(!!PROGRAMS)('a panel drawn on a validator', () => {
     await expect(client.getDrawBeacon(failed.ride)).rejects.toThrow(/already drawn again/);
 
     const reviewer = earlier[3].publicKey;
-    await client.send([sdk.releaseClaimIx(ids, { ...ref(failed), signer: payer.publicKey, reviewer })], [payer]);
+    await client.send((await client.releaseClaims({ signer: payer.publicKey, reviewer, now: BigInt(START) })).instructions, [payer]);
     expect((await sdk.fetchClaims(client.connection, ids, reviewer))?.latest).toEqual([]);
     const old = earlier[9].publicKey;
     await client.send([sdk.closeClaimsIx(ids, { signer: payer.publicKey, reviewer: old, payer: payer.publicKey })], [payer]);

@@ -59,19 +59,20 @@ export const keysOf = (people: Keypair[]): PublicKey[] => people.map((kp) => kp.
 export class JuryBench extends RideBench {
   readonly operator = Keypair.generate();
   jury!: AnyProgram;
-  // The lists of pool 0. Everybody who may never be drawn is in both, and so is `twice`, who may.
+  // The lists of pool 0. Unless start() gets others, both hold the ride's own people, who may never be
+  // drawn, the admin and the operator, who may never claim, and `twice`.
   riders!: Keypair[];
   drivers!: Keypair[];
   readonly twice = Keypair.generate();
   private people = new Map<string, Keypair>();
 
-  async start(): Promise<void> {
+  async start(lists?: { riders: Keypair[]; drivers: Keypair[] }): Promise<void> {
     await super.start();
     this.jury = this.load('jury');
     this.writeJuryConfig(0, 0);
     const both = [this.rider, this.driver, this.payer, this.admin, this.operator, this.twice];
-    this.riders = sortedPeople(18, ...both);
-    this.drivers = sortedPeople(14, ...both);
+    this.riders = lists?.riders ?? sortedPeople(18, ...both);
+    this.drivers = lists?.drivers ?? sortedPeople(14, ...both);
     for (const kp of [...this.riders, ...this.drivers]) this.people.set(kp.publicKey.toBase58(), kp);
 
     // Pool 0 has been public for exactly 72 hours when a ride is booked at BOOKED_AT; pool 1 is one second short.
@@ -150,6 +151,13 @@ export class JuryBench extends RideBench {
     return this.jury.account.panel.fetch(this.panel(r, round, disputedAt));
   }
 
+  // Unless `roles`, a ride that invites neither the admin nor the operator, who could not claim.
+  override rideRef(fare = FARE, accepts: (key: PublicKey) => boolean = () => true, roles = false): RideRef {
+    const role = (key: PublicKey) => key.equals(this.admin.publicKey) || key.equals(this.operator.publicKey);
+    const free = (key: PublicKey) => ![0, 1].some((round) => this.reference(key, round).invited.some(role));
+    return super.rideRef(fare, (key) => accepts(key) && (roles || free(key)));
+  }
+
   // A ride in the Panel state, disputed at DISPUTED_AT.
   async disputed(fare = FARE, ref = this.rideRef(fare)): Promise<RideRef> {
     await this.at(BOOKED_AT);
@@ -182,9 +190,9 @@ export class JuryBench extends RideBench {
     return r;
   }
 
-  reference(key: PublicKey, round = 0): Reference {
-    const parties = [this.rider, this.driver, this.payer, this.admin, this.operator];
-    const input = { ride: key, disputedAt: DISPUTED_AT, riders: keysOf(this.riders), drivers: keysOf(this.drivers) };
+  reference(key: PublicKey, round = 0, disputedAt = DISPUTED_AT): Reference {
+    const parties = [this.rider, this.driver, this.payer];
+    const input = { ride: key, disputedAt, riders: keysOf(this.riders), drivers: keysOf(this.drivers) };
     const first = referenceDraw({ ...input, signature: FIRST.signature, round: 0, barred: keysOf(parties) });
     if (round === 0) return first;
     return referenceDraw({ ...input, signature: REDRAW.signature, round, barred: [...keysOf(parties), ...first.invited] });
@@ -202,6 +210,12 @@ export class JuryBench extends RideBench {
   async claim(panel: PublicKey, reviewer: Keypair): Promise<void> {
     const ix = await this.jury.methods.claimSeat().accountsPartial({ payer: this.payer.publicKey, reviewer: reviewer.publicKey, panel }).instruction();
     await this.send([ix], this.payer, reviewer);
+  }
+
+  // By a stranger.
+  async release(panel: PublicKey, reviewer: PublicKey, ride: PublicKey): Promise<void> {
+    const accounts = { signer: this.attacker.publicKey, panel, ride, claims: this.claims(reviewer) };
+    await this.send([await this.jury.methods.releaseClaim().accountsPartial(accounts).instruction()], this.attacker);
   }
 
   async seatPanel(r: RideRef, round = 0): Promise<void> {

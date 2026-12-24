@@ -9,7 +9,7 @@
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
 // rides resolve_dispute (the jury's resolver PDA, via jury finalize_panel).
 
-import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
+import { SystemProgram, type PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { RideParty } from './accounts.js';
 import type { ProgramIds } from './config.js';
 import { VOTE_DOMAIN } from './constants.js';
@@ -812,11 +812,17 @@ export function seatPanelIx(ids: ProgramIds, p: PanelRef & { signer: PublicKey }
   return buildInstruction('jury', ids, 'seatPanel', {}, { signer: p.signer, panel: panelPda(ids, p) });
 }
 
-// Anyone: a claim that led to no seat no longer counts towards the reviewer's limits.
-export function releaseClaimIx(ids: ProgramIds, p: PanelRef & { signer: PublicKey; reviewer: PublicKey }): TransactionInstruction {
+// Anyone: a claim that led to no seat, or whose dispute has ended, stops counting towards the
+// reviewer's limits. ride: the panel's; null if the panel's account is gone.
+// BlockAssistClient.releaseClaims finds the claims that can go.
+export function releaseClaimIx(
+  ids: ProgramIds,
+  p: { signer: PublicKey; reviewer: PublicKey; panel: PublicKey; ride: PublicKey | null },
+): TransactionInstruction {
   return buildInstruction('jury', ids, 'releaseClaim', {}, {
     signer: p.signer,
-    panel: panelPda(ids, p),
+    panel: p.panel,
+    ride: p.ride ?? SystemProgram.programId,
     claims: claimsPda(ids, p.reviewer),
   });
 }

@@ -41,13 +41,15 @@ pub struct Panel {
     pub bump: u8,
 }
 
-// No signer has a say here: every input but the payer follows from the ride, the lists and drand.
+// Nobody has a say here, whatever role they hold: who is invited follows from the ride, the lists,
+// drand and, for a redraw, the people of the first round.
 #[event_cpi]
 #[derive(Accounts)]
 #[instruction(round: u8)]
 pub struct DrawPanel<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
+    // Read only for the number of pools.
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, JuryConfig>>,
     // Account<Ride> enforces that the rides program owns it.
@@ -144,12 +146,14 @@ impl DrawPanel<'_> {
 
     #[inline(never)]
     fn invite(&mut self, randomness: &[u8; 32]) -> Result<()> {
-        let (ride, pool, config) = (&self.ride, &self.pool, &self.config);
+        let (ride, pool) = (&self.ride, &self.pool);
         let panel = &mut self.panel;
         let sha256 = |parts: &[&[u8]]| hashv(parts).to_bytes();
         let draw = Draw::new(sha256, randomness, &panel.ride.to_bytes(), panel.disputed_at, panel.round);
 
-        let parties = [ride.rider, ride.driver, ride.payer, config.admin, config.operator];
+        // Fixed when the ride was booked. The admin and the operator can be drawn, but not claim:
+        // barring them here would let a change of role alter a draw whose beacon is already known.
+        let parties = [ride.rider, ride.driver, ride.payer];
         // Only for a redraw: in the first round an account passed here has no say.
         let before = self.previous.as_ref().filter(|_| panel.round > 0);
         let barred = |key: &Pubkey| parties.contains(key) || before.is_some_and(|p| p.invited.contains(key));
@@ -174,6 +178,17 @@ impl DrawPanel<'_> {
 impl Panel {
     pub(crate) fn is_for(&self, key: Pubkey, ride: &Ride) -> bool {
         key == self.ride && ride.state == RideState::Panel && ride.disputed_at == self.disputed_at
+    }
+
+    // `ride` must be the account at self.ride. The ride may be settled, already closed, or a new
+    // ride booked under the same address.
+    pub(crate) fn is_awaited_by(&self, ride: &AccountInfo) -> Result<bool> {
+        require_keys_eq!(ride.key(), self.ride, JuryError::RideNotWaiting);
+        if *ride.owner != rides::ID {
+            return Ok(false);
+        }
+        let state = Ride::try_deserialize(&mut &ride.try_borrow_data()?[..])?;
+        Ok(self.is_for(ride.key(), &state))
     }
 
     pub(crate) fn claim(&mut self, reviewer: &Pubkey, now: i64) -> Result<u8> {

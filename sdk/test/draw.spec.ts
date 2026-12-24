@@ -67,28 +67,30 @@ describe('random draw', () => {
     const input = {
       signature: hex(vectors.panel.first.signature),
       ride: person(200),
+      parties: { rider: person(201), driver: person(202), payer: person(203) },
       disputedAt: BigInt(vectors.panel.disputedAt),
-      round: 0,
       pool: { riders: people(1, 20), drivers: people(101, 20) },
-      barred: [] as PublicKey[],
+      firstRound: null,
     };
     const keys = (r: sdk.DrawResult) => r.invited.map((key) => key?.toBase58() ?? null);
 
-    it('invites five of each list, and nobody who is barred', () => {
+    const without = (...[rider, driver, payer]: PublicKey[]) => sdk.repeatDraw(sha256, { ...input, parties: { rider, driver, payer } });
+
+    it('invites five of each list, but not the people of the ride or of the first round', () => {
       const all = sdk.repeatDraw(sha256, input);
       expect(new Set(keys(all)).size).toBe(10);
       expect(all.invited.map((key) => key!.toBytes()[0] > 100)).toEqual([...Array(5).fill(false), ...Array(5).fill(true)]);
-      const again = sdk.repeatDraw(sha256, { ...input, barred: all.invited.map((key) => key!) });
-      expect(keys(again).filter((key) => keys(all).includes(key))).toEqual([]);
-      // Whoever was not barred keeps their place in the order.
-      const one = sdk.repeatDraw(sha256, { ...input, barred: [all.invited[1]!] });
-      expect(keys(one).slice(0, 4)).toEqual([0, 2, 3, 4].map((i) => keys(all)[i]));
+      const again = sdk.repeatDraw(sha256, { ...input, firstRound: all.invited });
+      expect(new Set([...keys(all), ...keys(again)]).size).toBe(20);
+      // Everybody else keeps their place in the order.
+      const [first, second, third] = all.invited.map((key) => key!);
+      expect(keys(without(first, second, third)).slice(0, 2)).toEqual(keys(all).slice(3, 5));
     });
 
     it('somebody in both lists is invited once, and too few people leave places empty', () => {
       const same = people(1, 20);
       expect(new Set(keys(sdk.repeatDraw(sha256, { ...input, pool: { riders: same, drivers: same } }))).size).toBe(10);
-      const few = sdk.repeatDraw(sha256, { ...input, barred: input.pool.riders.slice(3) });
+      const few = sdk.repeatDraw(sha256, { ...input, firstRound: input.pool.riders.slice(3) });
       expect(few.invited.slice(3, 5)).toEqual([null, null]);
       expect(few.invited.filter((key) => key === null)).toHaveLength(2);
     });

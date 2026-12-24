@@ -85,14 +85,31 @@ describe('a random draw of the reviewers', () => {
       expect(texts((await b.fetchPanel(r)).invited)).to.deep.equal(texts(invited));
     });
 
-    it('passes over the rider, the driver, whoever paid for the ride, the admin and the operator', async () => {
-      // All five are in both lists. For each of them, a ride whose numbers hit them.
-      for (const barred of [rider, driver, payer, b.admin, operator]) {
+    it('passes over the rider, the driver and whoever paid for the ride', async () => {
+      // All three are in both lists. For each of them, a ride whose numbers hit them.
+      for (const barred of [rider, driver, payer]) {
         const key = barred.publicKey.toBase58();
         const r = await b.drawn(FARE, b.rideRef(FARE, (ride) => b.reference(ride).passedOver.has(key)));
         await expectDrawnAsReference(r);
         expect(texts((await b.fetchPanel(r)).invited)).not.to.include(key);
       }
+    });
+
+    it('a change of admin or operator after the beacon is out does not change who is invited', async () => {
+      const roles = texts([b.admin.publicKey, operator.publicKey]);
+      const both = (ride: PublicKey) => roles.every((key) => texts(b.reference(ride).invited).includes(key));
+      const r = await b.disputed(FARE, b.rideRef(FARE, both, true));
+      const [first, second] = b.invited(r).filter((kp) => !roles.includes(kp.publicKey.toBase58()));
+      await b.at(FIRST.time);
+      try {
+        b.writeJuryConfig(2, 0, { operator: first.publicKey, admin: second.publicKey });
+        await b.draw(r);
+        await expectDrawnAsReference(r);
+      } finally {
+        b.writeJuryConfig();
+      }
+      // Being invited is all that the admin and the operator get.
+      for (const person of [b.admin, operator]) await refused(b.claim(b.panel(r), person), 'Unauthorized');
     });
 
     it('invites somebody who is in both lists once', async () => {
@@ -214,9 +231,9 @@ describe('a random draw of the reviewers', () => {
       await b.draw(r, { round: 1 });
     });
 
-    it('a first draw 34 h 50 min after the dispute leaves time for a redraw, to the second', async () => {
+    it('a first draw 34 h after the dispute leaves time for a redraw, to the second', async () => {
       const [last, late] = [await b.disputed(), await b.disputed()];
-      await b.at(DISPUTED_AT + 34 * HOUR + 50 * 60);
+      await b.at(DISPUTED_AT + 34 * HOUR);
       await b.draw(last);
       await b.draw(late);
       expect((await b.fetchPanel(last)).redrawBeacon.toString()).to.equal(LAST.round);
@@ -248,6 +265,21 @@ describe('a random draw of the reviewers', () => {
       try {
         b.writeJuryConfig(2, 0, { operator: first.publicKey, admin: second.publicKey });
         for (const person of [first, second]) await refused(b.claim(b.panel(r), person), 'Unauthorized');
+      } finally {
+        b.writeJuryConfig();
+      }
+    });
+
+    it('somebody who takes over a role after claiming keeps the seat, but cannot vote', async () => {
+      const r = await b.drawn();
+      const five = [0, 1, 2, 5, 6].map((i) => b.invited(r)[i]);
+      for (const person of five) await b.claim(b.panel(r), person);
+      try {
+        b.writeJuryConfig(2, 0, { operator: five[0].publicKey });
+        await b.wait(SEATING);
+        await b.seatPanel(r);
+        expect(texts((await b.fetchPanel(r)).reviewers)).to.include(five[0].publicKey.toBase58());
+        await refused(b.commit(b.panel(r), five[0], Buffer.alloc(32, 1)), 'Unauthorized');
       } finally {
         b.writeJuryConfig();
       }
@@ -288,10 +320,7 @@ describe('a random draw of the reviewers', () => {
       await b.claim(b.panel(two), person);
       await refused(b.claim(b.panel(three), person), 'TooManySeats');
 
-      const release = async (r: RideRef) => {
-        const accounts = { signer: attacker.publicKey, panel: b.panel(r), claims: b.claims(person.publicKey) };
-        await b.send([await b.jury.methods.releaseClaim().accountsPartial(accounts).instruction()], attacker);
-      };
+      const release = (r: RideRef, who = person) => b.release(b.panel(r), who.publicKey, r.key);
       await refused(release(one), 'NothingToRelease');
       // Two riders drawn earlier and three drivers take the seats of ride one.
       const invited = b.invited(one);
@@ -309,8 +338,7 @@ describe('a random draw of the reviewers', () => {
       await refused(release(one), 'NothingToRelease');
       await b.claim(b.panel(four), person);
       // Somebody who did get a seat keeps the entry.
-      const seatedClaims = { signer: attacker.publicKey, panel: b.panel(one), claims: b.claims(others[0].publicKey) };
-      await refused(b.jury.methods.releaseClaim().accountsPartial(seatedClaims).instruction().then((ix) => b.send([ix], attacker)), 'NothingToRelease');
+      await refused(release(one, others[0]), 'NothingToRelease');
     });
 
     it('the rent of a record of claims goes back to its payer after 30 days', async () => {
