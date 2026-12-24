@@ -223,3 +223,23 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Until then**: the practice app simulates the panel on the device only. A ride dispute on-chain ends only by a signed offer, by one side giving up, or by the seven-day fallback. A driver who ends a started trip at once and offers nothing would be owed the full fare. `rides` must not hold real money.
 
 **Approved by**: Owner, 2026-12-23, within the limits above.
+
+## 2026-12-23 — Random draw for ride panels: four changes to the jury checklist
+
+**Status**: APPROVED for a draft pull request. Not approved for merging, deployment or real money.
+
+**Context**: The owner asked for the random draw to be built next. Switchboard, named in D5 of `docs/dispute/jury-spec.md` §13, ended its service on 2026-09-25, so D5 cannot be followed as written.
+
+**Approved by the owner**, for rides only:
+1. D5: random numbers come from drand, a free public beacon, checked inside the jury program. If that does not work on Solana, ORAO, the checklist's fallback, is used instead.
+2. D4: ten people are invited for the five seats, instead of four alternates. The single redraw stays.
+3. D6: the full lists of reviewers are public and on-chain, instead of a merkle root. The operator has no right to strike a reviewer from a case.
+4. Smallest pool: 20 riders and 20 drivers, instead of 15 people in total.
+
+**Told to the owner with the question**: our own code that checks drand needs an outside review before real money. The draw does not limit who gets on the lists: somebody who controls half of them wins about 74% of disputes.
+
+**Still open, for the owner**: how fast the lists may change, who independent of the operator approves them, which eligibility rule holds (D3 and `core/rules/ride-rules.json` disagree), whether the seven-day fallback should still favour the driver when no panel was possible, reviewer pay (D9), and any spending.
+
+**Condition, unchanged**: `rides` and `jury` stay blocked from every cluster but a local validator until the draw and a check on who may be a reviewer are in place.
+
+**Approved by**: Owner, 2026-12-23.
