@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bookHome, DAY, moveIn, myMoney, readCode, rideHome, signIn, signOut, typeCode } from '../lib/ways.mjs';
+import { booked, bookHome, DAY, moveIn, myMoney, readCode, rideHome, signIn, signOut, typeCode } from '../lib/ways.mjs';
 
 /** Saved by the app as it was before anybody could sign in: Ana, three rides, and one in the car. */
 const OLD_WORLD = readFileSync(new URL('../../test/sim/fixtures/before-accounts.json', import.meta.url), 'utf8');
@@ -112,7 +112,7 @@ export default [
       assert.ok(!p.page.url().includes(id), 'the address of the sign-in page names a ride');
       await signIn(p);
       await p.at(`/ride/live/${id}`); // no name, no questions, and the page that was asked for
-      await p.heading('Looking for a driver').waitFor();
+      await booked(p);
       await p.open('/me');
       await p.heading('Ana').waitFor();
       await p.reads('(•••) •••-0134');

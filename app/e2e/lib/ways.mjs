@@ -52,6 +52,15 @@ export async function bookHome(p) {
   return p.path().split('/').at(-1);
 }
 
+/** The page of a ride that was just booked. With the town a driver says yes after a few seconds, so by now one may be coming. */
+export const booked = (p) => p.heading(p.run.town ? /^Looking for a driver$|minutes? away$|is almost here$/ : 'Looking for a driver').waitFor();
+
+/** The question is about the ride as it is, so it closes when a driver says yes meanwhile, and the person asks again. */
+export const cancelRide = (p) => p.unlessItGoesOn(async () => {
+  await p.tap('Cancel this ride');
+  await p.tap('Yes, cancel the ride');
+});
+
 /**
  * Presses "Skip ahead" until the ride shows this heading. It looks and presses in one go: with the town a ride also goes on
  * by itself, and one more skip would pass over the whole trip.

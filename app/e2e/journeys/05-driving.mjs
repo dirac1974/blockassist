@@ -25,6 +25,16 @@ const eraseSaved = (mine) => {
   localStorage.setItem(key, JSON.stringify(world));
 };
 
+/**
+ * What a page says while the fare is on its way. With the town the rider may say "All good" 8 to 20 seconds after the end;
+ * then it has arrived, and the chain says so too. Until then the words have to be there.
+ */
+async function untilPaid(p, check) {
+  const text = await p.allText();
+  const paid = p.run.town && (await p.saved()).entries.find((e) => e.side === 'driver').ride.state === 'settled';
+  if (!paid) check(text);
+}
+
 const wrongNumber = (right, n) => String((Number(right) + n) % 10_000).padStart(4, '0');
 
 export default [
@@ -75,8 +85,10 @@ export default [
       await p.tap('We have arrived');
       await p.see('drive-earned', 'You earned');
       assert.equal((await p.amounts())[0], fare, 'the driver earns something else than was offered');
-      await p.reads(/^Yours on [A-Z][a-z]+day at \d+:\d\d [AP]M, or sooner if your rider says all is good\.$/);
-      await p.reads('You do not have to wait 3 real days here.');
+      await untilPaid(p, (text) => {
+        assert.match(text, /\| Yours on [A-Z][a-z]+day at \d+:\d\d [AP]M, or sooner if your rider says all is good\. \|/);
+        assert.match(text, /You do not have to wait 3 real days here\./);
+      });
       await p.reloadsTheSame('earned');
       await forgot(p, rider);
       await p.open('/drive');
@@ -86,7 +98,7 @@ export default [
 
       await p.tab('Earnings');
       await p.see('earnings-later', 'Earnings');
-      assert.match(await p.allText(), new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
+      await untilPaid(p, (text) => assert.match(text, new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`)));
       await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.see('earnings-now', 'Earnings');
       const earned = await p.allText();
