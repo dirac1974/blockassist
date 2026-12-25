@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import { useT } from '@/i18n';
+import { PAID_AFTER_DAYS } from '@/features/payout';
 import { useMoney, useServices } from '@/state';
 import { Notice, Screen, Section, Text, space, useTheme } from '@/ui';
 import { NewKey } from './NewKey';
@@ -31,7 +32,7 @@ export default function MoneyHeld() {
         <Steps
           steps={[
             { title: t('money.plan1'), detail: t('money.plan1Detail') },
-            { title: t('money.plan2'), detail: t('money.plan2Detail') },
+            { title: t('money.plan2'), detail: t('money.plan2Detail', { count: PAID_AFTER_DAYS }) },
             { title: t('money.plan3'), detail: t('money.plan3Detail') },
           ]}
         />
