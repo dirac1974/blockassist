@@ -7,7 +7,7 @@
     "driverMayLeaveAfter": 600,
     "noProgressTimeout": 7200,
     "tripTimeout": 43200,
-    "payoutAfterEndedByPerson": 86400,
+    "payoutAfterEndedByPerson": 259200,
     "payoutAfterEndedByTimeout": 259200,
     "agreeWindow": 86400,
     "panelSeating": 43200,
