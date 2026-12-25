@@ -56,7 +56,7 @@ describe('practice time', () => {
   it('shows no time that contradicts the ride, even when timers come late', async () => {
     const s = await onboarded();
     const ride = await rideTo(s, 'ended');
-    vi.setSystemTime(Date.now() + 40 * HOUR); // the phone slept: no timer has run yet
+    vi.setSystemTime(Date.now() + 80 * HOUR); // the phone slept: no timer has run yet
     expect(s.practice!.now()).toBeLessThanOrEqual(ride.stateDeadlineAt!);
     expect(stateOf(s, ride.id)).toBe('ended');
     await pass(MINUTE);
