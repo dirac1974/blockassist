@@ -94,7 +94,7 @@
     { "name": "driver never arrives", "from": "on_the_way", "ended_by": null, "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1007200, "to": "cancelled", "refund_bps": 10000 },
     { "name": "trip never starts", "from": "arrived", "ended_by": null, "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1007200, "to": "cancelled", "refund_bps": 10000 },
     { "name": "nobody ends the trip", "from": "in_trip", "ended_by": null, "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1043200, "to": "ended", "refund_bps": null },
-    { "name": "paid 24 h after a person ended it", "from": "ended", "ended_by": "person", "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1086400, "to": "settled", "refund_bps": 0 },
+    { "name": "paid 72 h after a person ended it", "from": "ended", "ended_by": "person", "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1259200, "to": "settled", "refund_bps": 0 },
     { "name": "paid 72 h after the clock ended it", "from": "ended", "ended_by": "timeout", "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1259200, "to": "settled", "refund_bps": 0 },
     { "name": "no agreement", "from": "agreeing", "ended_by": "person", "panel_phase": null, "panel_round": null, "entered_at": 1000000, "deadline_at": 1086400, "to": "panel", "refund_bps": null },
     { "name": "first seating fails: redraw", "from": "panel", "ended_by": "person", "panel_phase": "seating", "panel_round": 0, "entered_at": 1000000, "deadline_at": 1043200, "to": "panel", "refund_bps": null },
@@ -103,7 +103,7 @@
     { "name": "second vote fails: fallback", "from": "panel", "ended_by": "person", "panel_phase": "voting", "panel_round": 1, "entered_at": 1000000, "deadline_at": 1172800, "to": "settled", "refund_bps": 0 }
   ],
   "trip_nobody_ended": [
-    { "name": "end 1 s before the 12 h deadline: a person ended it", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 1043199, "error": null, "state": "ended", "ended_at": 1043199, "ended_by": "person", "deadline_at": 1129599, "settled_at": null, "refund_bps": null },
+    { "name": "end 1 s before the 12 h deadline: a person ended it", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 1043199, "error": null, "state": "ended", "ended_at": 1043199, "ended_by": "person", "deadline_at": 1302399, "settled_at": null, "refund_bps": null },
     { "name": "end at the deadline: too late, the clock ended it", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 1043200, "error": "not_allowed_now", "state": "ended", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1302400, "settled_at": null, "refund_bps": null },
     { "name": "end long after the deadline: the payout clock is not restarted", "trip_started_at": 1000000, "event": "end", "by": "rider", "at": 1100000, "error": "not_allowed_now", "state": "ended", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": 1302400, "settled_at": null, "refund_bps": null },
     { "name": "end after the payout: nothing left to do", "trip_started_at": 1000000, "event": "end", "by": "driver", "at": 2000000, "error": "not_allowed_now", "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1302400, "refund_bps": 0 },

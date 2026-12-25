@@ -15,7 +15,7 @@ The app has two ways to try it, and both are practice. Nothing is published, and
 | Three taps from "Where to?" to booked | Saved places come first, so most trips need no typing. |
 | Match sign: one word on both phones | A word such as HERON can be read across a parking lot. It helps people avoid getting into the wrong car. |
 | Four-digit number the driver must type | Only the rider's phone shows it, so a driver cannot start (and later be paid for) a ride without the rider there. Five wrong tries lock the start. |
-| "All good" pays the driver; silence pays after 24 hours | The driver is not left waiting on someone who forgot. It is 72 hours if the clock ended the trip, because nobody confirmed it. |
+| "All good" pays the driver; silence pays after 72 hours | The driver is not left waiting on someone who forgot. It was 24 hours. Now a rider who needs time after a bad ride has three days without having to tap anything. The price: a rider who does nothing still pays the whole fare, and a driver with 8 rides a day can have up to $227 more waiting. Some drivers may press riders for the tap, because it is worth more now. |
 | Free problem reports, with a dollar amount | A fee would stop the people who most need it. Choosing an amount gives both sides something concrete to agree on. |
 | 24 hours to agree, then five neighbors decide | Most problems need no vote. The panel is there when the two sides are stuck. Ten neighbors are drawn by lot 25 hours after the report. They have 12 hours to say yes, and the five who get a seat have 48 hours to decide. |
 | The middle answer wins | One very high or very low answer cannot decide the result alone. |

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { clock, daysFrom, longDay, useLanguage, useT } from '@/i18n';
+import { clock, dayName, daysFrom, useLanguage, useT } from '@/i18n';
 
 /** "tomorrow at 2:14 PM", to use inside a sentence. */
 export function useWhen(): (ms: number, now: number) => string {
@@ -12,7 +12,7 @@ export function useWhen(): (ms: number, now: number) => string {
       case 0: return t('when.today', { time });
       case 1: return t('when.tomorrow', { time });
       case -1: return t('when.yesterday', { time });
-      default: return t('when.day', { day: longDay(ms, lang), time });
+      default: return t('when.day', { day: dayName(ms, now, lang), time });
     }
   }, [t, lang]);
 }

@@ -30,7 +30,6 @@ fn state(name: &Value) -> State {
         "ended" => State::Ended,
         "agreeing" => State::Agreeing,
         "panel" => State::Panel,
-        "safety_hold" => State::SafetyHold,
         "settled" => State::Settled,
         "cancelled" => State::Cancelled,
         other => panic!("unknown state {other}"),
@@ -182,10 +181,11 @@ fn two_full_panels_fit_before_the_deadline() {
 fn legal_and_refused_events() {
     const OFFER: u64 = 355;
     let v = vectors();
-    let legal = rows(&v, "/transitions/legal");
+    // Only the app has these.
+    let legal: Vec<&Value> = rows(&v, "/transitions/legal").iter().filter(|r| r["event"] != "safety_report").collect();
     let mut used = 0;
-    for from in rows(&v, "/transitions/states") {
-        for name in rows(&v, "/transitions/events") {
+    for from in rows(&v, "/transitions/states").iter().filter(|s| *s != "safety_hold") {
+        for name in rows(&v, "/transitions/events").iter().filter(|e| *e != "safety_report") {
             let event = match name.as_str().unwrap() {
                 "driver_accepts" => Event::DriverAccepts,
                 "driver_arrives" => Event::DriverArrives,
@@ -198,7 +198,6 @@ fn legal_and_refused_events() {
                 "accept_offer" => Event::AcceptOffer { refund: OFFER },
                 "ask_panel" => Event::AskPanel,
                 "concede" => Event::Concede,
-                "safety_report" => Event::SafetyReport,
                 other => panic!("unknown event {other}"),
             };
             for (by, actor) in [("rider", Actor::Rider), ("driver", Actor::Driver)] {
@@ -207,7 +206,7 @@ fn legal_and_refused_events() {
                 // After the driver may leave, before any other clock but the search.
                 let now = if ride.state == State::Searching { 1 } else { clocks::DRIVER_MAY_LEAVE_AFTER };
                 let got = ride.apply(event, actor, now);
-                let same_event: Vec<&Value> = legal.iter().filter(|r| r["from"] == *from && r["event"] == *name).collect();
+                let same_event: Vec<&Value> = legal.iter().copied().filter(|r| r["from"] == *from && r["event"] == *name).collect();
                 let label = format!("{from} {name} by {by}");
                 match same_event.iter().find(|r| r["by"] == by) {
                     Some(row) => {

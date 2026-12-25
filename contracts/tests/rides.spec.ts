@@ -193,17 +193,23 @@ describe('rides', () => {
       expect(await b.lamports(driver.publicKey)).to.equal(0);
     });
 
-    it('without an answer the driver is paid 24 h after a person ended the trip', async () => {
+    it('without an answer the driver is paid 72 h after a person ended the trip, and until then the rider can object', async () => {
       for (const who of [rider, driver]) {
         const r = await b.rideIn('inTrip');
         for (const other of [attacker, payer]) await b.refused(b.act('endTrip', other, r), 'Unauthorized');
         await b.act('endTrip', who, r);
-        await b.wait(DAY - 1);
+        await b.wait(3 * DAY - 1);
         await b.refused(b.act('finalize', attacker, r), 'TooEarly');
         await b.wait(1);
         await b.refused(b.dispute(rider, r), 'TooLate');
         await b.act('finalize', attacker, r);
         await b.settles(r, 0, FARE);
+
+        const objected = await b.rideIn('inTrip');
+        await b.act('endTrip', who, objected);
+        await b.wait(3 * DAY - 1);
+        await b.dispute(rider, objected);
+        expect(await b.state(objected)).to.equal('agreeing');
       }
     });
 

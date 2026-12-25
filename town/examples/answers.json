@@ -17,7 +17,7 @@
    "genesis": "D5MjH6JqMp2djQGLFaunqbaR2HokQVAXC8BbFsV4h1AV",
    "mint": "Dq6J6GdjwhSW81vV6z8VVWydSCMvuKwZLCTFpCvCthLG",
    "payer": "8ysnoVHSj33vAWdpRWE1p8LM97yvmyhjw4c26q2xYnXv",
-   "screenOffset": 5184000000,
+   "screenOffset": 15552000000,
    "neighborsCanDecide": true,
    "clock": {
     "now": 1792584000000,
@@ -164,8 +164,8 @@
    "town": 42,
    "ride": "DFy8dmTFwRaY9EKk9JkE8FCwhQKbkhfz6xBoxFtKbmwY",
    "tapped": {
-    "after": 0,
-    "at": 0
+    "after": 14,
+    "at": 1792585834000
    }
   },
   "answer": {
@@ -365,8 +365,8 @@
      "file": {
       "kind": "car_condition",
       "when": {
-       "en": "Friday evening",
-       "es": "Viernes por la noche"
+       "en": "Saturday evening",
+       "es": "Sábado por la noche"
       },
       "planned": {
        "miles": 6.2,
@@ -462,86 +462,10 @@
      "n": 18
     },
     {
-     "what": "request",
-     "request": {
-      "ride": "6ASQZAaGJiaSvhspQiCSrY9C4gSM68szVcutY7NNVpoU",
-      "salt": "PRCyHPqoqwmdgrNiC6lCZI+hSrI7DRpOsjwwEY2XQJo=",
-      "route": {
-       "points": [
-        [
-         -115.135,
-         36.11369
-        ],
-        [
-         -115.16249,
-         36.15763
-        ]
-       ],
-       "meters": 7116,
-       "seconds": 593,
-       "source": "estimate"
-      },
-      "approach": {
-       "points": [
-        [
-         -115.13552,
-         36.1331
-        ],
-        [
-         -115.135,
-         36.11369
-        ]
-       ],
-       "meters": 2806,
-       "seconds": 234,
-       "source": "estimate"
-      },
-      "terms": {
-       "fareCents": 1300,
-       "driver": "EYtqXjKzVSKh89a3mWF1AZCNzztmyftaw47Z9tT4KH7i",
-       "rider": "FiMreF4f4LeY5D2iakXR3KkDhnbTBpRU7tccS7ReQJSJ",
-       "pickup": {
-        "id": "clark-county-library",
-        "kind": "fun",
-        "name": "Clark County Library",
-        "detail": "1401 E Flamingo Rd",
-        "at": [
-         -115.135,
-         36.11369
-        ]
-       },
-       "dropoff": {
-        "id": "first-presbyterian",
-        "kind": "worship",
-        "name": "First Presbyterian Church",
-        "detail": "W Charleston Blvd, near downtown",
-        "at": [
-         -115.16249,
-         36.15763
-        ]
-       },
-       "meters": 7116,
-       "seconds": 593,
-       "needs": {
-        "wheelchair": false,
-        "walker": false,
-        "doorHelp": true,
-        "serviceAnimal": false
-       },
-       "pickupMinutes": 5
-      },
-      "rideId": "FWr/ox0zqosH1mkWBzJw3AvXXAq+4FcKqO6U/AyyhS8=",
-      "rider": {
-       "id": "FiMreF4f4LeY5D2iakXR3KkDhnbTBpRU7tccS7ReQJSJ",
-       "firstName": "Harold",
-       "photo": "bald:0:3",
-       "ridesCompleted": 18,
-       "ridesAllGood": 18
-      }
-     },
+     "n": 23,
      "at": 1792672222000,
      "ride": "6ASQZAaGJiaSvhspQiCSrY9C4gSM68szVcutY7NNVpoU",
-     "n": 23
+     "what": "forgotten"
     },
     {
      "what": "request_gone",

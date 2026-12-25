@@ -9,8 +9,6 @@ pub enum State {
     Ended,
     Agreeing,
     Panel,
-    /// App only. The chain has no such state: a fare held without a deadline would be a lock.
-    SafetyHold,
     Settled,
     Cancelled,
 }
@@ -67,7 +65,6 @@ pub enum Event {
     Verdict { refund_bps: u16 },
     Redraw,
     PanelFails(PanelFailure),
-    SafetyReport,
     Timeout,
 }
 
@@ -136,7 +133,7 @@ impl Ride {
         }
     }
 
-    /// When the clock moves this ride on. `None` only for settled, cancelled and `SafetyHold`.
+    /// When the clock moves this ride on. `None` only for settled and cancelled.
     pub fn deadline(&self) -> Option<i64> {
         let (from, wait) = match self.state {
             State::Searching => (
@@ -158,7 +155,7 @@ impl Ride {
             ),
             State::Agreeing => (self.reported_at, clocks::AGREE_WINDOW),
             State::Panel => (self.reported_at, clocks::DISPUTE_DEADLINE),
-            State::SafetyHold | State::Settled | State::Cancelled => return None,
+            State::Settled | State::Cancelled => return None,
         };
         Some(from.saturating_add(wait))
     }
@@ -175,8 +172,7 @@ impl Ride {
                 _ => Err(Error::TooEarly),
             };
         }
-        // Reporting danger is never too late while the fare is still held.
-        if self.timed_out(now) && event != Event::SafetyReport {
+        if self.timed_out(now) {
             return Err(Error::TooLate);
         }
 
@@ -262,7 +258,6 @@ impl Ride {
                 split = Some(self.fallback());
                 State::Settled
             }
-            Event::SafetyReport => State::SafetyHold,
             Event::Timeout => return Err(Error::NotAllowedNow),
         };
         Ok(Step { ride, split })
@@ -304,7 +299,7 @@ impl Ride {
                 split = Some(self.fallback());
                 State::Settled
             }
-            same @ (State::SafetyHold | State::Settled | State::Cancelled) => same,
+            same @ (State::Settled | State::Cancelled) => same,
         };
         Step { ride, split }
     }
@@ -325,11 +320,7 @@ impl Ride {
             (State::Agreeing | State::Panel, Event::Concede) => &[Rider, Driver],
             (State::Panel, Event::Verdict { .. }) => &[Panel],
             (State::Panel, Event::Redraw | Event::PanelFails(_)) => &[Clock],
-            (
-                State::OnTheWay | State::Arrived | State::InTrip | State::Ended | State::Agreeing | State::Panel,
-                Event::SafetyReport,
-            ) => &[Rider, Driver],
-            (State::SafetyHold | State::Settled | State::Cancelled, _) => return Err(Error::NotAllowedNow),
+            (State::Settled | State::Cancelled, _) => return Err(Error::NotAllowedNow),
             (_, Event::Timeout) => &[Clock],
             _ => return Err(Error::NotAllowedNow),
         };

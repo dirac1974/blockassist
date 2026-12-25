@@ -20,9 +20,9 @@ Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 to 4 are bu
 **Choice: LiteSVM behind a small program of our own ("townchain").** Only it can put the clock in the past, and the draw needs that.
 
 ### The draw, honestly
-The jury program accepts exactly one beacon: the first one 25 hours after the dispute. Tomorrow's does not exist (drand answered 425), and a key of our own is not allowed. So **the town lives in the past**: its clock starts 60 days ago, and every beacon it will need is already published. The town fetches the real one by number from drand; the program checks drand's signature against drand's key. Program and key are unchanged.
+The jury program accepts exactly one beacon: the first one 25 hours after the dispute. Tomorrow's does not exist (drand answered 425), and a key of our own is not allowed. So **the town lives in the past**: its clock starts 180 days ago, so the beacons for those days are already published. The town fetches the real one by number from drand; the program checks drand's signature against drand's key. Program and key are unchanged.
 
-- Each panel or fallback uses up to 7 days. When less than 9 days are left, the town says it has to start again.
+- **The head start runs out.** A skip to the payment uses 3 days, a ride that goes to neighbors up to 10. So 180 days are about 60 rides that nobody said a word about, or 18 with the longest dispute. After that no neighbors can be drawn and the 7-day rule decides. The town does not warn before. The page of such a ride says that the number for the draw did not come, and to start the test program again if it happens again. It was 60 days while the driver was paid after one day.
 - In such a town the result **could be looked up in advance**. It shows that the draw works, not that nobody could know it. The page must say so.
 - **Finding:** `draw_panel` never looks at the chain's clock. I drew 25 hours too early with the genuine beacon. With a correct clock that is impossible, but the town must keep the time itself. Told to the contracts engineer.
 - Without internet there is no beacon and the 7-day rule decides. For CI, beacons are recorded once and stored with their numbers; the program verifies them like any other.
@@ -58,7 +58,7 @@ townchain: LiteSVM + rides.so + jury.so
 | "Looking for a driver", 5 minutes | `book_ride` **names the driver**, who has 3 minutes | Town asks a driver first, then the phone signs. Another driver means a new booking and a new signature |
 | Four digits | Start needs the **rider's** signature | The rider's phone compares, then signs. It must be online at the car. The five-try limit is the app's only |
 | Notes, lost items, a person's words | Unknown | Through the town. What reviewers read is not fixed on-chain |
-| **Safety hold** | **Does not exist**; the driver can be paid after 24 hours | Town and app send nothing for that ride, and the page says that only the app holds it. See section 7 |
+| **Safety hold** | **Does not exist**; the driver can be paid after 72 hours | Town and app send nothing for that ride, and the page says that only the app holds it. See section 7 |
 | One tap to vote | Claim, wait 12 h, get a seat or not, sealed vote, open | The choice waits on the phone, which sends the rest. **The port lacks "you said yes, seats are not given out yet"** |
 | Being asked to decide | A real draw picks 5 of 24 riders | The town opens practice problems until the person is drawn, and says so. It never bends the draw |
 

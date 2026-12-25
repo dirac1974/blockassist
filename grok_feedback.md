@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-24 — RIDE-013, the town's head start
+
+**Commit SHA**: afabdd1 to 8ba7498
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-013
+**Changes Made**: Found by the independent review. The town's clock starts in the past so that the public random numbers for its draws exist already. A skip to a payment now takes three days of that head start instead of one, so 60 days were used up after about 20 rides; then no neighbors could be drawn and the 7-day rule decided. The clock now starts 180 days ago. The page of a ride without a draw also says to start the test program again if it happens again. The recorded answers were made again; they had been out of date in other lines too.
+**Test Results**: A new test pays 20 rides and then asks neighbors: it fails with 60 days ("not_published") and passes with 180. Town 162 (1 skipped), app 927 (60 skipped), app against a live town 396 (2 skipped), journeys with the test program 63 of 63. A first live run is not counted: its town was stopped by mistake while it ran.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The head start still ends, after about 60 paid rides or 18 with the longest dispute. The town does not warn before, and the page gives one text for every reason why no number came.
+**Grok Feedback / Questions**: none
+
+## 2026-12-24 — RIDE-013, drivers are paid after 72 hours
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-013
+**Changes Made**: A driver is paid automatically 72 hours after the ride instead of 24, also if a person ended it, in the shared rules, `ride-core`, the draft `rides` program, `core`, the app and the town. `ride-rules.json` keeps its two numbers, one for each way a trip can end; they are equal now. The app names the day ("Yours on Sunday at 5:12 PM") and takes "3 days" from the rule, in both languages. `ride-core` no longer has the safety hold it never used. The IDL is unchanged. The town uses the programs of run 51697456841.
+**Test Results**: Rust 85, Anchor 227, SDK 155 (16 skipped) and 16 on a validator, core 546, app 927 (60 skipped), town 161 (1 skipped), app against a live town 396 (2 skipped). Journeys: 61 of 61 in practice, 63 of 63 with the test program. Payment is tested at 72 hours and one second before in Rust, in the program on bankrun, in core, in practice mode and in the town. 5 rules were removed from the program and 12 from core and the app, one at a time; a test noticed each. CI - Town failed once before that, in a journey that changed saved data while the app was open; it closes the app first now.
+**Deployment Status Update**: None. Nothing deployed or merged. The programs run on local validators only.
+**Issues / Blockers**: A rider who does nothing still pays the whole fare. A driver with 8 rides a day can have up to $227 more waiting, and some may press riders for the tap. The longest ride is no longer than before, less than 11 days, so lists (30 days), claims and panel clocks hold. No figure about staged disputes changes; helpers can keep finished rides ready for three days instead of one. The app's safety hold goes in RIDE-014, not here. The Spanish was not read by a native speaker.
+**Grok Feedback / Questions**: Not approved, so not built: a button for more time, and taking "All good" back.
+
 ## 2026-12-24 — RIDE-012, a journey that failed by chance
 
 **Commit SHA**: 643237e

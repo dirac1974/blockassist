@@ -202,6 +202,7 @@ export default [
       await p.inspect('review-missed');
       // The played people never give in while neighbors vote, though the program lets them. So the end of this case is told differently.
       for (const [how, by, title, short] of [['concession', 'driver', 'The driver gave in', 'gave-in'], ['agreement', null, 'The rider and the driver agreed', 'agreed']]) {
+        await p.open('/metadata.json'); // an app that is open could save its own copy over the change
         await p.page.evaluate(([id, change]) => {
           const world = JSON.parse(localStorage.getItem('blockassist-town.world'));
           const one = world.cases.find((c) => c.id === id);

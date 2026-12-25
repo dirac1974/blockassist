@@ -309,3 +309,19 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Not solved by this**: the driver can remember, take pictures of the screen, and look into the history of their map app. On the public record the rider's address, the fare and the exact times of every step stay for ever, and the same rider can be recognized there again. A hold without a reason still lets a driver guess. In a browser, directions open as a Google Maps address with the exact point, which stays in the browser's history. The full list is in `docs/rides/SPEC.md`.
 
 **Still open, for the owner**: whether a hold may be visible to the driver at all (`docs/architecture/safety-hold.md` recommends that it is not), whether a rider should use a new address for every ride, and how long words about a lost item may stay.
+
+## 2026-12-24 — No hold after a safety report; drivers are paid after 72 hours
+
+**Status**: APPROVED for draft pull requests. Not approved for merging, deployment or real money.
+
+**Approved by the owner**, after a summary of `docs/architecture/safety-hold.md` with its price for riders and drivers:
+1. The draft app no longer puts a fare on hold after a safety report. It says honestly that the payment goes on.
+2. In the draft `rides` program a driver is paid automatically 72 hours after the ride instead of 24, unless the rider says sooner that all is good.
+
+**What the owner was told**: a rider who does nothing still pays the full fare; neighbors who decide about money do not learn the safety reason; a driver with 8 rides a day can have up to $227 more waiting; some drivers may press riders for the tap.
+
+**Asked, not answered, so not built**: a button "I need more time with this fare" (recommended: not yet), taking "All good" back (recommended: not for now), and who asks people who work with victims, and whether that may cost something. That last point has to be settled before any real ride.
+
+**Still open, for the owner**: the second approver, whether the seven-day rule should still favour the driver, reviewer pay (D9), first lists of about 100 + 100, merging, and any spending.
+
+**Approved by**: Owner, 2026-12-24, for the two numbered points.

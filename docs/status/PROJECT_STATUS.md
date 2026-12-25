@@ -15,6 +15,7 @@
 | Invite a friend | #57. Shows no link until the app has a public address |
 | Six open cases for a neighbor instead of two | #59. Makes staged disputes about three times dearer and does not stop them (`docs/architecture/staged-disputes.md`) |
 | After a ride the driver's phone forgets the rider's name and exact places; a hold gives no reason | #60. What a driver can still find out is listed in `docs/rides/SPEC.md` |
+| Drivers are paid 72 hours after the ride instead of 24, unless the rider says sooner that all is good | #61. Approved by the owner for a draft (`docs/decisions/DECISIONS.md`) |
 | What happens to a fare after a safety report | Designed in `docs/architecture/safety-hold.md`, not decided. Until then the hold exists only in the app, and the `rides` program knows nothing of it |
 | Backend for the ride app, a public test network, real phones | Not started |
 

@@ -99,7 +99,7 @@ function OnHold({ ride, role }: { ride: Ride; role: Role }) {
 
 function Closed({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
-  const when = useWhen();
+  const when = useWhen('when.onDay');
   return (
     <Screen
       back
