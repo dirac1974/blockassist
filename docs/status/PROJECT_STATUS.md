@@ -2,6 +2,8 @@
 
 ## Update 2026-12-24: ride app
 
+**Paused on 2026-12-24.** To go on, read `docs/status/HANDOFF.md`.
+
 **Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`. Everything below is in draft pull requests, each based on the one before. None is merged.
 
 | Part | State |
