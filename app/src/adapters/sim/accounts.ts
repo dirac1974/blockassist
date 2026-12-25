@@ -1,6 +1,7 @@
 import { dropOffer } from './forget';
 import { START_CENTS, writeLine } from './ledger';
-import { freshPart, type Part, type SavedAccount, type World } from './world';
+import { takeOffHolds } from './oldHolds';
+import { freshPart, practiceTime, type Part, type SavedAccount, type World } from './world';
 
 export const takeOut = ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes }: World): Part =>
   ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes });
@@ -31,7 +32,7 @@ export function bringBack(world: World, { id, contact, known, address }: Pick<Sa
   const newKey = before && (before.newKey || before.address !== address);
   world.accounts = [...world.accounts.filter((a) => a !== before), { id, contact, known, address, ...(newKey ? { newKey } : {}), part: null }];
   world.signedIn = id;
-  Object.assign(world, part);
+  Object.assign(world, part, takeOffHolds(part, practiceTime(part, realNow)));
   return { isNew: !kept };
 }
 

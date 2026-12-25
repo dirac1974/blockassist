@@ -1,6 +1,7 @@
 import { step } from '@blockassist/core';
 import type { LngLat, Person, Place, Problem, Ride, RouteInfo } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../geo/areas';
+import { isHeld, takeOffHold } from './oldHolds';
 import { NO_NEEDS, isRiding, type Entry, type Part, type SetBack } from './world';
 
 // What a driver's phone forgets of a ride once it is over, however it ended. The pickup is mostly somebody's home. So
@@ -31,7 +32,7 @@ export const keepsWords = (kind: Problem['kind'] | undefined, closed: boolean): 
 
 const OPEN = ['ended', 'agreeing', 'panel'];
 /** Nothing about the fare can be weighed any more. */
-export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state);
+export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state) && !isHeld(ride);
 
 /** `stands`: the ride as the rules have it by now, if nobody has played it that far yet. */
 export function forgetRider(entry: Entry, stands: Ride = entry.ride): void {
@@ -66,10 +67,11 @@ export function passedSince(from: number, at: { setBack?: SetBack }, wall: numbe
   return wall - to;
 }
 
-/** For what was saved by earlier versions. */
-export function forgetRiders({ entries, desk }: Part): void {
-  for (const entry of entries) if (isForgotten(entry)) forgetRider(entry);
-  if (entries.some((e) => e.side === 'driver') && !entries.some((e) => e.side === 'driver' && isRiding(e.ride))) desk.at = parked(desk.at);
+/** For what was saved by earlier versions. An old hold counts as the ride it is for somebody who comes at `now`. */
+export function forgetRiders({ entries, desk }: Part, now: number): void {
+  const drives = entries.filter((e) => e.side === 'driver').map((entry) => ({ entry, stands: takeOffHold(entry, now).ride }));
+  for (const { entry, stands } of drives) if (!isRiding(stands)) forgetRider(entry, stands);
+  if (drives.length > 0 && !drives.some(({ stands }) => isRiding(stands))) desk.at = parked(desk.at);
 }
 
 /**
@@ -85,8 +87,9 @@ export function forgetAway(part: Part, realNow: number, left: boolean): boolean 
   let going = false;
   for (const entry of entries) {
     if (entry.side !== 'driver') continue;
-    const played = step(entry.ride, { type: 'tick' }, now);
-    const stands = played.ok ? played.ride : entry.ride;
+    const { ride } = takeOffHold(entry, now);
+    const played = step(ride, { type: 'tick' }, now);
+    const stands = played.ok ? played.ride : ride;
     if (isRiding(stands)) going = true;
     // What the played rider still has to do is done when this person is back, as if in time. Neighbors then need the exact figures.
     else forgetRider(entry, entry.tasks.length > 0 ? entry.ride : stands);

@@ -40,7 +40,7 @@ export type SimServices = Services & {
 
 /** Erases riders from what practice mode has saved, while the app is in the other mode. */
 export const cleanPractice = (storage: KeyValueStorage, realNow: number): Promise<void> => cleanSaved(storage, STORAGE_KEY, (text) => {
-  const known = readWorld(text, realNow);
+  const known = readWorld(text, realNow, false);
   if (!known) return null;
   const { world } = known;
   forgetAway(world, realNow, false);

@@ -153,6 +153,9 @@ export const freshPart = (realNow: number): Part => ({
   notes: [],
 });
 
+/** What the practice clock of a part says at this moment, while nobody plays it on. */
+export const practiceTime = ({ clock }: Part, realNow: number): EpochMs => Math.floor(clock.at + Math.max(0, realNow - clock.realAt) * clock.speed);
+
 export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   version: 1, stamp, accounts: [], signedIn: null, code: null, unclaimed: null, ...freshPart(realNow),
 });

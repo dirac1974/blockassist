@@ -60,7 +60,7 @@ export function positionOf(entry: Driven, now: number): Position | null {
 }
 
 /** How far the car is from the drop-off. A car that drove all the way stops at the curb, not on the exact point. */
-export function metersLeft(entry: Driven, now: number, chance: Chance): number | null {
+export function metersLeft(entry: Driven, now: number, chance: Pick<Chance, 'between'>): number | null {
   const position = positionOf(entry, now);
   if (!position) return null;
   return position.etaSeconds === 0 ? chance.between(4, 25) : Math.round(distanceMeters(position.at, entry.ride.dropoff.at));

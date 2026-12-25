@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { clockMs, type Ride } from '@blockassist/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import type { SimServices } from '../../src/adapters/sim';
-import type { World } from '../../src/adapters/sim/world';
+import { cleanPractice, type SimServices } from '../../src/adapters/sim';
+import type { Entry, World } from '../../src/adapters/sim/world';
 import { ANA, BEA, HOUR, MINUTE, memoryStorage, open, pass, reload, savedWorld, signIn, useFakeTime } from './helpers';
 
 // Until RIDE-014 a safety report put the fare on hold, with no end. This world was made by the app as it was before that:
@@ -29,11 +29,17 @@ describe('a fare that an earlier version put on hold', () => {
     s = await open({ storage });
     now = s.practice!.now();
   };
+  /** Somebody drives and has reported in the car, which goes on. */
+  const heldTrip = (): Entry => {
+    const { ride: rode, leg, ...entry } = structuredClone(before.entries.find((e) => e.ride.id === is.in_trip)!);
+    return { ...entry, side: 'driver', leg, tasks: [], ride: { ...rode, id: 'drove-trip', rider: { ...rode.rider, id: 'rider-rosa', firstName: 'Rosa' } } };
+  };
   beforeEach(() => start(before));
 
-  it('is not on hold any more, on any ride of anybody', async () => {
+  it('is not on hold any more, on any ride of whoever is here', async () => {
     await s.saved();
-    expect(storage.data.get(STORAGE_KEY)).not.toMatch(/safety_hold|"held":(null|\{)|unsafe/);
+    const { accounts: _others, ...hers } = savedWorld(storage);
+    expect(JSON.stringify(hers)).not.toMatch(/safety_hold|"held":(null|\{)|unsafe/);
     expect([...storage.data.keys()]).toHaveLength(1); // nothing had to be put aside as damaged
   });
 
@@ -101,6 +107,25 @@ describe('a fare that an earlier version put on hold', () => {
     expect(ride('in_trip')).toMatchObject({ state: 'ended', endedBy: 'person', settlement: null });
   });
 
+  it('counts the payment from the first opening when that trip has ended since', async () => {
+    const { startedAt } = before.entries.find((e) => e.ride.id === is.in_trip)!.ride;
+    for (const wait of [3 * DAY, 86 * HOUR, 4 * DAY, 30 * DAY]) {
+      s.stop();
+      await start(before, wait);
+      expect(ride('in_trip'), `${wait}`).toMatchObject({ state: 'ended', endedBy: 'person', settlement: null, problem: null });
+      expect(ride('in_trip').endedAt! - startedAt!).toBeLessThan(10 * MINUTE); // that it was late is not made up
+      expect(ride('in_trip').stateDeadlineAt! - now).toBe(clockMs('payoutAfterEndedByPerson'));
+    }
+    await pass(3 * DAY - MINUTE);
+    expect(await s.network.act(is.in_trip!, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: FARE, statement: null })).toMatchObject({ state: 'agreeing' });
+  });
+
+  it('counts the payment of a driver from the first opening, too, when only the clock had ended the trip', async () => {
+    await start({ ...before, entries: [heldTrip()] }, 4 * DAY);
+    expect(s.network.ride('drove-trip')).toMatchObject({ state: 'ended', endedBy: 'timeout', rider: { firstName: '' }, route: { points: [] } });
+    expect(s.network.ride('drove-trip')!.stateDeadlineAt! - now).toBe(clockMs('payoutAfterEndedByTimeout'));
+  });
+
   it('gives a driver back no name and no address, and the pay after the same time', () => {
     const drove = s.network.ride(is.drove_ended!)!;
     expect(drove).toMatchObject({ state: 'ended', rider: { firstName: '' }, route: { points: [] } });
@@ -118,6 +143,39 @@ describe('a fare that an earlier version put on hold', () => {
     await s.signIn.signOut();
     await signIn(s, ANA);
     expect(ride('ended').state).toBe('ended');
+  });
+
+  it('waits for its person: neither the other mode nor somebody else starts the time', async () => {
+    s.stop();
+    storage = memoryStorage();
+    storage.data.set(STORAGE_KEY, JSON.stringify(before));
+    await cleanPractice(storage, before.clock.realAt + HOUR); // the app was opened with a town
+    expect(JSON.stringify(savedWorld(storage).entries)).toContain('safety_hold');
+    vi.setSystemTime(before.clock.realAt + 4 * DAY);
+    await cleanPractice(storage, Date.now());
+    s = await open({ storage });
+    expect(ride('ended').stateDeadlineAt! - s.practice!.now()).toBe(clockMs('payoutAfterEndedByPerson'));
+    await pass(4 * DAY); // Ana's app is open all the time
+    await s.signIn.signOut();
+    await signIn(s, BEA);
+    const hers = s.network.ride(is.bea!)!;
+    expect(hers).toMatchObject({ state: 'ended', settlement: null });
+    expect(hers.stateDeadlineAt! - s.practice!.now()).toBe(clockMs('payoutAfterEndedByPerson'));
+  });
+
+  it('keeps no rider for a driver who is signed out, once that trip is over by the clock', async () => {
+    const [ana, bea] = [before.accounts.find((a) => a.id === before.signedIn)!, before.accounts.find((a) => a.id !== before.signedIn)!];
+    const away = (entries: Entry[]): World => ({ ...before, accounts: [ana, { ...bea, part: { ...bea.part!, clock: before.clock, entries } }] });
+    const kept = async () => { await s.saved(); return JSON.stringify(savedWorld(storage).accounts); };
+    await start(away([heldTrip()]), HOUR);
+    expect(await kept()).toContain('Rosa'); // she may still be in the car
+    await pass(12 * HOUR);
+    for (const secret of ['Rosa', heldTrip().ride.dropoff.name]) expect(await kept(), secret).not.toContain(secret);
+    expect(await kept()).toContain('safety_hold');
+    storage = memoryStorage();
+    storage.data.set(STORAGE_KEY, JSON.stringify(away([heldTrip()])));
+    await cleanPractice(storage, before.clock.realAt + DAY);
+    expect(storage.data.get(STORAGE_KEY)).not.toMatch(/Rosa/);
   });
 
   it('starts again only once: opening the app does not move the payment', async () => {

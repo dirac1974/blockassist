@@ -4,8 +4,8 @@ import type { MoneyLine } from '../../ports';
 import { leaveUnclaimed, takeOut } from './accounts';
 import { forgetRiders } from './forget';
 import { freeCents, heldCents, linesFor } from './ledger';
-import { takeOffHold } from './oldHolds';
-import { freshPart, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
+import { takeOffHolds } from './oldHolds';
+import { freshPart, practiceTime, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
 
 export interface Read {
   world: World;
@@ -15,9 +15,9 @@ export interface Read {
 /**
  * Null for anything that is not a saved world of this version. It checks every field a screen or the rules rely on: a
  * ride that is let in half broken would break the same page again after every reload. Each person's data is checked on
- * its own, so damage to one takes nothing from the others.
+ * its own, so damage to one takes nothing from the others. `opens`: whoever is signed in is here now, in this mode.
  */
-export function readWorld(text: string | null, realNow: number): Read | null {
+export function readWorld(text: string | null, realNow: number, opens = true): Read | null {
   if (!text) return null;
   try {
     const world = JSON.parse(text) as World; // or anything else: what does not look like one throws, or is refused below
@@ -27,7 +27,9 @@ export function readWorld(text: string | null, realNow: number): Read | null {
       if (!isUsable(world, realNow)) return null;
       leaveUnclaimed(world);
     }
-    return { world, damaged: leaveOut(world, realNow) };
+    const damaged = leaveOut(world, realNow);
+    if (opens) Object.assign(world, takeOffHolds(world, practiceTime(world, realNow)));
+    return { world, damaged };
   } catch {
     return null;
   }
@@ -68,8 +70,8 @@ function leaveOut(world: World, realNow: number): string[] {
 /** Also brings a part from an earlier version up to date. */
 function isUsable(part: Part, realNow: number): boolean {
   try {
-    addNewFields(part, realNow);
-    if (!isPart(part)) return false;
+    addNewFields(part);
+    if (!isPart({ ...part, ...takeOffHolds(part, practiceTime(part, realNow)) })) return false;
   } catch {
     return false;
   }
@@ -78,7 +80,7 @@ function isUsable(part: Part, realNow: number): boolean {
   // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
   part.entries = part.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
   if (!isSetBack(part.setBack)) delete part.setBack; // without it, the wait begins again
-  forgetRiders(part);
+  forgetRiders(part, practiceTime(part, realNow));
   return true;
 }
 
@@ -88,13 +90,11 @@ function addAccounts(world: World): void {
 }
 
 /** Rides saved by an earlier version do not have the fields that were added later. Damaged ones are left for the checks. */
-function addNewFields(part: Part, realNow: number): void {
-  const { entries, desk, clock } = part;
-  const now = Math.floor(clock.at + Math.max(0, realNow - clock.realAt) * clock.speed);
+function addNewFields(part: Part): void {
+  const { entries, desk } = part;
   for (const entry of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
     const { problem } = entry.ride;
     if (problem) problem.statementAt ??= { rider: null, driver: null };
-    entry.ride = takeOffHold(entry.ride, now);
   }
   part.notes = Array.isArray(part.notes) ? part.notes.filter(isNote) : [];
 }
