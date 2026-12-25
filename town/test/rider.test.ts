@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rideCall } from '../../app/src/adapters/town/chain/rides';
 import { openChain } from '../src/chain';
-import { openPhone, type Phone } from './phone';
+import { SCREEN_OFFSET } from '../src/town';
+import { openPhone, START, type Phone } from './phone';
 
 let phone: Phone;
 afterEach(() => phone?.close());
@@ -18,6 +19,17 @@ describe('a person who rides', () => {
     expect((await phone.ride(id)).state).toBe('settled');
     expect([await phone.cents(phone.me), await phone.cents(id), await phone.cents(driver)]).toEqual([100_00 - fareCents, 0, fareCents]);
     expect(await phone.settledBy(id)).toEqual([`rider 0 ${fareCents}`]);
+  });
+
+  it('waits 72 hours for a word, and pays by itself in the next second', async () => {
+    phone = await openPhone();
+    const id = await phone.takeRide();
+    const { endedAt } = await phone.ride(id);
+    const hoursOpen = (at: number): number => (at - (START - SCREEN_OFFSET) / 1000) / 3600;
+    await phone.until(hoursOpen(endedAt! + 72 * 3600 - 1));
+    expect((await phone.ride(id)).state).toBe('ended');
+    await phone.until(hoursOpen(endedAt! + 72 * 3600));
+    expect(await phone.ride(id)).toMatchObject({ state: 'settled', settledAt: endedAt! + 72 * 3600 });
   });
 
   it('pays by the clock after 72 hours without a word', async () => {
