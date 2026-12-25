@@ -33,7 +33,7 @@ pub mod clocks {
     pub const DRIVER_MAY_LEAVE_AFTER: i64 = 600;
     pub const NO_PROGRESS_TIMEOUT: i64 = 7_200;
     pub const TRIP_TIMEOUT: i64 = 43_200;
-    pub const PAYOUT_AFTER_ENDED_BY_PERSON: i64 = 86_400;
+    pub const PAYOUT_AFTER_ENDED_BY_PERSON: i64 = 259_200;
     pub const PAYOUT_AFTER_ENDED_BY_TIMEOUT: i64 = 259_200;
     pub const AGREE_WINDOW: i64 = 86_400;
     pub const PANEL_SEATING: i64 = 43_200;
