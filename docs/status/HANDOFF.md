@@ -28,20 +28,19 @@ Merge order, once the owner says so (**#58 comes before #57**):
 
 #48 covers #40 to #47, which are still open; close them once #48 is merged, if the owner agrees.
 
-## Unfinished: two open tabs (#62)
+## The last fix: two open tabs (#62)
 
-An independent check of commit 8b03b5b found two faults in how two open tabs of the app join what they saved (town mode, `app/src/adapters/town/`):
+An independent check found that an offer a driver had answered could come back between two open tabs, with the rider's first name and exact places. Commit e2a3e2d fixes that; `app/src/adapters/town/join.ts` holds one table that says for every saved field which tab wins. The reviewer then found nothing that should block a merge: 576 tries with answered offers, 300 with opposite actions at once, 176 rider runs, 6,000 random pairs of states. That check used a stand-in for the town, not the real one, a browser or a phone.
 
-1. **Medium.** A driver accepts an offer with two tabs open: the offer comes back, with the rider's first name and exact places, for up to five minutes. This undoes part of #60.
-2. **Low, older.** A declined offer can come back, and a tap on yes then takes the ride.
+**Three small faults are open** (town mode, test money only):
 
-<!-- STATE-OF-FIX -->
-The fix was under way when this page was written. Look at the newest commits of `feature/RIDE-014-safety-note`, and for a branch `feature/RIDE-015-tabs-wip`, which holds it if it was not finished.
-<!-- /STATE-OF-FIX -->
+1. `PART.entries`: a sent booking can be dropped if the newer tab has it unsent while the older has it sent and its id in `givenUp`. Seen only in the code, and probably needs three tabs. Fix: never leave out a ride that the older tab knows as sent or on the chain.
+2. `creditCents`: if one tab has already removed an old closed case and a sleeping tab still has it open, the case returns and its practice credit counts twice.
+3. Both tabs can sign the same yes (5 of 200 tries, if "request gone" arrives meanwhile); the ride is still accepted once. If the town tells two tabs different pasts, they save about ten times a second without end.
 
 ## What to do next, in this order
 
-1. Finish the point above, let somebody who did not write it check it, and get CI green on #62.
+1. Fix the three small faults above, let somebody who did not write the fix check it, and see that CI is green on #62.
 2. Ask the owner the open questions below. Do not answer them yourself.
 3. Merge only on the owner's word, in the order above. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
 4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
