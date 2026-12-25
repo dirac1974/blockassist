@@ -7,9 +7,8 @@
     "fallbacks": "Offers in the order they were made. Only the highest offer the DRIVER signed counts.",
     "clocks": "A ride enters `from` at entered_at. One second before deadline_at nothing has changed; at deadline_at it is in `to`. `to` for panel phases is the outcome with no reviewers at all. When it comes about is in worst_case: a second panel waits for its draw, and the fallback for the 7 days to end.",
     "trip_nobody_ended": "A trip starts at trip_started_at and nothing happens until one event arrives at `at`. A trip nobody ended counts as ended AT start + 43200, however late that event is. error null = the event is allowed. The other fields are the ride afterwards; after an error, that is what the clock alone has done. deadline_at null = no clock is running.",
-    "safety_hold": "Only for the app: the on-chain program has no safety hold and can skip this list. A ride entered reported_from at entered_at, was reported at reported_at, and then one event arrives. rider_sees and driver_sees are the states each side is shown.",
     "worst_case": "Seconds after the report when nobody ever answers: both panels are drawn on time and neither reaches a quorum. voting_closed is when the last vote can come, opening_closed when the last sealed vote can be opened on-chain; the app opens votes itself, at voting_closed. The second draw waits for redrawAfter from round_0_opening_closed also when the first panel failed earlier.",
-    "transitions": "`legal` lists every (from, event, by) that is allowed. `report` here asks for an amount, and `accept_offer` names the other side's latest offer. What can still happen inside safety_hold is only in the list safety_hold. Every other combination of states, events and people is refused: with not_allowed_now if no row has that (from, event), else with wrong_person. `start` is the rider's phone confirming the number the driver typed: by is rider in the rules, and the app's event is pin_tried by driver.",
+    "transitions": "`legal` lists every (from, event, by) that is allowed. `report` here asks for an amount, and `accept_offer` names the other side's latest offer. Every other combination of states, events and people is refused: with not_allowed_now if no row has that (from, event), else with wrong_person. `start` is the rider's phone confirming the number the driver typed: by is rider in the rules, and the app's event is pin_tried by driver.",
     "guards": "Rows of `legal` that can still be refused, with the error expected on each side of the limit. accept_changed_offer: one side made offers_cents in that order; accepting names an amount, which must be the latest offer. report_kinds: the result when an amount is asked for (lost_item never has one); report_without_amount: any kind except unsafe with no amount is only a note."
   },
   "version": 1,
@@ -113,22 +112,6 @@
     { "name": "report long after the payout: too late, and paid at the deadline", "trip_started_at": 1000000, "event": "report", "by": "rider", "at": 9000000, "error": "not_allowed_now", "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1302400, "refund_bps": 0 },
     { "name": "all good as the first event, long after the deadline", "trip_started_at": 1000000, "event": "all_good", "by": "rider", "at": 1100000, "error": null, "state": "settled", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "settled_at": 1100000, "refund_bps": 0 }
   ],
-  "safety_hold": [
-    { "name": "the other side sees an ordinary trip", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "tick", "by": null, "at": 1000060, "error": null, "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": 1043200, "rider_sees": "safety_hold", "driver_sees": "in_trip" },
-    { "name": "the driver ends the trip: the fare stays on hold", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "end", "by": "driver", "at": 1001800, "error": null, "state": "safety_hold", "ended_at": 1001800, "ended_by": "person", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "the rider ends the trip: the fare stays on hold", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "driver", "reported_at": 1000060, "event": "end", "by": "rider", "at": 1001800, "error": null, "state": "safety_hold", "ended_at": 1001800, "ended_by": "person", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "1 s before the 12 h deadline", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "driver", "reported_at": 1000060, "event": "tick", "by": null, "at": 1043199, "error": null, "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": 1043200, "rider_sees": "in_trip", "driver_sees": "safety_hold" },
-    { "name": "at the 12 h deadline the clock ends the trip", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "driver", "reported_at": 1000060, "event": "tick", "by": null, "at": 1043200, "error": null, "state": "safety_hold", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "long after: ended at the deadline, never paid", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "tick", "by": null, "at": 9000000, "error": null, "state": "safety_hold", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "end at the deadline: too late", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "end", "by": "driver", "at": 1043200, "error": "not_allowed_now", "state": "safety_hold", "ended_at": 1043200, "ended_by": "timeout", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "cancel is not possible in a trip", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "cancel", "by": "rider", "at": 1000120, "error": "not_allowed_now", "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": 1043200, "rider_sees": "safety_hold", "driver_sees": "in_trip" },
-    { "name": "the same side reports again", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "safety_report", "by": "rider", "at": 1000120, "error": null, "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": 1043200, "rider_sees": "safety_hold", "driver_sees": "in_trip" },
-    { "name": "both sides reported: each sees the hold", "reported_from": "in_trip", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "safety_report", "by": "driver", "at": 1000120, "error": null, "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": 1043200, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "on the way: nobody gets in", "reported_from": "on_the_way", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "driver_arrives", "by": "driver", "at": 1000120, "error": "not_allowed_now", "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "arrived: nobody gets in, and there is no trip to end", "reported_from": "arrived", "entered_at": 1000000, "reported_by": "driver", "reported_at": 1000060, "event": "end", "by": "driver", "at": 1000120, "error": "not_allowed_now", "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "arrived: nothing left to cancel", "reported_from": "arrived", "entered_at": 1000000, "reported_by": "driver", "reported_at": 1000060, "event": "cancel", "by": "rider", "at": 1000120, "error": "not_allowed_now", "state": "safety_hold", "ended_at": null, "ended_by": null, "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" },
-    { "name": "after the trip: never paid by itself", "reported_from": "ended", "entered_at": 1000000, "reported_by": "rider", "reported_at": 1000060, "event": "tick", "by": null, "at": 9000000, "error": null, "state": "safety_hold", "ended_at": 1000000, "ended_by": "person", "deadline_at": null, "rider_sees": "safety_hold", "driver_sees": "safety_hold" }
-  ],
   "worst_case": {
     "reported": 0,
     "agree_closed": 86400,
@@ -143,8 +126,8 @@
     "dispute_deadline": 604800
   },
   "transitions": {
-    "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "safety_hold", "settled", "cancelled"],
-    "events": ["driver_accepts", "driver_arrives", "start", "end", "cancel", "all_good", "report", "offer", "accept_offer", "ask_panel", "concede", "safety_report"],
+    "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "settled", "cancelled"],
+    "events": ["driver_accepts", "driver_arrives", "start", "end", "cancel", "all_good", "report", "offer", "accept_offer", "ask_panel", "concede"],
     "people": ["rider", "driver"],
     "legal": [
       { "from": "searching", "event": "driver_accepts", "by": "driver", "to": "on_the_way", "refund_bps": null },
@@ -152,22 +135,14 @@
       { "from": "on_the_way", "event": "driver_arrives", "by": "driver", "to": "arrived", "refund_bps": null },
       { "from": "on_the_way", "event": "cancel", "by": "rider", "to": "cancelled", "refund_bps": 10000 },
       { "from": "on_the_way", "event": "cancel", "by": "driver", "to": "cancelled", "refund_bps": 10000 },
-      { "from": "on_the_way", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "on_the_way", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
       { "from": "arrived", "event": "start", "by": "rider", "to": "in_trip", "refund_bps": null },
       { "from": "arrived", "event": "cancel", "by": "rider", "to": "cancelled", "refund_bps": 10000 },
       { "from": "arrived", "event": "cancel", "by": "driver", "to": "cancelled", "refund_bps": 10000 },
-      { "from": "arrived", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "arrived", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
       { "from": "in_trip", "event": "end", "by": "rider", "to": "ended", "refund_bps": null },
       { "from": "in_trip", "event": "end", "by": "driver", "to": "ended", "refund_bps": null },
-      { "from": "in_trip", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "in_trip", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
       { "from": "ended", "event": "all_good", "by": "rider", "to": "settled", "refund_bps": 0 },
       { "from": "ended", "event": "report", "by": "rider", "to": "agreeing", "refund_bps": null },
       { "from": "ended", "event": "report", "by": "driver", "to": "agreeing", "refund_bps": null },
-      { "from": "ended", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "ended", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
       { "from": "agreeing", "event": "offer", "by": "rider", "to": "agreeing", "refund_bps": null },
       { "from": "agreeing", "event": "offer", "by": "driver", "to": "agreeing", "refund_bps": null },
       { "from": "agreeing", "event": "accept_offer", "by": "rider", "to": "settled", "refund_bps": null },
@@ -176,12 +151,8 @@
       { "from": "agreeing", "event": "concede", "by": "driver", "to": "settled", "refund_bps": 10000 },
       { "from": "agreeing", "event": "ask_panel", "by": "rider", "to": "panel", "refund_bps": null },
       { "from": "agreeing", "event": "ask_panel", "by": "driver", "to": "panel", "refund_bps": null },
-      { "from": "agreeing", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "agreeing", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null },
       { "from": "panel", "event": "concede", "by": "rider", "to": "settled", "refund_bps": 0 },
-      { "from": "panel", "event": "concede", "by": "driver", "to": "settled", "refund_bps": 10000 },
-      { "from": "panel", "event": "safety_report", "by": "rider", "to": "safety_hold", "refund_bps": null },
-      { "from": "panel", "event": "safety_report", "by": "driver", "to": "safety_hold", "refund_bps": null }
+      { "from": "panel", "event": "concede", "by": "driver", "to": "settled", "refund_bps": 10000 }
     ]
   },
   "guards": {
@@ -201,8 +172,7 @@
       { "kind": "behaviour", "to": "agreeing" },
       { "kind": "damage_or_mess", "to": "agreeing" },
       { "kind": "something_else", "to": "agreeing" },
-      { "kind": "lost_item", "to": "ended" },
-      { "kind": "unsafe", "to": null }
+      { "kind": "lost_item", "to": "ended" }
     ]
   }
 }

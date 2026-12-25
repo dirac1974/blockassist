@@ -62,8 +62,7 @@ export type Tell =
   | { what: 'wrong_digits' } // the rider's phone compared what the driver typed. If they are right it signs `start_trip` instead
   | { what: 'problem'; kind: ProblemKind; askedCents: number | null; words: string | null } // before `open_dispute`; with null it is only a note
   | { what: 'words'; text: string }
-  | { what: 'stopped'; metersFromDropoff: number | null } // before `end_trip`
-  | { what: 'unsafe' }; // from now on the town sends nothing for this ride
+  | { what: 'stopped'; metersFromDropoff: number | null }; // before `end_trip`
 
 /** From the other person's phone, or about them. */
 export type Told =

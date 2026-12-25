@@ -1,7 +1,7 @@
 import type { LngLat } from '@blockassist/core';
 import { distanceMeters, positionAlong } from '../geo/geometry';
 import type { Chance } from './chance';
-import { onTrip, type Entry, type Leg } from './world';
+import { type Entry, type Leg } from './world';
 
 // How practice drives are shortened: the clock itself runs faster while a car is moving. A drive of 7 minutes takes 7
 // minutes of practice time and about 32 seconds of real time. So the minutes shown, the promise, the receipt and the
@@ -52,7 +52,7 @@ export interface Position { at: LngLat; bearing: number; etaSeconds: number }
 export function positionOf(entry: Driven, now: number): Position | null {
   const { state, pickup, route, dropoff } = entry.ride;
   if (state === 'arrived') return { at: pickup.at, bearing: positionAlong(entry.approach.points, 1)?.bearing ?? 0, etaSeconds: 0 };
-  if (!entry.leg || (state !== 'on_the_way' && !onTrip(entry.ride))) return null;
+  if (!entry.leg || (state !== 'on_the_way' && state !== 'in_trip')) return null;
   const [points, end] = state === 'on_the_way' ? [entry.approach.points, pickup.at] : [route.points, dropoff.at];
   const share = shareAt(entry.leg, now);
   const spot = positionAlong(points, share) ?? { at: end, bearing: 0 };
@@ -60,7 +60,7 @@ export function positionOf(entry: Driven, now: number): Position | null {
 }
 
 /** How far the car is from the drop-off. A car that drove all the way stops at the curb, not on the exact point. */
-export function metersLeft(entry: Driven, now: number, chance: Chance): number | null {
+export function metersLeft(entry: Driven, now: number, chance: Pick<Chance, 'between'>): number | null {
   const position = positionOf(entry, now);
   if (!position) return null;
   return position.etaSeconds === 0 ? chance.between(4, 25) : Math.round(distanceMeters(position.at, entry.ride.dropoff.at));

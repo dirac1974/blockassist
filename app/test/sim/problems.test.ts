@@ -232,43 +232,6 @@ describe('a problem with a ride', () => {
     expect(stateOf(s, ride.id)).toBe('agreeing');
   });
 
-  it('never leaves the safety hold, and does not stop the next ride', async () => {
-    const s = await onboarded();
-    const { id } = await rideTo(s, 'in_trip');
-    const held = await s.network.act(id, { type: 'safety_report', by: 'rider' });
-    expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { kind: 'unsafe', panel: null } });
-    skip(s, held); // to the drop-off
-    const over = s.network.ride(id)!;
-    expect(over).toMatchObject({ state: 'safety_hold', settlement: null, stateDeadlineAt: null, endedBy: 'person' });
-    expect(over.endedMetersFromDropoff).toBeLessThan(30);
-    skip(s, held);
-    s.practice!.setSpeed(60);
-    await pass(12 * HOUR);
-    expect(s.network.ride(id)).toEqual(over);
-    s.practice!.setSpeed(1);
-    expect(s.network.activeRide('rider')).toBeNull();
-    const next = await rideTo(s, 'ended');
-    expect(next.id).not.toBe(id);
-    expect(await s.network.act(next.id, { type: 'all_good', by: 'rider' })).toMatchObject({ state: 'settled' });
-    expect(s.network.ride(id)).toEqual(over);
-  });
-
-  it('lets a rider book again at once after a safety hold, unless they are still in the car', async () => {
-    for (const state of ['on_the_way', 'arrived', 'ended'] as const) {
-      const s = await onboarded();
-      const { id } = await rideTo(s, state);
-      expect(await s.network.act(id, { type: 'safety_report', by: 'rider' })).toMatchObject({ state: 'safety_hold' });
-      expect(s.network.activeRide('rider')).toBeNull();
-      expect((await book(s)).state).toBe('searching');
-    }
-    const s = await onboarded();
-    const { id } = await rideTo(s, 'in_trip');
-    await s.network.act(id, { type: 'safety_report', by: 'rider' });
-    await expect(book(s)).rejects.toMatchObject({ code: 'already_active' });
-    await until(() => !s.network.activeRide('rider'));
-    expect((await book(s)).state).toBe('searching');
-  });
-
   it('writes down when the other side answered', async () => {
     for (const cents of [400, null]) {
       const s = await onboarded();
@@ -367,13 +330,11 @@ describe('a problem with a ride', () => {
     expect(s.driver.earnings().yoursNowCents).toBe(0);
   });
 
-  it('cannot give in without an open money question, or on a safety hold', async () => {
+  it('cannot give in without an open money question', async () => {
     const s = await onboarded();
     const ride = await rideTo(s, 'ended');
     await expect(s.network.concede(ride.id)).rejects.toMatchObject({ code: 'not_allowed_now' });
     await expect(s.network.concede('ride-none')).rejects.toMatchObject({ code: 'not_found' });
-    await s.network.act(ride.id, { type: 'safety_report', by: 'rider' });
-    await expect(s.network.concede(ride.id)).rejects.toMatchObject({ code: 'not_allowed_now' });
   });
 
   it('does not let one side speak for the other', async () => {

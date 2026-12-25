@@ -53,7 +53,7 @@ export function panelIn(phase: 'seating' | 'voting', n = 5, ride: Ride = rideIn(
 /** When the first panel is drawn, when its votes start and end, and the same for the second one, in hours after the report. */
 export const AT = { draw: 25, votes: 37, votesEnd: 85, redraw: 92, votesAgain: 104, votesAgainEnd: 152, last: 7 * 24 };
 
-export const STATES: RideState[] = ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended', 'agreeing', 'panel', 'safety_hold', 'settled', 'cancelled'];
+export const STATES: RideState[] = ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended', 'agreeing', 'panel', 'settled', 'cancelled'];
 
 /** A ride that entered `state` at exactly `at`. */
 export function rideIn(state: RideState, at: EpochMs = T0, fareCents = 1420): Ride {
@@ -72,7 +72,6 @@ export function rideIn(state: RideState, at: EpochMs = T0, fareCents = 1420): Ri
   for (const [reached, event] of path) {
     ride = must(ride, event, at);
     if (reached === state) return ride;
-    if (reached === 'on_the_way' && state === 'safety_hold') return must(ride, { type: 'safety_report', by: 'rider' }, at);
     if (reached === 'ended' && state === 'settled') return must(ride, { type: 'all_good', by: 'rider' }, at);
   }
   throw new Error(state);

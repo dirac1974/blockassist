@@ -10,6 +10,7 @@ import type { Script, Sim } from './sim';
 import { cleanCopies, createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { readWorld } from './readWorld';
 import { copyOf, losePart } from './accounts';
+import { joinNotes } from './notes';
 import { damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { writeSettlement } from './ledger';
 import { forgetOld, forgetsAt } from './codes';
@@ -320,14 +321,15 @@ export async function openEngine(input: EngineInput) {
 
   /**
    * Another tab has saved. The newer state wins in both tabs; with two changes at the same moment, one of them is
-   * lost, but both tabs and the storage end up with the same one.
+   * lost, but both tabs and the storage end up with the same one. Only notes are never lost, nor deleted ones back.
    */
   function adopt(text: string | null): void {
     const read = readWorld(text, realNow());
     if (stopped || !read || read.damaged.length > 0) return;
     const other = read.world;
-    if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
+    if (isNewer(world.stamp, other.stamp)) return joinNotes(world, other) ? publish() : saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
+    const joined = joinNotes(other, world);
     const startedOver = other.stamp.life !== world.stamp.life;
     const left = world.signedIn !== null && other.signedIn !== world.signedIn;
     if (startedOver || other.signedIn !== world.signedIn) shown = 0;
@@ -335,8 +337,17 @@ export async function openEngine(input: EngineInput) {
     for (const { id } of world.accounts) if (!other.accounts.some((a) => a.id === id)) void storage.removeItem(testKeyOf(id)).catch(() => {});
     world = other;
     looking = { offer: false, story: false };
-    announce();
+    if (joined) publish();
+    else announce();
     if (startedOver || left) input.forget?.();
+    void lookAgain(text);
+  }
+
+  /** This tab may have saved its older state on top before it heard of `text`, and the other one may be closed by now. */
+  async function lookAgain(text: string | null): Promise<void> {
+    await saver.settled();
+    const there = await storage.getItem(STORAGE_KEY).catch(() => text);
+    if (there !== text) adopt(there);
   }
 
   /**

@@ -155,12 +155,12 @@ export default [
       await p.at(/^\/ride\/live\//);
       while (!(await p.heading(/ ya llegó/).count())) await p.changes(() => p.tap('Adelantar'));
       await p.open(p.path().replace('/ride/live', '/safety'));
-      await p.tap('Avisar de un problema de seguridad');
-      await p.tap('Sí, avisar');
-      await p.reads('Este viaje está detenido por seguridad');
-      await p.open('/me/balance');
-      await p.reads(/detenidos\. Por ahora no se paga a nadie\./);
-      await p.see('balance-on-hold', 'Mi dinero');
+      await p.see('safety', '¿Está en peligro ahora mismo?');
+      await p.tap('Guardar una nota en este teléfono');
+      await p.reads('La nota está en este teléfono');
+      await p.see('safety-kept', '¿Está en peligro ahora mismo?');
+      await p.tap('Notas en este teléfono');
+      await p.see('notes', 'Notas en este teléfono');
     },
   },
   notEnough('phone'),

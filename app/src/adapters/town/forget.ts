@@ -4,7 +4,7 @@ import { NO_NEEDS } from '../sim/world';
 import { isOver } from './announced';
 import type { ChainRide, ChainState } from './chain/accounts';
 import { chainRide } from './view';
-import type { Entry, Part } from './world';
+import { endRequest, type Entry, type Part } from './world';
 
 // The same rule as in practice mode: see sim/forget.ts. Here the terms go too, and above all their salt: with it, anybody
 // who has a guess about the address could check it against the hash that stays on the chain for ever.
@@ -43,12 +43,17 @@ function stands(entry: Entry, { time, wall, lost }: When): 'going' | 'over' | 'c
     return time >= chain.bookedAt * SECOND + clockMs('acceptTimeout') || (lost && alone >= clockMs('acceptTimeout')) ? 'closed' : 'going';
   }
   const going = isUnderWay(chain) && !(lost && alone >= stillGoing(chain));
-  if (entry.unsafeAt !== null) return going && entry.unsafeFrom === 'in_trip' && entry.endedHere === null ? 'going' : 'closed';
   if (going) return 'going';
   return lost && alone >= stillOpen(chain) ? 'closed' : 'over';
 }
 
-function forgetRider(entry: Entry, closed: boolean): void {
+/** Whether nobody has to answer this request any more. A yes counts once the chain has it: until then it can still fail. */
+export const isAnswered = ({ entries, givenUp }: Pick<Part, 'entries' | 'givenUp'>, id: string): boolean => givenUp.includes(id) || entries.some((e) => {
+  const chain = e.id === id && chainRide(e);
+  return chain && (chain.acceptedAt !== null || isOver(chain));
+});
+
+export function forgetRider(entry: Entry, closed: boolean): void {
   const { terms, route, approach, quote, report, said } = entry;
   const place = onlyArea(terms.pickup);
   Object.assign(entry, {
@@ -74,7 +79,7 @@ export function forgetRiders(part: Part, when: When): boolean {
   if (request) {
     request.heardAt = Math.min(request.heardAt ?? wall, wall);
     // The engine drops it when chain time is up. While the town does not answer, chain time stands still here.
-    if (wall - request.heardAt >= clockMs('acceptTimeout')) part.request = null;
+    if (isAnswered(part, request.id) || wall - request.heardAt >= clockMs('acceptTimeout')) endRequest(part);
   }
   return JSON.stringify([drives, part.request]) !== before;
 }
@@ -82,7 +87,7 @@ export function forgetRiders(part: Part, when: When): boolean {
 /** The same for somebody who is signed out. Nobody can answer a request then. */
 export function forgetAway(part: Part, wall: number): boolean {
   const asked = part.request !== null;
-  part.request = null;
+  endRequest(part);
   return forgetRiders(part, { time: part.time, wall, lost: true }) || asked;
 }
 

@@ -1,5 +1,6 @@
-import { formatUsd, RULES, type Ride } from '@blockassist/core';
+import { formatUsd, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { daysUntilPaid } from '../payout';
 import { noneDrawn } from '../problem/sides';
 import { whyCancelled } from './Cancelled';
 import { oneStop, useWhen } from './when';
@@ -17,7 +18,6 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
         case 'panel': return ride.problem?.panel?.phase === 'failed'
           ? { title: t(`settled.fallback${noneDrawn(ride.problem.panel)}`), why: oneStop(t('settled.ruleOpen', { time: when(ride.stateDeadlineAt ?? now, now) })) }
           : { title: t('settled.panelOpen'), why: t('settled.held') };
-        case 'safety_hold': return { title: t('settled.safety'), why: t(ride.held?.by === 'rider' ? 'settled.safetyMine' : 'settled.safetyOther') };
         default: return { title: t('settled.ended'), why: t('settled.endedHelp', { name, time: when(ride.stateDeadlineAt ?? now, now) }) };
       }
     }
@@ -28,11 +28,7 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
       : t('settled.noBack', { name, rest: formatUsd(driverCents) });
     switch (how) {
       case 'all_good': return { title: t('settled.good'), why: oneStop(t('settled.goodHelp', { name, time })) };
-      case 'auto': {
-        const { payoutAfterEndedByTimeout, payoutAfterEndedByPerson } = RULES.clocks;
-        const count = (ride.endedBy === 'timeout' ? payoutAfterEndedByTimeout : payoutAfterEndedByPerson) / (24 * 3600);
-        return { title: t('settled.auto'), why: oneStop(t('settled.autoHelp', { name, time, count })) };
-      }
+      case 'auto': return { title: t('settled.auto'), why: oneStop(t('settled.autoHelp', { name, time, count: daysUntilPaid(ride) })) };
       case 'agreed': return { title: t('settled.agreed', { name }), why: shares };
       case 'conceded': {
         const title = settlement.concededBy === 'driver' ? t('settled.gaveBack', { name }) : ride.problem?.reportedBy === 'driver' ? t('settled.paidAll') : t('settled.dropped');

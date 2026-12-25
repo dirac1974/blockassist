@@ -11,10 +11,9 @@ import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
 import { checkFound } from './genuine';
 import type { TownEngine } from './engine';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, type Entry, type SavedCall, type SavedQuote, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, QUOTES_KEPT, choose, giveUp, type Entry, type SavedCall, type SavedQuote, type World } from './world';
 
 const TOO_CLOSE = 200; // meters
-const QUOTES_KEPT = 4;
 
 /** A ride somebody else was asked to drive, or one this person never said yes to, is none of theirs. */
 const isMine = (entry: Entry): boolean => entry.side === 'rider' || (chainRide(entry)?.acceptedAt ?? null) !== null;
@@ -131,7 +130,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
           route, approach, quote, rider: meAsPerson(engine), driver: { ...person, id: driver },
           number: pinFromRandom(randomBytes(32)), account: null, heldCents: 0, announced: NOTHING_ANNOUNCED,
           drive: null, heard: null, heardN: 0, answeredN: 0, checked: null, wrongDigits: 0, report: null, said: [], stoppedAt: null,
-          unsafeAt: null, unsafeFrom: null, endedHere: null, intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
+          intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
         };
         world().entries.push(entry);
         return entry.id;
@@ -143,11 +142,11 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         }, [{ id: 'trip', tell: { what: 'trip', trip: { ride: id, terms, salt, route, approach } } }]);
         engine.change(() => {
           world().quotes = [];
-          world().nextTrip = 'smooth';
+          choose(world(), 'nextTrip', 'smooth', engine.realNow());
         });
         return viewOf(entry);
       } catch (error) {
-        engine.change(() => { world().entries = world().entries.filter((e) => e.id !== id || e.account || e.intent || e.sent); });
+        engine.change(() => { if (!engine.find(id)?.intent) giveUp(world(), id); });
         throw error;
       }
     },
@@ -163,23 +162,8 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
       };
       may();
 
-      if (action.type === 'safety_report') {
-        note((e) => {
-          if (e.unsafeAt !== null) return;
-          e.unsafeFrom = viewOf(e).state;
-          e.unsafeAt = engine.chainNow();
-        });
-        engine.endHeldTrips();
-        // The app holds back by itself, whether the town hears of it or not.
-        await engine.tell(entry, 'unsafe', { what: 'unsafe' }).catch(() => {});
-        return viewOf(engine.find(rideId) ?? entry);
-      }
       if (action.type === 'end') {
         const meters = metersLeft(driven(entry, viewOf(entry)), engine.chainNow(), chance);
-        if (entry.unsafeAt !== null) {
-          note((e) => { e.endedHere = engine.chainNow(); e.stoppedAt = meters; });
-          return viewOf(engine.find(rideId) ?? entry);
-        }
         note((e) => { e.stoppedAt = meters; });
         return viewOf(await engine.carry(rideId, { call: 'end_trip' }, engine.may({ ...action, metersFromDropoff: meters }), [{ id: 'stopped', tell: { what: 'stopped', metersFromDropoff: meters } }]));
       }
@@ -194,19 +178,18 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         if (askedCents === 0) throw new RideError('invalid_amount'); // the program takes no dispute about nothing
         const words = statement?.trim() || null;
         const problem = { id: `problem-${chance.code()}`, tell: { what: 'problem' as const, kind, askedCents, words } };
-        const keep = (): void => note((e) => {
+        const keep = (e: Entry): void => {
           e.report = { kind, by: e.side, askedCents, at: engine.chainNow() };
           e.said = [...e.said, { by: e.side, at: engine.chainNow(), words: words === null ? null : said(words) }];
-        });
+        };
         if (isNote) {
           await engine.before(() => engine.tell(entry, problem.id, problem.tell));
-          keep();
+          note(keep);
           return viewOf(engine.find(rideId) ?? entry);
         }
         const { report, said: saidBefore } = entry;
-        keep(); // before it is sent, so that the kind of problem is known whenever the dispute shows up
-        try {
-          return viewOf(await engine.carry(rideId, { call: 'open_dispute', cents: askedCents }, engine.may(action), [problem]));
+        try { // kept before it is sent, so that the kind of problem is known whenever the dispute shows up
+          return viewOf(await engine.carry(rideId, { call: 'open_dispute', cents: askedCents }, engine.may(action), [problem], keep));
         } catch (error) {
           if (!(error instanceof RideError && error.code === 'not_known_yet')) note((e) => { Object.assign(e, { report, said: saidBefore }); });
           throw error;

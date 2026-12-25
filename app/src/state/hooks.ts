@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { Car, Ride, Role, RouteInfo } from '@blockassist/core';
 import { useLanguage } from '../i18n';
-import type { Account, DriverDesk, Money, MoneyLine, PracticeControls, PracticeTrip, ReviewCase, ReviewDesk, RideNetwork, Services, SignIn } from '../ports';
+import type { Account, DriverDesk, Money, MoneyLine, PracticeControls, PracticeTrip, ReviewCase, ReviewDesk, RideNetwork, SafetyNote, Services, SignIn } from '../ports';
 import { useServices } from './ServicesProvider';
 import { createReader, tickerOf, type Reader } from './store';
 
@@ -38,6 +38,9 @@ export const useSession = (): ReturnType<SignIn['session']> => useRead((s) => s.
 export const usePending = (): ReturnType<SignIn['pending']> => useRead((s) => s.signIn.pending(), '');
 export const useMoney = (): { free: number; held: number; lines: MoneyLine[]; accountNumber: ReturnType<Money['accountNumber']>; newKey: boolean } =>
   useRead(({ money }) => ({ free: money.free(), held: money.held(), lines: money.lines(), accountNumber: money.accountNumber(), newKey: money.newKey() }), '');
+
+/** What this person noted about their rides. Shown on the page with the notes only. */
+export const useNotes = (): SafetyNote[] => useRead((s) => s.notes.list(), '');
 
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
 /** True while this phone fails to keep the latest changes. */

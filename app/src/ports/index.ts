@@ -27,12 +27,12 @@ export interface RideNetwork {
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
   concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
   /**
-   * Like every ride here: what this side may see of it (`viewFor`), and without who the reviewers are. A ride this person
+   * Like every ride here: without who the reviewers are. A ride this person
    * drove has no rider's name, no places and no way any more once it is over: only the pickup's area and the distance.
    */
   ride(rideId: string): Ride | null;
   myRides(role: Role): Ride[]; // newest first
-  activeRide(role: Role): Ride | null; // until the trip has ended, also if it is on hold for safety since somebody was in the car
+  activeRide(role: Role): Ride | null; // until the trip has ended
   riderPin(rideId: string): string | null; // the rider's phone only
   driverPosition(rideId: string): { at: LngLat; bearing: number; etaSeconds: number } | null;
   subscribe(cb: () => void): Unsubscribe; // any change; read through the getters above
@@ -157,6 +157,29 @@ export interface Money {
   subscribe(cb: () => void): Unsubscribe;
 }
 
+/** Plain facts about one ride, for the police if the person wants that. */
+export interface SafetyNote {
+  id: string;
+  side: Role; // on which one the person was
+  at: number; // when it was kept
+  startedAt: number | null; // of the trip, as far as it was known then
+  endedAt: number | null;
+  car: Pick<Car, 'colorName' | 'make' | 'model' | 'plate'>;
+  driver: string | null; // the first name, in a rider's note only
+  pickup: Place; // in a driver's note only the middle of the area: who rode and where they went is erased after the ride, so it is not kept here
+  dropoff: Place | null;
+}
+/**
+ * Notes on this phone, for the person signed in. Keeping one changes nothing else: no ride, no clock, no money. Nothing is
+ * sent, and nobody else can see that it exists. Not even this person's own pages show it, but for the one with the notes.
+ */
+export interface SafetyNotes {
+  list(): SafetyNote[]; // newest first
+  keep(rideId: string): Promise<string>; // the id of the note. 'not_found' while the ride has no driver
+  remove(id: string): Promise<void>;
+  subscribe(cb: () => void): Unsubscribe;
+}
+
 // What happens on the next practice ride. It goes back to 'smooth' once a ride has used it.
 export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 
@@ -172,7 +195,7 @@ export interface PracticeControls {
 }
 
 export interface Services {
-  network: RideNetwork; driver: DriverDesk; review: ReviewDesk; places: Places; router: Router; locator: Locator; account: Account; signIn: SignIn; money: Money;
+  network: RideNetwork; driver: DriverDesk; review: ReviewDesk; places: Places; router: Router; locator: Locator; account: Account; signIn: SignIn; money: Money; notes: SafetyNotes;
   practice: PracticeControls | null;
 }
 

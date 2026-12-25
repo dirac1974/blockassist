@@ -4,12 +4,12 @@ import { RULES, availableActions, nextDeadline, step } from '../src';
 import type { EpochMs, ProblemKind, Ride, RideEvent, VoteChoice } from '../src';
 import { AT, HOUR, SECOND, STATES, T0, accepts, panelIn, rideIn, seats } from './helpers';
 
-const TERMINAL = ['settled', 'cancelled', 'safety_hold'];
-const isOver = (ride: Ride): boolean => TERMINAL.includes(ride.state) && !(ride.held?.from === 'in_trip' && ride.endedAt === null);
+const TERMINAL = ['settled', 'cancelled'];
+const isOver = (ride: Ride): boolean => TERMINAL.includes(ride.state);
 const role = fc.constantFrom('rider', 'driver');
 // Offers often come from a short list, so that an accepted amount often is the one offered.
 const cents = fc.oneof(fc.constantFrom(0, 355, 710), fc.integer({ min: 0, max: 1420 }), fc.constantFrom(-1, 1421, 0.5));
-const kind = fc.constantFrom<ProblemKind>('wrong_place', 'very_late', 'behaviour', 'something_else', 'lost_item', 'unsafe');
+const kind = fc.constantFrom<ProblemKind>('wrong_place', 'very_late', 'behaviour', 'something_else', 'lost_item');
 const choice = fc.constantFrom<VoteChoice>(0, 2500, 5000, 7500, 10000, 'cannot_tell');
 const text = fc.option(fc.string({ maxLength: 20 }), { nil: null });
 
@@ -32,7 +32,6 @@ const anyEvent = fc.oneof(
   often(1, fc.constant({ type: 'no_draw' })),
   often(12, fc.record({ type: fc.constant('vote'), reviewerId: fc.integer({ min: 0, max: 9 }).map((i) => `n${i}`), choice, reason: text })),
   often(1, fc.integer({ min: 0, max: 9 }).map((i) => ({ type: 'recuse', reviewerId: `n${i}` }))),
-  often(1, role.map((by) => ({ type: 'safety_report', by }))),
   often(1, fc.constant({ type: 'tick' })),
 ) as fc.Arbitrary<RideEvent>;
 
@@ -73,9 +72,7 @@ describe('any sequence of events', () => {
         expect(JSON.parse(JSON.stringify(after))).toStrictEqual(after);
         expect(after.settlement === null).toBe(!['settled', 'cancelled'].includes(after.state));
         expect(nextDeadline(after) === null).toBe(isOver(after));
-        expect(after.held !== null).toBe(after.state === 'safety_hold');
-        if (TERMINAL.includes(before.state)) expect([after.state, after.settlement]).toEqual([before.state, before.settlement]);
-        if (isOver(before) && !before.held) expect(after).toBe(before);
+        if (isOver(before)) expect(after).toBe(before);
         if (after.stateDeadlineAt !== null) expect(after.stateDeadlineAt).toBeGreaterThan(now);
         if (after.settlement) {
           settledHow.add(after.settlement.how);
@@ -87,7 +84,7 @@ describe('any sequence of events', () => {
         }
         if (after.problem?.panel) {
           expect(['agreeing', 'panel', 'settled']).toContain(after.state);
-          expect(['lost_item', 'unsafe']).not.toContain(after.problem.kind);
+          expect(after.problem.kind).not.toBe('lost_item');
           expect(after.problem.askedCents).not.toBeNull();
           expect(after.problem.panel.round).toBeLessThanOrEqual(RULES.panel.maxRedraws);
         }
@@ -99,7 +96,7 @@ describe('any sequence of events', () => {
       check(ride, last.ride, T0 + 100_000 * HOUR);
       const { settlement, problem } = last.ride;
       if (settlement && problem) expect(settlement.at).toBeLessThanOrEqual(problem.deadlineAt);
-      expect(availableActions(last.ride, 'rider', T0 + 100_000 * HOUR)).toEqual(last.ride.held ? ['safety_report'] : []);
+      expect(availableActions(last.ride, 'rider', T0 + 100_000 * HOUR)).toEqual([]);
     }), { numRuns: 4000 });
     // Guards the test itself: these runs must really visit everything.
     expect([...reached].sort()).toEqual([...STATES].sort());

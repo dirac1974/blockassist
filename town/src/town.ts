@@ -272,12 +272,11 @@ export async function openTown(input: TownInput) {
     const before = entry.ride;
     const after = follow(before, event);
     if (after === before) return;
-    const heldByApp = before.held !== null || after.held !== null; // the program knows no safety hold: nothing is sent any more
     if (!phone) {
       const link = linkOf(entry);
       const role = signerOf(event);
       const signer = role === null ? payer : keyFor(role === 'rider' ? link.rider : link.driver);
-      const instruction = heldByApp ? null : sends(event, before, after, link.on, signer.publicKey);
+      const instruction = sends(event, before, after, link.on, signer.publicKey);
       if (instruction) queue(entry.ride.id, [instruction], signer);
       tellOf(entry, event, after);
     }
@@ -455,7 +454,7 @@ export async function openTown(input: TownInput) {
       return;
     }
     const entry = findMine(ride);
-    if (!entry || entry.ride.held) throw new TownError('not_now');
+    if (!entry) throw new TownError('not_now');
     // The program has never heard of the digits, so it would start the trip.
     if (actions.some((a) => a.call === 'start_trip') && entry.ride.pinAttempts >= RULES.start.maxPinAttempts) throw new TownError('not_now');
   }
@@ -532,7 +531,6 @@ export async function openTown(input: TownInput) {
         return heard(sim, entry, 'report');
       case 'words': return perform(entry, { type: 'statement', by, text: tell.text }, true);
       case 'stopped': link.told.stopped = tell.metersFromDropoff; return;
-      case 'unsafe': return perform(entry, { type: 'safety_report', by }, true);
     }
   }
 
@@ -587,7 +585,6 @@ export async function openTown(input: TownInput) {
 
   async function compare(ride: string): Promise<void> {
     const entry = find(ride)!;
-    if (entry.ride.held) return;
     const { on, rider, driver } = linkOf(entry);
     const wallets = [on.ride, rider, driver].map((owner) => sdk.usdcAta(mint, owner).toBase58());
     const data = (await chain.accounts([ride, ...wallets, ...court.keysOf(entry)])).map((a) => a && Buffer.from(a.data, 'base64'));

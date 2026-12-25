@@ -3,7 +3,6 @@ import type { Place, Ride } from '@blockassist/core';
 import { areaOf, destinationBefore } from './areas';
 import { earned, sortRides, today } from './money';
 import { signName } from './signName';
-import { inTheCar } from './underWay';
 
 const say = ((key: string) => key) as never;
 const place = (kind: Place['kind']): Place => ({ id: 'p', kind, name: '418 Maple Street', detail: 'Unit 2', at: [-115.2, 36.15] });
@@ -46,19 +45,12 @@ describe('earnings', () => {
   it('counts no amount that may still change', () => {
     expect(earned(ride('ended'))).toBe(1000);
     expect(earned(paid)).toBe(750);
-    for (const state of ['agreeing', 'panel', 'safety_hold'] as const) expect(earned(ride(state))).toBeNull();
+    for (const state of ['agreeing', 'panel'] as const) expect(earned(ride(state))).toBeNull();
     expect(today([ride('ended'), paid, ride('agreeing'), cancelled, ride('ended', { endedAt: now - 86_400_000 })], now)).toEqual({ cents: 1750, count: 2 });
   });
 
   it('puts every finished ride in exactly one list', () => {
-    const { arriving, held, past } = sortRides([ride('ended'), paid, ride('agreeing'), ride('panel'), ride('safety_hold'), cancelled, ride('in_trip')]);
-    expect([arriving.length, held.length, past.length]).toEqual([1, 3, 2]);
-  });
-
-  it('keeps a trip on the Drive page after the driver reported it, until it has ended', () => {
-    const reported = ride('safety_hold', { endedAt: null, held: { from: 'in_trip', at: now, by: 'driver' } });
-    expect(inTheCar(reported)).toBe(true);
-    expect(sortRides([reported]).held).toEqual([]);
-    expect(sortRides([{ ...reported, endedAt: now }]).held).toHaveLength(1);
+    const { arriving, held, past } = sortRides([ride('ended'), paid, ride('agreeing'), ride('panel'), cancelled, ride('in_trip')]);
+    expect([arriving.length, held.length, past.length]).toEqual([1, 2, 2]);
   });
 });

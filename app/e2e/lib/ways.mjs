@@ -163,6 +163,18 @@ export async function driveOne(p, { early = false } = {}) {
   return rider;
 }
 
+/** What somebody can read on these pages, with the names of the buttons, in their order. The clock must be held. */
+export async function everyPage(p, paths) {
+  const said = {};
+  for (const path of paths) {
+    await p.knowing(() => p.open(path));
+    await p.heading(/./).waitFor();
+    await p.still();
+    said[path] = [p.path(), await p.allText(), await p.page.getByRole('main').filter({ visible: true }).last().ariaSnapshot()];
+  }
+  return said;
+}
+
 /** On the Me page: what the next practice ride will be like. */
 export async function nextRide(p, kind) {
   await p.tab('Me');

@@ -5,6 +5,7 @@ import type { Lang } from '../../i18n/dictionary';
 import type { SimOptions } from '../sim';
 import { createChance } from '../sim/chance';
 import { backupKey, cleanSaved, readSaved } from '../sim/storage';
+import { createNotes } from '../sim/notes';
 import { createRoads } from '../sim/trips';
 import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { createBallots, type Alone } from './ballots';
@@ -70,8 +71,9 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
   const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause, left: (cases, me) => ballots.forget(cases, me) });
   const neighbor = createNeighbor(engine, link, ballots, options.alone ?? ((_name, work) => work()), randomBytes, language);
   engine.also(neighbor.work);
+  const network = createNetwork(engine, createRoads(places, router, createChance(random)), (town, pickup, needs, keep) => link.ask('findDriver', { town, pickup, needs, keep }), randomBytes);
   return {
-    network: createNetwork(engine, createRoads(places, router, createChance(random)), (town, pickup, needs, keep) => link.ask('findDriver', { town, pickup, needs, keep }), randomBytes),
+    network,
     driver: createDriverDesk(engine, {
       online: (town, on, at) => link.ask('online', { town, on, at }), decline: (town, ride) => link.ask('decline', { town, ride }),
     }, language, pause),
@@ -80,6 +82,10 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {})),
       async (me) => { await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),
+    notes: createNotes({
+      noted: engine.world, change: engine.change, now: engine.now, newId: () => `note-${engine.chance.code()}`, subscribe: engine.subscribe,
+      ride: (id) => { const ride = network.ride(id); return ride && { ride, side: engine.find(id)!.side }; },
+    }),
     practice: createPractice(engine, link, neighbor),
     places, router, locator,
     town: { trouble: engine.trouble, startAgain: engine.startAgain, startingAgain: engine.startingAgain, words: connected },

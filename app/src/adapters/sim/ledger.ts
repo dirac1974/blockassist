@@ -15,7 +15,7 @@ export function writeLine(lines: MoneyLine[], kind: MoneyLine['kind'], cents: Ce
   if (cents > 0) lines.push({ id: `money-${lines.length + 1}`, at, kind, cents, rideId });
 }
 
-/** The fare leaves "held" when a ride is settled, however that happened. On a safety hold there is no settlement. */
+/** The fare leaves "held" when a ride is settled, however that happened. */
 export function writeSettlement(lines: MoneyLine[], { id, settlement }: Ride, side: string): void {
   if (!settlement) return;
   const { at, refundCents, driverCents } = settlement;

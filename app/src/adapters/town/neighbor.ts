@@ -126,6 +126,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     engine.change(() => {
       for (const c of missed) c.left = true;
       world().cases = world().cases.filter((c) => !closed.includes(c) && !passed.includes(c));
+      world().givenUp = [...world().givenUp, ...closed.map((c) => c.id)]; // or a tab that has slept would bring them back
     });
   }
 

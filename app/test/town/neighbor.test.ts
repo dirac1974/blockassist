@@ -121,11 +121,16 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
     expect(toAnswer).toBeLessThanOrEqual(2); // also while an invitation is on its way
   });
 
+  /** Never a third case on any phone. Two must be there only where the draws found two: they are up to chance, and may choose nobody here twice. */
+  function expectTwo(phones: { found: number; most: number }[]): void {
+    for (const { most } of phones) expect(most).toBeLessThanOrEqual(2);
+    for (const { found, most } of phones) if (found >= 2) expect(most, `drawn ${found} times`).toBe(2);
+  }
+
   it('asks for no third case when the app was closed while one was looked for', async () => {
-    let most = 0;
-    await Promise.all(Array.from({ length: 6 }, async () => {
+    expectTwo(await Promise.all(Array.from({ length: 6 }, async () => {
       const storage = memoryStorage();
-      let found = 0;
+      let [found, most] = [0, 0];
       const { link } = listener((call, answer) => { if (call === 'findCase' && (answer as Calls['findCase']['answer']).ride) found += 1; return answer; });
       const s = keep(await begun({ link, storage }));
       await until(() => found === 2, 8000).catch(() => {}); // the second one is not on this phone yet
@@ -133,8 +138,8 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
       const again = keep(await openPhone({ link: listener().link, storage }));
       again.network.subscribe(() => { most = Math.max(most, again.review.cases().filter((c) => !c.result).length); });
       await wait(6000);
-    }));
-    expect(most).toBe(2);
+      return { found, most };
+    })));
   });
 
   it('says that somebody has all the cases they may have, keeps nothing of the answer, and takes it later', async () => {
@@ -154,13 +159,14 @@ describe.skipIf(!process.env.TOWN_URL)('a neighbor on the real programs', { time
   });
 
   it('has two cases to answer at most, although more could be drawn', async () => {
-    let most = 0;
-    await Promise.all(Array.from({ length: 8 }, async () => {
-      const s = keep(await begun({ link: listener().link }));
+    expectTwo(await Promise.all(Array.from({ length: 8 }, async () => {
+      let [found, most] = [0, 0];
+      const { link } = listener((call, answer) => { if (call === 'findCase' && (answer as Calls['findCase']['answer']).ride) found += 1; return answer; });
+      const s = keep(await begun({ link }));
       s.network.subscribe(() => { most = Math.max(most, s.review.cases().filter((c) => !c.result).length); });
       await wait(6000);
-    }));
-    expect(most).toBe(2);
+      return { found, most };
+    })));
   });
 
   it('sends nothing of the answer before votes may be opened', async () => {

@@ -11,11 +11,27 @@ const LARGE = { width: 360, height: 740 };
 
 export const cents = (text) => Math.round(Number(text.replace(/[$,]/g, '')) * 100);
 
-/** The app reads its clock once a second, so just after a skip a time can still be a minute behind. Everything else has to be equal. */
-function sameToTheMinute(a, b) {
-  const time = /(\d{1,2}):(\d\d)/g;
-  if (a.replace(time, '') !== b.replace(time, '')) return false;
-  const [one, two] = [a, b].map((text) => [...text.matchAll(time)].map(([, h, m]) => (Number(h) % 12) * 60 + Number(m)));
+/** The headings that count down while a car is on its way: way.title, trip.title, live.away and live.minutesLeft. */
+const COUNTDOWNS = [/^()(\d+) minutes?( to .+)$/, /^(.+ is )(\d+) minutes?( away)$/, /^(A )(\d+) minutos?( de .+)$/, /^(.+ llega en )(\d+) minutos?()$/, /^(Falta)n? (\d+) minutos?()$/];
+
+/** A page without its times, and its times in minutes. */
+function timesOf(text) {
+  const minutes = [];
+  const rest = text.split(' | ').map((part) => {
+    const down = COUNTDOWNS.map((c) => part.match(c)).find(Boolean);
+    if (down) minutes.push(Number(down[2]));
+    return (down ? `${down[1]}~${down[3]}` : part).replace(/(\d{1,2}):(\d\d)/g, (_, h, m) => {
+      minutes.push((Number(h) % 12) * 60 + Number(m));
+      return '';
+    });
+  }).join(' | ');
+  return { rest, minutes };
+}
+
+/** The app reads its clock once a second, and with the town a car drives on: a time or a countdown can be one minute apart. Everything else has to be equal. */
+export function sameToTheMinute(a, b) {
+  const [{ rest: ofA, minutes: one }, { rest: ofB, minutes: two }] = [timesOf(a), timesOf(b)];
+  if (ofA !== ofB) return false;
   return one.every((minute, i) => [0, 1, 719].includes(Math.abs(minute - two[i])));
 }
 

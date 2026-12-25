@@ -5,14 +5,15 @@ import { useT } from '@/i18n';
 import { useRideTitle } from '@/features/driver/rideTitle';
 import { isErased, underWay } from '@/features/driver/underWay';
 import { PAID_AFTER_DAYS } from '@/features/payout';
-import { useMe, useMyRides, useServices } from '@/state';
+import { NotesRow } from '@/features/problem/NotesRow';
+import { useMe, useMyRides, useNow, useServices } from '@/state';
 import { Button, List, ListRow, Notice, Screen, Section, Text, TextField, size, space, useTheme } from '@/ui';
 import { isWeb } from '@/ui/theme';
 import { EMERGENCY, openPhoneApp, smsUrl } from './phoneApps';
 import { linesFor } from './linesFor';
-import { inTheCar, stillGoing } from './rideNow';
+import { justOver, stillGoing } from './rideNow';
 import { inWords } from './savedPlaces';
-import { tellThem } from './tellThem';
+import { carFacts, tellThem } from './tellThem';
 import { Steps } from './Steps';
 
 // A problem can be reported from the moment a driver is on the way until the fare is settled.
@@ -24,19 +25,22 @@ export default function Help() {
   const { practice } = network.capabilities();
   const [called, setCalled] = useState(false);
   const now = useRideNow();
-  const tell = now && !now.driving ? tellThem(now.ride, t) : null;
+  const over = useJustOver();
+  const tell = now ? (now.driving ? null : tellThem(now.ride, t)) : over && carFacts(over, t);
   return (
     <Screen back help={false} title={t('help.title')}>
       <View style={{ gap: space.md }}>
         <Button kind="danger" icon="phone" label={t('help.call')} onPress={() => { setCalled(true); openPhoneApp(EMERGENCY); }} testID="call-911" />
         {tell ? <Text variant="bodyBold">{tell}</Text> : null}
-        {now && !now.driving && inTheCar(now.ride) ? <Text>{t('help.getOut')}</Text> : null}
+        {now && !now.driving && now.ride.state === 'in_trip' ? <Text>{t('help.getOut')}</Text> : null}
+        {!now && tell ? <Text>{t('help.stillIn')}</Text> : null}
         <Text variant="small">{t('help.callNote')}</Text>
         {practice ? <Text variant="smallBold">{t('help.nobody')}</Text> : null}
         {called ? <Notice live title={t('help.callDone')} /> : null}
       </View>
       <TextPeople practice={practice} />
       <Problems />
+      <List><NotesRow /></List>
       <HowItWorks />
       <Privacy />
     </Screen>
@@ -56,18 +60,28 @@ function useRideNow(): { ride: Ride; driving: boolean } | null {
   return driverFirst ? pick(driving, true) ?? pick(riding, false) : pick(riding, false) ?? pick(driving, true);
 }
 
+/** The ride this person took last, if the app says that it has just ended and nothing else is going on. */
+function useJustOver(): Ride | null {
+  const [newest] = useMyRides('rider');
+  const now = useNow();
+  const going = useRideNow() !== null;
+  return newest && !going && justOver(newest, now) ? newest : null;
+}
+
 /** Plain facts only. A driver's message never says where the rider is going. */
 function useRideMessage(practice: boolean): string {
   const t = useT('account');
   const car = useT('common');
   const now = useRideNow();
+  const over = useJustOver();
   const mine = useMe()?.car?.summary;
   const facts = () => {
-    if (!now) return [t('message.none')];
-    if (now.driving) return [t('message.driving', { car: mine ?? '' })];
-    const { dropoff, driver } = now.ride;
+    if (now?.driving) return [t('message.driving', { car: mine ?? '' })];
+    const ride = now?.ride ?? over;
+    if (!ride) return [t('message.none')];
+    const { dropoff, driver } = ride;
     const place = dropoff.kind === 'home' ? inWords(dropoff, t).name : [dropoff.name, dropoff.detail].filter(Boolean).join(', ');
-    const words = [t(inTheCar(now.ride) ? 'message.ride' : 'message.waiting', { place })];
+    const words = [t(!now ? 'message.over' : ride.state === 'in_trip' ? 'message.ride' : 'message.waiting', { place })];
     if (driver) words.push(t('message.driver', { name: driver.firstName, car: car('car.describe', { color: driver.car.colorName, make: driver.car.make, model: driver.car.model, plate: driver.car.plate }) }));
     return words;
   };

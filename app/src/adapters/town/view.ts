@@ -1,5 +1,5 @@
 import { RULES, clockMs, signWordFor, suggestRefund } from '@blockassist/core';
-import type { Panel, Problem, Ride, RideState, Role, Settlement } from '@blockassist/core';
+import type { Panel, Problem, Ride, Role, Settlement } from '@blockassist/core';
 import type { Drive } from '../../../../town/protocol';
 import type { Lang } from '../../i18n/dictionary';
 import { NotGenuine, decodeRide, type ChainRide } from './chain/accounts';
@@ -25,7 +25,6 @@ export function rideView(entry: Entry, eyes: Eyes): Ride | null {
   const { offset, lang, now } = eyes;
   const time = (seconds: number | null): number | null => (seconds === null ? null : seconds * SECOND + offset);
   const { terms } = entry;
-  const stoppedHere = entry.endedHere !== null;
   const panel = chain.disputedAt === null ? null : onScreen(panelView(chain, entry, now, ''), offset);
   const ride: Ride = {
     id: entry.id,
@@ -35,17 +34,16 @@ export function rideView(entry: Entry, eyes: Eyes): Ride | null {
     signWord: chain.acceptedAt === null ? null : signWordFor(entry.id),
     promisedPickupAt: chain.acceptedAt === null ? null : time(chain.acceptedAt)! + terms.pickupMinutes * 60 * SECOND,
     bookedAt: time(chain.bookedAt)!, acceptedAt: time(chain.acceptedAt), arrivedAt: time(chain.arrivedAt), startedAt: time(chain.startedAt),
-    endedAt: stoppedHere ? entry.endedHere! + offset : time(chain.endedAt),
-    endedBy: chain.endedAt !== null || stoppedHere ? (chain.endedByTimeout ? 'timeout' : 'person') : null,
-    endedMetersFromDropoff: chain.endedAt !== null || stoppedHere ? entry.stoppedAt : null,
+    endedAt: time(chain.endedAt),
+    endedBy: chain.endedAt !== null ? (chain.endedByTimeout ? 'timeout' : 'person') : null,
+    endedMetersFromDropoff: chain.endedAt !== null ? entry.stoppedAt : null,
     pinAttempts: entry.wrongDigits,
-    problem: null, held: null,
+    problem: null,
     settlement: settlementOf(chain, entry, offset),
     stateDeadlineAt: chain.state === 'panel' ? panel!.phaseEndsAt : deadlineOf(chain, offset),
     cancelledBy: chain.state === 'cancelled' ? entry.announced.settled?.by ?? 'clock' : null,
   };
-  const problem = problemOf(chain, entry, ride, panel, eyes);
-  return entry.unsafeAt === null ? { ...ride, problem } : heldForSafety({ ...ride, problem }, entry, offset);
+  return { ...ride, problem: problemOf(chain, entry, ride, panel, eyes) };
 }
 
 export const onScreen = (panel: Panel, offset: number): Panel => ({
@@ -104,24 +102,6 @@ function problemOf(chain: ChainRide, entry: Entry, ride: Ride, panel: Panel | nu
   };
 }
 const plus = (at: number | undefined, offset: number): number | null => (at === undefined ? null : at + offset);
-
-/** Only this app knows of a safety report: the program has no such thing. The town sends nothing for the ride from then on. */
-function heldForSafety(ride: Ride, entry: Entry, offset: number): Ride {
-  const at = entry.unsafeAt! + offset;
-  const from = entry.unsafeFrom as RideState;
-  const before = ride.problem;
-  const goesOn = from === 'in_trip' && ride.endedAt === null;
-  return {
-    ...ride, state: 'safety_hold', settlement: null, cancelledBy: null,
-    held: { from, at, by: entry.side },
-    problem: {
-      kind: 'unsafe', reportedBy: entry.side, reportedAt: at, askedCents: before?.askedCents ?? null,
-      statement: before?.statement ?? { rider: null, driver: null }, statementAt: before?.statementAt ?? { rider: null, driver: null },
-      suggestion: before?.suggestion ?? null, offers: before?.offers ?? [], panel: null, deadlineAt: before?.deadlineAt ?? at + clockMs('disputeDeadline'),
-    },
-    stateDeadlineAt: goesOn ? ride.stateDeadlineAt : null,
-  };
-}
 
 /** The way the car is on now. The town tells of a new one a moment after the ride has moved on; until then there is none. */
 export function driveNow(entry: Entry): Drive | null {

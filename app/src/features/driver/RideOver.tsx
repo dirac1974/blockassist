@@ -20,7 +20,7 @@ interface Props { ride: Ride; onLeave: () => Promise<void> }
 export function RideOver({ ride, onLeave }: Props) {
   if (ride.state === 'cancelled') return <Cancelled ride={ride} onLeave={onLeave} />;
   if (ride.state === 'ended' || ride.state === 'settled') return <Earned ride={ride} onLeave={onLeave} />;
-  return <Held ride={ride} onLeave={onLeave} />;
+  return <Open ride={ride} onLeave={onLeave} />;
 }
 
 function GoOn({ onLeave, second = false }: { onLeave: Props['onLeave']; second?: boolean }) {
@@ -93,16 +93,14 @@ function Earned({ ride, onLeave }: Props) {
   );
 }
 
-function Held({ ride, onLeave }: Props) {
+/** The two have to settle something first. */
+function Open({ ride, onLeave }: Props) {
   const t = useT('driver');
-  const problem = useT('problem');
   const router = useRouter();
   const amount = formatUsd(ride.quote.totalCents);
   const map = useOverMap();
-  const unsafe = ride.state === 'safety_hold';
   const theirs = ride.problem?.reportedBy === 'rider';
-  const stopped = unsafe && ride.startedAt === null;
-  const title = stopped ? t('held.stoppedTitle') : unsafe ? problem('hold.title') : theirs ? t('held.title') : t('held.titleMine');
+  const title = theirs ? t('held.title') : t('held.titleMine');
   useSpoken(title);
   return (
     <Screen
@@ -110,15 +108,12 @@ function Held({ ride, onLeave }: Props) {
       map={map}
       footer={(
         <>
-          {unsafe ? null : (
-            <Button label={theirs && ride.state === 'agreeing' ? t('held.answer') : t('held.see')} onPress={() => router.push({ pathname: '/problem/[id]', params: { id: ride.id } })} />
-          )}
-          <GoOn onLeave={onLeave} second={!unsafe} />
+          <Button label={theirs && ride.state === 'agreeing' ? t('held.answer') : t('held.see')} onPress={() => router.push({ pathname: '/problem/[id]', params: { id: ride.id } })} />
+          <GoOn onLeave={onLeave} second />
         </>
       )}
     >
-      {stopped ? <Text variant="lead">{t('held.stoppedBody')}</Text> : null}
-      <Text variant={stopped ? 'body' : 'lead'}>{unsafe ? problem(ride.held?.by === 'driver' ? 'hold.mine' : 'hold.body', { amount }) : t('held.body', { amount })}</Text>
+      <Text variant="lead">{t('held.body', { amount })}</Text>
       <NextOffer />
       <AreaAndMiles ride={ride} />
     </Screen>

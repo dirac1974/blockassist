@@ -85,18 +85,6 @@ describe('what the driver’s side says about a ride that is over', () => {
     expect(after.length).toBeGreaterThan(40);
     for (const [key, text] of after) expect(placeholders(text as string).filter((p) => p === 'name' || p === 'place'), key).toEqual([]);
   });
-
-  it('does not say why a fare is on hold to anybody but the one who reported: with two people in the car, that would name the other', () => {
-    const neutral: [{ en: Entries; es: Entries }, string[]][] = [
-      [problem, ['hold.title', 'hold.body']], [driver, ['held.stoppedTitle', 'held.stoppedBody', 'earnings.heldFare', 'earnings.heldWhy']],
-      [rider, ['held.stopped', 'held.stoppedHelp', 'held.title', 'held.fare', 'held.fareOther', 'settled.safety', 'settled.safetyOther', 'status.hold', 'where.held', 'where.stopped', 'where.stoppedDetail']],
-      [account, ['balance.onHold']], [{ en: connected.en.account!, es: connected.es.account! }, ['balance.onHold']],
-    ];
-    for (const lang of ['en', 'es'] as const) for (const [dict, keys] of neutral) for (const key of keys) {
-      expect(say(dict, lang, key), key).toMatch(/\w/);
-      expect(say(dict, lang, key), key).not.toMatch(/safe|segur|danger|peligro|report|inform|avis|problem|trained|capacitad/i);
-    }
-  });
 });
 
 describe('when the driver is paid', () => {

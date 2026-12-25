@@ -4,6 +4,66 @@
 
 ---
 
+## 2026-12-25 — RIDE-014, five faults between two tabs with the test program
+
+**Commit SHA**: 42c9173 to the commit that adds this entry
+**Date**: 2026-12-25
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The three open ones. (1) A booking that one tab had sent could be left out, if the newer tab did not know that and one of them had given it up. (2) An old case that one tab had taken out came back from a sleeping tab, and its practice credit counted twice. (3) If the town told two tabs different pasts, they saved without end. They come to rest now, and one says that something is wrong with the town. Then every rule of these fixes was taken out once to see a test fail. Five lines that no test had noticed were deleted as not needed, and that was a mistake for three of them. The independent check found two: "Begin again" stayed set in the other tab, and the next restart of the town took the ride list away unasked; and a tab that was slow to look at an offer put it in the place of the next one, and both were gone. The third had the same effect in a tab that is behind. The lines are back, each with a test. Found on the way, and older than this task: the ride list could also be taken away if only one tab took the town for a new one and was closed. In the journeys, a countdown may now be one minute apart, like a time.
+**Test Results**: Core 475, app 1023 (57 more need a running town), app against a live town 468 of 468, town 160, 1 skipped. Journeys in CI: 66 of 66 with the test program, on both runs of 4237584. On a fully loaded computer: 61 of 61 in practice, 63 of 66 with the test program, and the journey with two tabs 5 of 5. The three stopped because the ride or the town went on by itself while the test was still looking, and passed when they were run again. Four start tests of the town ran into their 30 seconds there; the count is from CI. The tests for (1) to (3) failed first with the old code, and so did those for the lines that are back. The reviewer's repeats with the fix: 72 times "Begin again", no list lost; 20 times two offers, none gone. More than 90 removals, one at a time: each rule of these fixes that is there now is noticed by a test, about 20 of them only after a better one.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Taps on yes in both tabs within a few milliseconds can both sign (10 of 160 tries). The program takes one, no money moves, and both tabs show the ride; left as it is. If the town says "arrived" but refuses every start, the phone goes on trying; probably the same with one tab, not measured. In practice mode two tabs that save at once can still lose a change. If both tabs close in the same moment, the last one to save wins. Not tried on a real phone.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-014, a driver's two tabs with the test program
+
+**Commit SHA**: e2a3e2d and the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The recheck found that an offer the driver had already accepted came back, with the rider's first name and places, if the other tab saved in the same moment. That came from the entry below. A declined offer did the same, and that is older. Now the address of every request that is over is remembered (accepted, declined, taken back, too late, or the driver has stopped), in the list that already held dropped bookings. No tab brings one back, nor do the news. `app/src/adapters/town/join.ts` has one table with every field of the saved data, which tab wins and why. The app runs that table, and a new field does not compile without a rule. Closed on the way: online or offline, name and next trip count where they were set last; what one tab erased of a rider is erased in both; a ride stands where it is further on the chain; a problem that was told, the driver's own words, "seen", stepping aside from a case and the thanks for an answer are kept; money is read again if two tabs differ. An offer that arrived while the driver was stopping was saved; it is not any more.
+**Test Results**: Core 475, app 998 (57 more need a running town), app against a live town 443 of 443, town 160, 1 skipped. Journeys: 61 of 61 in practice, 66 of 66 with the test program, and the journey with two tabs 5 more times with it. New: a driver with two tabs who does what fixed dice say, 24 runs side by side in about 17 seconds. It passes, also with 240 other dice, and fails with the old code. Four of the new tests in `tabs.test.ts` fail with the old code too; `join.test.ts` tests the new table and cannot run with it.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Not done, because work was paused: taking the new rules out one at a time to see that a test notices. A yes that was sent but is not on the chain yet does not remove the offer, because it can still fail. The list of addresses only grows, by 44 letters for each request. If both tabs close in the same moment, the last one to save wins. In practice mode two tabs that save at once can still lose a change.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-014, two tabs with the test program
+
+**Commit SHA**: 353c483 to the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: Found by the recheck, and older than this task. If two tabs saved at the same moment, the one that had saved more often won, and a ride that only the other tab knew was gone from the phone although its booking had been sent and paid. Now whatever only one tab knows is joined in both directions and saved, also if one of them has just signed out. Found on the way and fixed: (1) a booking that had failed could come back from the other tab; the addresses of such bookings are remembered, unless something of them was sent. (2) That something was sent, or that a decision is over, could be forgotten. (3) A ride could go back to an earlier state and stay there until the app was opened again; the phone reads it again now. (4) A price that one tab had just shown could be gone when the other tab saved. Second point: what a rider wrote about an old held ride stayed on the phone of a driver who never came back. It goes after 10 days, the longest that a payment and a problem can last.
+**Test Results**: Core 475, app 977 (57 more need a running town), app against a live town 422 of 422, town 160, 1 skipped. Journeys: 61 of 61 in practice, 66 of 66 with the test program, and the journey with two tabs 8 more times with it. The new tests fail with the old code. The reviewer's attack, 36 tries: none lost, no tab that goes on saving. The price, if the other tab saves once in that moment: gone in 17 of 40 tries with the old code, in none of 160 now. 22 rules were removed one at a time: 14 were noticed at once, 7 after a better test, and one was not needed and is gone.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: "Two tabs show one ride" failed once in CI - Town (run 51668732060): the app went from the booking back to the price page and booked nothing. That is what (4) does, so it is the likely cause; the run itself cannot prove it. If a phone does not know a ride of its own that is on the chain, it still cannot read it again: the account holds only a hash of the terms, and the town never gives out what it was told. That needs a new call to the town and is not built; the app says that something is wrong with the test program. In practice mode two tabs that save at once can still lose a ride or a price; no money is anywhere else then.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-014, after the independent review
+
+**Commit SHA**: 3279bb6 to the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The review found eight things. (1) A trip that was under way when it was held, and ended before the app was opened again, had its 72 hours counted from the old end; after 86 hours it was paid at once. They count from the opening now, and the time it ended stays the true one. (2) After Back, the safety page still said "The note is on this phone", also when the note was deleted. It says so only until the page is left, and only while that note exists. (3) After a refund the page said that the ride was paid. (4) Two tabs that saved at the same moment could lose a note or bring a deleted one back. Notes are joined by id now, for each person and in both modes, and the ids of deleted ones are remembered without any content. A tab also looks again at what is saved after another one has changed it: an older state could stay there if the other tab was closed. (5) Copies of damaged data hold no notes any more, also the copies that exist already. (6) An old hold ends only when its person opens the app in that mode, not when somebody else does. Riders are still erased for drivers who are signed out. (7) The safety page is called "Help" in the browser's tab and history. (8) The two tests about two cases at most wait for no particular luck in the draw.
+**Test Results**: Core 475, app 954 (57 more need a running town), app against a live town 401 of 401, town 160, 1 skipped. Journeys: 61 of 61 in practice, 66 of 66 with the test program. The tests for 1, 2, 4, 5 and 6 fail with the old code, and the journey fails with the old words and the old title. For 8, 168 phones on a real town: never three cases, and two open on each of the 132 phones that were drawn twice. 32 rules were removed one at a time: 20 were noticed at once, 11 after a better test, and one was not needed and is gone.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: If somebody's saved data is damaged, their notes are lost with it: bringing good ones back would need changes at three places in each mode. The address `/safety/` with the number of the ride stays in the browser's history. A deleted note leaves its random number in the saved data. If both tabs are closed in the same moment, before one has heard the other, the last one to save still wins. Practice time runs ahead while a car drives, so the 72 hours in practice can be a few minutes shorter by the clock on the wall, as before.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-014, a safety report is a note on the person's own phone
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The hold after a safety report is gone from `core`, the app and the town, as the owner decided. Whoever felt in danger can keep a note on this phone (time, car, plate, places). It changes no ride, clock or problem, nothing is sent to the town, and it is on one page only. The app says before and after that the payment goes on, with the name and the day, and that asking for money back can be guessed. A driver's note says nothing about the rider and explains why. Before the ride the safety page offers the ordinary Cancel. After the end the car's details and 911 stay within one tap. A fare that an earlier version put on hold gets a full new payment time; an open question about money goes on with the time it had left. The receipt says after how many days this ride was paid, not what the rule says today.
+**Test Results**: Core 475, app 940 (57 more need a running town and run in CI), town 160, 1 skipped. Journeys: 60 of 60 in practice, 65 of 65 with the test program and its 72 hours. One journey compares every page of both people with and without a note. The old holds are tested with worlds that the previous version really saved. 41 rules were removed one at a time: 39 were noticed at once, one needed a better test, and one was not needed and is gone.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: On Windows in CI the older test "asks for no third case when the app was closed while one was looked for" failed once. It needed one of six people to be drawn twice; the entry above changes the test. A driver who was attacked has less for the police afterwards, because the note may not name the rider. With the town, the page of the played driver cannot be looked at, so there the check is that nothing is sent. For somebody who is signed out, the new payment time started when the new version first opened (changed in the entry above). Not checked on a real phone or by a native Spanish speaker, and nobody who works with victims has been asked.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-013, the town's head start
 
 **Commit SHA**: afabdd1 to 8ba7498

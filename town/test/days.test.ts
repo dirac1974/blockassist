@@ -135,7 +135,7 @@ async function anything(seed: number, steps: number): Promise<Record<string, num
     if (what === 'tell') {
       await quietly('tell', phone.tell(id, pick([
         { what: 'words', text: 'Hello' }, { what: 'problem', kind: 'lost_item', askedCents: null, words: 'Umbrella' }, { what: 'stopped', metersFromDropoff: 900 }, { what: 'wrong_digits' },
-        { what: 'problem', kind: 'very_late', askedCents: 200, words: null }, ...(roll() < 0.15 ? [{ what: 'unsafe' } as const] : []),
+        { what: 'problem', kind: 'very_late', askedCents: 200, words: null },
       ])));
     }
   }

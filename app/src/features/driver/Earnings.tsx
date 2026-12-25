@@ -85,7 +85,7 @@ function ArrivingRow({ ride }: { ride: Ride }) {
 
 function HeldRow({ ride }: { ride: Ride }) {
   const { t, title, page } = useRow(ride);
-  const stage = ride.state === 'safety_hold' ? t('earnings.heldFare') : ride.state === 'panel' ? t(ride.problem?.panel?.phase === 'failed' ? `earnings.heldRule${noneDrawn(ride.problem.panel)}` : 'earnings.heldPanel') : t('earnings.heldAgree');
+  const stage = ride.state === 'panel' ? t(ride.problem?.panel?.phase === 'failed' ? `earnings.heldRule${noneDrawn(ride.problem.panel)}` : 'earnings.heldPanel') : t('earnings.heldAgree');
   return <ListRow title={title} detail={stage} value={formatUsd(ride.quote.totalCents)} to={page} />;
 }
 

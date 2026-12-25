@@ -1,17 +1,16 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { formatUsd, RULES, type Ride } from '@blockassist/core';
+import { RULES, type Ride } from '@blockassist/core';
 import { miles, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useExplain, useNow, useRide, useServices, type Explained } from '@/state';
 import { Button, ListRow, Notice, Price, Screen, Text } from '@/ui';
 import { livePath, problemPath, receiptPath, useDriversPage } from './gate';
-import { CarCheck, WordAndDriver } from './CarCheck';
+import { WordAndDriver } from './CarCheck';
 import { Failure } from './Failure';
 import { useMapProps, useMapRoom } from './mapProps';
 import { usePlaceWords } from './places';
-import { heldOnTheWay, stoppedBefore } from './rideStatus';
 import { UnknownRide } from './UnknownRide';
 import { oneStop, useWhen } from './when';
 
@@ -24,7 +23,6 @@ export default function Done() {
   switch (ride.state) {
     case 'ended': return <Answer ride={ride} />;
     case 'settled': return ride.settlement!.refundCents > 0 ? <Redirect href={receiptPath(id)} /> : <Finished ride={ride} />;
-    case 'safety_hold': return heldOnTheWay(ride) ? <Redirect href={livePath(id)} /> : <OnHold ride={ride} />;
     case 'agreeing': case 'panel': return <Redirect href={problemPath(id)} />;
     default: return <Redirect href={livePath(id)} />;
   }
@@ -110,33 +108,6 @@ function Finished({ ride }: { ride: Ride }) {
         <Price variant="hero" cents={ride.settlement!.driverCents} />
       </View>
       <WordAndDriver ride={ride} words={t('done.with', { name })} />
-    </Screen>
-  );
-}
-
-/** After a safety report: no payment question, and never a word about who reported when it was not this person. */
-function OnHold({ ride }: { ride: Ride }) {
-  const t = useT('rider');
-  const router = useRouter();
-  const roomy = useMapRoom();
-  const stopped = stoppedBefore(ride);
-  const name = ride.driver?.firstName ?? '';
-  const amount = formatUsd(ride.quote.totalCents);
-  const mine = ride.held?.by === 'rider';
-  return (
-    <Screen
-      map={roomy && !stopped ? <EndMap ride={ride} /> : undefined} mapSize="small"
-      title={t(stopped ? 'held.stopped' : 'held.title')}
-      footer={(
-        <>
-          <Button label={t('done.finish')} onPress={() => router.replace('/')} />{/* dismissTo needs two taps after the safety page was opened by its address */}
-          {mine ? <Button kind="secondary" label={t('held.see')} onPress={() => router.push(problemPath(ride.id))} /> : null}
-        </>
-      )}
-    >
-      {stopped ? <Notice kind="danger" title={t('held.stoppedHelp')} /> : null}
-      <Notice title={t('held.fare')}>{mine ? t('held.fareMine', { name, amount }) : t('held.fareOther', { amount })}</Notice>
-      {stopped && ride.driver ? <CarCheck driver={ride.driver} /> : <WordAndDriver ride={ride} words={t('done.with', { name })} />}
     </Screen>
   );
 }

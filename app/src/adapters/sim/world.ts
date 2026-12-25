@@ -1,6 +1,7 @@
 import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride, Role, RouteInfo } from '@blockassist/core';
 import type { Contact, MoneyLine, PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
+import type { Noted } from './notes';
 
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
 export interface Task {
@@ -90,7 +91,7 @@ export function isNewer(a: Stamp, b: Stamp): boolean {
 /** The clock on the wall was behind `from`. `to` is the earliest it has shown since. See forget.ts. */
 export interface SetBack { from: number; to: number }
 
-export interface Part {
+export interface Part extends Noted {
   clock: { at: number; realAt: number; speed: 1 | 10 | 60 };
   serial: number;
   nextTrip: PracticeTrip;
@@ -149,24 +150,25 @@ export const freshPart = (realNow: number): Part => ({
   cases: { nextAt: null, told: [], creditCents: 0 },
   resolved: [],
   money: [],
+  notes: [],
+  notesGone: [],
 });
+
+/** What the practice clock of a part says at this moment, while nobody plays it on. */
+export const practiceTime = ({ clock }: Part, realNow: number): EpochMs => Math.floor(clock.at + Math.max(0, realNow - clock.realAt) * clock.speed);
 
 export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   version: 1, stamp, accounts: [], signedIn: null, code: null, unclaimed: null, ...freshPart(realNow),
 });
 
-/** Somebody is in the car. After a safety report the trip goes on, although the fare is already on hold. */
-export const onTrip = (ride: Ride): boolean => ride.state === 'in_trip' || (ride.held?.from === 'in_trip' && ride.endedAt === null);
-
-/** Changes whenever the ride moves on, including inside a panel. A safety report does not move a trip on: the car keeps driving. */
+/** Changes whenever the ride moves on, including inside a panel. */
 export function stageOf(ride: Ride): string {
-  if (onTrip(ride)) return 'in_trip';
   const panel = ride.problem?.panel;
   return ride.state === 'panel' && panel ? `panel:${panel.round}:${panel.phase}` : ride.state;
 }
 
 /** From the search until the drop-off. */
-export const isRiding = (ride: Ride): boolean => ['searching', 'on_the_way', 'arrived'].includes(ride.state) || onTrip(ride);
+export const isRiding = (ride: Ride): boolean => ['searching', 'on_the_way', 'arrived', 'in_trip'].includes(ride.state);
 
 /** Whoever holds the phone. Empty before there is an account. */
 export const myId = (world: World): string => world.me?.id ?? '';

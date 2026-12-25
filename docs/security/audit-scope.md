@@ -195,7 +195,7 @@ Auditors should not spend time re-reporting these; they may comment on severity 
 | RIDE-R1 | `rides::JURY_PROGRAM_ID` is the jury's placeholder ID. We hold no key for it; somebody else might, and could deploy there. | Open with ADV-F-014: real IDs before any deployment. |
 | RIDE-R2 | Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. A verdict needs lists that were public in time, three claims and a submitted draw. | Open; no real money. |
 | RIDE-R3 | `resolve_dispute` had never succeeded on a validator. | Fixed: `jury.spec.ts` and the SDK integration test settle rides by verdict. |
-| RIDE-R5 | The app's safety hold has no on-chain counterpart: the program's clocks run on after a safety report (`rides.md` §3). | Open; before any real fare. |
+| RIDE-R5 | The app's safety hold had no on-chain counterpart: the program's clocks ran on after a safety report. | Closed: the hold is gone from the app, which now says that the payment goes on (`rides.md` §3). |
 | RIDE-R4 | The start is the rider's signature. It does not prove that a trip took place, and rider and driver may be one person. | Accepted. |
 | SEC-F-001..011 | Findings raised by SEC-002 (§7). | Status line in §7. |
 

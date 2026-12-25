@@ -3,6 +3,7 @@ import { formatUsd, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Button, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides } from './BothSides';
+import { DangerRow } from './DangerRow';
 import { nameOf, noneDrawn, otherSide } from './sides';
 import { Story } from './Story';
 import { ruleOf, whoGaveIn } from './storyOf';
@@ -47,6 +48,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
       {how === 'panel' || how === 'fallback' ? <Text variant="bodyBold">{t('result.final')}</Text> : null}
       <Story ride={ride} role={role} />
       <BothSides ride={ride} role={role} />
+      <DangerRow rideId={ride.id} />
     </Screen>
   );
 }

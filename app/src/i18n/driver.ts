@@ -146,8 +146,6 @@ export const driver = dictionary(
     'held.body': 'Your {amount} is on hold until this is settled. You can answer now or later.',
     'held.answer': 'See what your rider says',
     'held.see': 'See where it stands',
-    'held.stoppedTitle': 'This ride is stopped',
-    'held.stoppedBody': 'You can drive on without your rider.',
 
     'cancelled.byRider': 'Your rider cancelled the ride',
     'cancelled.byRiderBody': 'You did nothing wrong. You can stop driving to the pickup.',
@@ -180,7 +178,6 @@ export const driver = dictionary(
     'earnings.note': 'There is a message about this ride',
     'earnings.by': 'By {when}',
     'earnings.whole': 'You get the whole fare. BlockAssist takes nothing.',
-    'earnings.heldFare': 'This fare is on hold',
     'earnings.heldAgree': 'You and your rider can still agree',
     'earnings.heldPanel': 'Your neighbors are deciding',
     'earnings.heldRule': 'Your neighbors could not decide. A fixed rule will.',
@@ -370,8 +367,6 @@ export const driver = dictionary(
     'held.body': 'Sus {amount} quedan en espera hasta que esto se resuelva. Puede responder ahora o después.',
     'held.answer': 'Ver lo que dice su pasajero',
     'held.see': 'Ver cómo va',
-    'held.stoppedTitle': 'Este viaje se detuvo',
-    'held.stoppedBody': 'Puede seguir su camino sin su pasajero.',
 
     'cancelled.byRider': 'Su pasajero canceló el viaje',
     'cancelled.byRiderBody': 'Usted no hizo nada mal. Ya no tiene que ir a la recogida.',
@@ -404,7 +399,6 @@ export const driver = dictionary(
     'earnings.note': 'Hay un mensaje sobre este viaje',
     'earnings.by': 'A más tardar {when}',
     'earnings.whole': 'Usted recibe la tarifa completa. BlockAssist no se queda con nada.',
-    'earnings.heldFare': 'Este pago está en espera',
     'earnings.heldAgree': 'Usted y su pasajero todavía pueden llegar a un acuerdo',
     'earnings.heldPanel': 'Sus vecinos están decidiendo',
     'earnings.heldRule': 'Sus vecinos no pudieron decidir. Lo hará una regla fija.',

@@ -323,9 +323,9 @@ None of these is decided. Each has a place where it would go.
 | Who is on the first lists? Nothing limits them but the two signatures | The first `approve_pool` |
 | What is the text of the statement of who may be a reviewer, and where is it published? | Its hash goes into `submit_pool` |
 | Should an approver who cannot be reached be replaceable after a long public wait (§5)? | Not built, on purpose |
-| Should the fallback still favour the driver when no panel was possible? | `rides::expire_dispute` |
-| Are reviewers paid (D9)? | Not decided |
-| Six claims at once are approved for this draft (`docs/decisions/DECISIONS.md`, 2026-12-24). Is that enough against staged disputes (§1, §7)? They still work, at three times the price ([`staged-disputes.md`](staged-disputes.md)). First lists of about 100 + 100 are recommended, not decided | Who is on the first lists; the minimum stays `MIN_LIST` |
+| Should the fallback still favour the driver when no panel was possible? Yes for now (owner, 2026-12-25). Look again once it is known how often it happens | `rides::expire_dispute` |
+| Are reviewers paid (D9)? | A small amount, yes in principle (owner, 2026-12-24). How much, who pays and when is a proposal only: `docs/rides/neighbor-pay.md` |
+| Six claims at once are approved for this draft (`docs/decisions/DECISIONS.md`, 2026-12-24). Is that enough against staged disputes (§1, §7)? They still work, at three times the price ([`staged-disputes.md`](staged-disputes.md)). First lists of about 100 + 100 are decided (owner, 2026-12-24) | Who is on the first lists; the minimum stays `MIN_LIST` |
 | Should somebody decide at most twelve disputes a month, finished ones included? Counting finished disputes makes staged ones stronger: on 20 + 20 lists, about 96 of them in 30 days would use up everybody | `release_claim` |
 
 ## 10. Not tested
