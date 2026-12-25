@@ -25,7 +25,7 @@ import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw,
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshWorld, merged, otherKey, startAnew, type Case, type Entry, type Intent, type Part, type SavedCall, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, QUOTES_KEPT, freshWorld, giveUp, merged, otherKey, startAnew, type Case, type Entry, type Intent, type Part, type SavedCall, type World } from './world';
 
 /** Apart from everything of practice mode, which erases only what begins with "blockassist." */
 export const TOWN_KEY = 'blockassist-town.world';
@@ -87,6 +87,7 @@ export async function openTownEngine(input: EngineInput) {
   let lost = false; // the last question to the town got no answer that counts. Until the first one is back, nobody knows
   let proved: Promise<void> = Promise.resolve(); // the first look at the town after opening the app or signing in, however it ended
   const busy = new Set<string>(); // rides with something under way in this tab
+  const behind = new Set<string>(); // rides of which another tab knew more than what this one goes on with. The news of it has been counted, so it is read again
   const unproved = new Map<string, number>(); // rides with a panel whose draw cannot be repeated yet, and since when
   let chores: () => Promise<void> = async () => {}; // what the phone does by itself for cases that were answered
   const lines = new Map<string, symbol[]>(); // steps that wait for their turn, by ride
@@ -162,18 +163,50 @@ export async function openTownEngine(input: EngineInput) {
     const read = readWorld(text, realNow());
     if (stopped || !read || read.damaged.length > 0) return;
     const other = read.world;
-    if (isNewer(world.stamp, other.stamp)) return joinNotes(world, other) ? publish() : saver.save(JSON.stringify(world));
+    if (isNewer(world.stamp, other.stamp)) {
+      const noted = joinNotes(world, other);
+      const all = merged(world, other);
+      noteBehind(world, other);
+      if (!noted && all === world) saver.save(JSON.stringify(world));
+      else {
+        world = all;
+        publish();
+      }
+      return void readBehind();
+    }
     if (!isNewer(other.stamp, world.stamp)) return;
-    const joined = joinNotes(other, world);
+    const noted = joinNotes(other, world);
     const left = other.signedIn !== world.signedIn || other.stamp.life !== world.stamp.life || (world.town !== null && other.town !== null && other.town.number !== world.town.number);
+    const { quotes } = world;
+    if (!left) noteBehind(other, world);
     world = merged(other, world);
+    const joined = noted || world !== other;
+    // A price that this tab has just shown must still be there when its person taps on it. The other tab need not know it.
+    if (!left) world.quotes = [...world.quotes.filter((q) => !quotes.some((mine) => mine.quote.id === q.quote.id)), ...quotes].slice(-QUOTES_KEPT);
     if (!joined) tellAll();
     if (left) {
       input.forget?.();
       begin();
     }
     if (joined) publish();
+    void readBehind();
     void lookAgain(text);
+  }
+
+  function noteBehind(newer: World, older: World): void {
+    if (newer.signedIn !== older.signedIn || newer.stamp.life !== older.stamp.life) return;
+    for (const one of [...older.entries, ...older.cases]) {
+      const known = chainRide(one);
+      const same = [...newer.entries, ...newer.cases].find((n) => n.id === one.id);
+      const now = same && chainRide(same);
+      if (known && same?.account !== one.account && !(now && goesOnFrom(known, now))) behind.add(one.id);
+    }
+  }
+  /** Tried again with the next news if the town does not answer. */
+  async function readBehind(): Promise<void> {
+    const ids = [...behind];
+    if (ids.length === 0 || stopped) return;
+    await refresh().then(() => ids.forEach((id) => behind.delete(id)), () => {});
   }
 
   /** This tab may have saved its older state on top before it heard of `text`, and the other one may be closed by now. */
@@ -494,7 +527,7 @@ export async function openTownEngine(input: EngineInput) {
    */
   const letGo = (id: string): void => change(() => {
     const entry = find(id);
-    if (entry?.account === null && !entry.sent) world.entries = world.entries.filter((e) => e !== entry);
+    if (entry?.account === null && !entry.sent) giveUp(world, id);
     else if (entry) endOf(entry);
   });
 
@@ -652,6 +685,7 @@ export async function openTownEngine(input: EngineInput) {
     }
     if (stopped || mine !== turn) return;
     const changed = world.entries.filter((e) => news.changed.includes(e.id)).map((e) => e.id);
+    const again = [...behind];
     if (fresh.length > 0 || news.n > world.after || request !== world.request) {
       change(() => {
         for (const item of fresh) hear(item);
@@ -659,11 +693,13 @@ export async function openTownEngine(input: EngineInput) {
         world.after = Math.max(world.after, news.n);
       });
     }
-    const unsettled = unproved.size > 0 || world.entries.some((e) => e.account === null);
+    const unsettled = unproved.size > 0 || again.length > 0 || world.entries.some((e) => e.account === null);
     // The new time comes together with the accounts as they are then: a deadline that is over says something else once
     // everybody's answers to it are known.
-    if (news.changed.length > 0 || unsettled || fresh.some((i) => NEIGHBOR_NEWS.includes(i.what))) await refresh(changed);
-    else if (withClock) setClock(news.clock);
+    if (news.changed.length > 0 || unsettled || fresh.some((i) => NEIGHBOR_NEWS.includes(i.what))) {
+      await refresh(changed);
+      again.forEach((id) => behind.delete(id));
+    } else if (withClock) setClock(news.clock);
     if (world.request) await stillAsked();
   }
 
@@ -846,6 +882,7 @@ export async function openTownEngine(input: EngineInput) {
     wallet = null;
     clock = null;
     unproved.clear();
+    behind.clear();
     shown = world.time;
     trouble = world.leaving ? 'restarted' : null;
     lost = false;

@@ -10,7 +10,7 @@ import recorded from '../../../town/examples/panels.json';
 import { JURY, RIDES } from '../../src/adapters/town/chain/programs';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
-import { freshWorld, merged, type World } from '../../src/adapters/town/world';
+import { freshPart, freshWorld, merged, type World } from '../../src/adapters/town/world';
 import { ANA, NEEDS, memoryStorage, sharedStorage, signIn } from '../sim/helpers';
 import { createFakeTown, dollarsData, eventData, rideData, someone, type FakeTown } from './fakeTown';
 import { TRIP, begun, book, openPhone, until, type Phone } from './phone';
@@ -676,6 +676,8 @@ describe('"Begin again" after the town was started again', () => {
     expect(said.filter((trouble) => trouble !== 'restarted')).toEqual([null]); // and does not say in between that it is gone
   });
 
+  const ana = { signedIn: 'ana', accounts: [{ id: 'ana', contact: '', known: '', address: 'key', part: null }] };
+
   it('what two tabs know is put together only for one key in one town', () => {
     const world = (change: Partial<World>, address = 'key'): World => ({
       ...freshWorld({ revision: 1, by: 'a', life: 'x' }), signedIn: 'ana', accounts: [{ id: 'ana', contact: '', known: '', address, part: null }], ...change,
@@ -690,22 +692,56 @@ describe('"Begin again" after the town was started again', () => {
   });
 
   it('a decision that only the older of two tabs knows is kept, unless the newer one is through with it', () => {
-    const world = (ride: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), entries: [{ id: 'ride', intent: null, tells: [], ...ride }] as unknown as World['entries'] });
+    const world = (ride: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), ...ana, entries: [{ id: 'ride', intent: null, tells: [], ...ride }] as unknown as World['entries'] });
     const decided = { intent: { decidedAt: 1000 }, tells: [{ id: 'trip' }], sent: true };
     const now = (newer: object) => merged(world(newer), world(decided)).entries;
     expect(now({})).toEqual([{ id: 'ride', ...decided }]);
     expect(now({ ended: 999 })).toEqual([{ id: 'ride', ended: 999, ...decided }]);
-    expect(now({ ended: 1000 })).toEqual([{ id: 'ride', ended: 1000, intent: null, tells: [] }]);
-    expect(now({ intent: { decidedAt: 2000 } })).toEqual([{ id: 'ride', intent: { decidedAt: 2000 }, tells: [] }]);
+    expect(now({ ended: 1000 })).toEqual([{ id: 'ride', ended: 1000, intent: null, tells: [], sent: true }]);
+    expect(now({ intent: { decidedAt: 2000 } })).toEqual([{ id: 'ride', intent: { decidedAt: 2000 }, tells: [], sent: true }]);
+  });
+
+  it('what was sent, found on the chain or ended is not forgotten because the other tab has saved more often', () => {
+    const world = (ride: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), ...ana, entries: [{ id: 'ride', account: null, intent: null, tells: [], ...ride }] as unknown as World['entries'] });
+    const asked = { intent: { decidedAt: 1000 }, tells: [{ id: 'trip' }] };
+    const booked = { account: 'bytes', heldCents: 950, announced: 'what', sent: true, saidYes: true, ended: 1000 };
+    const all = merged(world(asked), world(booked));
+    expect(all.entries).toEqual([{ id: 'ride', intent: null, tells: [{ id: 'trip' }], ...booked }]);
+    expect(merged(all, world(booked))).toBe(all);
+    expect(merged(all, world(asked))).toBe(all);
+    const newest = world({ ...booked, account: 'later bytes', heldCents: 0 });
+    expect(merged(newest, world(booked))).toBe(newest);
   });
 
   it('what one tab knows of the cases of others is kept by the other one: an answer, and that a vote was asked for too early', () => {
-    const world = (...cases: object[]): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), cases: cases as World['cases'] });
+    const world = (...cases: object[]): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), ...ana, cases: cases as World['cases'] });
     const [answered, asked] = [{ id: 'answered', ballot: { vote: 1, salt: '' } }, { id: 'asked', ballot: null }];
     expect(merged(world(), world(answered, asked)).cases).toEqual([answered]);
     expect(merged(world(asked), world(answered)).cases).toEqual([asked, answered]);
     expect(merged(world(answered), world({ ...answered, tooEarly: true })).cases).toEqual([{ ...answered, tooEarly: true }]);
     expect(merged(world({ ...answered, tooEarly: true }), world(answered)).cases).toEqual([{ ...answered, tooEarly: true }]);
+    expect(merged(world(), world({ ...answered, closed: true })).cases).toEqual([]); // old ones are taken out, and that is no loss
+  });
+
+  it('a booking that one tab has given up does not come back from the other, unless something of it was sent', () => {
+    const world = (change: object): World => ({ ...freshWorld({ revision: 1, by: 'a', life: 'x' }), ...ana, ...change });
+    const ride = { id: 'ride', account: null, intent: null, tells: [] };
+    const [dropped, has, sent] = [world({ givenUp: ['ride'] }), world({ entries: [ride] }), world({ entries: [{ ...ride, sent: true }] })];
+    for (const all of [merged(dropped, has), merged(has, dropped)]) expect([all.entries, all.givenUp]).toEqual([[], ['ride']]);
+    for (const all of [merged(dropped, sent), merged(sent, dropped)]) expect(all.entries).toEqual(sent.entries);
+    for (const [a, b] of [[dropped, has], [dropped, sent], [has, sent], [has, world({})]] as const) { // whoever hears the answer has nothing to add
+      expect(merged(merged(a, b), a)).toEqual(merged(a, b));
+      const all = merged(b, a);
+      expect([merged(all, a) === all, merged(all, b) === all]).toEqual([true, true]);
+    }
+  });
+
+  it('what another tab knows of somebody is kept also if this one has signed them out', () => {
+    const ride = { id: 'ride', account: null, intent: null, tells: [], sent: true };
+    const here = { ...freshWorld({ revision: 1, by: 'a', life: 'x' }), ...ana, entries: [ride] } as unknown as World;
+    const out = { ...freshWorld({ revision: 2, by: 'b', life: 'x' }), accounts: [{ ...ana.accounts[0]!, part: { ...freshPart(), me: null } }] };
+    expect(merged(out, here)).toMatchObject({ signedIn: null, entries: [], accounts: [{ part: { entries: [ride] } }] });
+    expect(merged(here, out)).toBe(here);
   });
 
   it('erasing everything also erases the answers that are still on the phone', async () => {

@@ -67,6 +67,7 @@ function isUsable(part: Part, forget: (part: Part) => void): boolean {
     Object.assign(part, onlyNotes(part, isNote));
     part.cases ??= [];
     part.creditCents ??= 0;
+    part.givenUp = Array.isArray(part.givenUp) ? part.givenUp.filter((id) => typeof id === 'string') : [];
     for (const entry of entries) rideView(entry, { offset: 0, lang: 'en', now: 0 });
     for (const one of part.cases) reviewCase(one, { offset: 0, lang: 'en', now: 0 }, '');
     linesOf(part);

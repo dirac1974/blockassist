@@ -11,10 +11,9 @@ import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
 import { checkFound } from './genuine';
 import type { TownEngine } from './engine';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, type Entry, type SavedCall, type SavedQuote, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, QUOTES_KEPT, giveUp, type Entry, type SavedCall, type SavedQuote, type World } from './world';
 
 const TOO_CLOSE = 200; // meters
-const QUOTES_KEPT = 4;
 
 /** A ride somebody else was asked to drive, or one this person never said yes to, is none of theirs. */
 const isMine = (entry: Entry): boolean => entry.side === 'rider' || (chainRide(entry)?.acceptedAt ?? null) !== null;
@@ -147,7 +146,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         });
         return viewOf(entry);
       } catch (error) {
-        engine.change(() => { world().entries = world().entries.filter((e) => e.id !== id || e.account || e.intent || e.sent); });
+        engine.change(() => { if (!engine.find(id)?.intent) giveUp(world(), id); });
         throw error;
       }
     },
