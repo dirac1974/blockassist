@@ -1,9 +1,9 @@
 {
   "repository": "dirac1974/blockassist",
-  "run": 51662475107,
-  "commit": "a0771e6",
+  "run": 51697456841,
+  "commit": "7e8f34f",
   "sha256": {
-    "rides": "70fd7956464d2839351211ebfaa8a4b73c5153e970ab9d0b56a3b20a711e424d",
+    "rides": "55d50d12e55d5248c6e70621ecd3eda44624eb6a67d8d8f91084c25517141998",
     "jury": "096485ecccc65628056ea761f9eec29ab73fb4379c5ed3e9d10abd956b0fe6ca"
   }
 }
