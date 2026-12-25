@@ -1,10 +1,11 @@
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
 import type { ReviewCase } from '@/ports';
-import { useMe, useReviewCases, useReviewCredits } from '@/state';
+import { useMe, useReviewCases, useReviewCredits, useServices } from '@/state';
 import { EmptyState, FactRow, List, ListRow, Screen, Section, Text } from '@/ui';
 import { SignInFirst } from '@/features/account/SignInFirst';
 import { useKindName } from './useKindName';
+import { SkipWait } from '../problem/SkipWait';
 import { useWhen } from '../problem/when';
 
 const CREDIT = formatUsd(RULES.panel.reviewerCreditCents, { short: true });
@@ -15,6 +16,7 @@ export default function Desk() {
   const cases = useReviewCases();
   const credits = useReviewCredits();
   const me = useMe();
+  const drawn = useServices().network.capabilities().onChain; // then cases come only when the lot falls on this person
   if (!me?.onboarded) return <SignInFirst />;
   const waiting = cases.filter((x) => !x.result && x.myVote === null);
   const sent = cases.filter((x) => !x.result && x.myVote !== null);
@@ -26,6 +28,7 @@ export default function Desk() {
       lead={waiting.length > 0 ? t('desk.lead', { credit: CREDIT }) : undefined}
     >
       {waiting.length > 0 ? <Section title={t('desk.waiting')}><CaseList cases={waiting} /></Section> : <EmptyState title={t('desk.empty')} body={t('desk.emptyBody')} />}
+      {drawn && waiting.length + sent.length === 0 ? <SkipWait rideId={null} /> : null}
       {sent.length > 0 ? <Section title={t('desk.sent')}><CaseList cases={sent} /></Section> : null}
       {closed.length > 0 ? <Section title={t('desk.closed')}><CaseList cases={closed} /></Section> : null}
       {credits > 0 ? (

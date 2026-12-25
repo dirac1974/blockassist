@@ -54,6 +54,7 @@ export class Reader {
     if (value > 1) throw new RangeError('Neither yes nor no');
     return value === 1;
   }
+  u32(): number { return new DataView(this.take(4).buffer).getUint32(0, true); }
   u64(): bigint { return new DataView(this.take(8).buffer).getBigUint64(0, true); }
   i64(): bigint { return new DataView(this.take(8).buffer).getBigInt64(0, true); }
   address(): Address { return addressOf(this.take(32)); }

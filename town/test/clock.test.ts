@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { openChain } from '../src/chain';
 import { openPhone, type Phone } from './phone';
 
 let phone: Phone;
@@ -35,8 +36,37 @@ describe('the clock', () => {
     expect((await phone.ride(id)).acceptedAt! * 1000).toBeLessThan(last);
   });
 
+  it('no program sees an earlier time than somebody was told, also when the speed changes or the computer sets its clock back', async () => {
+    let real = Date.now();
+    const seen: number[] = [];
+    const chain = openChain();
+    let between = async (): Promise<void> => {};
+    phone = await openPhone({}, 7, false, {
+      realNow: () => real,
+      chain: { ...chain, setTime: async (seconds) => { await between(); seen.push(seconds * 1000); return chain.setTime(seconds); } },
+    });
+    const tell = async (): Promise<number> => (await phone.town.news({ after: 0, wait: false })).clock.now;
+    const program = async (): Promise<number> => { await phone.town.blockhash(); return seen.at(-1)!; };
+    const second = (ms: number): number => Math.floor(ms / 1000) * 1000;
+
+    await phone.town.practice({ speed: 60 });
+    real += 10_000;
+    const before = await tell();
+    real -= 5000;
+    expect(await program()).toBeGreaterThanOrEqual(second(before));
+
+    // Somebody asks for the time while the town is in the middle of something, and that then goes on.
+    let told = 0;
+    await phone.book();
+    between = async () => { between = async () => {}; real += 1000; told = await tell(); };
+    real += 8000; // the driver has said yes, which is sent first
+    const after = await program();
+    expect(told).toBeGreaterThan(before);
+    expect(after).toBeGreaterThanOrEqual(second(told));
+  });
+
   it('starts 60 days ago, by whole days, so that screens show today', async () => {
-    phone = await openPhone();
+    phone = await openPhone({}, 7, true);
     const { screenOffset, clock } = phone.info;
     expect(screenOffset % (24 * 3600 * 1000)).toBe(0);
     expect(Math.abs(clock.now + screenOffset - Date.now())).toBeLessThan(5000);

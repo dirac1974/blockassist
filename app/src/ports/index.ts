@@ -64,10 +64,17 @@ export interface ReviewCase {
   askedCents: number | null;
   offeredCents: number | null;
   closesAt: number;
-  /** 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them. Practice without a chain seats at once. */
-  seat: 'seated' | 'waiting' | 'not_needed';
+  /**
+   * 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them, too
+   * few said yes, or the two on the ride settled it themselves. 'missed': this phone was closed or offline, or you were signed out, when your answer had to be sent or opened, so it did not count.
+   * 'group_undecided': your answer came in time and was opened, but too few in your group gave an amount. If there is time,
+   * another group is asked, and the votes in `result` are theirs. Practice without a chain seats at once.
+   */
+  seat: 'seated' | 'waiting' | 'not_needed' | 'missed' | 'group_undecided';
+  phoneMustSend: boolean; // your answer counts only if the app is open and you are signed in when this phone has to send or open it
   myVote: VoteChoice | null;
-  result: { refundCents: number; votes: VoteChoice[] } | null;
+  /** 'agreed' and 'conceded': the two on the ride were faster than the neighbors. `gaveIn`: who did, if somebody did. */
+  result: { how: 'panel' | 'fallback' | 'agreed' | 'conceded'; gaveIn: Role | null; refundCents: number; votes: VoteChoice[] } | null;
 }
 
 export interface ReviewDesk {
@@ -154,7 +161,7 @@ export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 export interface PracticeControls {
   speed(): 1 | 10 | 60;
   setSpeed(x: 1 | 10 | 60): void;
-  skipToNextDeadline(rideId: string): void;
+  skipToNextDeadline(rideId: string | null): void; // null: to the next made-up problem neighbors are drawn for, where there are draws
   now(): number;
   nextTrip(): PracticeTrip;
   setNextTrip(x: PracticeTrip): void;

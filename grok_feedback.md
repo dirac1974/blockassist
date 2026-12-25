@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-12-24 — RIDE-009, a journey that failed by chance
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: Tests only. "Their group cannot decide, and another one does" failed in 6 of 230 runs, although the app was right. Three things are now a new try and not a failure: the draw came too late for a second group (the town's reason `too_late`), the person was asked only for the second group, or fewer than three of the ten asked for the second group said yes (read from its account). Any other case without a second group fails. Each of up to five tries is a new person with a town of their own, because in one town the waiting problems get too old together. `groups.test.ts` makes the same distinctions.
+**Test Results**: The journey passed 63 of 63 times beside the other neighbor journeys, which all passed too (693 in all). 7 of its 70 tries were new tries, so five in a row by chance is about 1 in 100,000. The person asked only for the second group did not come up there; with fewer waiting problems, in a copy, it came up three times in the journey and three times in the test, and all passed. With a second group that has seats and cannot decide, the journey fails as it should. `groups.test.ts` 30 of 30, all town journeys 48 of 48, plain journeys 46 of 46, app alone 839.
+
 ## 2026-12-24 — RIDE-008, order of waiting steps
 
 **Commit SHA**: the commit that adds this entry
@@ -15,6 +24,78 @@
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: None new.
 **Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, a tap on "Skip ahead" that showed nothing
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: (1) After a neighbor had voted, a tap on "Skip ahead" could change nothing on the page. This came with the field `phoneMustSend` from the review: it changes when this phone has opened its own vote, the skip took that for news, and the page of the case does not show it. The skip no longer looks at it. It stopped a journey in both CI runs on 30d1f65. (2) The journey "neighbors decide and the money adds up" did not know the receipt of a ride that two groups could not decide. The app was right.
+**Test Results**: A new test forces (1): it failed 5 of 5 times before and passed 5 of 5 after. The three tests of `groups.test.ts` passed 30 of 30 times without an exception. App alone 839, connected 352. Town journeys: 48 of 48 with four different dice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: (2) needs two groups that fail, which is rare. The new check was written from the picture of the failure and may not have run since.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, closing a town while answers are on their way
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: Closes the open point of the entry below. When a town was closed, the last answers of its chain program could be read after all calls to it had ended, and `town/src/chain.ts` threw an exception that nothing caught. Such an answer is now dropped. The calls had already been told that the town is closed.
+**Test Results**: A new test closes five towns while 40 answers each are on their way. It fails without the change. The small program that showed the fault 200 of 200 times now shows it 0 of 200 times. Town: 165 tests. App: 839 tests, and three rounds of 351 against one running town, without an uncaught exception.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None. By reading the code, one such exception would have ended the service with everybody's town. That was not tried.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, a test that expected too many votes
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: The test "another group decides" expected four votes of the second group and once got three in CI. The town was right. Nobody may hold more than two seats at once, and the prepared problems use the same people, so a second group can have three or four seats instead of five, or not come about. The test now reads from the chain how many seats were given, and expects exactly the votes that follow. If nobody can decide, the round ends once fewer than three votes can still count.
+**Test Results**: Recorded for 160 people: 1,292 second groups with seats, 1,176 with five, 70 with four, 46 with three. In the 160 cases the test looks at, no sealed vote was missing. The one with three seats showed the result from CI. With at most three yeses forced, the old test failed the same way and the new one passes. The new one fails if a sealed vote is not opened. 30 repeats: both tests passed each time, but 2 of the 30 runs also reported an exception from the town (next point).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: If a town is closed while answers of its chain program are on their way, `town/src/chain.ts` throws, and nothing catches it. Reproduced 200 of 200 times in a small program. Open with this commit; it is with the Simulator Engineer.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, after review
+
+**Commit SHA**: the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: The review of pull request 58 found that money, draw and privacy hold, and named eight points; one is in the RIDE-008 entry below. (1) Medium: the town says once that the driver gave in, and then the truth again. The phone deleted the vote and showed a false result. Now a case may not change its past, a settled case is read again until the time for opening votes is over, and the vote stays on the phone until then. (2) Medium: one lie was enough to get a vote early. The phone no longer opens because all seem to have sealed, only when the town says that the time for sealing is over; a panel that claims to be drawn before its time is refused; and if the program says "too early", the app says that something is wrong and sends nothing more for good. A false clock is still enough to see one vote. A check against the phone's own clock is now a condition in `docs/rides/TOWN.md` for any network with more than one real person. (3) The page says who checks the random number: the test program, not this phone. (4) "No other neighbors could be drawn" after a first group. (5) An answer also does not count if the person was signed out; the page says so, and the question before signing out names an answer that still waits. (6) The town reads at most 2000 characters of a drand answer. (7) If the two agree or one gives in while neighbors vote, the neighbor reads that, not "a fixed rule". Opening later uncovered a fault in the town: a skip could pass over the time to open, in particular when the others had already ended the round. It stops there now.
+**Test Results**: App: 839 tests, and 53 more against the running town. Town: 153. Of the new rules 19 were taken out one at a time, and a test failed each time. The test of the vote that had looked lost and the shaky "settles when the rider gives in" passed 30 of 30 times under load. Journeys: 48 of 48 with the town, with each of two dice, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A town with a false clock, or an account that hides that a draw came late, can still see one vote too early. Once the app says that a town asked too early, only a new town helps. The played people never give in while neighbors vote, so that page was tested with a changed record. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009, a vote that looked lost
+
+**Commit SHA**: 8f29e55
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app)
+**Task ID**: RIDE-009
+**Changes Made**: A CI run ended with a neighbor's answer missing among the counted votes, while the page said nothing. The case was made to happen on the real programs with the same numbers: the vote was sealed and opened in time, but too few in that group gave an amount, and a second group decided. The page then showed the answers of the second group as if this person had been one of them. Now `ReviewCase.seat` has the value `group_undecided` and the page says so, in English and Spanish. The app also stops if the chain shows another vote for this person than the one they gave.
+**Test Results**: App: 821 tests, and 50 more against the running town. Two of these force the case with a town whose neighbors are told what to answer; both fail without the fix. The live test that had failed passed 40 of 40 times under load. Beside it, 1,366 neighbors were counted: all 943 with a seat had their vote opened on the chain, and in 11 cases (1.2%) their group could not decide. Journeys: 48 of 48 with the town, 46 of 46 in plain practice.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The CI run kept no accounts, so its cause is concluded from the code and from the repeated case. Until 8f29e55 three CI runs failed: two tests and one journey did not allow for these outcomes, and one journey looked twice at a page that can go on at any moment. The entry below still holds.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-009
+
+**Commit SHA**: dc93839
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-009
+**Changes Made**: Milestones 3 and 4 of `docs/rides/TOWN.md`, on one computer with test dollars. A problem the two do not settle goes to neighbors: the real `jury` program draws ten, gives out up to five seats, takes sealed votes, opens them, and the middle answer divides the fare; a second draw and the 7-day rule follow if they cannot decide. The person can be a neighbor: one tap to answer, the phone does the rest. The app repeats every draw itself and signs nothing if other people sit there. The vote and its salt stay on the phone until the program lets votes be opened. The pages say that this draw could have been looked up in advance and that we play the neighbors.
+**Test Results**: App: 818 tests, and 48 more against the running town. Town: 145. Journeys: 47 of 47 with the town, with each of four dice, and 46 of 46 in plain practice. 54 rules of the app's neighbor code were removed one at a time: 52 removals make a test fail; the other two have something behind them, and the pull request names them. One live test failed once in the last runs: it waited 15 seconds for an answer that a quiet town holds for 20. The test was changed, not the app.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The town's clock runs 60 days in the past. The app does not check drand's signature (the program does), and it cannot check what a neighbor reads. A town that lies about the clock or the account could get a vote opened too early. Eight journeys cannot run with the town. No outside person has audited the programs.
+
 
 ## 2026-12-24 — RIDE-008, two tabs and the speed
 

@@ -221,14 +221,18 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       const x = await begin();
       const { review } = x.services;
       const waiting = () => review.cases().filter((c) => c.myVote === null && !c.result);
-      await x.until(() => waiting().length > 0);
+      const asked = () => x.until(() => {
+        if (waiting().length === 0) x.services.practice?.skipToNextDeadline(null); // where there are draws, the lot does not always fall on this person
+        return waiting().length > 0;
+      });
+      await asked();
       const [first] = waiting();
-      expect(Object.keys(first!).sort()).toEqual(['actual', 'askedCents', 'closesAt', 'fareCents', 'id', 'kind', 'myVote', 'offeredCents', 'pickupLateMinutes', 'planned', 'plannedSketch', 'result', 'seat', 'sketch', 'statements', 'when']);
+      expect(Object.keys(first!).sort()).toEqual(['actual', 'askedCents', 'closesAt', 'fareCents', 'id', 'kind', 'myVote', 'offeredCents', 'phoneMustSend', 'pickupLateMinutes', 'planned', 'plannedSketch', 'result', 'seat', 'sketch', 'statements', 'when']);
       for (const { x: across, y: down } of [...first!.sketch, ...first!.plannedSketch]) expect(Math.min(across, down) >= 0 && Math.max(across, down) <= 1).toBe(true);
       await review.vote(first!.id, 2500, null);
       expect(review.credits()).toBe(100);
       await expect(review.vote(first!.id, 2500, null)).rejects.toMatchObject({ code: 'already_voted' });
-      await x.until(() => waiting().length > 0);
+      await asked();
       const other = waiting()[0]!.id;
       await review.recuse(other);
       expect(review.cases().some((c) => c.id === other)).toBe(false);

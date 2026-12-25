@@ -22,7 +22,8 @@ export default function Me() {
   const session = useSession();
   const { free } = useMoney();
   const { lang, setLang } = useLanguage();
-  const waiting = useReviewCases().filter((c) => c.myVote === null && c.result === null).length;
+  const cases = useReviewCases();
+  const waiting = cases.filter((c) => c.myVote === null && c.result === null).length;
   const riding = useActiveRide(me?.mode ?? 'rider');
   const [sheet, setSheet] = useState<'name' | 'language' | 'signOut' | null>(null);
   const { save, failed, forget } = useSave();
@@ -78,7 +79,7 @@ export default function Me() {
       </Screen>
       <SaveFailed open={failed} onClose={forget} />
       <ConfirmDialog
-        open={sheet === 'signOut'} title={t('me.signOutTitle')} body={[t('me.signOutKeeps'), riding ? t('me.signOutRiding') : ''].join(' ').trim()}
+        open={sheet === 'signOut'} title={t('me.signOutTitle')} body={[t('me.signOutKeeps'), riding ? t('me.signOutRiding') : '', cases.some((c) => c.phoneMustSend) ? t('me.signOutAnswer') : ''].filter(Boolean).join(' ')}
         confirmLabel={t('me.signOutYes')} cancelLabel={t('me.signOutNo')} onClose={() => setSheet(null)}
         onConfirm={() => { setSheet(null); void save(() => signIn.signOut()); }}
       />

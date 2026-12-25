@@ -158,6 +158,8 @@ export const problem = dictionary(
     'panel.sealed': 'Nobody on the ride sees any answer until voting ends.',
     'panel.again': 'The first group could not decide, so ten other neighbors were drawn by lot. You do not have to do anything.',
     'panel.failed': 'Your neighbors could not decide',
+    'panel.none': 'No neighbors could be drawn',
+    'panel.noOthers': 'No other neighbors could be drawn',
     'panel.failedTwice': 'Two groups were drawn, and neither could decide. A fixed rule settles it by {when}.',
     'panel.failedLists': 'Too few people are on the lists we draw from. A fixed rule settles it by {when}.',
 
@@ -204,6 +206,8 @@ export const problem = dictionary(
     'result.nothingDriver': '{name} gets the whole fare back. You get nothing for this ride.',
     'result.fallback': 'A fixed rule settled it',
     'result.fallbackLead': 'Your neighbors could not decide.',
+    'result.fallbackNone': 'No neighbors could be drawn.',
+    'result.fallbackNoOthers': 'The first group could not decide, and no other neighbors could be drawn.',
     'result.ruleOffered': 'The rule: the driver is paid, minus the most money the driver had offered to give back. That was {amount}.',
     'result.ruleNothing': 'The rule: the driver is paid, minus any money the driver had offered to give back. The driver had not offered any.',
     'result.ruleNotStarted': 'The rule: a ride that never started is paid back in full.',
@@ -247,6 +251,7 @@ export const problem = dictionary(
     'story.agreed': 'You agreed on {amount} back',
     'story.decided': 'They decided on {amount} back',
     'story.fallback': 'They could not decide. The fixed rule: {amount} back',
+    'story.fallbackNone': 'The fixed rule: {amount} back',
 
     'words.title': 'What you both said',
     'words.you': 'You',
@@ -465,6 +470,8 @@ export const problem = dictionary(
     'panel.sealed': 'Nadie del viaje ve las respuestas hasta que termine la votación.',
     'panel.again': 'El primer grupo no pudo decidir, así que se eligieron otros diez vecinos por sorteo. Usted no tiene que hacer nada.',
     'panel.failed': 'Sus vecinos no pudieron decidir',
+    'panel.none': 'No se pudo elegir a ningún vecino',
+    'panel.noOthers': 'No se pudo elegir a otros vecinos',
     'panel.failedTwice': 'Se eligieron dos grupos y ninguno pudo decidir. Lo resuelve una regla fija {when}, y usted no tiene que hacer nada.',
     'panel.failedLists': 'Hay muy pocas personas en las listas para el sorteo. Lo resuelve una regla fija {when}, y usted no tiene que hacer nada.',
 
@@ -511,6 +518,8 @@ export const problem = dictionary(
     'result.nothingDriver': 'A {name} se le devuelve todo el pago. Usted no recibe nada por este viaje.',
     'result.fallback': 'Lo resolvió una regla fija',
     'result.fallbackLead': 'Sus vecinos no pudieron decidir.',
+    'result.fallbackNone': 'No se pudo elegir a ningún vecino.',
+    'result.fallbackNoOthers': 'El primer grupo no pudo decidir, y no se pudo elegir a otros vecinos.',
     'result.ruleOffered': 'La regla: el conductor recibe su pago, menos lo máximo que había ofrecido devolver. Eso fue {amount}.',
     'result.ruleNothing': 'La regla: el conductor recibe su pago, menos lo que hubiera ofrecido devolver. No había ofrecido nada.',
     'result.ruleNotStarted': 'La regla: un viaje que nunca empezó se devuelve completo.',
@@ -554,6 +563,7 @@ export const problem = dictionary(
     'story.agreed': 'Acordaron devolver {amount}',
     'story.decided': 'Decidieron devolver {amount}',
     'story.fallback': 'No pudieron decidir. La regla fija: devolver {amount}',
+    'story.fallbackNone': 'La regla fija: devolver {amount}',
 
     'words.title': 'Lo que dijeron los dos',
     'words.you': 'Usted',

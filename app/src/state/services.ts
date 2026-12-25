@@ -20,6 +20,10 @@ const watchTabs: WatchStorage = (key, changed) => {
   return () => window.removeEventListener('storage', listener);
 };
 
+/** One tab after the other. Browsers without locks, and phones, just go on: there it can cost an error message at most. */
+const alone = <T>(name: string, work: () => Promise<T>): Promise<T> =>
+  (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`blockassist-town.${name}`, work) as Promise<T> : work());
+
 /** Half-written words that a browser keeps for one tab only. The other tabs cannot remove them. */
 function forgetTab(): void {
   // Only after the screens have closed what belonged to the old account: they save it once more when they close.
@@ -38,5 +42,5 @@ export const opener = createOpener(async (startClean): Promise<Services> => {
   if (!await wantsTown()) return createSimServices(options);
   // The person has chosen the test program on this computer. Loaded only then, and never given up for the other by itself.
   const { createLink, createTownServices } = await import('../adapters/town');
-  return createTownServices({ ...options, link: createLink(townAddress()!, (url, init) => fetch(url, init)) });
+  return createTownServices({ ...options, alone, link: createLink(townAddress()!, (url, init) => fetch(url, init)) });
 });

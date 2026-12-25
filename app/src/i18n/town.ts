@@ -22,6 +22,8 @@ export const town = dictionary(
     'restarted.begin': 'Begin again',
     'wrong.title': 'Something does not add up',
     'wrong.body': 'The test program on this computer showed something that cannot be right. We send nothing until it is right again.',
+    'draw.title': 'The draw of neighbors does not add up',
+    'draw.body': 'This phone repeated the draw and could not get the same people. We send nothing until it is right again.',
 
     'full.title': 'The test program on this computer is full',
     'full.body': 'Too many people have rides there right now. As soon as one of them has finished, we go on by ourselves. You can wait, or practice without it.',
@@ -54,6 +56,8 @@ export const town = dictionary(
     'restarted.begin': 'Empezar otra vez',
     'wrong.title': 'Algo no coincide',
     'wrong.body': 'El programa de prueba de esta computadora mostró algo que no puede ser correcto. No enviamos nada hasta que vuelva a estar bien.',
+    'draw.title': 'El sorteo de vecinos no coincide',
+    'draw.body': 'Este teléfono repitió el sorteo y no le salieron las mismas personas. No enviamos nada hasta que vuelva a estar bien.',
 
     'full.title': 'El programa de prueba de esta computadora está lleno',
     'full.body': 'Ahora mismo hay demasiadas personas con viajes allí. En cuanto una de ellas termine, seguimos solos. Puede esperar o practicar sin él.',

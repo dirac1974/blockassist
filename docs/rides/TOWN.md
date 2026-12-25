@@ -2,7 +2,7 @@
 
 > Decided by the project lead for this test setup, 2026-12-23: the small chain program is built from source on the computer that runs it, and no binary is handed out. A draw whose result could be looked up in advance is shown only with that sentence beside it. Milestones 1 and 2 come first. Open for the owner: whether a safety report must also stop the fare in the program.
 
-Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 and 2 are built and run in the browser on the real programs (`town/README.md` says how to start them): a ride paid in full, problems, offers, giving in and the 7-day rule. The drawn panel (milestone 3), the person as a neighbor (4) and the remaining journeys (5) are not. The programs in use come from CI run 51542151290, which passed from start to end; `town/` names it and checks both files. The trials below used the files of run 51524195392.
+Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 to 4 are built and run in the browser on the real programs (`town/README.md` says how to start them): a ride paid in full, problems, offers, giving in, the 7-day rule, neighbors drawn by the program, and the person as one of them. Of the remaining journeys (5), those that cannot run with the town are listed with the reason in `app/e2e/lib/notYet.mjs`. The programs in use come from CI run 51542151290, which passed from start to end; `town/` names it and checks both files. The trials below used the files of run 51524195392.
 
 ## 1. What runs on this Windows PC
 
@@ -77,6 +77,8 @@ townchain: LiteSVM + rides.so + jury.so
 - **May not say:** public, secure, independent, or that nobody can take the money. The town holds the keys and makes the dollars.
 
 **Only a local network.** The page and the service must be on a loopback address, and the genesis hash must be the one worked out from our own fixed text plus the town's number. An allowed value, not a list of forbidden ones, so mainnet, devnet, testnet and any unknown network are refused. The existing check of public hashes stays as a second lock. This stops mistakes, not a service that lies about its hash; therefore only test keys and only our two programs.
+
+**Before any network with more than one real person.** The phone must check the time it is told against its own clock, and open a vote only when both say that the time for sealing is over. Today it goes by the town's clock alone, because that runs in the past. One lie is enough to get a vote early: a false clock, or a panel account that hides that its draw came late. If the program then refuses the vote, the app says that something is wrong and sends nothing more, but the town has seen the vote. False seals are not enough: the phone never opens early because all seem to have sealed.
 
 ## 5. How CI proves it
 - **Same journeys, two ways:** `npm run e2e` as today, and `npm run e2e -- --town`. Each journey starts its own town (0.2 s), because one clock moves for everybody in it. Journeys that need something with no counterpart are listed by name with the reason; the list is printed and may only get shorter.

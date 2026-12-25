@@ -3,7 +3,7 @@ import { formatUsd, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { Button, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides } from './BothSides';
-import { nameOf, otherSide } from './sides';
+import { nameOf, noneDrawn, otherSide } from './sides';
 import { Story } from './Story';
 import { ruleOf, whoGaveIn } from './storyOf';
 import { phoneFact } from './suggestion';
@@ -22,7 +22,7 @@ export function Settled({ ride, role }: { ride: Ride; role: Role }) {
     agreed: { title: t('result.agreed', { name: nameOf(ride, otherSide(role)) }), lead: refundCents === 0 ? t('result.nothing') : t('result.agreedLead', { amount }) },
     conceded: { title: whoGaveIn(ride, role, t), lead: yours },
     panel: refundCents === 0 ? { title: t('result.zero'), lead: role === 'rider' ? t('result.zeroWhy') : `${yours} ${t('result.zeroWhy')}` } : { title: t('result.panel'), lead: yours },
-    fallback: { title: t('result.fallback'), lead: `${t('result.fallbackLead')} ${yours}` },
+    fallback: { title: t('result.fallback'), lead: `${t(({ '': 'result.fallbackLead', None: 'result.fallbackNone', NoOthers: 'result.fallbackNoOthers' } as const)[noneDrawn(ride.problem?.panel)])} ${yours}` },
   }[how as string] ?? { title: t('result.closed'), lead: yours };
   const fact = how === 'panel' && refundCents === 0 ? phoneFact(ride, t) : null;
 

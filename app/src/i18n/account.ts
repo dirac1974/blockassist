@@ -137,6 +137,7 @@ export const account = dictionary(
     'me.signOutTitle': 'Sign out?',
     'me.signOutKeeps': 'Your rides and your money stay on this phone for the next time you sign in.',
     'me.signOutRiding': 'Your ride keeps going, and you can see it again once you sign in.',
+    'me.signOutAnswer': 'An answer of yours to a case still waits on this phone. It counts only if you are signed in and the app is open when it is due.',
     'me.signOutYes': 'Yes, sign out',
     'me.signOutNo': 'Stay signed in',
 
@@ -498,6 +499,7 @@ export const account = dictionary(
     'me.signOutTitle': '¿Salir de la cuenta?',
     'me.signOutKeeps': 'Sus viajes y su dinero se quedan en este teléfono para la próxima vez que entre.',
     'me.signOutRiding': 'Su viaje sigue en marcha, y lo verá otra vez cuando entre.',
+    'me.signOutAnswer': 'Una respuesta suya a un caso todavía espera en este teléfono. Solo cuenta si, cuando toque enviarla, usted está en su cuenta y la aplicación está abierta.',
     'me.signOutYes': 'Sí, salir',
     'me.signOutNo': 'Quedarme',
 

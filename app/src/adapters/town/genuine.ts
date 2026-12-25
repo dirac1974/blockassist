@@ -74,6 +74,9 @@ export function checkNews(item: NewsItem): void {
       case 'digits_checked': return isYesNo(item.right);
       case 'problem': return isText(item.kind) && Object.hasOwn(PROBLEMS, item.kind) && orNull(isAmount)(item.askedCents) && orNull(isWords)(item.words);
       case 'words': return isWords(item.words);
+      case 'drawn': return (item.round === 0 || item.round === 1) && isText(item.signature);
+      case 'no_draw': return isText(item.why);
+      case 'invited': return item.round === 0 || item.round === 1;
       case 'stopped': return orNull((x) => isTime(x) || x === 0)(item.metersFromDropoff);
       case 'request': return typeof item.request === 'object' && item.request !== null; // what it says is looked at by itself
       default: return true; // what this app does not know it leaves alone

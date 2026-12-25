@@ -1,7 +1,7 @@
 import { formatUsd, type Ride, type Role } from '@blockassist/core';
 import type { useT } from '@/i18n';
 import type { TimelineStep } from '@/ui';
-import { nameOf, otherSide, saidNo, turnOf } from './sides';
+import { nameOf, nobodyDrawn, otherSide, saidNo, turnOf } from './sides';
 
 type T = ReturnType<typeof useT<'problem'>>;
 
@@ -48,8 +48,8 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
 
   const silent = mine && problem.statement[otherSide(role)] === null && offers.every((o) => o.by === role);
   if (panel && silent) steps.push({ title: t('story.silent', { name }), state: 'done' });
-  if (panel && panel.round > 0) steps.push({ title: t('story.firstFailed'), state: 'done' });
-  if (panel?.phase === 'failed') steps.push({ title: panel.round > 0 ? t('story.secondFailed') : t('story.noLists'), state: 'done' });
+  if (panel && (panel.round > 0 || panel.noOthers)) steps.push({ title: t('story.firstFailed'), state: 'done' });
+  if (panel?.phase === 'failed') steps.push({ title: panel.round > 0 ? t('story.secondFailed') : panel.noOthers ? t('panel.noOthers') : t('story.noLists'), state: 'done' });
   const seatedAt = panel?.seats[0]?.acceptedAt ?? null;
   if (seatedAt !== null) done(t('story.seated', { count: panel!.seats.length }), seatedAt);
   if (ride.state === 'panel') {
@@ -73,7 +73,7 @@ export function storyOf(ride: Ride, role: Role, t: T, say: { onItsOwn: (ms: numb
     if (how === 'agreed') done(t('story.agreed', { amount }), at);
     if (how === 'conceded') done(whoGaveIn(ride, role, t), at);
     if (how === 'panel') done(t('story.decided', { amount }), at);
-    if (how === 'fallback') done(t('story.fallback', { amount }), at);
+    if (how === 'fallback') done(t(nobodyDrawn(panel) ? 'story.fallbackNone' : 'story.fallback', { amount }), at);
   }
   return steps;
 }

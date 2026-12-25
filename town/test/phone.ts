@@ -8,12 +8,16 @@ import { messageBytes, type Instruction } from '../../app/src/adapters/town/chai
 import { dollarsAddress, rideAddress } from '../../app/src/adapters/town/chain/programs';
 import { bookRide, rideCall, type RideCall } from '../../app/src/adapters/town/chain/rides';
 import { termsHash } from '../../app/src/adapters/town/terms';
-import type { Script } from '../../app/src/adapters/sim/sim';
 import type { NewsItem, Request, Sent, Tell, Town as Info, Trip } from '../protocol';
 import { openChain } from '../src/chain';
 import { readPrograms } from '../src/programs';
-import { Keypair, signBytes } from '../src/solana';
-import { openTown, type Town, type TownInput } from '../src/town';
+import { ids, Keypair, PublicKey, sdk, signBytes } from '../src/solana';
+import { openTown, SCREEN_OFFSET, type Town, type TownInput } from '../src/town';
+import { recorded } from './beacons';
+
+/** The same day every time: which beacons a town needs follows from its clock. */
+export const START = Date.UTC(2026, 11, 20, 12);
+const OPENS = (START - SCREEN_OFFSET) / 1000;
 
 const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 const router = createRouter({ getJson: () => Promise.reject(new Error('offline')), remote: false });
@@ -37,7 +41,11 @@ export interface Phone {
   me: string;
   key: Keypair;
   pass(seconds: number): Promise<void>; // real time, as far as the town can tell
-  said(what: NewsItem['what']): Promise<NewsItem[]>;
+  until(hours: number): Promise<void>; // since the town opened, so that the beacons are known beforehand
+  now(): Promise<number>; // seconds of town time
+  said<W extends NewsItem['what']>(what: W): Promise<Extract<NewsItem, { what: W }>[]>;
+  address(ride: string, round?: number): Promise<{ key: string }>;
+  panel(ride: string, round?: number): Promise<ReturnType<typeof sdk.decodePanel> | null>;
   ride(id: string): Promise<ReturnType<typeof decodeRide>>;
   cents(owner: string): Promise<number>;
   sign(instructions: Instruction[], signer?: Keypair): Promise<{ message: string; signature: string }>;
@@ -51,12 +59,14 @@ export interface Phone {
 }
 
 /** A phone as the app's side would be: its own key, its own encoding of messages, and accounts it reads itself. */
-export async function openPhone(script: Script = {}, seed = 7, realClock = false, more: Partial<TownInput> = {}): Promise<Phone> {
-  const key = Keypair.generate();
+export async function openPhone(script: TownInput['script'] = {}, seed = 7, realClock = false, more: Partial<TownInput> = {}): Promise<Phone> {
+  const keys = dice(seed + 1_000_000);
+  const newKey = (): Keypair => Keypair.fromSeed(Uint8Array.from({ length: 32 }, () => Math.floor(keys() * 256)));
+  const key = newKey();
   const me = key.publicKey.toBase58();
-  const start = Date.now();
+  const start = realClock ? Date.now() : START;
   let skipped = 0;
-  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, realNow: realClock ? Date.now : () => start + skipped, ...more });
+  const town = await openTown({ chain: openChain(), programs, me, number: 42, random: dice(seed), script, newKey, beacons: recorded, realNow: realClock ? Date.now : () => start + skipped, ...more });
   const info = await town.info();
   let told = 0;
 
@@ -70,7 +80,25 @@ export async function openPhone(script: Script = {}, seed = 7, realClock = false
         await new Promise((r) => setTimeout(r, 0));
       }
     },
-    said: async (what) => (await town.news({ after: 0, wait: false })).items.filter((i) => i.what === what),
+    now: async () => (await town.info()).clock.now / 1000,
+    async until(hours) {
+      const missing = async (): Promise<number> => OPENS + hours * 3600 - (await phone.now());
+      if (await missing() < 0) throw new Error('that moment has passed');
+      for (let left = await missing(); left > 0; left = await missing()) { // the town stops where the phone has something to do
+        skipped += left * 1000;
+        await town.blockhash();
+      }
+    },
+    said: async (what) => (await town.news({ after: 0, wait: false })).items.filter((i) => i.what === what) as never,
+    async address(ride, round = 0) {
+      const disputedAt = BigInt((await phone.ride(ride)).disputedAt!);
+      return { key: sdk.panelPda(ids, { ride: new PublicKey(ride), disputedAt, round }).toBase58() };
+    },
+    async panel(ride, round = 0) {
+      const { key } = await phone.address(ride, round);
+      const { accounts: [account] } = await town.accounts({ keys: [key] });
+      return account ? sdk.decodePanel(Buffer.from(account.data, 'base64')) : null;
+    },
     async ride(id) {
       const { accounts: [account] } = await town.accounts({ keys: [id] });
       return decodeRide({ owner: account!.owner, data: Buffer.from(account!.data, 'base64') });
@@ -89,8 +117,8 @@ export async function openPhone(script: Script = {}, seed = 7, realClock = false
     async prepare(needs = NO_NEEDS) {
       const found = (await town.findDriver({ pickup: HERE, needs, keep: null }))!;
       const route = await router.route(HERE.at, THERE.at);
-      const rideId = Keypair.generate().publicKey.toBytes();
-      const salt = Keypair.generate().publicKey.toBytes();
+      const rideId = newKey().publicKey.toBytes();
+      const salt = newKey().publicKey.toBytes();
       const { totalCents: fareCents } = quoteFare({ id: 'q', meters: route.meters, seconds: route.seconds });
       const terms = { fareCents, driver: found.driver, rider: me, pickup: HERE, dropoff: THERE, meters: route.meters, seconds: route.seconds, needs, pickupMinutes: found.pickupMinutes };
       const trip: Trip = { ride: rideAddress(me, rideId), terms, salt: Buffer.from(salt).toString('base64'), route, approach: found.approach };

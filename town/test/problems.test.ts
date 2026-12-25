@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { offline } from './beacons';
 import { openPhone, type Phone } from './phone';
 
 const DAY = 24 * 3600;
@@ -6,7 +7,7 @@ let phone: Phone;
 afterEach(() => phone?.close());
 
 async function dispute(cents: number, script = {}): Promise<{ id: string; fare: number; driver: string }> {
-  phone = await openPhone(script);
+  phone = await openPhone(script, 7, false, { beacons: offline }); // neighbors: panel.test.ts
   const id = await phone.takeRide();
   await phone.tell(id, { what: 'problem', kind: 'very_late', askedCents: cents, words: 'I missed my appointment.' });
   expect((await phone.ride(id)).state).toBe('ended'); // told only, not on the chain
@@ -58,6 +59,7 @@ describe('problems', () => {
     expect(await phone.act(id, { call: 'ask_panel' })).toEqual({ sent: 'done' });
     await phone.pass(2);
     expect((await phone.ride(id)).state).toBe('panel');
+    await phone.town.skip({ ride: id }); // to the draw, which cannot be made
     await phone.town.skip({ ride: id });
     const after = await phone.ride(id);
     expect([after.state, after.settledAt! - disputedAt!]).toEqual(['settled', 7 * DAY]);
@@ -71,6 +73,7 @@ describe('problems', () => {
     await phone.town.skip({ ride: id });
     expect((await phone.ride(id)).state).toBe('panel');
     await phone.pass(1);
+    await phone.town.skip({ ride: id }); // to the draw
     await phone.town.skip({ ride: id });
     expect((await phone.ride(id)).settledAt! - disputedAt!).toBe(7 * DAY);
     expect(await money(id, driver)).toEqual([100_00 - fare, 0, fare]);

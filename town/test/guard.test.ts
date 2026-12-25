@@ -18,15 +18,27 @@ const solana = (...instructions: TransactionInstruction[]) => {
 const good = rideCall(String(me), String(ride), { call: 'confirm' });
 
 describe('what the town pays for', () => {
+  const by = { signer: me, ride };
+  const of = { ride, disputedAt: 5n, round: 0 };
   it('the calls of a rider or a driver, also two for one ride, from either encoder', () => {
-    expect(app(good)?.actions).toMatchObject([{ call: 'confirm', ride: String(ride) }]);
+    expect(app(good)?.actions).toMatchObject([{ call: 'confirm', about: String(ride) }]);
     const two = app(rideCall(String(me), String(ride), { call: 'open_dispute', cents: 5 }), rideCall(String(me), String(ride), { call: 'ask_panel' }));
     expect(two?.actions.map((a) => a.call)).toEqual(['open_dispute', 'ask_panel']);
     const booking = sdk.bookRideIx(ids, { payer, rider: me, driver: other, usdcMint: mint, rideId: ride.toBytes(), fare: 7_000_000n, termsHash: other.toBytes() });
     expect(solana(booking)?.actions[0]?.call).toBe('book_ride');
   });
 
-  const by = { signer: me, ride };
+  it('the calls of a neighbor, each about one panel', () => {
+    const panel = String(sdk.panelPda(ids, of));
+    const calls = [
+      sdk.claimSeatIx(ids, { ...of, payer, reviewer: me }), sdk.commitVoteIx(ids, { ...of, reviewer: me, commitment: ride.toBytes() }),
+      sdk.openVoteIx(ids, { ...of, signer: me, seat: 1, vote: 2, salt: ride.toBytes() }),
+    ];
+    expect(calls.map((c) => solana(c)?.actions)).toMatchObject(['claim_seat', 'commit_vote', 'open_vote'].map((call) => [{ call, about: panel }]));
+    expect(solana(calls[0]!, sdk.commitVoteIx(ids, { ...of, round: 1, reviewer: me, commitment: ride.toBytes() }))).toBeNull(); // two panels
+    expect(solana(calls[0]!, sdk.confirmRideIx(ids, { signer: me, ride }))).toBeNull();
+  });
+
   const refused: Record<string, () => unknown> = {
     "the payer's SOL sent to somebody": () => solana(SystemProgram.transfer({ fromPubkey: payer, toPubkey: me, lamports: 1 }), sdk.confirmRideIx(ids, by)),
     'test dollars made by the town': () => solana(...mintTo(payer, mint, me, me, 100)),
@@ -36,7 +48,12 @@ describe('what the town pays for', () => {
     'a payout': () => solana(sdk.payOutRideIx(ids, { ...by, usdcMint: mint, to: sdk.RideParty.Rider, payee: me })),
     'closing a ride': () => solana(sdk.closeRideIx(ids, { ...by, usdcMint: mint, payer })),
     'the admin of the program': () => solana(sdk.setPausedIx('rides', ids, { admin: me, paused: true })),
-    'a call of the jury program, before there are panels': () => solana(sdk.claimSeatIx(ids, { ride, disputedAt: 5n, round: 0, payer, reviewer: me })),
+    'a yes in the name of somebody else': () => solana(sdk.claimSeatIx(ids, { ...of, payer, reviewer: other })),
+    'a yes in the name of the payer': () => solana(sdk.claimSeatIx(ids, { ...of, payer, reviewer: payer }), sdk.confirmRideIx(ids, by)),
+    'a yes the person pays for': () => solana(sdk.claimSeatIx(ids, { ...of, payer: me, reviewer: me })),
+    'a draw': () => solana(sdk.drawPanelIx(ids, { ...of, payer, signature: Buffer.alloc(64), pool: 0n, nextPool: null }), sdk.confirmRideIx(ids, by)),
+    'giving out the seats, or the decision': () => solana(sdk.seatPanelIx(ids, { ...of, signer: me })) ?? solana(sdk.finalizePanelIx(ids, { ...of, signer: me })),
+    'the lists of the jury program': () => solana(sdk.startPoolIx(ids, { payer, operator: me, epoch: 1n })),
     'a third signature': () => solana(sdk.confirmRideIx(ids, by), sdk.markArrivedIx(ids, { signer: other, ride })),
     'somebody else in the place of the person': () => solana(sdk.confirmRideIx(ids, { signer: other, ride })),
     'the payer a second time under another number': () => {

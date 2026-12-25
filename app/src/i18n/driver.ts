@@ -176,6 +176,8 @@ export const driver = dictionary(
     'earnings.heldAgree': '{name} and you can still agree',
     'earnings.heldPanel': 'Your neighbors are deciding',
     'earnings.heldRule': 'Your neighbors could not decide. A fixed rule will.',
+    'earnings.heldRuleNone': 'No neighbors could be drawn. A fixed rule will decide.',
+    'earnings.heldRuleNoOthers': 'No other neighbors could be drawn. A fixed rule will decide.',
 
     'when.today': 'today at {time}',
     'when.tomorrow': 'tomorrow at {time}',
@@ -389,6 +391,8 @@ export const driver = dictionary(
     'earnings.heldAgree': 'Usted y {name} todavía pueden llegar a un acuerdo',
     'earnings.heldPanel': 'Sus vecinos están decidiendo',
     'earnings.heldRule': 'Sus vecinos no pudieron decidir. Lo hará una regla fija.',
+    'earnings.heldRuleNone': 'No se pudo elegir a ningún vecino. Decidirá una regla fija.',
+    'earnings.heldRuleNoOthers': 'No se pudo elegir a otros vecinos. Decidirá una regla fija.',
 
     'when.today': 'hoy a {time}',
     'when.tomorrow': 'mañana a {time}',

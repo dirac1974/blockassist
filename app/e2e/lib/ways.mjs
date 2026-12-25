@@ -123,3 +123,17 @@ export async function signOut(p) {
   await p.at('/welcome');
   await p.heading('What is your cell phone number?').waitFor();
 }
+
+export const ASKED = 'Your neighbors need a fair decision';
+
+/** The list with a case on it. With the town one comes only when the lot falls on this person; "Skip ahead" goes on to the next draw. */
+export async function untilAsked(p) {
+  await p.open('/review');
+  for (let i = 0; p.run.town && i < 60; i += 1) {
+    await p.control('Skip ahead').or(p.heading(ASKED)).first().waitFor();
+    if (await p.heading(ASKED).count()) break;
+    await p.skipUnless(ASKED); // the invitation may come at this very moment
+    await Promise.race([p.heading(ASKED).waitFor().catch(() => {}), new Promise((done) => { setTimeout(done, 700); })]);
+  }
+  await p.heading(ASKED).waitFor();
+}

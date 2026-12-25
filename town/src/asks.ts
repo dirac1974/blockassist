@@ -93,7 +93,9 @@ const ASKS: { [C in Call]: Read<Calls[C]['ask']> } = {
   news: fields({ town, after: count, wait: flag }),
   addDollars: fields({ town, cents }),
   practice: fields<Calls['practice']['ask']>({ town, speed: maybe(oneOf(1, 10, 60)), nextTrip: maybe(oneOf('smooth', 'short', 'late', 'no_driver')) }),
-  skip: fields<Calls['skip']['ask']>({ town, ride: key, tapped: maybe(fields<Tapped>({ after: count, at: count })) }),
+  skip: fields<Calls['skip']['ask']>({ town, ride: orNull(key), tapped: maybe(fields<Tapped>({ after: count, at: count })) }),
+  findCase: fields({ town }),
+  leave: fields({ town }),
 };
 
 export type Question = { [C in Call]: { call: C; ask: Calls[C]['ask'] } }[Call];

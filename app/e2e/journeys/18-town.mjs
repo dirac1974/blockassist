@@ -42,6 +42,7 @@ export default [
   {
     name: 'Seven days without an agreement with the test program: a fixed rule decides',
     town: true,
+    offline: true,
     async go(run) {
       for (let another = 1; ; another += 1) { // the driver may agree or give in before that; then somebody else rides
         const p = await run.person();
@@ -49,10 +50,18 @@ export default [
         const { fare, now } = await reportRude(p);
         for (let i = 0; i < 12 && (await now()).state !== 'settled'; i += 1) {
           if ((await now()).state === 'panel') {
-            await p.see('town-no-neighbors', 'No neighbors decide here yet');
+            const page = p.heading(/^No neighbors could be drawn$|^Finding five neighbors$/);
+            await page.or(p.heading(OVER)).first().waitFor();
+            if (!(await page.count())) break; // it went on while we looked
+            await p.see(await p.heading('No neighbors could be drawn').count() ? 'town-no-neighbors' : 'town-before-the-draw', /^No neighbors could be drawn$|^Finding five neighbors$|^A fixed rule settled it$/);
             assert.ok(!/could not decide/.test(await p.allText()), 'the page speaks of neighbors who were never asked');
           }
-          await p.changes(() => p.skipUnless(OVER));
+          await p.control(/^Skip ahead$|^Ask the neighbors to decide$/).or(p.heading(OVER)).first().waitFor();
+          if (await p.has('Skip ahead') || await p.heading(OVER).count()) await p.changes(() => p.skipUnless(OVER));
+          else { // the driver answered with words only, or with an offer: then it is the person's turn, and no time passes
+            await p.tap('Ask the neighbors to decide');
+            await p.changes(() => p.tap('Yes, ask the neighbors'));
+          }
         }
         const { settlement } = await now();
         if (settlement.how !== 'fallback') {
@@ -66,6 +75,35 @@ export default [
         assert.deepEqual([money.free, money.held], [10_000 - settlement.driverCents, 0]);
         return;
       }
+    },
+  },
+  {
+    name: 'Neighbors decide with the test program, in Spanish',
+    town: true,
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const { fare, now } = await reportRude(p);
+      await p.tap('Ask the neighbors to decide');
+      await p.tap('Yes, ask the neighbors');
+      await p.heading('Finding five neighbors').waitFor();
+      const problem = p.path();
+      await p.open('/me');
+      await p.tap(/^Language/);
+      await p.tap('Español', 'radio');
+      const { driver } = await now();
+      Object.assign(p, { lang: 'es', names: ['Ana', driver?.firstName ?? ''].filter(Boolean) });
+      await p.open(problem);
+      await p.see('town-finding', 'Buscando cinco vecinos');
+      await p.reads(/El reloj de aquí va en el pasado, así que ese número ya se podría consultar/);
+      const over = /^Sus vecinos decidieron$|^No se devuelve dinero$|^Lo resolvió una regla fija$/;
+      for (let i = 0; i < 10 && !(await p.heading(over).count()); i += 1) {
+        if (await p.heading('Sus vecinos están decidiendo').count()) await p.see('town-deciding', /^Sus vecinos están decidiendo$|^Sus vecinos decidieron$|^No se devuelve dinero$/); // it may go on while we look
+        await p.changes(() => p.skipUnless(over, 'Adelantar'));
+      }
+      await p.see('town-decided', over);
+      const { settlement } = await now();
+      assert.equal(settlement.refundCents + settlement.driverCents, fare);
     },
   },
   {

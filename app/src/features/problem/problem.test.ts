@@ -3,7 +3,7 @@ import { newRide, nextDeadline, quoteFare, step, type Driver, type Place, type R
 import { translator } from '../../i18n/dictionary';
 import { problem } from '../../i18n/problem';
 import { textLink } from './callLinks';
-import { amountsToOffer, canAccept, saidNo, sideOf, turnOf, wants } from './sides';
+import { amountsToOffer, canAccept, noneDrawn, saidNo, sideOf, turnOf, wants } from './sides';
 import { newsOf } from './news';
 import { ruleOf, storyOf } from './storyOf';
 
@@ -101,7 +101,13 @@ describe('story', () => {
     expect(ruleOf(short, t)).toContain('That was $2.00.');
     expect(ruleOf(play(report, { type: 'ask_panel', by: 'rider' }, { type: 'no_draw' }), t)).toContain('had not offered any');
     expect(ruleOf({ ...short, startedAt: null }, t)).toContain('never started');
-    expect(newsOf(play(...asked), short, 'rider', t, false)).toBe('Your neighbors could not decide');
+    expect(newsOf(play(...asked), short, 'rider', t, false)).toBe('No neighbors could be drawn');
+    expect(newsOf(play(...asked), twice, 'rider', t, false)).toBe('Your neighbors could not decide');
+    const second = { ...short, problem: { ...short.problem!, panel: { ...short.problem!.panel!, noOthers: true as const } } }; // with the town only: a first group, and no number or no time for another
+    expect(newsOf(play(...asked), second, 'rider', t, false)).toBe('No other neighbors could be drawn');
+    expect(story(second, 'rider').slice(-3)).toEqual(['done: The first group could not decide', 'done: No other neighbors could be drawn', 'now: A fixed rule settles it']);
+    expect([short, second, twice, play(...asked)].map((ride) => noneDrawn(ride.problem!.panel))).toEqual(['None', 'NoOthers', '', '']);
+    expect(story({ ...short, state: 'settled', settlement: { how: 'fallback', refundBps: null, refundCents: 200, driverCents: 0, at: 0 }, problem: { ...short.problem!, panel: { ...short.problem!.panel!, phase: 'closed' } } }, 'rider').at(-1)).toBe('done: The fixed rule: $2.00 back');
   });
   it('says who gave in, and that only the person who reported can drop a problem', () => {
     const last = (reportedBy: 'rider' | 'driver', by: 'rider' | 'driver', role: 'rider' | 'driver') =>

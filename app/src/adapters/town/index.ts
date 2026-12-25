@@ -7,12 +7,14 @@ import { createChance } from '../sim/chance';
 import { backupKey, readSaved } from '../sim/storage';
 import { createRoads } from '../sim/trips';
 import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn';
+import { createBallots, type Alone } from './ballots';
 import { createDriverDesk } from './driver';
 import { TOWN_KEY, openTownEngine, type Trouble } from './engine';
 import { checkHello } from './genuine';
 import { TO_FOUND_A_TOWN, type Link } from './link';
+import { createNeighbor } from './neighbor';
 import { createNetwork } from './network';
-import { createAccount, createMoney, createPractice, createReviewDesk, createSignIn } from './people';
+import { createAccount, createMoney, createPractice, createSignIn } from './people';
 
 export { createLink, isThisComputer } from './link';
 export type { Trouble } from './engine';
@@ -22,6 +24,7 @@ export interface TownOptions extends Pick<SimOptions, 'storage' | 'random' | 'ra
   startClean?: boolean; // after the person said that what is saved may be erased
   language?: () => Lang;
   pause?: (ms: number) => Promise<void>;
+  alone?: Alone; // without it two tabs may do the same at once, which costs an error message at most
 }
 
 /** What the app has to say about the town itself. */
@@ -54,18 +57,21 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
     read: (key) => readSaved(storage, KEYS + key), write: (key, value) => storage.setItem(KEYS + key, value), randomBytes, practice: () => true,
   });
   if (options.startClean) await eraseTown(storage);
-  const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause });
+  const ballots = createBallots(storage, `${TOWN_KEY}.vote.`, pause);
+  const engine = await openTownEngine({ storage, link, wallets, random, randomBytes, realNow, language, watch, forget, pause, left: (cases, me) => ballots.forget(cases, me) });
+  const neighbor = createNeighbor(engine, link, ballots, options.alone ?? ((_name, work) => work()), randomBytes, language);
+  engine.also(neighbor.work);
   return {
     network: createNetwork(engine, createRoads(places, router, createChance(random)), (town, pickup, needs, keep) => link.ask('findDriver', { town, pickup, needs, keep }), randomBytes),
     driver: createDriverDesk(engine, {
       online: (town, on, at) => link.ask('online', { town, on, at }), decline: (town, ride) => link.ask('decline', { town, ride }),
     }, language, pause),
-    review: createReviewDesk(),
+    review: neighbor.review,
     account: createAccount(engine, language, (accounts) => eraseTown(storage, accounts)),
     signIn: createSignIn(engine, wallets, realNow, randomBytes, async () => checkHello(await link.ask('hello', {})),
       async (me) => { await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),
-    practice: createPractice(engine, link),
+    practice: createPractice(engine, link, neighbor),
     places, router, locator,
     town: { trouble: engine.trouble, startAgain: engine.startAgain, startingAgain: engine.startingAgain, words: connected },
     stop: engine.stop,

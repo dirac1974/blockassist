@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { termsHash } from '../../app/src/adapters/town/terms';
 import type { Tapped } from '../protocol';
+import { jury } from './jury';
 import { openPhone, request, type Phone } from './phone';
 
 let phone: Phone;
@@ -107,13 +108,72 @@ describe('a skip counts for the page it was tapped on', () => {
   });
 });
 
+describe('the same for a problem of others, when the person is the neighbor', () => {
+  let opened = 0;
+  const only = async (id: string) => (await phone.town.accounts({ keys: [id] })).accounts[0]!.data;
+  /** Asked, and has said yes. Nobody else hurries. */
+  async function promised(): Promise<string> {
+    phone = await openPhone({ saysYes: (place) => place >= 5 && place < 7, votes: () => 5000, opens: () => true }, 7, false, { problems: 12 });
+    opened = await phone.now();
+    for (let i = 0; i < 10; i += 1) {
+      const { ride } = await phone.town.findCase();
+      if (ride) {
+        expect(await jury(phone, ride).claim()).toEqual({ sent: 'done' });
+        return ride;
+      }
+      await phone.town.skip({ ride: null });
+    }
+    throw new Error('never drawn');
+  }
+
+  it('does nothing if the seats have been given out by themselves since the tap', async () => {
+    const ride = await promised();
+    const tapped = await look();
+    const { claimDeadline } = (await phone.panel(ride))!;
+    await phone.until((Number(claimDeadline) - opened) / 3600);
+    expect(await jury(phone, ride).seat()).toBeGreaterThanOrEqual(0);
+    const before = await look();
+    expect(await phone.town.skip({ ride, tapped })).toEqual({ skipped: 'news' }); // before, it took the two days for the answer away
+    expect(await look()).toEqual({ ...before, after: before.after + 1 });
+  });
+
+  it('nor if the time to answer has run out, which is on no account and told to nobody', async () => {
+    const ride = await promised();
+    while (await jury(phone, ride).seat() < 0) await phone.town.skip({ ride });
+    const { commitDeadline } = (await phone.panel(ride))!;
+    const { at } = await look();
+    while (await now() < Number(commitDeadline) * 1000) await phone.town.skip({ ride, tapped: await look() });
+    const before = await look();
+    const account = await only(ride);
+    expect(await phone.town.skip({ ride, tapped: { after: before.after, at } })).toEqual({ skipped: 'over' });
+    expect([await now(), await only(ride)]).toEqual([before.at, account]);
+    expect(await phone.town.skip({ ride, tapped: await look() })).toEqual({ skipped: 'done' }); // tapped on the page of now
+    expect(await now()).toBeGreaterThan(before.at);
+  });
+
+  it('nor when it waits for the next problems, and there is something new', async () => {
+    phone = await openPhone({}, 7, false, { problems: 12 });
+    while ((await phone.town.findCase()).ride);
+    const tapped = await look();
+    await phone.town.addDollars({ cents: 1 });
+    const { at } = await look();
+    expect(await phone.town.skip({ ride: null, tapped })).toEqual({ skipped: 'news' });
+    expect(await now()).toBe(at);
+    expect(await phone.town.skip({ ride: null, tapped: await look() })).toEqual({ skipped: 'done' });
+    expect(await now()).toBeGreaterThan(at);
+  });
+});
+
 describe('TOWN_MOST', () => {
-  it.each(['many', '0', '-3', '1.5', ''])('"%s" ends the start with a sentence that says what is wrong', (most) => {
+  it.each([
+    ...['many', '0', '-3', '1.5', ''].map((most) => [most, `TOWN_MOST must be a whole number, 1 or more, not "${most}"`]),
+    ...['101', '900'].map((most) => [most, `TOWN_MOST can be 100 at most, not ${most}: every town runs a chain program of its own`]),
+  ])('"%s" ends the start with a sentence that says what is wrong', (most, sentence) => {
     const { status, stderr, stdout } = spawnSync(process.execPath, ['--import', 'tsx', 'src/main.ts', '4398'], {
       cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, TOWN_MOST: most }, encoding: 'utf8', timeout: 30_000,
     });
     expect(status).toBe(1);
-    expect(stderr).toContain(`TOWN_MOST must be a whole number, 1 or more, not "${most}"`);
+    expect(stderr).toContain(sentence);
     expect(stderr).not.toContain('    at ');
     expect(stdout).not.toContain('running');
   });

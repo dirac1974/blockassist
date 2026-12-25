@@ -87,6 +87,20 @@ describe('a tap that comes too late', () => {
     expect(asked[1]!.tapped!.at).toBe(asked[0]!.tapped!.at); // still the same tap
   });
 
+  it('names the time of now once a skip was done, because what has passed since is on the page', async () => {
+    const { id } = await book(s);
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt: 1_800_000_300 });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    answer = (n) => {
+      if (n > 1) return 'over';
+      town.pass(5000);
+      return 'done';
+    };
+    s.practice!.skipToNextDeadline(id);
+    await until(() => asked.length === 2);
+    expect(asked[1]!.tapped!.at - asked[0]!.tapped!.at).toBeGreaterThanOrEqual(5_000_000);
+  });
+
   it('ends when the time the page waited for is over', async () => {
     const { id } = await book(s);
     answer = () => 'over';
@@ -151,3 +165,43 @@ it.skipIf(!url)('at 60 times the speed, tapping all the time never makes the dri
   }));
   expect(ends.filter((state) => state !== 'in_trip' && state !== 'ended')).toEqual([]);
 }, 90_000);
+
+it.skipIf(!url)('a neighbor does not lose the time to answer when the seats are given out just before the skip', async () => {
+  for (let person = 0; person < 40; person += 1) {
+    let early = 0; // skips of the app before which the town goes on by itself
+    const answers: string[] = [];
+    const link = createLink(url!, async (to, init) => {
+      const { call, ask } = JSON.parse(init.body) as { call: Call; ask: Calls['skip']['ask'] };
+      const own = call === 'skip' && early > 0;
+      if (own) {
+        early -= 1;
+        await globalThis.fetch(to, { ...init, body: JSON.stringify({ call, ask: { town: ask.town, ride: ask.ride } }) } as RequestInit);
+      }
+      const reply = await globalThis.fetch(to, init as RequestInit);
+      if (own) answers.push(((await reply.clone().json()) as { ok: Skipped }).ok.skipped);
+      return reply as Awaited<ReturnType<Fetch>>;
+    });
+    const s = await begun({ link, storage: memoryStorage() });
+    try {
+      const unanswered = () => s.review.cases().find((c) => c.myVote === null && !c.result);
+      for (let i = 0; i < 8 && !(await until(unanswered, 2500).catch(() => null)); i += 1) s.practice!.skipToNextDeadline(null);
+      const { id } = unanswered()!;
+      await s.review.vote(id, 5000, null);
+      const seat = () => s.review.cases().find((c) => c.id === id)!.seat;
+      const { closesAt } = s.review.cases().find((c) => c.id === id)!;
+      early = 1;
+      for (let i = 0; i < 12 && seat() === 'waiting'; i += 1) {
+        s.practice!.skipToNextDeadline(id);
+        await wait(700);
+        early = seat() === 'waiting' ? 1 : 0;
+      }
+      expect(answers.filter((a) => a !== 'news')).toEqual([]);
+      expect(s.practice!.now() - closesAt).toBeLessThan(5 * 60_000); // before, two days later, and the seat was lost
+      if (seat() !== 'seated' || answers.length === 0) continue; // the lot fell on others
+      return;
+    } finally {
+      s.stop();
+    }
+  }
+  throw new Error('never one of the five');
+}, 180_000);

@@ -1,4 +1,4 @@
-import { choiceAmounts, type Bps, type Cents, type Problem, type Ride, type Role } from '@blockassist/core';
+import { choiceAmounts, type Bps, type Cents, type Panel, type Problem, type Ride, type Role } from '@blockassist/core';
 
 export const otherSide = (role: Role): Role => (role === 'rider' ? 'driver' : 'rider');
 
@@ -13,6 +13,12 @@ export function wants(problem: Problem, role: Role): Cents | null {
   const offered = problem.offers.filter((o) => o.by === role).at(-1);
   return offered?.refundCents ?? (problem.reportedBy === role ? problem.askedCents : null);
 }
+
+/** Nobody was ever asked, or nobody else after the first group: then nobody "could not decide". */
+export const nobodyDrawn = (panel: Panel | null | undefined): boolean => panel?.round === 0 && (panel.phase === 'failed' || panel.phase === 'closed');
+
+/** Which of the sentences about that is true: the ending of its key. '' while neighbors were drawn and one group is the last word. */
+export const noneDrawn = (panel: Panel | null | undefined): '' | 'None' | 'NoOthers' => (!nobodyDrawn(panel) ? '' : panel?.noOthers ? 'NoOthers' : 'None');
 
 /** An amount can only be accepted once it was sent as an offer. */
 export const canAccept = (problem: Problem, role: Role): boolean => problem.offers.some((o) => o.by !== role);

@@ -1,6 +1,7 @@
 import { rideView } from './view';
 import { linesOf } from './lines';
-import { freshPart, takeOut, type Part, type SavedAccount, type World } from './world';
+import { reviewCase } from './cases';
+import { NOTHING_DRAWN, freshPart, takeOut, type Part, type SavedAccount, type World } from './world';
 
 export interface Read {
   world: World;
@@ -46,7 +47,12 @@ const isAccount = (a: SavedAccount): boolean => typeof a === 'object' && a !== n
 
 function isUsable(part: Part): boolean {
   try {
-    for (const entry of [...part.entries, ...(part.request ? [part.request] : [])]) rideView(entry, { offset: 0, lang: 'en' });
+    const entries = [...part.entries, ...(part.request ? [part.request] : [])];
+    for (const entry of entries) Object.assign(entry, { ...NOTHING_DRAWN(), ...entry }); // saved before there were neighbors here
+    part.cases ??= [];
+    part.creditCents ??= 0;
+    for (const entry of entries) rideView(entry, { offset: 0, lang: 'en', now: 0 });
+    for (const one of part.cases) reviewCase(one, { offset: 0, lang: 'en', now: 0 }, '');
     linesOf(part);
     return Number.isSafeInteger(part.after) && typeof part.desk.online === 'boolean' && Array.isArray(part.quotes) && typeof part.me === 'object';
   } catch {

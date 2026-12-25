@@ -18,6 +18,12 @@ export function messageFor(entry: Entry, call: SavedCall, { number, genesis, min
   return messageBytes(payer, blockhash, [instructionFor(entry, call, mint, payer, me)]);
 }
 
+/** One call of a neighbor. The same network check, and the payer is nothing but the payer. */
+export function messageOf(instruction: Instruction, { number, genesis, payer }: NonNullable<Part['town']>, blockhash: string): Uint8Array {
+  if (genesis !== genesisOf(number)) throw new Error('Another network');
+  return messageBytes(payer, blockhash, [instruction]);
+}
+
 function instructionFor({ id, side, terms, salt, rideId }: Entry, call: SavedCall, mint: Address, payer: Address, me: Address): Instruction {
   if (terms[side] !== me) throw new Error('A ride of somebody else');
   const { fareCents, rider, driver } = terms;
