@@ -334,6 +334,28 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
     }
   });
 
+  it('agree also if the other one saved while this one was opening and could not hear it yet', async () => {
+    const link = () => createLink('http://localhost:8230/town', town.fetch);
+    const a = await begun({ link: link(), ...shared.tab() });
+    open.push(a);
+    await wait(30);
+    const { storage, watch } = shared.tab();
+    let read = false;
+    const b = await openPhone({ link: link(), watch, storage: { ...storage, getItem: async (key) => {
+      const text = await storage.getItem(key);
+      if (key === TOWN_KEY && !read) {
+        read = true;
+        await a.account.update({ firstName: 'Bea' });
+        await wait(20);
+      }
+      return text;
+    } } });
+    open.push(b);
+    expect(read).toBe(true);
+    await until(() => b.account.me()?.firstName === 'Bea', 1000);
+    expect(a.account.me()?.firstName).toBe('Bea');
+  });
+
   it('keep what the person has chosen for the next ride, and that it is over after one', async () => {
     const { a, b } = await twoTabs();
     const next = () => [a, b].map((s) => s.practice!.nextTrip());
@@ -341,7 +363,7 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
     busy(b, 3); // it knows nothing of that yet
     await wait(50);
     expect(next()).toEqual(['short', 'short']);
-    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 3));
+    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 10));
     const { id } = await book(a);
     await wait(50);
     expect(next()).toEqual(['smooth', 'smooth']);
@@ -352,7 +374,7 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
     const { ride, told } = town.request();
     town.say(ride, { what: 'request', request: told });
     await until(() => a.driver.currentOffer());
-    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 3));
+    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 10));
     await a.driver.acceptOffer(ride);
     await wait(50);
     expect(next()).toEqual(['smooth', 'smooth']);

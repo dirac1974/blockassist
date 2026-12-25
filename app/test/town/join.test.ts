@@ -89,6 +89,11 @@ describe('what the person has set', () => {
   });
 });
 
+it('nothing from before somebody has started over is joined', () => {
+  const fresh = world({}, { stamp: { revision: 1, by: 'b', life: 'another' } });
+  expect(both(fresh, world({ entries: [ride()], givenUp: ['x'] }))).toBe(fresh);
+});
+
 describe('a ride that both tabs know', () => {
   it('stands where it is further on the chain, with all that was read with it', () => {
     const later = { account: ended, heldCents: 1, readAt: 7, panels: ['p'], announced: { disputed: null, offers: [], settled: null } };
