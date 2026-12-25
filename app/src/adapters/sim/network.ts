@@ -5,6 +5,7 @@ import { distanceMeters } from '../geo/geometry';
 import { CAST_DRIVERS, canTake, chooseDriver, myPracticeCar } from './cast';
 import type { Engine } from './engine';
 import { neighborsCanDecide } from './panels';
+import { freeCents, writeLine } from './ledger';
 import { heard } from './people';
 import { metersLeft, positionOf } from './travel';
 import { bookedEntry, minutesUntilPickup, type Roads } from './trips';
@@ -108,11 +109,13 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
     async book({ pickup, dropoff, needs, quoteId, pickupMinutes }) {
       const check = (): SavedQuote => {
         const world = sim.world();
+        if (!world.signedIn) throw new RideError('signed_out');
         if (!world.me) throw new RideError('no_account');
         if (activeEntry(world, 'rider')) throw new RideError('already_active');
         const saved = priceOf(quoteId);
         // A price belongs to one trip. For another trip the person must see another price first.
         if (!samePlace(saved.pickup, pickup) || !samePlace(saved.dropoff, dropoff)) throw new RideError('price_gone');
+        if (freeCents(world.money) < saved.quote.totalCents) throw new RideError('not_enough_money');
         return saved;
       };
       engine.change(() => {}); // a ride that has just ended must not block this one
@@ -128,6 +131,7 @@ export function createNetwork(engine: Engine, roads: Roads): RideNetwork {
         world.nextTrip = 'smooth';
         world.quotes = [];
         world.entries.push(entry);
+        writeLine(world.money, 'held', entry.ride.quote.totalCents, entry.ride.bookedAt, entry.ride.id);
         engine.begin(entry);
         return entry.ride;
       });
@@ -185,6 +189,7 @@ export function createDriverDesk(engine: Engine): DriverDesk {
     online: () => desk().online,
     async setOnline(on) {
       engine.change(() => {
+        if (on && !sim.world().signedIn) throw new RideError('signed_out');
         if (on && !sim.world().me) throw new RideError('no_account');
         desk().online = on;
         desk().missed = 0;

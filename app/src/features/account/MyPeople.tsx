@@ -1,9 +1,10 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useT } from '@/i18n';
 import type { Account } from '@/ports';
 import { useMe, useServices } from '@/state';
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Notice, Screen, Text, TextField, announce } from '@/ui';
+import { SignInFirst } from './SignInFirst';
 import { dialable, formatPhone, phoneProblem } from './phone';
 import { SaveFailed, useSave } from './saving';
 
@@ -24,7 +25,7 @@ async function changePeople(account: Account, change: (people: Contact[]) => Con
 export default function MyPeople() {
   const me = useMe();
   const { add, edit } = useLocalSearchParams<{ add?: string; edit?: string }>();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   if (add && me.people.length < MOST) return <EditPerson />;
   if (edit) return <ChangePerson key={edit} person={me.people[Number(edit) - 1]} />;
   return <PeopleList people={me.people} />;

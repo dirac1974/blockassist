@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bookHome, DAY, hearNumber, HERE, moveIn, nextOffer, skipTo, type } from '../lib/ways.mjs';
+import { bookHome, DAY, hearNumber, HERE, moveIn, myMoney, nextOffer, skipTo, type } from '../lib/ways.mjs';
 
 export default [
   {
@@ -86,6 +86,10 @@ export default [
       }
       await p.open('/rides');
       await p.reads(/The fare is on hold/);
+      const { held, text } = await myMoney(p);
+      assert.ok(held > 0 && text.includes(`$${(held / 100).toFixed(2)} is on hold after a safety report. Nobody gets it for now.`), text);
+      assert.ok(!text.includes('The driver gets'), 'My money promises the driver a fare that is on hold');
+      await p.see('balance-on-hold', 'My money');
     },
   },
   {
@@ -182,7 +186,7 @@ export default [
       await p.open('/drive/earnings');
       await p.heading('Earnings').waitFor();
       const earnings = await p.allText();
-      assert.ok(/Yours now \| \$0\.00/.test(earnings) && /On hold/.test(earnings), `the fare is not on hold: ${earnings}`);
+      assert.ok(/Earned so far \| \$0\.00/.test(earnings) && /On hold/.test(earnings), `the fare is not on hold: ${earnings}`);
     },
   },
 ];

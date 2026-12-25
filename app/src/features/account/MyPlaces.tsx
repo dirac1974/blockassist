@@ -1,9 +1,10 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import type { Place } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe, useServices } from '@/state';
 import { Button, ConfirmDialog, EmptyState, List, ListRow, PlaceRow, Screen, announce } from '@/ui';
+import { SignInFirst } from './SignInFirst';
 import { PlacePicker } from './PlacePicker';
 import { asHome, asSaved, changePlaces, homeFirst, inWords, newId } from './savedPlaces';
 import { SaveFailed, useSave } from './saving';
@@ -13,7 +14,7 @@ export default function MyPlaces() {
   const t = useT('account');
   const me = useMe();
   const { add, edit } = useLocalSearchParams<{ add?: string; edit?: string }>();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   if (add) return <EditPlace key={add} home={add === 'home'} />;
   const places = homeFirst(me.savedPlaces).map((place) => inWords(place, t));
   if (edit) return <ChangePlace key={edit} place={places[Number(edit) - 1]} />;

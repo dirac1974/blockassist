@@ -60,6 +60,7 @@ export function createAccount(engine: Engine): Account {
     async update(patch) {
       engine.change(() => {
         const world = sim.world();
+        if (!world.signedIn) throw new RideError('signed_out');
         const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
         world.me = { ...(world.me ?? freshProfile(`person-${sim.chance.code()}`)), ...given };
       });

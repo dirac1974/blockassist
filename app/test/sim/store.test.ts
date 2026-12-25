@@ -38,7 +38,21 @@ describe('what screens read', () => {
     expect(heard.mock.calls.length).toBeLessThan(15);
   });
 
-  it('ticks at most once a second at any speed, and not at all when nobody looks', async () => {
+  it('tells the new time together with what happened, also right after the last tick', async () => {
+    const s = await onboarded();
+    const { id } = await rideTo(s, 'ended');
+    const ticker = createTicker(s);
+    const off = ticker.subscribe(() => {});
+    await pass(1500);
+    const seen: number[] = [];
+    s.network.subscribe(() => seen.push(ticker.getSnapshot() - s.practice!.now()));
+    s.practice!.skipToNextDeadline(id); // a whole day
+    expect(s.network.ride(id)!.state).toBe('settled');
+    expect(seen).toEqual([0]);
+    off();
+  });
+
+  it('ticks once a second at any speed, and not at all when nobody looks', async () => {
     const s = await onboarded();
     s.practice!.setSpeed(60);
     const ticker = createTicker(s);
@@ -46,10 +60,7 @@ describe('what screens read', () => {
     const other = vi.fn();
     const off = ticker.subscribe(heard);
     const offOther = ticker.subscribe(other);
-    for (let i = 0; i < 100; i++) {
-      await pass(100);
-      s.practice!.setNextTrip(i % 2 ? 'late' : 'short');
-    }
+    await pass(10 * SECOND);
     expect(heard.mock.calls.length).toBeGreaterThanOrEqual(5);
     expect(heard.mock.calls.length).toBeLessThanOrEqual(10);
     expect(other.mock.calls.length).toBe(heard.mock.calls.length);

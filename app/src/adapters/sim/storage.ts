@@ -1,3 +1,5 @@
+import { isTestKey } from '../wallet/standIn';
+
 /** AsyncStorage fits this as it is. */
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;
@@ -39,22 +41,46 @@ function inTime<T>(work: Promise<T>): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Keeps a copy of damaged data before anything new is saved in its place. */
-export async function setAside(storage: KeyValueStorage, key: string, text: string): Promise<void> {
+/** Keeps copies of damaged data before anything new is saved in its place. They join the ones that are there already. */
+export async function setAside(storage: KeyValueStorage, key: string, ...texts: string[]): Promise<void> {
+  const before = copiesIn(await readSaved(storage, backupKey(key)));
   try {
-    await inTime(storage.setItem(backupKey(key), text));
+    await inTime(storage.setItem(backupKey(key), JSON.stringify([...new Set([...before, ...texts].map(withoutContact))])));
   } catch (error) {
     throw new SavedDataUnreadable(error);
   }
 }
 
+/** The copies that were set aside, oldest first. Earlier versions kept a single one, as it was. */
+export function copiesIn(text: string | null): string[] {
+  if (!text) return [];
+  try {
+    const copies: unknown = JSON.parse(text);
+    if (Array.isArray(copies) && copies.every((c) => typeof c === 'string')) return copies;
+  } catch { /* an earlier version's copy of something that is not JSON */ }
+  return [text];
+}
+
+/** A whole saved world can hold the number or address somebody was just signing in with. Works also if it is cut off. */
+const withoutContact = (text: string): string => text.replace(/"value":"(?:[^"\\]|\\.?)*"?/g, '"value":""');
+
 /** Everything this app keeps about a person, whichever screen saved it. The language stays: it is needed to start again. */
 export const isPersonal = (key: string): boolean => key.startsWith('blockassist.') && key !== 'blockassist.language';
 
 /** Erases the saved data, any damaged copy of it, and whatever screens have saved for themselves. */
-export async function erase(storage: KeyValueStorage, key: string): Promise<void> {
-  const all = await inTime(storage.getAllKeys()).catch(() => []);
-  const keys = new Set([key, backupKey(key), ...all.filter(isPersonal)]);
+export async function erase(storage: KeyValueStorage, key: string, others: string[] = []): Promise<void> {
+  await remove(storage, new Set([key, backupKey(key), ...others, ...await personalKeys(storage)]));
+}
+
+/** Erases only what screens have saved for themselves, for somebody who leaves but may come back. */
+export async function eraseDrafts(storage: KeyValueStorage, key: string): Promise<void> {
+  const kept = [key, backupKey(key)];
+  await remove(storage, (await personalKeys(storage)).filter((k) => !kept.includes(k) && !isTestKey(k)));
+}
+
+const personalKeys = async (storage: KeyValueStorage): Promise<string[]> => (await inTime(storage.getAllKeys()).catch(() => [])).filter(isPersonal);
+
+async function remove(storage: KeyValueStorage, keys: Iterable<string>): Promise<void> {
   await Promise.all([...keys].map((k) => inTime(storage.removeItem(k)).catch(() => {})));
 }
 
@@ -85,10 +111,10 @@ export function createSaver(storage: KeyValueStorage, key: string, changed: () =
       waiting = text;
       writing ??= drain();
     },
-    async clear(): Promise<void> {
+    async clear(others: string[]): Promise<void> {
       waiting = null;
       await writing;
-      await erase(storage, key);
+      await erase(storage, key, others);
     },
     failing: (): boolean => failing,
     settled: (): Promise<void> => writing ?? Promise.resolve(),

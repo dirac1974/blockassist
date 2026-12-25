@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { signIn } from './sign-in.mjs';
 
 const [base = 'http://localhost:8201', out] = process.argv.slice(2);
 if (out) mkdirSync(out, { recursive: true });
@@ -22,6 +23,7 @@ for (const [lang, w] of Object.entries(WORDS)) {
   const button = (name) => page.getByRole('button', { name }).filter({ visible: true }).first();
   await page.goto(base);
   await button(w.hello).click();
+  await signIn(page, lang);
   await page.getByRole('textbox', { name: w.name }).fill('Rosa');
   for (const name of [w.next, w.role, w.start, w.online, w.accept, w.skip, w.here, w.isHere]) await button(name).click();
 

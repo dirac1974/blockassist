@@ -1,30 +1,90 @@
 import { RULES } from '@blockassist/core';
 import type { Place, ProblemKind, Ride, RideState, Settlement } from '@blockassist/core';
-import { onTrip, type Task, type World } from './world';
+import type { MoneyLine } from '../../ports';
+import { leaveUnclaimed, takeOut } from './accounts';
+import { freeCents, heldCents, linesFor } from './ledger';
+import { freshPart, onTrip, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
+
+export interface Read {
+  world: World;
+  damaged: string[]; // what had to be left out, one text for each person, to be set aside
+}
 
 /**
- * Null for anything that is not a complete saved world of this version. It checks every field a screen or the rules
- * rely on: a ride that is let in half broken would break the same page again after every reload.
+ * Null for anything that is not a saved world of this version. It checks every field a screen or the rules rely on: a
+ * ride that is let in half broken would break the same page again after every reload. Each person's data is checked on
+ * its own, so damage to one takes nothing from the others.
  */
-export function readWorld(text: string | null): World | null {
+export function readWorld(text: string | null, realNow: number): Read | null {
   if (!text) return null;
   try {
-    const world: unknown = JSON.parse(text);
-    addNewFields(world);
-    if (!isWorld(world)) return null;
-    if (world.me) world.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
-    world.quotes = world.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
-    // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
-    world.entries = world.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
-    return world;
+    const world = JSON.parse(text) as World; // or anything else: what does not look like one throws, or is refused below
+    if (!isFrame(world)) return null;
+    if (world.accounts === undefined) {
+      addAccounts(world);
+      if (!isUsable(world)) return null;
+      leaveUnclaimed(world);
+    }
+    return { world, damaged: leaveOut(world, realNow) };
   } catch {
     return null;
   }
 }
 
+/**
+ * Takes out what cannot be used and returns it as text. Somebody whose rides and money are gone keeps the account, as
+ * long as it can be known again by the same number or address.
+ */
+function leaveOut(world: World, realNow: number): string[] {
+  const damaged: string[] = [];
+  const setAside = (what: object) => { damaged.push(JSON.stringify(what)); };
+
+  world.accounts.filter((a) => !isAccount(a)).forEach(setAside);
+  world.accounts = world.accounts.filter(isAccount);
+  for (const account of world.accounts) {
+    // Whoever is signed in has everything in the world itself.
+    if (account.part === null || (account.id !== world.signedIn && isUsable(account.part))) continue;
+    setAside(account);
+    account.part = null;
+  }
+  const owner = world.accounts.find((a) => a.id === world.signedIn);
+  const nobodys = () => !owner && (world.signedIn !== null || world.me !== null || world.entries.length > 0 || world.money.length > 0);
+  if (!isUsable(world) || nobodys()) {
+    setAside({ ...owner, part: takeOut(world) });
+    Object.assign(world, freshPart(realNow), { signedIn: null });
+  }
+  if (world.unclaimed !== null && !isUsable(world.unclaimed)) {
+    setAside({ part: world.unclaimed });
+    world.unclaimed = null;
+  }
+  if (!isCode(world.code)) world.code = null; // these are quickly made again
+  if (!isWaits(world.waits)) world.waits = [];
+  if (!orMissing(isText)(world.last)) delete world.last;
+  return damaged;
+}
+
+/** Also brings a part from an earlier version up to date. */
+function isUsable(part: Part): boolean {
+  try {
+    addNewFields(part);
+    if (!isPart(part)) return false;
+  } catch {
+    return false;
+  }
+  if (part.me) part.me.id ??= 'me'; // accounts from before ids were given: their rides say 'me'
+  part.quotes = part.quotes.filter((q) => q.needs); // prices from before they said for whom the driver was chosen
+  // Cases saved while seats were still open, from when answering took the last one. New ones come at once.
+  part.entries = part.entries.filter((e) => !(e.file && e.ride.problem?.panel?.phase === 'seating'));
+  return true;
+}
+
+/** A world from before people signed in, and before there was money. */
+function addAccounts(world: World): void {
+  Object.assign(world, { accounts: [], signedIn: null, code: null, unclaimed: null, money: linesFor(world.entries, world.clock.at) });
+}
+
 /** Rides saved by an earlier version do not have the fields that were added later. Damaged ones are left for the checks. */
-function addNewFields(world: unknown): void {
-  const { entries, desk } = world as { entries: { ride: Ride }[]; desk: { offer: { ride: Ride } | null } };
+function addNewFields({ entries, desk }: Part): void {
   for (const { ride } of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
     const { problem } = ride;
     if (problem) problem.statementAt ??= { rider: null, driver: null };
@@ -123,16 +183,29 @@ const entryFields = has({
   claims: orMissing((x) => isList(x, has({ id: isText, round: isTime, seated: isYesNo }))),
   file: orNull(has({ story: isText, sketch: isSketch, plannedSketch: orMissing(isSketch), actual: has({ meters: isTime, seconds: isTime }), mine: isText })),
 });
-const isEntry: Check = (x) => entryFields(x) && isObject(x) && (x.side === 'reviewer') === (x.file !== null);
+/** Whether everything is there that this planned step works with. */
+function canBeDone({ ride, driver, tasks }: Entry): boolean {
+  return tasks.every((task) => {
+    switch (task.do) {
+      case 'accept': return driver !== null;
+      case 'answer': case 'answer_note': return ride.problem !== null;
+      case 'no_draw': case 'seat': case 'vote': return !!ride.problem?.panel;
+      default: return true;
+    }
+  });
+}
+const isEntry: Check = (x) => entryFields(x) && isObject(x) && (x.side === 'reviewer') === (x.file !== null) && canBeDone(x as unknown as Entry);
 
 const isProfile = has({
   id: orMissing(isText), firstName: isText, savedPlaces: (x) => isList(x, isPlace), needs: isNeeds, mode: isRole,
   people: (x) => isList(x, has({ name: isText, phone: isText })),
 });
 
-const worldFields = has({
-  version: (x) => x === 1,
-  stamp: has({ revision: isTime, by: isText, life: isText }),
+const LINES: Record<MoneyLine['kind'], true> = { added: true, held: true, returned: true, fare_paid: true, fare_earned: true };
+const isLines: Check = (x) => isList(x, has({ id: isText, at: isTime, kind: isOneOf(LINES), cents: (c) => Number.isSafeInteger(c) && isTime(c), rideId: orNull(isText) }));
+const isMoney: Check = (x) => isLines(x) && freeCents(x as MoneyLine[]) >= 0 && heldCents(x as MoneyLine[]) >= 0;
+
+const isPart = has({
   clock: has({ at: isTime, realAt: isTime, speed: (x) => [1, 10, 60].includes(x as number) }),
   serial: isTime,
   nextTrip: isOneOf({ smooth: true, short: true, late: true, no_driver: true }),
@@ -142,6 +215,15 @@ const worldFields = has({
   desk: has({ at: isSpot, offer: orNull(isEntry), offerEndsAt: orNull(isTime), offerAt: orNull(isTime) }),
   cases: has({ nextAt: orNull(isTime), told: (x) => isList(x, isText), creditCents: isTime }),
   resolved: (x) => isList(x, has({ how: isText, hours: isNumber, bps: isNumber })),
+  money: isMoney,
 });
 
-const isWorld = (x: unknown): x is World => worldFields(x);
+const isFrame = has({
+  version: (x) => x === 1,
+  stamp: has({ since: orMissing(isTime), revision: isTime, by: isText, life: isText }),
+  accounts: orMissing(Array.isArray),
+});
+const accountFields = has({ id: isText, contact: isText, known: isText, address: isText, newKey: orMissing((x) => x === true) });
+const isAccount = (x: unknown): x is SavedAccount => accountFields(x);
+const isCode = orNull(has({ contact: has({ kind: isOneOf({ phone: true, email: true }), value: isText }), code: isText, sentAt: isTime, triesLeft: isTime }));
+const isWaits = orMissing((x) => isList(x, has({ known: isText, sentAt: isTime })));

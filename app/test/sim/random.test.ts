@@ -3,8 +3,8 @@ import type { ProblemKind, Ride, VoteChoice } from '@blockassist/core';
 import { describe, expect, it } from 'vitest';
 import type { SimServices } from '../../src/adapters/sim';
 import { NEIGHBORS } from '../../src/adapters/sim/cast';
-import { RideError } from '../../src/ports';
-import { HOUR, MINUTE, PLACE, SECOND, START, memoryStorage, onboarded, open, pass, seeded, useFakeTime } from './helpers';
+import { RideError, SignInError } from '../../src/ports';
+import { HOUR, MINUTE, PLACE, SECOND, START, memoryStorage, onboarded, open, pass, seeded, signIn, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -16,7 +16,27 @@ const ACTIVE = ['searching', 'on_the_way', 'arrived', 'in_trip'];
 const reached = new Set<string>();
 const settledHow = new Set<string>();
 
-function check(s: SimServices, last: { now: number; seen: Map<string, string> }): void {
+interface Last { now: number; seen: Map<string, string>; addedCents: number }
+const sum = (rides: Ride[], cents: (r: Ride) => number): number => rides.reduce((total, r) => total + cents(r), 0);
+
+/** Computed from the rides alone, so a line that is missing, doubled or on the wrong side shows. */
+function checkMoney({ money, network }: SimServices, addedCents: number): void {
+  const [asRider, asDriver] = [network.myRides('rider'), network.myRides('driver')];
+  const paid = sum(asRider, (r) => r.settlement?.driverCents ?? 0);
+  const earned = sum(asDriver, (r) => r.settlement?.driverCents ?? 0);
+  expect(money.held()).toBe(sum(asRider, (r) => (r.settlement ? 0 : r.quote.totalCents)));
+  expect(money.free() + money.held()).toBe(addedCents + earned - paid);
+  expect(money.free()).toBeGreaterThanOrEqual(0);
+  const lines = money.lines();
+  expect(lines.every((l) => Number.isInteger(l.cents) && l.cents > 0)).toBe(true);
+  expect(new Set(lines.map((l) => l.id)).size).toBe(lines.length);
+  for (const r of asRider) {
+    const of = (...kinds: string[]) => lines.filter((l) => l.rideId === r.id && kinds.includes(l.kind)).reduce((total, l) => total + l.cents, 0);
+    expect([of('held'), of('returned'), of('fare_paid'), of('fare_earned')]).toEqual([r.quote.totalCents, r.settlement?.refundCents ?? 0, r.settlement?.driverCents ?? 0, 0]);
+  }
+}
+
+function check(s: SimServices, last: Last): void {
   const now = s.practice!.now();
   expect(now).toBeGreaterThanOrEqual(last.now);
   last.now = now;
@@ -42,6 +62,7 @@ function check(s: SimServices, last: { now: number; seen: Map<string, string> })
       if (r.state === 'on_the_way' || r.state === 'in_trip') expect(s.network.driverPosition(r.id)!.at.every(Number.isFinite)).toBe(true);
     }
   }
+  checkMoney(s, last.addedCents);
   const { yoursNowCents, rides } = s.driver.earnings();
   expect(yoursNowCents).toBe(rides.reduce((sum, r) => sum + (r.settlement?.driverCents ?? 0), 0));
   const cases = s.review.cases();
@@ -50,7 +71,7 @@ function check(s: SimServices, last: { now: number; seen: Map<string, string> })
 }
 
 /** One random tap somewhere in the app. Refusals are fine; anything but a RideError is not. */
-async function tap(s: SimServices, random: () => number): Promise<void> {
+async function tap(s: SimServices, random: () => number, last: Last): Promise<void> {
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
   const role = pick(['rider', 'driver'] as const);
   const rides = s.network.myRides(role).filter((r) => !OVER.includes(r.state));
@@ -77,9 +98,11 @@ async function tap(s: SimServices, random: () => number): Promise<void> {
     () => on((r) => s.network.act(r.id, { type: 'offer', by: role, refundCents: some })),
     () => on((r) => s.network.act(r.id, { type: 'accept_offer', by: role, refundCents: r.problem?.offers.at(-1)?.refundCents ?? 0 })),
     () => on((r) => s.network.act(r.id, { type: 'ask_panel', by: role })),
-    () => on((r) => (random() < 0.05 ? s.network.act(r.id, { type: 'safety_report', by: role }) : Promise.resolve())),
+    () => on((r) => (random() < 0.1 ? s.network.act(r.id, { type: 'safety_report', by: role }) : Promise.resolve())),
     async () => { const c = s.review.cases().find((x) => x.myVote === null && !x.result); if (c) await s.review.vote(c.id, pick<VoteChoice>([0, 2500, 5000, 7500, 10000, 'cannot_tell']), null); },
     async () => { const c = s.review.cases()[0]; if (c && random() < 0.3) await s.review.recuse(c.id); },
+    async () => { if (s.money.free() < 50_00) { await s.money.add(100_00); last.addedCents += 100_00; } },
+    async () => { if (random() < 0.2) { await s.signIn.signOut(); expect(s.network.myRides('rider')).toEqual([]); await signIn(s); } },
     async () => s.practice!.setSpeed(pick([1, 10, 60, 60])),
     async () => s.practice!.setNextTrip(pick(['smooth', 'short', 'late', 'no_driver'])),
     async () => { if (ride && random() < 0.5) s.practice!.skipToNextDeadline(ride.id); },
@@ -87,7 +110,7 @@ async function tap(s: SimServices, random: () => number): Promise<void> {
   const work = pick(taps)();
   work.catch(() => {}); // looked at below; the clock must run first, because some taps wait for a route
   await pass(1);
-  await work.catch((error: unknown) => { if (!(error instanceof RideError)) throw error; });
+  await work.catch((error: unknown) => { if (!(error instanceof RideError || error instanceof SignInError)) throw error; });
 }
 
 describe('two weeks of random use', () => {
@@ -98,10 +121,10 @@ describe('two weeks of random use', () => {
       // In the last one too few people are on the lists, so that a fixed rule has to settle some rides.
       const script = seed === SEEDS ? { pool: NEIGHBORS.slice(0, 40) } : undefined;
       let s = await onboarded({ storage, seed, script });
-      const last = { now: 0, seen: new Map<string, string>() };
+      const last = { now: 0, seen: new Map<string, string>(), addedCents: 100_00 };
       let taps = 0;
       for (; s.practice!.now() < START + 14 * DAY; taps++) {
-        await tap(s, random);
+        await tap(s, random, last);
         check(s, last);
         await pass(random() < 0.1 ? 5 * MINUTE : Math.floor(random() * 12 * SECOND));
         check(s, last);

@@ -4,7 +4,7 @@ import type { SimServices } from '../../src/adapters/sim';
 import { CAST_DRIVERS, CAST_RIDERS, NEIGHBORS } from '../../src/adapters/sim/cast';
 import { STORIES } from '../../src/adapters/sim/cases.data';
 import { SEED_HISTORY } from '../../src/adapters/sim/community';
-import { HOUR, MINUTE, memoryStorage, onboarded, open, pass, savedWorld, until, useFakeTime } from './helpers';
+import { HOUR, MINUTE, memoryStorage, onboarded, open, pass, signIn, savedWorld, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -14,6 +14,9 @@ const next = async (s: SimServices) => { await until(() => waiting(s).length > 0
 describe('the reviewer desk', () => {
   it('has two cases for a new neighbor, and none before the welcome', async () => {
     const s = await open();
+    await pass(MINUTE);
+    expect(s.review.cases()).toEqual([]);
+    await signIn(s);
     await pass(MINUTE);
     expect(s.review.cases()).toEqual([]);
     await s.account.update({ firstName: 'Ana', onboarded: true });

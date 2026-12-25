@@ -1,15 +1,32 @@
 import { View } from 'react-native';
 import { useT } from '@/i18n';
+import { useMoney, useServices } from '@/state';
 import { Notice, Screen, Section, Text, space, useTheme } from '@/ui';
+import { NewKey } from './NewKey';
 import { Steps } from './Steps';
 
 /** The one page that may say blockchain. Every claim here is about the design, and says what is not finished. */
 export default function MoneyHeld() {
   const t = useT('account');
   const { c } = useTheme();
+  const { practice } = useServices();
+  const { accountNumber: number } = useMoney();
   return (
     <Screen back={{ to: '/me' }} title={t('money.title')}>
       <Notice title={t('money.nowTitle')}>{t('money.now')}</Notice>
+      <NewKey />
+      {number ? (
+        <Section title={t('money.number')}>
+          <Text selectable aria-label={number}>{number.match(/.{1,4}/g)!.join(' ')}</Text>
+          <Text>{t('money.numberWhat')}</Text>
+          {practice ? (
+            <>
+              <Text variant="bodyBold">{t('money.key')}</Text>
+              <Text>{t('money.keyReal')}</Text>
+            </>
+          ) : null}
+        </Section>
+      ) : null}
       <Section title={t('money.planTitle')} gap={space.lg}>
         <Steps
           steps={[

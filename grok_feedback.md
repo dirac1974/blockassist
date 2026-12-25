@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-007
+
+**Commit SHA**: d36f352
+**Date**: 2026-12-24
+**Agent**: Claude (Account Engineer, reviewed by a separate agent)
+**Task ID**: RIDE-007
+**Changes Made**: Signing in by phone or email with a code, a stand-in wallet with a throwaway test key, and one balance of practice money ("My money"). No message is sent; the page shows the code. A review found no lost or doubled money and nothing leaking between two people on one phone; its 2 medium and 7 low findings are fixed. Damage to one person's saved data no longer touches the others.
+**Test Results**: At d36f352: 533 app tests, 43 browser journeys, five browser checks, CI green. 21 rules were removed one at a time and every removal made a test fail.
+**Deployment Status Update**: None. Nothing deployed or merged. No account with a wallet provider was opened.
+**Issues / Blockers**: Signing in proves nothing yet, and rides, money and the test key can be read by anyone who can open the browser's storage. A real provider must limit codes and tries per contact. Somebody whose saved part was damaged starts new without being told why. Not tried on a real phone, with a screen reader or by a native Spanish speaker.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-23 — RIDE-006
 
 **Commit SHA**: b55417c

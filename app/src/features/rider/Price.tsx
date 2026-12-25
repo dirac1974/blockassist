@@ -1,12 +1,13 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { RULES, type Needs, type Place } from '@blockassist/core';
+import { RULES, formatUsd, type Needs, type Place } from '@blockassist/core';
 import { minutes, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { RideError } from '@/ports';
+import { AddMoney } from '@/features/account/AddMoney';
 import { SaveFailedNotice, useSave } from '@/features/account/saving';
-import { useMe, useNeighborsCanDecide, useServices } from '@/state';
+import { useMe, useMoney, useNeighborsCanDecide, useServices } from '@/state';
 import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text, useTheme } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
 import { Failure } from './Failure';
@@ -36,7 +37,8 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const t = useT('rider');
   const common = useT('common');
   const router = useRouter();
-  const { network, account } = useServices();
+  const { network, account, practice } = useServices();
+  const { free } = useMoney();
   const needs = useMe()?.needs ?? NONE;
   const neighbors = useNeighborsCanDecide();
   const saving = useSave();
@@ -50,7 +52,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const [notBooked, setNotBooked] = useState<'gone' | 'later' | 'failed' | null>(null);
   const [booking, setBooking] = useState(false);
   const changedAt = useRef(0);
-  const [open, setOpen] = useState<'needs' | 'how' | null>(null);
+  const [open, setOpen] = useState<'needs' | 'how' | 'money' | null>(null);
 
   const missing = quoted === null;
   useEffect(() => {
@@ -129,16 +131,22 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const { quote, pickupMinutes } = quoted;
   const about = (count: number) => t('price.about', { time: common('time.minutes', { count }) });
   const chosen = needsWords(needs);
+  const short = quote.totalCents - free;
   return (
     <>
       <Screen key="price" back title={title} map={tripMap} footer={(
           <>
             {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
-            {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}
-            <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
+            {short > 0 && practice ? <Button label={t('price.addMoney')} icon="plus" onPress={() => setOpen('money')} /> : (
+              <>
+                {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}
+                <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
+              </>
+            )}
           </>
         )}
       >
+        {short > 0 ? <Notice live kind="warn" title={t('price.short', { amount: formatUsd(short) })}>{t('price.shortHelp', { price: formatUsd(quote.totalCents), free: formatUsd(free) })}</Notice> : null}
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
         {neighbors ? ends : null}
@@ -161,6 +169,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       <NeedsSheet open={open === 'needs'} needs={needs} onClose={() => { saving.forget(); setOpen(null); }}
         onChange={(next) => void saving.save(() => account.update({ needs: next }))} note={saving.failed ? <SaveFailedNotice /> : undefined}
       />
+      {open === 'money' ? <AddMoney missing={short} onClose={() => { changedAt.current = Date.now(); setNotBooked(null); setOpen(null); }} /> : null}
       <PriceLines open={open === 'how'} quoted={quoted} onClose={() => setOpen(null)} />
     </>
   );

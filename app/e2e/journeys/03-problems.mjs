@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { DAY, DECIDED, moveIn, nextRide, rideHome } from '../lib/ways.mjs';
+import { DAY, DECIDED, moveIn, myMoney, nextRide, rideHome } from '../lib/ways.mjs';
 
 const WAITING = /^Waiting for/;
 const OFFERS = /offers \$[\d.]+ back$/;
@@ -98,6 +98,7 @@ export default [
       const result = await shares(p);
       assert.ok(result.back > 0, 'they agreed, but nothing comes back');
       await receiptAddsUp(p, fare, result, 'receipt-agreed');
+      await myMoney(p);
     },
   },
   {
@@ -122,6 +123,8 @@ export default [
       const { settlement } = (await p.saved()).entries.find((e) => e.ride.id === id).ride;
       assert.deepEqual(result, { back: settlement.refundCents, driver: settlement.driverCents }, 'the page and the saved ride differ');
       await receiptAddsUp(p, fare, result, 'receipt-decided');
+      const { free, held } = await myMoney(p);
+      assert.deepEqual([free, held], [10_000 - result.driver, 0], 'My money does not show what the neighbors decided');
     },
   },
   {

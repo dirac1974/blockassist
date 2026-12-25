@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Place } from '@blockassist/core';
-import type { Account, RideNetwork } from '@/ports';
-import { useMe } from '@/state';
+import type { Account, RideNetwork } from '../../ports';
+import { useMe } from '../../state';
 
 export type Quoted = Awaited<ReturnType<RideNetwork['quote']>>;
 
@@ -68,9 +68,9 @@ export const clearDraft = (): void => { if (draft !== EMPTY) save(EMPTY); };
 export function useDraft(): Draft | null {
   const owner = ownerOf(useMe());
   const kept = useSyncExternalStore(watch, () => draft, () => draft);
-  const foreign = Boolean(kept?.to) && kept!.owner !== owner;
+  const foreign = owner !== null && Boolean(kept?.to) && kept!.owner !== owner; // signed out, the trip waits for the same person
   useEffect(() => { if (foreign) clearDraft(); }, [foreign]);
-  return foreign ? EMPTY : kept;
+  return foreign || (kept && owner === null) ? EMPTY : kept;
 }
 
 function watch(cb: () => void): () => void {

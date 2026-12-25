@@ -1,12 +1,13 @@
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { Needs } from '@blockassist/core';
+import { formatUsd, type Needs } from '@blockassist/core';
 import { LANGUAGES, useLanguage, useT, type Lang } from '@/i18n';
 import { translator } from '@/i18n/dictionary';
 import { account as words } from '@/i18n/account';
-import { useActiveRide, useMe, useReviewCases, useServices } from '@/state';
-import { Button, ChoiceGroup, List, ListRow, Screen, Section, Sheet, Text, TextField, announce, radius, space, useTheme } from '@/ui';
+import { useActiveRide, useMe, useMoney, useReviewCases, useServices, useSession } from '@/state';
+import { Button, ChoiceGroup, ConfirmDialog, List, ListRow, Screen, Section, Sheet, Text, TextField, announce, radius, space, useTheme } from '@/ui';
+import { SignInFirst } from './SignInFirst';
 import { PracticePanel } from './PracticePanel';
 import { changePlaces, inWords } from './savedPlaces';
 import { SaveFailed, useSave } from './saving';
@@ -16,15 +17,17 @@ export default function Me() {
   const common = useT('common');
   const router = useRouter();
   const { c } = useTheme();
-  const { account, practice } = useServices();
+  const { account, practice, signIn } = useServices();
   const me = useMe();
+  const session = useSession();
+  const { free } = useMoney();
   const { lang, setLang } = useLanguage();
   const waiting = useReviewCases().filter((c) => c.myVote === null && c.result === null).length;
   const riding = useActiveRide(me?.mode ?? 'rider');
-  const [sheet, setSheet] = useState<'name' | 'language' | null>(null);
+  const [sheet, setSheet] = useState<'name' | 'language' | 'signOut' | null>(null);
   const { save, failed, forget } = useSave();
 
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
 
   const driver = me.mode === 'driver';
   const changeLanguage = (next: Lang) => {
@@ -44,6 +47,7 @@ export default function Me() {
             <ListRow icon="decide" title={t('me.review')} detail={t('me.reviewDetail', { count: waiting })} to="/review" />
           </View>
         ) : null}
+        <List><ListRow icon="money" title={t('balance.title')} detail={t('balance.free')} value={formatUsd(free)} to="/me/balance" /></List>
         <Section title={t('me.about')} gap={0}>
           <List>
             <ListRow icon="user" title={t('me.name')} value={me.firstName} onPress={() => setSheet('name')} />
@@ -57,15 +61,27 @@ export default function Me() {
         </Section>
         <Section title={t('me.app')} gap={0}>
           <List>
-            <ListRow icon="money" title={t('me.money')} detail={practice ? t('me.moneyDetail') : undefined} to="/me/money" />
+            <ListRow icon="help" title={t('me.money')} detail={practice ? t('me.moneyDetail') : undefined} to="/me/money" />
             <ListRow icon="community" title={t('me.community')} detail={t('me.communityDetail')} to="/community" />
           </List>
         </Section>
         <Button kind="secondary" icon={driver ? 'user' : 'car'} label={t(driver ? 'me.toRiding' : 'me.toDriving')} onPress={() => void switchSide()} />
         {riding ? <Text variant="small" tone="soft" align="center">{t('me.rideGoesOn')}</Text> : null}
+        <Section title={t('me.account')} gap={space.sm}>
+          <View>
+            <Text>{t('me.signedIn')}</Text>
+            <Text variant="bodyBold">{session?.contact}</Text>
+          </View>
+          <Button kind="secondary" label={t('me.signOut')} onPress={() => setSheet('signOut')} />
+        </Section>
         {practice ? <PracticePanel /> : null}
       </Screen>
       <SaveFailed open={failed} onClose={forget} />
+      <ConfirmDialog
+        open={sheet === 'signOut'} title={t('me.signOutTitle')} body={[t('me.signOutKeeps'), riding ? t('me.signOutRiding') : ''].join(' ').trim()}
+        confirmLabel={t('me.signOutYes')} cancelLabel={t('me.signOutNo')} onClose={() => setSheet(null)}
+        onConfirm={() => { setSheet(null); void save(() => signIn.signOut()); }}
+      />
       {sheet === 'name' ? <NameSheet onClose={() => setSheet(null)} /> : null}
       <Sheet open={sheet === 'language'} onClose={() => setSheet(null)} title={t('me.language')} closeLabel={common('nav.close')}>
         <ChoiceGroup label={t('me.language')} showLabel={false} value={lang} onChange={changeLanguage} options={LANGUAGES.map((l) => ({ value: l.id, label: l.name, lang: l.id }))} />

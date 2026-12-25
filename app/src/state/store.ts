@@ -41,7 +41,7 @@ export const TICK = 1000;
 
 export interface Ticker extends Reader<number> { wake(): void }
 
-/** One shared timer for every clock on the screen. It runs only while something is watching, and never faster than once a second. */
+/** One shared timer for every clock on the screen. It runs only while something is watching: once a second, and with every change. */
 export function createTicker(services: Pick<Services, 'network' | 'practice'>): Ticker {
   const now = () => services.practice?.now() ?? Date.now();
   const watching = new Set<() => void>();
@@ -61,8 +61,8 @@ export function createTicker(services: Pick<Services, 'network' | 'practice'>): 
     value = now();
     readAt = Date.now();
     const timer = setInterval(read, TICK);
-    // After a skip the time is suddenly different: show it at once, but still not more than once a second.
-    const off = services.network.subscribe(() => { if (Date.now() - readAt >= TICK) read(); });
+    // After a skip it may be another day: the page must not show what happened with the time from before.
+    const off = services.network.subscribe(read);
     return () => {
       clearInterval(timer);
       off();

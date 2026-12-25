@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import type { Ride } from '@blockassist/core';
+import { formatUsd, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe } from '@/state';
 import { Button, Text } from '@/ui';
@@ -23,6 +23,7 @@ export function CancelledWords({ ride }: { ride: Ride }) {
   return (
     <>
       <Text variant="heading">{t('off.free')}</Text>
+      <Text>{t('off.back', { amount: formatUsd(ride.quote.totalCents) })}</Text>
       {why === 'you' ? null : <Text>{t(`off.${why}Help`)}</Text>}
     </>
   );

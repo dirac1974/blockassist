@@ -8,6 +8,7 @@ async function cancel(p, shot) {
   await p.tap('Yes, cancel the ride');
   await p.see(shot, 'You cancelled this ride');
   await p.reads('Nothing was charged.');
+  await p.reads(/^The \$[\d.]+ we set aside is back in your money\.$/);
 }
 
 export default [

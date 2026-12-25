@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readCode } from '../lib/ways.mjs';
 
 // The words are written out here, not taken from the app's dictionaries, so a changed button is noticed.
 const EN = {
-  headline: 'A ride at one fixed price.', language: 'Continue in English', nameTitle: 'What is your first name?', nameLabel: 'First name', next: 'Continue',
+  headline: 'A ride at one fixed price.', language: 'Continue in English', phoneTitle: 'What is your cell phone number?', phoneLabel: 'Cell phone number', codeTitle: 'Type your code', codeLabel: 'Your code', nameTitle: 'What is your first name?', nameLabel: 'First name', next: 'Continue',
   role: 'What brings you here, Rosa?', rider: 'I need rides', home: 'Where is home?', skip: 'Skip for now', how: 'This is practice', start: 'Start practicing',
   where: 'Where to?', homeRow: /^Home/, pickup: 'Pick you up here?', yes: 'Yes, pick me up here', price: 'Your ride home', fixed: 'This price will not change.', book: 'Book this ride',
   searching: 'Looking for a driver', skipWait: 'Skip ahead', coming: /minutes? away$|is almost here$/, here: /is here$/, number: 'Then tell your driver this number', riding: 'On the way home',
@@ -10,7 +11,7 @@ const EN = {
   back: 'Back', done: 'Done', rides: 'My rides', paid: /Paid/,
 };
 const ES = {
-  headline: /precio/, language: 'Seguir en español', nameTitle: '¿Cuál es su nombre?', nameLabel: 'Nombre', next: 'Continuar',
+  headline: /precio/, language: 'Seguir en español', phoneTitle: '¿Cuál es su número de celular?', phoneLabel: 'Número de celular', codeTitle: 'Escriba su código', codeLabel: 'Su código', nameTitle: '¿Cuál es su nombre?', nameLabel: 'Nombre', next: 'Continuar',
   role: '¿Qué necesita, Rosa?', rider: 'Necesito viajes', home: '¿Dónde está su casa?', skip: 'Omitir por ahora', how: 'Esto es práctica', start: 'Empezar a practicar',
   where: '¿A dónde va?', homeRow: /^Casa/, pickup: '¿Pasamos por usted aquí?', yes: 'Sí, pasen por mí aquí', price: 'Su viaje a casa', fixed: 'Este precio no va a cambiar.', book: 'Pedir este viaje',
   searching: 'Buscando un auto', skipWait: 'Adelantar', coming: /llega en \d+ minutos?$|está por llegar$/, here: /ya llegó$/, number: 'Luego diga este número a quien maneja', riding: 'En camino a casa',
@@ -42,6 +43,12 @@ async function firstRide(p, w) {
   await p.open('/');
   await p.see('welcome-language', w.headline);
   await p.tap(w.language);
+  await p.see('welcome-phone', w.phoneTitle);
+  await p.write(w.phoneLabel, '702 555 0134');
+  await p.tap(w.next);
+  await p.see('welcome-code', w.codeTitle);
+  await p.write(w.codeLabel, await readCode(p));
+  await p.tap(w.next);
   await p.see('welcome-name', w.nameTitle);
   await p.write(w.nameLabel, 'Rosa');
   await p.tap(w.next);

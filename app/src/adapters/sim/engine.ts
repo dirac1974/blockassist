@@ -7,11 +7,15 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, erase, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
+import { createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { readWorld } from './readWorld';
+import { copyOf, losePart } from './accounts';
+import { damagedKeyOf, testKeyOf } from '../wallet/standIn';
+import { writeSettlement } from './ledger';
+import { forgetOld, forgetsAt } from './codes';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
-import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry } from './world';
+import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry, type World } from './world';
 
 export const STORAGE_KEY = 'blockassist.practice';
 const SECOND = 1000;
@@ -35,6 +39,11 @@ interface Due { at: number; run: () => void }
 
 export type Engine = Awaited<ReturnType<typeof openEngine>>;
 
+/** What was kept for somebody has the right shape, but the app cannot go on with it. Nothing has changed. */
+export class PartUnusable extends Error {
+  constructor(cause: unknown) { super('Saved rides could not be used', { cause }); }
+}
+
 /**
  * Practice time and everything that happens in it. Each change goes through `change`: first the clock catches up and
  * every passed deadline and planned action is carried out in order, then the change is made, saved and announced.
@@ -49,11 +58,12 @@ export async function openEngine(input: EngineInput) {
   const tab = chance.code();
   if (input.startClean) await erase(storage, STORAGE_KEY);
   const saved = input.startClean ? null : await readSaved(storage, STORAGE_KEY);
-  const known = readWorld(saved);
-  if (saved && !known) await setAside(storage, STORAGE_KEY, saved);
-  let world = known ?? freshWorld(realNow(), {
-    // After erasing, higher than any count of changes can be, so that no other tab brings the old state back.
-    revision: input.startClean ? Math.floor(realNow() / SECOND) : 0, by: tab, life: chance.code(),
+  const known = readWorld(saved, realNow());
+  const damaged = known?.damaged ?? (saved ? [saved] : []);
+  if (damaged.length > 0) await setAside(storage, STORAGE_KEY, ...damaged);
+  let world = known?.world ?? freshWorld(realNow(), {
+    // What another tab still has cannot be read here, so its count of changes is unknown. The later start wins.
+    ...(input.startClean ? { since: realNow() } : {}), revision: 0, by: tab, life: chance.code(),
   });
   let opened = false; // nothing is saved until the saved data has proved to work
   let shown = 0; // the latest time anybody was told
@@ -117,7 +127,7 @@ export async function openEngine(input: EngineInput) {
   function catchUp(): boolean {
     const { clock } = world;
     const real = wallClock();
-    for (let happened = false; ; happened = true) {
+    for (let happened = forgetOld(world, real); ; happened = true) {
       const speed = rate();
       const next = upcoming();
       const reach = clock.at + (real - clock.realAt) * speed;
@@ -177,6 +187,7 @@ export async function openEngine(input: EngineInput) {
 
   function put(entry: Entry, ride: Ride): void {
     if (ride === entry.ride) return;
+    if (!entry.ride.settlement) writeSettlement(world.money, ride, entry.side);
     const stage = stageOf(entry.ride);
     const where = entry.side === 'driver' ? positionOf(entry, sim.time()) : null;
     entry.ride = ride;
@@ -286,10 +297,11 @@ export async function openEngine(input: EngineInput) {
   function arm(): void {
     clearTimeout(timer);
     const next = upcoming();
-    if (stopped || !next) return;
+    const forgets = forgetsAt(world);
+    if (stopped || (!next && forgets === Infinity)) return;
     const passed = wallClock() - world.clock.realAt;
-    const wait = Math.ceil((next.at - world.clock.at) / rate() - passed);
-    timer = setTimeout(wake, Math.min(LONGEST_NAP, Math.max(0, wait)));
+    const wait = next ? Math.ceil((next.at - world.clock.at) / rate() - passed) : LONGEST_NAP;
+    timer = setTimeout(wake, Math.min(LONGEST_NAP, Math.max(0, Math.min(wait, forgets - realNow()))));
   }
 
   function wake(): void {
@@ -303,31 +315,70 @@ export async function openEngine(input: EngineInput) {
    * lost, but both tabs and the storage end up with the same one.
    */
   function adopt(text: string | null): void {
-    const other = readWorld(text);
-    if (stopped || !other) return;
+    const read = readWorld(text, realNow());
+    if (stopped || !read || read.damaged.length > 0) return;
+    const other = read.world;
     if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
     const startedOver = other.stamp.life !== world.stamp.life;
-    if (startedOver) shown = 0;
+    const left = world.signedIn !== null && other.signedIn !== world.signedIn;
+    if (startedOver || other.signedIn !== world.signedIn) shown = 0;
+    // Both tabs made an account for the same new person at the same moment. This tab's is gone, and nothing else knows its key.
+    for (const { id } of world.accounts) if (!other.accounts.some((a) => a.id === id)) void storage.removeItem(testKeyOf(id)).catch(() => {});
     world = other;
     looking = { offer: false, story: false };
     announce();
-    if (startedOver) input.forget?.();
+    if (startedOver || left) input.forget?.();
+  }
+
+  /**
+   * For work that puts another person's part in place, or an empty one. Everybody hears of it once, when all of it is
+   * there. Throws PartUnusable, and leaves everything as it was, if that part cannot be used.
+   */
+  function changePerson<T>(work: () => T): T {
+    catchUp();
+    const before = world.signedIn;
+    const kept = { text: JSON.stringify(world), shown, looking };
+    let result: T;
+    try {
+      result = work();
+      shown = 0;
+      looking = { offer: false, story: false }; // answers to earlier questions are for somebody else
+      world.stamp = { ...world.stamp, revision: world.stamp.revision + 1000 }; // wins over whatever another tab does at this moment
+      catchUp();
+      tidy();
+    } catch (error) {
+      world = JSON.parse(kept.text) as World;
+      ({ shown, looking } = kept);
+      throw new PartUnusable(error);
+    }
+    publish();
+    if (before !== null) input.forget?.();
+    return result;
+  }
+
+  /** Sets aside what cannot be used of one person, or of whoever was here before there were accounts. Only then it goes. */
+  async function giveUp(id: string | null): Promise<void> {
+    await setAside(storage, STORAGE_KEY, copyOf(world, id));
+    change(() => losePart(world, id, realNow()));
   }
 
   function startOver(): void {
-    // Far ahead, so that no tab with the old state can bring it back.
-    world = freshWorld(realNow(), { revision: world.stamp.revision + 1000, by: tab, life: chance.code() });
+    world = freshWorld(realNow(), { since: Math.max((world.stamp.since ?? 0) + 1, realNow()), revision: 0, by: tab, life: chance.code() });
     shown = 0;
     looking = { offer: false, story: false }; // answers to earlier questions are for a world that is gone
   }
 
-  // Saved data can be damaged in ways its shape does not show. Then a clean start is better than an app that cannot open.
+  // Saved data can be damaged in ways its shape does not show. Only the part of whoever is signed in has been at work.
   try {
     change(() => {});
-  } catch {
-    startOver();
-    if (saved) await setAside(storage, STORAGE_KEY, saved);
+  } catch (error) {
+    const asSaved = readWorld(saved, realNow());
+    if (!asSaved?.world.signedIn) throw error;
+    world = asSaved.world;
+    shown = 0;
+    await setAside(storage, STORAGE_KEY, copyOf(world, world.signedIn));
+    losePart(world, world.signedIn, realNow());
   }
   opened = true;
   change(() => {});
@@ -346,13 +397,17 @@ export async function openEngine(input: EngineInput) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    /** Lets a slow answer from before `startOver` be recognized. */
-    era: (): string => world.stamp.life,
+    changePerson,
+    giveUp,
+    /** Lets a slow answer be recognized that was asked for before `startOver`, or for somebody else. */
+    era: (): string => `${world.stamp.life}/${world.signedIn ?? ''}`,
+    eraseDrafts: (): Promise<void> => eraseDrafts(storage, STORAGE_KEY),
     dropOffer,
     async reset(): Promise<void> {
       clearTimeout(timer);
+      const keys = world.accounts.flatMap((a) => [testKeyOf(a.id), damagedKeyOf(a.id)]);
       startOver();
-      await saver.clear();
+      await saver.clear(keys);
       publish();
       input.forget?.();
     },

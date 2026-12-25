@@ -1,49 +1,68 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import type { Place, Role } from '@blockassist/core';
+import { formatUsd, type Place, type Role } from '@blockassist/core';
 import { useLanguage, useT, type Lang } from '@/i18n';
-import { useMe, useServices } from '@/state';
+import { useMe, useMoney, useServices, useSession } from '@/state';
 import { Button, Icon, Screen, Section, Text, TextField, radius, space, useTheme } from '@/ui';
 import { CarDrawing } from '@/ui/CarDrawing';
+import { keptPage } from './comeBack';
 import { LaneProgress } from './LaneProgress';
 import { PlacePicker } from './PlacePicker';
 import { Plate } from './Plate';
 import { StreetCorner } from './StreetCorner';
 import { asHome, changePlaces, inWords } from './savedPlaces';
 import { SaveFailed, useSave } from './saving';
+import { CodePage, ContactPage, SignedIn } from './SigningIn';
 
-const RIDER_STEPS = ['language', 'name', 'role', 'home', 'how'] as const;
+const SIGN_IN = ['phone', 'email', 'code'] as const;
+const RIDER_STEPS = ['language', ...SIGN_IN, 'name', 'role', 'home', 'how'] as const;
 type Step = (typeof RIDER_STEPS)[number];
 const stepsFor = (role: Role | undefined): readonly Step[] => (role === 'driver' ? RIDER_STEPS.filter((s) => s !== 'home') : RIDER_STEPS);
+/** What a person counts: the phone number and the email address are two ways to answer one question. */
+const counted = (steps: readonly Step[]): readonly Step[] => steps.filter((s) => s !== 'language' && s !== 'email');
 const isStep = (text: unknown): text is Step => RIDER_STEPS.includes(text as Step);
 
 /**
  * Each question is its own page (?step=name), so the phone's back button and a reload both work.
  * Answers are saved one by one; without a step in the address, a second visit goes on after the last answer.
+ * Somebody who was here before starts at signing in, and goes from there to the page they wanted.
  */
 export default function Welcome() {
   const me = useMe();
+  const session = useSession();
+  const { signIn } = useServices();
   const router = useRouter();
+  const { short } = useTheme(); // a small phone: the code to copy and the field for it have to be in sight together
   const { step: asked } = useLocalSearchParams<{ step?: string }>();
-  const [resumeAt] = useState<Step>(() => (me?.firstName ? 'role' : 'language'));
-  const step = isStep(asked) ? asked : resumeAt;
+  const [known] = useState(() => signIn.returning());
+  const [resumeAt] = useState<Step>(() => (session ? (me?.firstName ? 'role' : 'name') : known ? 'phone' : 'language'));
+  const step: Step = isStep(asked) ? asked : resumeAt;
+  const signingIn = step === 'language' || SIGN_IN.some((s) => s === step);
 
+  if (session && signingIn) return <SignedIn to={me?.onboarded ? (keptPage(session) ?? '/') as Href : { pathname: '/welcome', params: { step: me?.firstName ? 'role' : 'name' } }} />;
   if (me?.onboarded) return <Redirect href="/" />;
-  if (!me?.firstName && step !== 'language' && step !== 'name') return <Redirect href="/welcome?step=name" />;
+  if (!session && !signingIn) return <Redirect href="/welcome" />;
+  if (!me?.firstName && !signingIn && step !== 'name') return <Redirect href="/welcome?step=name" />;
 
   const go = (to: Step) => router.push({ pathname: '/welcome', params: { step: to } });
   const steps = stepsFor(me?.mode);
   const at = steps.indexOf(step);
-  const back = () => {
+  const back = (otherwise: Step = steps[Math.max(0, at - 1)]!) => {
     if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/welcome', params: { step: steps[Math.max(0, at - 1)] } });
+    else router.replace({ pathname: '/welcome', params: { step: otherwise } });
   };
-  const page: PageProps = { back, progress: <LaneProgress step={at} total={steps.length - 1} /> };
+  const answers = counted(steps);
+  const page: PageProps = { back: () => back(), progress: <LaneProgress step={answers.indexOf(step === 'email' ? 'phone' : step) + 1} total={answers.length} plain={short && signingIn} /> };
+  // How many questions are left is not known here: somebody who was here before has only these two.
+  const signing = { back: () => back(step === 'phone' ? 'language' : 'phone'), known, progress: known || (short && step === 'code') ? null : page.progress };
 
   switch (step) {
-    case 'language': return <LanguagePage onNext={() => go('name')} />;
-    case 'name': return <NamePage {...page} onNext={() => go('role')} />;
+    case 'language': return <LanguagePage onNext={() => go('phone')} />;
+    case 'phone': return <ContactPage key="phone" {...signing} kind="phone" onSent={() => go('code')} onOther={() => go('email')} />;
+    case 'email': return <ContactPage key="email" {...signing} kind="email" onSent={() => go('code')} onOther={signing.back} />;
+    case 'code': return <CodePage {...signing} onChange={back} />;
+    case 'name': return <NamePage progress={page.progress} onNext={() => go('role')} />;
     case 'role': return <RolePage {...page} onNext={(role) => go(role === 'driver' ? 'how' : 'home')} />;
     case 'home': return <HomePage {...page} onNext={() => go('how')} />;
     case 'how': return <HowPage {...page} role={me?.mode ?? 'rider'} />;
@@ -57,7 +76,7 @@ function LanguagePage({ onNext }: { onNext: () => void }) {
   return <StreetCorner onChoose={(lang: Lang) => { setLang(lang); onNext(); }} />;
 }
 
-function NamePage({ back, progress, onNext }: PageProps & { onNext: () => void }) {
+function NamePage({ progress, onNext }: Pick<PageProps, 'progress'> & { onNext: () => void }) {
   const t = useT('account');
   const app = useT('common');
   const { textScale } = useTheme();
@@ -72,7 +91,7 @@ function NamePage({ back, progress, onNext }: PageProps & { onNext: () => void }
   };
   const sign = name.trim().toUpperCase();
   return (
-    <Screen back={{ onPress: back }} help={false} title={t('name.title')} lead={t('name.lead')} footer={<Button label={app('action.continue')} onPress={() => void done()} />}>
+    <Screen help={false} title={t('name.title')} lead={t('name.lead')} footer={<Button label={app('action.continue')} onPress={() => void done()} />}>
       {progress}
       <TextField
         label={t('name.label')} value={name} maxLength={24} autoComplete="given-name" autoCapitalize="words" autoCorrect={false} returnKeyType="next"
@@ -146,6 +165,7 @@ function HowPage({ back, progress, role }: PageProps & { role: Role }) {
   const t = useT('account');
   const router = useRouter();
   const { account } = useServices();
+  const { free } = useMoney();
   const { unsaved } = useLocalSearchParams<{ unsaved?: string }>();
   const { save, failed, forget } = useSave(Boolean(unsaved));
   const start = async () => {
@@ -162,6 +182,7 @@ function HowPage({ back, progress, role }: PageProps & { role: Role }) {
         <Difference sign="HERON" title={t('how.word')} detail={t(role === 'driver' ? 'how.wordDriver' : 'how.wordDetail')} />
         <Difference sign="5" title={t('how.fair')} detail={t('how.fairDetail')} />
       </Section>
+      {free > 0 ? <Text>{t('how.money', { amount: formatUsd(free) })}</Text> : null}
       <SaveFailed open={failed} onClose={forget} />
     </Screen>
   );

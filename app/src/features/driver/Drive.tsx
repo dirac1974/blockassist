@@ -1,8 +1,9 @@
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { useActiveRide, useDriverOnline, useLastDrive, useMe, useOffer, useServices } from '@/state';
 import { Button, Screen, Text } from '@/ui';
+import { SignInFirst } from '@/features/account/SignInFirst';
 import { AtPickup } from './AtPickup';
 import { InTrip } from './InTrip';
 import { OfferPage } from './OfferPage';
@@ -28,7 +29,7 @@ export default function Drive() {
   const { busy, error, run } = useTry();
   const { after, declined } = useAfterOffer(offer?.ride.id ?? null, online);
 
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   if (active?.state === 'on_the_way') return <OnTheWay key={active.id} ride={active} />;
   if (active?.state === 'arrived') return <AtPickup key={active.id} ride={active} />;
   if (active && inTheCar(active)) return <InTrip key={active.id} ride={active} />;

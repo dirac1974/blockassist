@@ -41,6 +41,7 @@ export const common = dictionary(
     'page.people': 'My people',
     'page.needs': 'What I need',
     'page.money': 'How your money is held',
+    'page.balance': 'My money',
     'page.help': 'Help',
 
     'lost.title': 'This page does not exist',
@@ -154,6 +155,7 @@ export const common = dictionary(
     'page.people': 'Mi gente',
     'page.needs': 'Lo que necesito',
     'page.money': 'Cómo se guarda su dinero',
+    'page.balance': 'Mi dinero',
     'page.help': 'Ayuda',
 
     'lost.title': 'Esta página no existe',

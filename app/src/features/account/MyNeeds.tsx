@@ -1,8 +1,8 @@
-import { Redirect } from 'expo-router';
 import type { Needs } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useMe, useServices } from '@/state';
 import { List, Notice, Screen, Text, ToggleRow, type IconName } from '@/ui';
+import { SignInFirst } from './SignInFirst';
 import { SaveFailed, useSave } from './saving';
 
 const ROWS: { need: keyof Needs; icon: IconName }[] = [
@@ -14,7 +14,7 @@ export default function MyNeeds() {
   const me = useMe();
   const { account } = useServices();
   const { save, failed, forget } = useSave();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   return (
     <Screen back={{ to: '/me' }} title={t('needs.title')} lead={t('needs.lead')}>
       <List>

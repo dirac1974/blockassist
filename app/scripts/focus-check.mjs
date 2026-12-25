@@ -1,6 +1,7 @@
 // What axe cannot see: where the focus goes when a page moves on by itself, what is read out, and what Back does. About a minute.
 // Usage, with a build served: node scripts/focus-check.mjs http://localhost:8201
 import { chromium } from 'playwright-core';
+import { signIn } from './sign-in.mjs';
 
 const [base = 'http://localhost:8201'] = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -44,8 +45,11 @@ async function phone() {
       await page.goto(base);
       await this.heading(/^A ride at one/);
       await this.press('Continue in English');
-      await this.heading('What is your first name?');
+      await this.heading('What is your cell phone number?');
       await this.atHeading('after choosing the language');
+      await signIn(page);
+      await this.heading('What is your first name?');
+      await this.atHeading('after signing in');
       await page.getByRole('textbox', { name: 'First name' }).fill('Rosa');
       await this.press('Continue');
       await this.press(role);
@@ -91,7 +95,11 @@ async function rider() {
   const old = () => p.page.evaluate(() => [...document.querySelectorAll('[aria-live]')].some((el) => el.textContent.includes('Tell your driver this number')));
   await p.page.waitForTimeout(5500);
   check(!(await old()), 'old news leaves the page after a few seconds');
-  await p.happens('Skip ahead');
+  // The driver types the number after 8 to 12 seconds anyway. On a slow computer that has happened by now, and one more skip would pass over the whole trip.
+  await p.page.evaluate(() => {
+    const seen = (selector, words) => [...document.querySelectorAll(selector)].find((el) => words.test(el.textContent) && el.checkVisibility());
+    if (seen('[role=heading], h1', /is here$/)) seen('[role=button], button', /^Skip ahead$/)?.click();
+  });
   await p.heading(/^On the way/);
   await p.atHeading('when the ride starts and its button is gone');
   await p.page.context().close();

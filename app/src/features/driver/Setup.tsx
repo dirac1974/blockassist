@@ -1,8 +1,8 @@
-import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { useT } from '@/i18n';
 import { useMe, useMyCar, useServices } from '@/state';
 import { CarDrawing, Icon, Notice, Screen, Section, Text, space, useTheme, type IconName } from '@/ui';
+import { SignInFirst } from '@/features/account/SignInFirst';
 
 const NEEDED = [
   { icon: 'community', title: 'setup.company', body: 'setup.companyBody' },
@@ -18,7 +18,7 @@ export default function Setup() {
   const car = useMyCar();
   const { practice } = useServices();
   const { textScale } = useTheme();
-  if (!me?.onboarded) return <Redirect href="/welcome" />;
+  if (!me?.onboarded) return <SignInFirst />;
   return (
     <Screen back={{ to: '/drive' }} title={t('setup.title')}>
       {car && me.car ? (

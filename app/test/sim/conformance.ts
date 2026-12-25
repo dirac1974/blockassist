@@ -16,6 +16,7 @@ export interface Harness {
   hearNumber(rideId: string): Promise<string>;
   /** The driver of this ride, also a rider's trip under way, reports a safety problem. */
   otherAsksForSafety(rideId: string): Promise<Services>;
+  signIn(services: Services): Promise<unknown>;
   /** The same person after closing and opening the app. */
   reopen(): Promise<Services>;
   close(): void;
@@ -242,8 +243,21 @@ export function describeServices(name: string, start: () => Promise<Harness>): v
       const again = await x.reopen();
       expect(again.account.me()!.id).toBe(id);
       await again.account.reset();
+      await x.signIn(again);
       await again.account.update({ firstName: 'Bea', onboarded: true });
       expect(again.account.me()!.id).not.toBe(id);
+    });
+
+    it('forgets who was signing in when they give up, and knows the same person again', async () => {
+      const { services: s, ...x } = await begin();
+      await s.signIn.signOut();
+      await s.signIn.start({ kind: 'phone', value: '702 555 0188' });
+      expect(s.signIn.pending()).not.toBeNull();
+      await s.signIn.cancel();
+      expect([s.signIn.pending(), s.signIn.session()]).toEqual([null, null]);
+      await x.signIn(s);
+      expect(s.signIn.session()).toMatchObject({ samePerson: true });
+      expect(s.money.newKey()).toBe(false);
     });
 
     it('is honest about what it is', async () => {

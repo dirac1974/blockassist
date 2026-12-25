@@ -12,7 +12,14 @@ const onScreen = (width, height) => ({
   async go(run) {
     const p = await run.person();
     await p.page.setViewportSize({ width, height });
-    await moveIn(p);
+    await p.open('/');
+    await p.tap('Continue in English');
+    await p.write('Cell phone number', '702 555 0134');
+    await p.tap('Continue');
+    await p.heading('Type your code').waitFor();
+    await p.still();
+    await p.inSight({ 'the code': p.page.getByRole('img', { name: /^Your code: / }), 'the field for it': p.page.getByLabel('Your code', { exact: true }), Continue: p.control('Continue') });
+    await moveIn(p, { phone: '702 555 0135' });
     const id = await bookHome(p);
     await skipTo(p, ON_THE_WAY);
     await p.page.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight; });
