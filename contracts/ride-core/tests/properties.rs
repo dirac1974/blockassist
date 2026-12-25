@@ -208,13 +208,20 @@ fn conceding_gives_the_other_side_everything_whatever_was_offered() {
 }
 
 #[test]
-fn safety_reports_are_never_too_late_and_stop_the_clock() {
-    let ride = at(State::Ended);
-    let late = T0 + 10 * clocks::DISPUTE_DEADLINE;
-    let held = ride.apply(Event::SafetyReport, Actor::Rider, late).unwrap().ride;
-    assert_eq!(held.state, State::SafetyHold);
-    assert_eq!(held.deadline(), None);
-    assert_eq!(held.apply(Event::Timeout, Actor::Clock, i64::MAX), Err(Error::NotAllowedNow));
+fn the_driver_is_paid_72_hours_after_the_end_whoever_ended_it() {
+    const HOUR: i64 = 3_600;
+    let trip = at(State::InTrip);
+    let ended = trip.apply(Event::End, Actor::Driver, T0 + HOUR).unwrap().ride;
+    let nobody = trip.apply(Event::Timeout, Actor::Clock, T0 + 12 * HOUR).unwrap().ride;
+    for (ride, ended_at) in [(ended, T0 + HOUR), (nobody, T0 + 12 * HOUR)] {
+        let paid_at = ended_at + 72 * HOUR;
+        assert_eq!(ride.apply(Event::Timeout, Actor::Clock, paid_at - 1), Err(Error::TooEarly));
+        for event in [Event::Report { asked: FARE }, Event::AllGood] {
+            assert!(ride.apply(event, Actor::Rider, paid_at - 1).is_ok());
+            assert_eq!(ride.apply(event, Actor::Rider, paid_at), Err(Error::TooLate));
+        }
+        assert_eq!(refund(ride.apply(Event::Timeout, Actor::Clock, paid_at)), Ok(Some(0)));
+    }
 }
 
 const EVENTS: [Event; 18] = [
@@ -238,7 +245,7 @@ const EVENTS: [Event; 18] = [
     Event::Timeout,
 ];
 
-/// Walks every path the chain can take (no safety hold), with each event at the first and last
+/// Walks every path, with each event at the first and last
 /// second it could happen. Every ride settles exactly once, and no state is a dead end.
 #[test]
 fn every_path_settles_exactly_once_and_no_state_is_a_dead_end() {
