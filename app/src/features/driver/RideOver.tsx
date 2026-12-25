@@ -5,6 +5,7 @@ import { miles, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useDriverOnline, useNow, useOffer, useServices } from '@/state';
 import { Button, FactRow, ListRow, Notice, PracticeBox, Price, Screen, Text, useTheme } from '@/ui';
+import { PAID_AFTER_DAYS } from '../payout';
 import { areaOf } from './areas';
 import { FooterNote, useMapPadding, useSpoken } from './parts';
 import { useTry } from './useTry';
@@ -67,7 +68,7 @@ function useOverMap() {
 
 function Earned({ ride, onLeave }: Props) {
   const t = useT('driver');
-  const when = useWhen();
+  const when = useWhen('when.onDay');
   const now = useNow();
   const { practice } = useServices();
   const cents = ride.settlement?.driverCents ?? ride.quote.totalCents;
@@ -86,7 +87,7 @@ function Earned({ ride, onLeave }: Props) {
         <ListRow icon="flag" title={t('done.report')} detail={t('done.reportDetail')} to={{ pathname: '/problem/[id]', params: { id: ride.id } }} />
       ) : null}
       {practice && ride.state === 'ended' ? (
-        <PracticeBox onSkip={() => practice.skipToNextDeadline(ride.id)}>{t('practice.payout')}</PracticeBox>
+        <PracticeBox onSkip={() => practice.skipToNextDeadline(ride.id)}>{t('practice.payout', { count: PAID_AFTER_DAYS })}</PracticeBox>
       ) : null}
     </Screen>
   );
