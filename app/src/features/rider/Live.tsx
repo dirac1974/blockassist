@@ -7,7 +7,7 @@ import { useDriverPosition, useRide, useServices } from '@/state';
 import { PracticeBox, Screen, useTheme, type ScreenProps } from '@/ui';
 import { CancelRide } from './CancelRide';
 import { CancelledFooter, CancelledWords, useCancelledTitle } from './Cancelled';
-import { donePath, problemPath } from './gate';
+import { donePath, problemPath, useDriversPage } from './gate';
 import { heldOnTheWay } from './rideStatus';
 import { Arrived, Coming, EndRide, Riding, Searching, useMinutesTo } from './liveParts';
 import { useMapProps } from './mapProps';
@@ -18,7 +18,9 @@ import { useSpoken } from './useSpoken';
 export default function Live() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ride = useRide(id);
+  const drivers = useDriversPage(ride);
   if (!ride) return <UnknownRide />;
+  if (drivers) return <Redirect href={drivers} />;
   switch (ride.state) {
     case 'ended': case 'settled': return <Redirect href={donePath(id)} />;
     case 'safety_hold': return heldOnTheWay(ride) ? <LiveRide key={id} ride={ride} /> : <Redirect href={donePath(id)} />;

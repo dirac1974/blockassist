@@ -6,7 +6,7 @@ import { miles, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { useExplain, useNow, useRide, useServices, type Explained } from '@/state';
 import { Button, ListRow, Notice, Price, Screen, Text } from '@/ui';
-import { livePath, problemPath, receiptPath } from './gate';
+import { livePath, problemPath, receiptPath, useDriversPage } from './gate';
 import { CarCheck, WordAndDriver } from './CarCheck';
 import { Failure } from './Failure';
 import { useMapProps, useMapRoom } from './mapProps';
@@ -18,7 +18,9 @@ import { oneStop, useWhen } from './when';
 export default function Done() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ride = useRide(id);
+  const drivers = useDriversPage(ride);
   if (!ride) return <UnknownRide />;
+  if (drivers) return <Redirect href={drivers} />;
   switch (ride.state) {
     case 'ended': return <Answer ride={ride} />;
     case 'settled': return ride.settlement!.refundCents > 0 ? <Redirect href={receiptPath(id)} /> : <Finished ride={ride} />;

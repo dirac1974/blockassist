@@ -30,4 +30,5 @@ it('has nothing to tell until there is a driver', () => {
   const driver = { firstName: 'Denise', car: { colorName: 'Red', make: 'Honda', model: 'CR-V', plate: 'DEMO 35' } } as Ride['driver'];
   expect(tellThem({ driver: null, dropoff: searched } as Ride, t)).toBeNull();
   expect(tellThem({ driver, dropoff: searched } as Ride, t)).toBe('Tell them: red Honda CR-V, plate DEMO 35, driver Denise, going to 12 Elm St, Henderson.');
+  expect(tellThem({ driver, dropoff: place('address', '', '', '') } as Ride, t)).toBeNull(); // erased from this phone
 });

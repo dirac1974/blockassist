@@ -4,6 +4,54 @@
 
 ---
 
+## 2026-12-24 — RIDE-012, a journey that failed by chance
+
+**Commit SHA**: 643237e
+**Date**: 2026-12-24
+**Agent**: Claude (lead)
+**Task ID**: RIDE-012
+**Changes Made**: The journey about a pickup that was erased too early changed the saved data while the app was still open. If an answer from the town came late, the app saved its own copy over the change, and the journey waited for a page that could not come (run 51691905508). The journey now closes the app first. The app itself is unchanged.
+**Test Results**: Reproduced with answers slowed by 1.5 s: the old way fails, the new one keeps the change. Driving journeys 5 of 5 in practice and 5 of 5 with the town.
+**Deployment Status Update**: none
+**Issues / Blockers**: Other journeys also change saved data by hand while the app is open (04, 06, 07, 14, 16, 17). None of them is known to have failed for this reason.
+**Grok Feedback / Questions**: none
+
+## 2026-12-24 — RIDE-012, after the second look
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: The recheck closed the eight findings and found three new ones. (1) A regression in practice: if the phone's clock was set back for a moment while somebody was signed out, the difference counted as time passed, also for a rider's own ride, which was then paid before the rider could report anything. Erasing now keeps a time of its own and never touches the clock of the rides. With the test program the same moment could cost a driver the pickup; it uses the same rule now. (2) In practice, the distance of an ended ride was rounded while the rider still had a complaint to make. It stays exact. (3) Ending a ride whose drop-off was erased asks first.
+**Test Results**: App 922 passed without a town, and the town folder 394 passed, 2 skipped with a live one. Core 546, town 160 passed, 1 skipped. Journeys: 61 of 61 in practice, 63 of 63 with the test program. Four new tests fail with the old code. 10 rules were removed one at a time and a test or a journey notices each; three of them only after a better test was written.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Not changed, and older than this task: for somebody who is signed in to practice, a clock that is set back and corrected still counts the difference as time passed (`wallClock` in `app/src/adapters/sim/engine.ts`; read in the code, not tried).
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-012, after the independent review
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: The review found ways in which a driver's phone kept a rider after all. Fixed: the next offer of the test program started where the last rider got out; a ride stayed for good if contact was lost or the driver signed out; an open offer stayed after signing out; the safety page explained a hold in other words; the town handed out finished rides again; damaged copies and the data of the other mode kept riders. A ride whose accept is unanswered is no longer erased early. If a wrong clock erases a ride that still goes on, a new page says so and lets the driver give it up or end it. The list of what a driver can still find out is in `docs/rides/SPEC.md`.
+**Test Results**: App 914 passed without a town, and the town folder 388 passed, 2 skipped with a live one. Core 546, town 160 passed, 1 skipped. Journeys: 61 of 61 in practice, 61 of 61 with the test program. 71 rules were removed one at a time, and in the end a test or a journey noticed each. The first list of removals was worth less than it looked: one test was already failing, so it seemed to notice everything. The script now refuses to start unless the tests pass. That showed 13 rules that no unit test noticed; 11 have a test now, and two conditions were never needed and are gone. 37 removals of the entry below were repeated the same way and are all noticed.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Without contact a ride can stay up to 16 hours, because it may still be open. An app that is closed erases nothing until it is opened. A phone whose clock is far ahead while it has no contact can lose the pickup of a ride that still goes on. Not checked on a real phone or by a native Spanish speaker.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-012
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: Two privacy faults. (1) When a ride is over, the driver's phone erases the rider's name, both places, the way and what the rider needed, on the pages and in what it saves, in practice and with the test program, also in older saved data. The driver reads area, distance, rough time and amount, and "your rider". (2) A driver whose fare is on hold after a safety report no longer reads a reason, and neither does a rider when the driver reported. The hold itself is unchanged.
+**Test Results**: App 888 passed without a town, and the town folder 369 passed, 2 skipped with a live one. Core 546, town 154 passed, 1 skipped. Journeys: 60 of 60 in practice, 60 of 60 with the test program. 51 rules were removed one at a time and every removal makes a test or a journey fail; two of them only after a test was corrected. One more was never needed and is gone.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Practice mode still notes in the saved data who reported, because both sides live on one phone; no page shows it. Not checked on a real phone or by a native Spanish speaker.
+**Grok Feedback / Questions**: For the owner: the open points in the log entry of 2026-12-24 about what a driver's phone forgets.
+
 ## 2026-12-24 — RIDE-011, six open cases at once
 
 **Commit SHA**: the commit with this entry

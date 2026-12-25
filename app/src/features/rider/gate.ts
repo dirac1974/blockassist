@@ -2,6 +2,7 @@ import type { Href } from 'expo-router';
 import { useEffect } from 'react';
 import type { Ride } from '@blockassist/core';
 import { useActiveRide, useMe, useServices } from '@/state';
+import { sideOf } from '../problem/sides';
 import { useKeepPage } from '@/features/account/SignInFirst';
 import { clearDraft } from './draft';
 import { goingOn } from './rideStatus';
@@ -18,6 +19,13 @@ export function ridePath(ride: Ride): Href {
   if (state === 'ended' || state === 'safety_hold') return donePath(id);
   if (state === 'agreeing' || state === 'panel') return problemPath(id);
   return receiptPath(id);
+}
+
+/** These pages are the rider's. Somebody who drove this ride, and has its address, belongs on their own side. */
+export function useDriversPage(ride: Ride | null): Href | null {
+  const me = useMe();
+  if (!ride || sideOf(ride, me?.id) === 'rider') return null;
+  return goingOn(ride) ? '/drive' : '/drive/earnings';
 }
 
 /** Where somebody has to be instead of booking a ride: the welcome page, or the ride that is going on. */

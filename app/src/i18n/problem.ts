@@ -2,6 +2,8 @@ import { dictionary } from './dictionary';
 
 export const problem = dictionary(
   {
+    'who.rider': 'your rider',
+
     'when.today': 'today at {time}',
     'when.tomorrow': 'tomorrow at {time}',
     'when.yesterday': 'yesterday at {time}',
@@ -214,6 +216,7 @@ export const problem = dictionary(
     'result.closed': 'This problem is closed',
     'result.final': 'This decision is final.',
     'result.receipt': 'See the receipt',
+    'result.earnings': 'See my earnings',
     'result.done': 'Done',
 
     'votes.title': 'How they answered',
@@ -256,6 +259,7 @@ export const problem = dictionary(
     'words.title': 'What you both said',
     'words.you': 'You',
     'words.none': 'Nothing yet.',
+    'words.notKept': 'This is settled, so your phone no longer keeps these words.',
     'words.add': 'Add your side',
     'words.change': 'Change your words',
     'words.sheet': 'Your side',
@@ -282,6 +286,10 @@ export const problem = dictionary(
 
     'now.body': 'Anything else can wait until the ride is over. Then you can report it here. It is free.',
     'now.back': 'No, back to my ride',
+    'hold.title': 'This fare is on hold',
+    'hold.body': 'Nobody gets the {amount} for now. We cannot say more here. This is a practice app, so nobody looks at it.',
+    'hold.mine': 'You reported this ride. Nobody gets the {amount} for now. This is a practice app, so nobody looks at it.',
+    'hold.report': 'Report a problem',
     'closed.title': 'This ride is closed',
     'closed.paid': 'Problems can be reported until the driver is paid. This ride was paid {when}.',
     'closed.cancelled': 'This ride was cancelled, so there is nothing to pay and nothing to settle.',
@@ -303,7 +311,8 @@ export const problem = dictionary(
     'danger.report': 'Report this as a safety problem',
     'danger.reportBody': 'The fare, {amount}, stays on hold. Neighbors never see it.',
     'danger.confirmTitle': 'Report this as a safety problem?',
-    'danger.confirmBody': 'The fare, {amount}, stays on hold, and this cannot be undone. Nobody will read it in this practice app. {name} sees that the ride is on hold. The app does not say who reported it, but {name} may guess.',
+    'danger.confirmBody': 'The fare, {amount}, stays on hold, and this cannot be undone. Nobody will read it in this practice app. {name} sees that the fare is on hold. The app does not say why, but {name} may guess.',
+    'danger.confirmOnHold': 'This cannot be undone. Nobody will read it in this practice app.',
     'danger.confirmRiding': 'The fare, {amount}, goes on hold, and this cannot be undone. Nobody will read it in this practice app. {name} is not told during the ride. Afterwards the app shows that the fare is on hold, and {name} may guess why.',
     'danger.confirmYes': 'Yes, report it',
     'danger.confirmNo': 'Do not report it',
@@ -314,6 +323,8 @@ export const problem = dictionary(
     'danger.backToRide': 'Go back to the ride',
   },
   {
+    'who.rider': 'su pasajero',
+
     'when.today': 'hoy, {time}',
     'when.tomorrow': 'mañana, {time}',
     'when.yesterday': 'ayer, {time}',
@@ -526,6 +537,7 @@ export const problem = dictionary(
     'result.closed': 'Este problema está cerrado',
     'result.final': 'Esta decisión es definitiva.',
     'result.receipt': 'Ver el recibo',
+    'result.earnings': 'Ver mis ganancias',
     'result.done': 'Listo',
 
     'votes.title': 'Cómo contestaron',
@@ -568,6 +580,7 @@ export const problem = dictionary(
     'words.title': 'Lo que dijeron los dos',
     'words.you': 'Usted',
     'words.none': 'Nada todavía.',
+    'words.notKept': 'Esto ya quedó resuelto, así que su teléfono no guarda estas palabras.',
     'words.add': 'Contar su versión',
     'words.change': 'Cambiar sus palabras',
     'words.sheet': 'Su versión',
@@ -594,6 +607,10 @@ export const problem = dictionary(
 
     'now.body': 'Lo demás puede esperar hasta que termine el viaje. Entonces puede avisar aquí. Es gratis.',
     'now.back': 'No, volver a mi viaje',
+    'hold.title': 'Este pago está en espera',
+    'hold.body': 'Por ahora nadie recibe los {amount}. Aquí no podemos decir más. Esta es una aplicación de práctica, así que nadie lo revisa.',
+    'hold.mine': 'Usted avisó de un problema en este viaje. Por ahora nadie recibe los {amount}. Esta es una aplicación de práctica, así que nadie lo revisa.',
+    'hold.report': 'Avisar de un problema',
     'closed.title': 'Este viaje está cerrado',
     'closed.paid': 'Este viaje ya se pagó ({when}). Se puede avisar de un problema hasta que se paga al conductor.',
     'closed.cancelled': 'Este viaje se canceló, así que no hay nada que pagar ni que resolver.',
@@ -615,7 +632,8 @@ export const problem = dictionary(
     'danger.report': 'Avisar de un problema de seguridad',
     'danger.reportBody': 'El pago de {amount} queda detenido. Los vecinos nunca lo ven.',
     'danger.confirmTitle': '¿Avisar de un problema de seguridad?',
-    'danger.confirmBody': 'El pago de {amount} queda detenido y esto no se puede deshacer. Nadie lo leerá en esta aplicación de práctica. {name} ve que el viaje está detenido. La aplicación no dice quién avisó, pero puede que {name} lo imagine.',
+    'danger.confirmBody': 'El pago de {amount} queda detenido y esto no se puede deshacer. Nadie lo leerá en esta aplicación de práctica. {name} ve que el pago está detenido. La aplicación no dice por qué, pero puede que {name} lo imagine.',
+    'danger.confirmOnHold': 'Esto no se puede deshacer. Nadie lo leerá en esta aplicación de práctica.',
     'danger.confirmRiding': 'El pago de {amount} queda detenido y esto no se puede deshacer. Nadie lo leerá en esta aplicación de práctica. Durante el viaje, {name} no recibe ningún aviso. Después, la aplicación muestra que el pago está detenido, y puede que {name} imagine por qué.',
     'danger.confirmYes': 'Sí, avisar',
     'danger.confirmNo': 'No avisar',

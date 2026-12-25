@@ -13,9 +13,9 @@ export function streetOf(place: Place, t: Words): string {
   return STREET.test(place.name) ? [place.name, place.detail].filter(Boolean).join(', ') : place.name;
 }
 
-/** What 911 asks for first, to read out. Null until there is a driver. */
+/** What 911 asks for first, to read out. Null until there is a driver, and if this phone has erased where the ride goes. */
 export function tellThem({ driver, dropoff }: Ride, t: Words): string | null {
-  if (!driver) return null;
+  if (!driver || !(dropoff.name || dropoff.detail)) return null;
   const { car, firstName } = driver;
   return t('help.tell', { color: car.colorName.toLowerCase(), make: car.make, model: car.model, plate: car.plate, name: firstName, place: streetOf(dropoff, t) });
 }

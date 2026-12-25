@@ -7,15 +7,16 @@ import { createChance } from './chance';
 import { hoursBetween } from './community';
 import { carryOut, plan } from './people';
 import type { Script, Sim } from './sim';
-import { createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
+import { cleanCopies, createSaver, erase, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from './storage';
 import { readWorld } from './readWorld';
 import { copyOf, losePart } from './accounts';
 import { damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { writeSettlement } from './ledger';
 import { forgetOld, forgetsAt } from './codes';
+import { dropOffer, forgetAway, forgetRider, isForgotten, parked, willForget } from './forget';
 import { hurry, legEnd, positionOf } from './travel';
 import { offeredEntry, type Roads } from './trips';
-import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry, type World } from './world';
+import { activeEntry, freshWorld, isNewer, stageOf, trim, type Entry, type Part, type World } from './world';
 
 export const STORAGE_KEY = 'blockassist.practice';
 const SECOND = 1000;
@@ -61,6 +62,7 @@ export async function openEngine(input: EngineInput) {
   const known = readWorld(saved, realNow());
   const damaged = known?.damaged ?? (saved ? [saved] : []);
   if (damaged.length > 0) await setAside(storage, STORAGE_KEY, ...damaged);
+  else await cleanCopies(storage, STORAGE_KEY);
   let world = known?.world ?? freshWorld(realNow(), {
     // What another tab still has cannot be read here, so its count of changes is unknown. The later start wins.
     ...(input.startClean ? { since: realNow() } : {}), revision: 0, by: tab, life: chance.code(),
@@ -71,6 +73,9 @@ export async function openEngine(input: EngineInput) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let looking = { offer: false, story: false };
+
+  /** What is kept for everybody who is not signed in. */
+  const away = (): Part[] => [...world.accounts.map((a) => a.part), world.unclaimed].filter((part) => part !== null);
 
   // --- Clock ---
 
@@ -108,7 +113,7 @@ export async function openEngine(input: EngineInput) {
       if (leg && !leg.done) due.push({ at: legEnd(leg), run: () => { leg.done = true; } });
       for (const task of entry.tasks) due.push({ at: task.at, run: () => runTask(entry, task) });
     }
-    if (desk.offerEndsAt !== null) due.push({ at: desk.offerEndsAt, run: () => { desk.missed += 1; dropOffer(); } });
+    if (desk.offerEndsAt !== null) due.push({ at: desk.offerEndsAt, run: () => { desk.missed += 1; dropOffer(desk); } });
     if (desk.offerAt !== null) due.push({ at: desk.offerAt, run: () => { desk.offerAt = null; void findOffer(); } });
     if (cases.nextAt !== null) due.push({ at: cases.nextAt, run: () => { cases.nextAt = null; void findCase(); } });
     return due.reduce<Due | null>((first, d) => (first && first.at <= d.at ? first : d), null);
@@ -127,7 +132,8 @@ export async function openEngine(input: EngineInput) {
   function catchUp(): boolean {
     const { clock } = world;
     const real = wallClock();
-    for (let happened = forgetOld(world, real); ; happened = true) {
+    const forgotten = [forgetOld(world, real), ...away().map((part) => forgetAway(part, real, true))].includes(true);
+    for (let happened = forgotten; ; happened = true) {
       const speed = rate();
       const next = upcoming();
       const reach = clock.at + (real - clock.realAt) * speed;
@@ -196,6 +202,10 @@ export async function openEngine(input: EngineInput) {
     if (where) world.desk.at = where.at; // my car is wherever I last drove it
     plan(sim, entry);
     if (ride.settlement) record(ride);
+    if (isForgotten(entry)) {
+      forgetRider(entry);
+      world.desk.at = parked(world.desk.at);
+    }
   }
 
   function record({ settlement, problem }: Ride): void {
@@ -208,11 +218,6 @@ export async function openEngine(input: EngineInput) {
 
   // --- New rides to drive and new cases to review ---
 
-  function dropOffer(): void {
-    world.desk.offer = null;
-    world.desk.offerEndsAt = null;
-  }
-
   const mayDrive = (): boolean => world.desk.online && !activeEntry(world, 'driver') && !activeEntry(world, 'rider');
   const mayReview = (): boolean => {
     const open = openCases(world);
@@ -223,7 +228,7 @@ export async function openEngine(input: EngineInput) {
   function tidy(): void {
     const { desk, cases } = world;
     if (!mayDrive()) {
-      dropOffer();
+      dropOffer(desk);
       desk.offerAt = null;
     } else if (!desk.offer && desk.offerAt === null && !looking.offer) {
       // Nobody seems to be looking at the screen: ask less and less often.
@@ -301,7 +306,7 @@ export async function openEngine(input: EngineInput) {
     clearTimeout(timer);
     const next = upcoming();
     const forgets = forgetsAt(world);
-    if (stopped || (!next && forgets === Infinity)) return;
+    if (stopped || (!next && forgets === Infinity && !away().some(willForget))) return;
     const passed = wallClock() - world.clock.realAt;
     const wait = next ? Math.ceil((next.at - world.clock.at) / rate() - passed) : LONGEST_NAP;
     timer = setTimeout(wake, Math.min(LONGEST_NAP, Math.max(0, Math.min(wait, forgets - realNow()))));
@@ -405,7 +410,7 @@ export async function openEngine(input: EngineInput) {
     /** Lets a slow answer be recognized that was asked for before `startOver`, or for somebody else. */
     era: (): string => `${world.stamp.life}/${world.signedIn ?? ''}`,
     eraseDrafts: (): Promise<void> => eraseDrafts(storage, STORAGE_KEY),
-    dropOffer,
+    dropOffer: (): void => dropOffer(world.desk),
     async reset(): Promise<void> {
       clearTimeout(timer);
       const keys = world.accounts.flatMap((a) => [testKeyOf(a.id), damagedKeyOf(a.id)]);

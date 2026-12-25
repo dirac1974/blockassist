@@ -26,7 +26,10 @@ export interface RideNetwork {
   book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string; pickupMinutes: number }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
   concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
-  /** Like every ride here: what this side may see of it (`viewFor`), and without who the reviewers are. */
+  /**
+   * Like every ride here: what this side may see of it (`viewFor`), and without who the reviewers are. A ride this person
+   * drove has no rider's name, no places and no way any more once it is over: only the pickup's area and the distance.
+   */
   ride(rideId: string): Ride | null;
   myRides(role: Role): Ride[]; // newest first
   activeRide(role: Role): Ride | null; // until the trip has ended, also if it is on hold for safety since somebody was in the car

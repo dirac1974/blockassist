@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { newRide, nextDeadline, quoteFare, step, type Driver, type Place, type Ride, type RideEvent } from '@blockassist/core';
+import { forgetRider } from '../../adapters/sim/forget';
+import type { Entry } from '../../adapters/sim/world';
 import { translator } from '../../i18n/dictionary';
 import { problem } from '../../i18n/problem';
 import { textLink } from './callLinks';
-import { amountsToOffer, canAccept, noneDrawn, saidNo, sideOf, turnOf, wants } from './sides';
+import { amountsToOffer, canAccept, nameOf, noneDrawn, saidNo, sideOf, turnOf, wants } from './sides';
 import { newsOf } from './news';
 import { ruleOf, storyOf } from './storyOf';
 
@@ -48,6 +50,36 @@ describe('whose turn it is', () => {
     expect(sideOf(play(), 'me')).toBe('rider');
     expect(sideOf(play(), 'd')).toBe('driver');
     expect(sideOf({ ...play(), driver: null }, 'me')).toBe('rider');
+  });
+});
+
+describe('after the ride, on the driver’s phone', () => {
+  const forgotten = (ride: Ride): Ride => {
+    const entry = { side: 'driver', ride, quote: ride.quote, approach: ride.route } as unknown as Entry;
+    forgetRider(entry);
+    return entry.ride;
+  };
+  const say = (lang: 'en' | 'es') => translator(problem, lang) as never;
+
+  it('the other person is "your rider", and the rider still reads who drove', () => {
+    const ride = forgotten(play(report));
+    expect(nameOf(play(report), 'rider', say('en'))).toBe('Rosa');
+    expect(nameOf(ride, 'rider', say('en'))).toBe('your rider');
+    expect(nameOf(ride, 'rider', say('es'))).toBe('su pasajero');
+    expect(nameOf(ride, 'driver', say('en'))).toBe('Marisol');
+    expect(story(ride, 'driver').join()).toMatch(/Your rider reported a problem.*Your rider asked for \$8\.00 back/);
+  });
+
+  it('words that are no longer kept are neither read out nor taken for silence', () => {
+    const wrote: RideEvent = { ...report, statement: 'I live at 12 Oak Street' } as RideEvent;
+    const before = play(wrote);
+    const after = forgotten(play(wrote, { type: 'concede', by: 'driver' }));
+    expect(after.problem!.statement.rider).toBe('');
+    expect(newsOf(before, after, 'driver', say('en'), true)).toBe('');
+    const mine: RideEvent = { type: 'report', by: 'driver', kind: 'damage_or_mess', askedCents: 0, statement: null };
+    const answered = forgotten(play(mine, { type: 'statement', by: 'rider', text: 'It was like that' }, tick, tick, tick, tick, tick, tick));
+    expect(answered).toMatchObject({ state: 'settled', problem: { statement: { rider: '' } } });
+    expect(story(answered, 'driver').join()).not.toContain('did not answer');
   });
 });
 

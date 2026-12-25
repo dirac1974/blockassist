@@ -3,7 +3,7 @@ import { account } from './account';
 import { common } from './common';
 import { dictionary, translator, type Entries } from './dictionary';
 import { driver } from './driver';
-import { clock, daysFrom } from './format';
+import { clock, daysFrom, partOfDay } from './format';
 import { problem } from './problem';
 import { reviewer } from './reviewer';
 import { rider } from './rider';
@@ -77,6 +77,27 @@ describe.each(Object.entries(areas) as [string, { en: Entries; es: Entries }][])
   });
 });
 
+describe('what the driver’s side says about a ride that is over', () => {
+  const say = (dict: { en: Entries; es: Entries }, lang: 'en' | 'es', key: string) => dict[lang][key] as string;
+  it('never has room for a name or a place', () => {
+    const after = Object.entries(driver.en).filter(([key]) => /^(done|held|cancelled|earnings)\./.test(key));
+    expect(after.length).toBeGreaterThan(40);
+    for (const [key, text] of after) expect(placeholders(text as string).filter((p) => p === 'name' || p === 'place'), key).toEqual([]);
+  });
+
+  it('does not say why a fare is on hold to anybody but the one who reported: with two people in the car, that would name the other', () => {
+    const neutral: [{ en: Entries; es: Entries }, string[]][] = [
+      [problem, ['hold.title', 'hold.body']], [driver, ['held.stoppedTitle', 'held.stoppedBody', 'earnings.heldFare', 'earnings.heldWhy']],
+      [rider, ['held.stopped', 'held.stoppedHelp', 'held.title', 'held.fare', 'held.fareOther', 'settled.safety', 'settled.safetyOther', 'status.hold', 'where.held', 'where.stopped', 'where.stoppedDetail']],
+      [account, ['balance.onHold']], [{ en: connected.en.account!, es: connected.es.account! }, ['balance.onHold']],
+    ];
+    for (const lang of ['en', 'es'] as const) for (const [dict, keys] of neutral) for (const key of keys) {
+      expect(say(dict, lang, key), key).toMatch(/\w/);
+      expect(say(dict, lang, key), key).not.toMatch(/safe|segur|danger|peligro|report|inform|avis|problem|trained|capacitad/i);
+    }
+  });
+});
+
 describe('translator', () => {
   const dict = dictionary(
     { hello: 'Hello {name}', cars: { one: '{count} car', other: '{count} cars' } },
@@ -88,6 +109,10 @@ describe('translator', () => {
     expect(en('cars', { count: 1 })).toBe('1 car');
     expect(es('cars', { count: 0 })).toBe('0 autos');
   });
+  it('starts a sentence with a capital, also when it starts with "your rider"', () => {
+    const say = translator(dictionary({ a: '{name} paid. {name} left {name}. So {name}, {place}' }, { a: '{name} {place}' }), 'en');
+    expect(say('a', { name: 'your rider', place: 'here' })).toBe('Your rider paid. Your rider left your rider. So your rider, here');
+  });
 });
 
 describe('format', () => {
@@ -96,6 +121,11 @@ describe('format', () => {
     expect(daysFrom(new Date(2026, 2, 8, 0, 10).getTime(), late)).toBe(1);
     expect(daysFrom(new Date(2026, 2, 9, 12).getTime(), late)).toBe(2); // across the change to daylight time
     expect(daysFrom(late, late)).toBe(0);
+  });
+  it('knows the part of the day, and no more', () => {
+    const at = (hour: number) => new Date(2026, 0, 5, hour, 59).getTime();
+    expect([4, 5, 11, 12, 16, 17, 20, 21].map((h) => partOfDay(at(h), 'en'))).toEqual(['night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening', 'night']);
+    expect(partOfDay(at(18), 'es')).toBe('por la noche');
   });
   it('writes the time without seconds', () => {
     expect(clock(new Date(2026, 0, 5, 14, 14).getTime(), 'en').replace(/\s/g, ' ')).toBe('2:14 PM');

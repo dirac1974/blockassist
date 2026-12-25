@@ -291,3 +291,21 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Still open, for the owner**: who the second approver is, whether the seven-day rule should still favour the driver when no panel was possible, reviewer pay (D9), the order and time of merging, and any spending.
 
 **Approved by**: Owner, 2026-12-24, for the two numbered points.
+
+## 2026-12-24 — A driver's phone forgets the rider, and a hold gives no reason
+
+**Status**: Two privacy faults fixed in a draft pull request (RIDE-012). Not approved for merging or deployment.
+
+**Context**: A review found that after a ride the driver kept the rider's first name and both exact places, often the rider's home. It also found that a driver whose fare was on hold read "It was reported as a safety problem". Two people were in the car, so that names the one who reported.
+
+**Choices made for this draft, open to the owner's change**:
+1. When a ride is over, the driver's phone erases the rider's name, both places, the way and what the rider needed, in what it saves too. The area of the pickup, the distance, the fare and the times stay. The driver reads "your rider".
+2. The rider keeps the driver's name, car and plate. That protects the rider.
+3. What a rider wrote about a problem is erased from the driver's phone when the problem is settled. Words about something left in the car stay, because the driver needs them to give it back.
+4. Whoever did not report reads that the fare is on hold, that the app cannot say more, and that in practice nobody looks at it. This holds for riders and drivers. The hold itself is unchanged.
+5. Without contact, or signed out, the phone waits until the last moment the ride could still be open under the rules, and then erases it. That is up to 16 hours with the test program. Earlier could take the pickup from a driver who is still on the way.
+6. The safety page of a ride on hold leaves out what a report does to a fare, for whoever did not report. It would be the reason in other words.
+
+**Not solved by this**: the driver can remember, take pictures of the screen, and look into the history of their map app. On the public record the rider's address, the fare and the exact times of every step stay for ever, and the same rider can be recognized there again. A hold without a reason still lets a driver guess. In a browser, directions open as a Google Maps address with the exact point, which stays in the browser's history. The full list is in `docs/rides/SPEC.md`.
+
+**Still open, for the owner**: whether a hold may be visible to the driver at all (`docs/architecture/safety-hold.md` recommends that it is not), whether a rider should use a new address for every ride, and how long words about a lost item may stay.

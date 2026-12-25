@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { availableActions, type Ride, type Role } from '@blockassist/core';
-import { useT } from '@/i18n';
+import { capital, useT } from '@/i18n';
 import { useNow } from '@/state';
 import { Button, Section, Sheet, Text, TextField, radius, space, useTheme } from '@/ui';
 import { nameOf, otherSide, turnOf } from './sides';
@@ -18,18 +18,18 @@ export function BothSides({ ride, role, onlyMine = false }: { ride: Ride; role: 
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const { statement } = ride.problem!;
-  const name = nameOf(ride, otherSide(role));
+  const name = nameOf(ride, otherSide(role), t);
   const mine = statement[role];
   const theirs = statement[otherSide(role)];
   const mayWrite = availableActions(ride, role, now).includes('statement');
-  if (!mayWrite && !mine && !theirs) return null;
+  if (!mayWrite && !mine && theirs === null) return null;
 
   const save = async () => { if (await act({ type: 'statement', by: role, text })) setOpen(false); };
   return (
     <Section title={onlyMine ? t('words.sheet') : t('words.title')}>
       <Said who={t('words.you')} text={mine} />
       {mayWrite ? <Button kind="secondary" icon="edit" label={mine ? t('words.change') : t('words.add')} onPress={() => { setText(mine ?? ''); setOpen(true); }} /> : null}
-      {onlyMine ? null : <Said who={name} text={theirs} />}
+      {onlyMine ? null : <Said who={capital(name)} text={theirs} />}
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
@@ -52,13 +52,14 @@ export function BothSides({ ride, role, onlyMine = false }: { ride: Ride; role: 
   );
 }
 
+/** null: nothing was said. Empty: something was, but a driver's phone does not keep a rider's words. */
 export function Said({ who, text }: { who: string; text: string | null }) {
   const { c } = useTheme();
   const t = useT('problem');
   return (
     <View style={{ gap: space.xs, padding: space.lg, borderRadius: radius.control, borderWidth: 2, borderColor: c.line }}>
       <Text variant="bodyBold">{who}</Text>
-      <Text tone={text ? 'ink' : 'soft'}>{text ?? t('words.none')}</Text>
+      <Text tone={text ? 'ink' : 'soft'}>{text || t(text === null ? 'words.none' : 'words.notKept')}</Text>
     </View>
   );
 }

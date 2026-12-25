@@ -1,15 +1,16 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
-import type { Ride, Role } from '@blockassist/core';
+import { formatUsd, type Ride, type Role } from '@blockassist/core';
 import { SignInFirst } from '@/features/account/SignInFirst';
 import { useT } from '@/i18n';
 import { useMe, useRide, useSession } from '@/state';
-import { Button, EmptyState, Screen, Text, announce } from '@/ui';
+import { Button, EmptyState, ListRow, Screen, Text, announce } from '@/ui';
 import { Agreeing } from './Agreeing';
 import { Deciding } from './Deciding';
 import { useDraft } from './draft';
 import { GiveInQuestion, useGivingIn } from './GiveIn';
+import { MoneyButton } from './MoneyButton';
 import { newsOf } from './news';
 import { NotePage } from './NotePage';
 import { ReportFlow } from './ReportFlow';
@@ -34,7 +35,8 @@ function Page({ ride, role }: { ride: Ride; role: Role }) {
   const { problem, state } = ride;
   const isNote = problem !== null && problem.askedCents === null;
 
-  if (state === 'safety_hold') return <Redirect href={{ pathname: '/safety/[id]', params: { id: ride.id } }} />;
+  // Two people were in the car. Whoever did not report learns that the fare is on hold, and nothing that names the other one.
+  if (state === 'safety_hold') return ride.held?.by === role ? <Redirect href={{ pathname: '/safety/[id]', params: { id: ride.id } }} /> : <OnHold ride={ride} role={role} />;
   if (state === 'agreeing' || state === 'panel') {
     const At = state === 'agreeing' ? Agreeing : Deciding;
     return (
@@ -52,7 +54,7 @@ function Page({ ride, role }: { ride: Ride; role: Role }) {
     return <NotePage ride={ride} role={role} onMoney={() => change({ step: 'danger', kind, back: null, words: problem.statement[role] ?? '' })} />;
   }
   if (state === 'settled' && problem) return <Settled ride={ride} role={role} />;
-  if (state === 'settled' || state === 'cancelled') return <Closed ride={ride} />;
+  if (state === 'settled' || state === 'cancelled') return <Closed ride={ride} role={role} />;
   return <StillRiding ride={ride} role={role} />;
 }
 
@@ -84,15 +86,25 @@ function StillRiding({ ride, role }: { ride: Ride; role: Role }) {
   );
 }
 
-function Closed({ ride }: { ride: Ride }) {
-  const router = useRouter();
+/** They may have something to report as well. The row does not say what about: under these words "danger" would be a reason. */
+function OnHold({ ride, role }: { ride: Ride; role: Role }) {
+  const t = useT('problem');
+  return (
+    <Screen back title={t('hold.title')} footer={<MoneyButton ride={ride} role={role} />}>
+      <Text>{t('hold.body', { amount: formatUsd(ride.quote.totalCents) })}</Text>
+      <ListRow icon="flag" title={t('hold.report')} to={{ pathname: '/safety/[id]', params: { id: ride.id } }} />
+    </Screen>
+  );
+}
+
+function Closed({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
   const when = useWhen();
   return (
     <Screen
       back
       title={t('closed.title')}
-      footer={<Button label={t('result.receipt')} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: ride.id } })} />}
+      footer={<MoneyButton ride={ride} role={role} />}
     >
       <Text>{ride.state === 'cancelled' ? t('closed.cancelled') : t('closed.paid', { when: when(ride.settlement!.at) })}</Text>
     </Screen>

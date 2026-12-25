@@ -23,7 +23,7 @@ export function useGivingIn(ride: Ride, role: Role): GivingIn {
 function useWords(ride: Ride, role: Role) {
   const t = useT('problem');
   const other = otherSide(role);
-  const deal = { name: nameOf(ride, other), amount: formatUsd(ride.quote.totalCents) };
+  const deal = { name: nameOf(ride, other, t), amount: formatUsd(ride.quote.totalCents) };
   const offered = ride.state === 'agreeing' && ride.problem!.offers.some((o) => o.by === other) ? wants(ride.problem!, other) : null;
   const theirs = offered === null ? '' : t(role === 'rider' ? 'giveIn.theyOffer' : 'giveIn.theyAsk', { name: deal.name, amount: formatUsd(offered) });
   return role === 'driver'
@@ -38,12 +38,13 @@ function useWords(ride: Ride, role: Role) {
 
 /** Letting the other person have everything. Always possible, never suggested: a plain row far down the page. */
 export function GiveIn({ ride, role, givingIn }: { ride: Ride; role: Role; givingIn: GivingIn }) {
+  const t = useT('problem');
   const now = useNow();
   const words = useWords(ride, role);
   if (!availableActions(ride, role, now).includes('concede')) return null;
   return (
     <View>
-      <TroubleNotice trouble={givingIn.trouble} name={nameOf(ride, otherSide(role))} />
+      <TroubleNotice trouble={givingIn.trouble} name={nameOf(ride, otherSide(role), t)} />
       <ListRow title={words.row} detail={words.note} onPress={givingIn.ask} />
     </View>
   );

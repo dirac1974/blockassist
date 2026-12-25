@@ -4,16 +4,18 @@ import { connected } from '../../i18n/connected';
 import type { Lang } from '../../i18n/dictionary';
 import type { SimOptions } from '../sim';
 import { createChance } from '../sim/chance';
-import { backupKey, readSaved } from '../sim/storage';
+import { backupKey, cleanSaved, readSaved } from '../sim/storage';
 import { createRoads } from '../sim/trips';
 import { createStandInWallets, damagedKeyOf, testKeyOf } from '../wallet/standIn';
 import { createBallots, type Alone } from './ballots';
 import { createDriverDesk } from './driver';
 import { TOWN_KEY, openTownEngine, type Trouble } from './engine';
+import { forgetRiders } from './forget';
 import { checkHello } from './genuine';
 import { TO_FOUND_A_TOWN, type Link } from './link';
 import { createNeighbor } from './neighbor';
 import { createNetwork } from './network';
+import { readWorld } from './readWorld';
 import { createAccount, createMoney, createPractice, createSignIn } from './people';
 
 export { createLink, isThisComputer } from './link';
@@ -48,6 +50,13 @@ async function eraseTown(storage: TownOptions['storage'], accounts: readonly str
   const ours = keys.filter((k) => k.startsWith(TOWN_KEY) || k.startsWith(KEYS + testKeyOf('')));
   await Promise.all([...new Set([...ours, ...known, TOWN_KEY, backupKey(TOWN_KEY)])].map((k) => storage.removeItem(k).catch(() => {})));
 }
+
+/** Erases riders from what was saved with the test program, while the app is in practice mode and asks no town. */
+export const cleanTown = (storage: TownOptions['storage'], realNow: number): Promise<void> => cleanSaved(storage, TOWN_KEY, (text) => {
+  const known = readWorld(text, realNow);
+  if (known) forgetRiders(known.world, { time: known.world.time, wall: realNow, lost: true });
+  return known;
+});
 
 /** The app on the real programs, run by a small service on this computer. Test keys and test dollars only. */
 export async function createTownServices(options: TownOptions): Promise<TownServices> {
