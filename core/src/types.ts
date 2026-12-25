@@ -51,13 +51,12 @@ export interface Driver extends Person { car: Car }
 
 export type RideState =
   | 'searching' | 'on_the_way' | 'arrived' | 'in_trip' | 'ended'
-  | 'agreeing' | 'panel' | 'safety_hold' | 'settled' | 'cancelled';
+  | 'agreeing' | 'panel' | 'settled' | 'cancelled';
 
 export type ProblemKind =
   | 'wrong_charge' | 'wrong_place' | 'wrong_route' | 'very_late' | 'no_show' // panel may decide
   | 'car_condition' | 'behaviour' | 'damage_or_mess' | 'something_else' // panel may decide
-  | 'lost_item' // goes to the driver, never a panel
-  | 'unsafe'; // never a panel: safety_hold
+  | 'lost_item'; // goes to the driver, never a panel
 
 export interface Offer { by: Role; refundCents: Cents; at: EpochMs }
 
@@ -103,14 +102,6 @@ export interface Settlement {
   concededBy?: Role; // only with 'conceded': this person gave the other one everything
 }
 
-/** Why a ride is in `safety_hold`. Screens get it through viewFor, which leaves out what a side may not know. */
-export interface Held {
-  from: RideState; // if 'in_trip', the trip itself goes on until `endedAt` is set
-  at: EpochMs;
-  by?: Role; // always set in the engine; missing in the view of the side that did not report
-  alsoAt?: EpochMs; // engine only: when the other side reported too
-}
-
 export interface Ride {
   id: string;
   state: RideState;
@@ -132,7 +123,6 @@ export interface Ride {
   endedMetersFromDropoff: number | null; // record only, never settles money
   pinAttempts: number;
   problem: Problem | null;
-  held: Held | null; // set exactly while the state is `safety_hold`
   settlement: Settlement | null;
   stateDeadlineAt: EpochMs | null; // when the clock moves this ride on
   cancelledBy: Role | 'clock' | null;
@@ -155,7 +145,6 @@ export type RideEvent =
   | { type: 'panel_seated'; seats: { reviewerId: string; simulated: boolean }[] } // once, while people may say yes
   | { type: 'vote'; reviewerId: string; choice: VoteChoice; reason: string | null }
   | { type: 'recuse'; reviewerId: string }
-  | { type: 'safety_report'; by: Role }
   | { type: 'tick' }; // the clock: applies any deadline that has passed
 
 export type ErrorCode =

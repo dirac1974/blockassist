@@ -43,7 +43,7 @@
     "minCompletedRides": 5,
     "reviewerCreditCents": 100
   },
-  "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "safety_hold", "settled", "cancelled"],
+  "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "settled", "cancelled"],
   "transitions": [
     { "from": "searching", "event": "driver_accepts", "by": "driver", "to": "on_the_way" },
     { "from": "searching", "event": "cancel", "by": "rider", "to": "cancelled", "refundBps": 10000 },
@@ -68,8 +68,7 @@
     { "from": "agreeing", "event": "timeout", "by": "clock", "clock": "agreeWindow", "to": "panel" },
     { "from": "panel", "event": "verdict", "by": "panel", "to": "settled", "refundBps": "median" },
     { "from": "panel", "event": "redraw", "by": "clock", "guard": "below quorum and redraws < maxRedraws; drawn redrawAfter after the first panel's last deadline", "to": "panel" },
-    { "from": "panel", "event": "panel_fails", "by": "clock", "guard": "no verdict at disputeDeadline: below quorum and redraws == maxRedraws, or lists too short, or no time left", "to": "settled", "refundBps": "fallback" },
-    { "from": "on_the_way|arrived|in_trip|ended|agreeing|panel", "event": "safety_report", "by": "rider|driver", "to": "safety_hold" }
+    { "from": "panel", "event": "panel_fails", "by": "clock", "guard": "no verdict at disputeDeadline: below quorum and redraws == maxRedraws, or lists too short, or no time left", "to": "settled", "refundBps": "fallback" }
   ],
   "panelRules": {
     "lists": "One list of riders and one of drivers, sorted, each person once per list and at least minList in each. On them: people with a checked identity, an account of at least minAccountAgeDays and at least minCompletedRides. The program cannot check that; whoever signs the lists vouches for it.",
@@ -77,14 +76,6 @@
     "seats": "Whoever says yes within panelSeating. Then, in the order drawn: riderSeats riders and driverSeats drivers, and the rest starting with the side drawn for the last seat. Fewer than quorum: nobody is seated and the round has failed.",
     "limits": "maxOpenSeats and maxSeatsPer30Days are checked when somebody says yes. Both count only problems that are still open; maxOpenSeats only until the panel's last deadline.",
     "times": "The panel is drawn firstDrawAfter after the report: agreeWindow and one hour. The redraw is redrawAfter after the first panel's last deadline (panelSeating + panelVoting + panelOpening after its draw), also when that panel failed earlier. After a failed redraw, or if the lists are too short, the ride waits for disputeDeadline."
-  },
-  "safetyHold": {
-    "note": "Only in the app: the on-chain program has no safety hold, so these are not rows of `transitions`.",
-    "remembers": "The state the ride was in, when it was reported and by whom.",
-    "fromInTrip": "The trip goes on: `end` by either side and the tripTimeout still set when and by whom it ended. The ride stays in safety_hold and no payout clock starts.",
-    "fromAnyOtherState": "Nothing more can happen to the ride.",
-    "secondReport": "Accepted from either side; it changes nothing, except that each side then sees its own report.",
-    "whoSees": "The side that reported sees the hold. Until the trip has ended the other side sees an ordinary trip; after that a hold, without who reported it."
   },
   "money": {
     "refund": "a verdict or a fixed refundBps: min(fare, ceilToCent(fare * refundBps / 10000)). An accepted offer: exactly the signed amount, in whole cents from 0 to the fare, never converted to bps. The driver gets fare - refund",

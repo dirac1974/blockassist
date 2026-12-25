@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import vectors from '../rules/vectors.json';
-import { RULES, availableActions, nextDeadline, panelTimes, refundFor, splitFare, step, tally, toBaseUnits, viewFor } from '../src';
+import { RULES, availableActions, nextDeadline, panelTimes, refundFor, splitFare, step, tally, toBaseUnits } from '../src';
 import type { ProblemKind, Ride, RideEvent, RideState, Role, VoteChoice } from '../src';
 import { SECOND, accepts, errorOf, must, panelIn, reports, rideIn, seats } from './helpers';
 
@@ -73,21 +73,6 @@ describe('vectors: clocks', () => {
     }).toEqual({ state: v.state, ended_at: v.ended_at, ended_by: v.ended_by, deadline_at: v.deadline_at, settled_at: v.settled_at, refund_bps: v.refund_bps });
   });
 
-  it.each(vectors.safety_hold)('safety hold: $name', (v) => {
-    const held = must(rideIn(v.reported_from as RideState, v.entered_at * SECOND), { type: 'safety_report', by: v.reported_by as Role }, v.reported_at * SECOND);
-    const event = { type: v.event, by: v.by, metersFromDropoff: null } as RideEvent;
-    const result = step(held, event, v.at * SECOND);
-    expect(result.ok ? null : result.error).toBe(v.error);
-    const ride = result.ok ? result.ride : must(held, { type: 'tick' }, v.at * SECOND);
-    const seconds = (ms: number | null): number | null => (ms === null ? null : ms / SECOND);
-    expect({
-      state: ride.state, ended_at: seconds(ride.endedAt), ended_by: ride.endedBy, deadline_at: seconds(nextDeadline(ride)),
-      rider_sees: viewFor(ride, 'rider').state, driver_sees: viewFor(ride, 'driver').state,
-    }).toEqual({ state: v.state, ended_at: v.ended_at, ended_by: v.ended_by, deadline_at: v.deadline_at, rider_sees: v.rider_sees, driver_sees: v.driver_sees });
-    expect(ride.held!.from).toBe(v.reported_from);
-    expect(ride.settlement).toBeNull();
-  });
-
   it('worst case: two panels that decide nothing, then the fallback', () => {
     const w = vectors.worst_case;
     const at = (s: number) => (T + s) * SECOND;
@@ -129,7 +114,7 @@ describe('vectors: who may do what', () => {
   };
   const cases = states.flatMap((from) => events.flatMap((event) => people.map((by) => ({ from, event, by: by as Role }))));
 
-  it('covers the full product', () => expect(cases).toHaveLength(10 * 12 * 2));
+  it('covers the full product', () => expect(cases).toHaveLength(9 * 11 * 2));
 
   it.each(cases)('$from, $event by $by', ({ from, event, by }) => {
     let ride = rideIn(from as RideState, T * SECOND);
@@ -138,10 +123,6 @@ describe('vectors: who may do what', () => {
     const when = from === 'arrived' ? now : T * SECOND;
     const expected = legal.find((l) => l.from === from && l.event === event && l.by === by);
     const result = step(ride, eventFor(event, by), when);
-    if (from === 'safety_hold' && event === 'safety_report') {
-      expect(result.ok).toBe(true); // see the list safety_hold
-      return;
-    }
     if (!expected) {
       const known = legal.some((l) => l.from === from && l.event === event);
       expect(result).toEqual({ ok: false, error: known ? 'wrong_person' : 'not_allowed_now' });
