@@ -147,10 +147,10 @@ export default [
       await p.tap('Next');
       await p.write(/^Your words/, 'The back seat was wet.');
       await p.tap('Next');
-      await p.reads(/The fare does not wait/);
+      await p.reads(/The fare does not wait: .+ is paid on [A-Z][a-z]+day at /);
       await p.tap(/^Send to/);
       await p.see('problem-note', /has your message$/);
-      await p.reads(/The fare does not wait for this/);
+      await p.reads(/^The fare does not wait for this\. .+ is paid on [A-Z][a-z]+day at \d+:\d\d [AP]M\.$/);
       await p.tap('Done');
       await p.heading('Where to?').waitFor();
 
