@@ -32,10 +32,10 @@ const saved = (): World => JSON.parse(shared.memory.data.get(TOWN_KEY)!) as Worl
 const mine = (id: string): Entry => saved().entries.find((e) => e.id === id)!;
 const sent = () => town.sent().length;
 /** Another tab has ended whatever is decided for this ride. */
-async function endElsewhere(id: string): Promise<void> {
+async function endElsewhere(id: string, also: Partial<Entry> = {}): Promise<void> {
   const world = saved();
   const entry = world.entries.find((e) => e.id === id)!;
-  Object.assign(entry, { ended: entry.intent!.decidedAt, intent: null });
+  Object.assign(entry, { ended: entry.intent!.decidedAt, intent: null, ...also });
   await shared.tab().storage.setItem(TOWN_KEY, JSON.stringify({ ...world, stamp: { ...world.stamp, revision: world.stamp.revision + 100, by: 'elsewhere' } }));
   await new Promise((done) => { setTimeout(done, 40); }); // until this one has heard of it
   expect(mine(id).intent).toBeNull();
@@ -134,4 +134,28 @@ it('a yes to a ride that was cancelled meanwhile has not worked, also if another
   await endElsewhere(id);
   held!();
   expect(await done).toBe('not_allowed_now');
+});
+
+it('a step that this one has not sent yet, and that the chain has through another tab, has worked', async () => {
+  const id = await asDriver('on_the_way');
+  hold = 'blockhash';
+  const done = code(s.network.act(id, { type: 'driver_arrives', by: 'driver' }));
+  await until(() => held);
+  const { account } = mine(id);
+  town.move(id, 'arrived', town.driver, { arrivedAt: town.rides.get(id)!.bookedAt + 1 });
+  await until(() => mine(id).account !== account);
+  await until(() => mine(id).intent === null);
+  held!();
+  expect(await done).toBe('it has worked');
+});
+
+it('a booking that another tab has sent and then given up may still arrive', async () => {
+  await begin('rider');
+  hold = 'blockhash';
+  const done = code(book(s));
+  await until(() => held);
+  const { id } = saved().entries[0]!;
+  await endElsewhere(id, { sent: true });
+  held!();
+  expect(await done).toBe('not_known_yet');
 });
