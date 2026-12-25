@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toBase64 } from '../../src/adapters/town/chain/bytes';
 import type { ChainRide } from '../../src/adapters/town/chain/accounts';
-import { forgetRider } from '../../src/adapters/town/forget';
+import { forgetRider, forgetRiders } from '../../src/adapters/town/forget';
 import { merged } from '../../src/adapters/town/join';
 import { choose, endRequest, freshPart, freshWorld, giveUp, putAway, type Case, type Entry, type Part, type World } from '../../src/adapters/town/world';
 import { seeded } from '../sim/helpers';
@@ -48,6 +48,14 @@ describe('an offer', () => {
     expect(both(world({ request: offer }), world({ entries: [ride()] })).request).toBeNull();
     expect(both(world({ request: offer }), world({ entries: [ride({ account: asked, saidYes: true, ended: 5 })] })).request).toBe(offer);
     expect(both(world({ request: offer }), world({ entries: [ride({ account: account({ state: 'cancelled', settledAt: t + 1 }) })] })).request).toBeNull();
+  });
+  it('goes with the next save once it is answered, and not before', () => {
+    const now = { time: t * 1000, wall: t * 1000, lost: false };
+    const after = (change: Partial<Part>) => { const one = world({ request: structuredClone(offer), ...change }); forgetRiders(one, now); return one.request; };
+    expect(after({})).toMatchObject({ id: 'ride' });
+    expect(after({ entries: [ride({ account: asked, saidYes: true })] })).toMatchObject({ id: 'ride' });
+    expect(after({ entries: [ride({ account: onTheWay })] })).toBeNull();
+    expect(after({ givenUp: ['ride'] })).toBeNull();
   });
   it('is remembered once, however often it is over', () => {
     const one = world({ request: offer });
