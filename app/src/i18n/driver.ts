@@ -7,7 +7,7 @@ export const driver = dictionary(
     'practice.looking': '{name} is looking for it',
     'practice.carMoves': 'The car moves by itself here. Stay where you are.',
     'practice.wait': 'You do not have to wait ten real minutes here.',
-    'practice.payout': 'You do not have to wait a real day here.',
+    'practice.payout': { one: 'You do not have to wait {count} real day here.', other: 'You do not have to wait {count} real days here.' },
     'practice.money': 'This is practice money. Nobody pays it out.',
 
     'error.moved': 'This ride has already moved on. This page now shows where it stands.',
@@ -190,6 +190,7 @@ export const driver = dictionary(
     'when.today': 'today at {time}',
     'when.tomorrow': 'tomorrow at {time}',
     'when.day': '{day} at {time}',
+    'when.onDay': 'on {day} at {time}',
 
     'setup.title': 'Your car',
     'setup.practiceCar': 'This is your practice car. Riders see it when you accept.',
@@ -230,7 +231,7 @@ export const driver = dictionary(
     'practice.looking': '{name} lo está buscando',
     'practice.carMoves': 'Aquí el auto se mueve solo. Quédese donde está.',
     'practice.wait': 'Aquí no tiene que esperar diez minutos de verdad.',
-    'practice.payout': 'Aquí no tiene que esperar un día de verdad.',
+    'practice.payout': { one: 'Aquí no tiene que esperar {count} día de verdad.', other: 'Aquí no tiene que esperar {count} días de verdad.' },
     'practice.money': 'Es dinero de práctica. Nadie se lo paga.',
 
     'error.moved': 'Este viaje ya cambió. Esta página muestra ahora cómo está.',
@@ -413,6 +414,7 @@ export const driver = dictionary(
     'when.today': 'hoy a {time}',
     'when.tomorrow': 'mañana a {time}',
     'when.day': 'el {day} a {time}',
+    'when.onDay': 'el {day} a {time}',
 
     'setup.title': 'Su auto',
     'setup.practiceCar': 'Este es su auto de práctica. Los pasajeros lo ven cuando usted acepta.',
