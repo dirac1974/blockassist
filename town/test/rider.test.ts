@@ -20,13 +20,13 @@ describe('a person who rides', () => {
     expect(await phone.settledBy(id)).toEqual([`rider 0 ${fareCents}`]);
   });
 
-  it('pays by the clock after 24 hours without a word', async () => {
+  it('pays by the clock after 72 hours without a word', async () => {
     phone = await openPhone();
     const id = await phone.takeRide();
     const { fareCents, endedAt } = await phone.ride(id);
     await phone.town.skip({ ride: id });
     const after = await phone.ride(id);
-    expect([after.state, after.settledAt! - endedAt!]).toEqual(['settled', 24 * 3600]);
+    expect([after.state, after.settledAt! - endedAt!]).toEqual(['settled', 72 * 3600]);
     expect(await phone.settledBy(id)).toEqual([`clock 0 ${fareCents}`]);
   });
 });
