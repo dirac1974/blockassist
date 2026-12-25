@@ -65,7 +65,7 @@ describe('the clock', () => {
     expect(after).toBeGreaterThanOrEqual(second(told));
   });
 
-  it('starts 60 days ago, by whole days, so that screens show today', async () => {
+  it('starts whole days ago, so that screens show today', async () => {
     phone = await openPhone({}, 7, true);
     const { screenOffset, clock } = phone.info;
     expect(screenOffset % (24 * 3600 * 1000)).toBe(0);

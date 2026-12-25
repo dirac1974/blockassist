@@ -11,10 +11,22 @@
 **Agent**: Claude (driver side)
 **Task ID**: RIDE-014
 **Changes Made**: The hold after a safety report is gone from `core`, the app and the town, as the owner decided. Whoever felt in danger can keep a note on this phone (time, car, plate, places). It changes no ride, clock or problem, nothing is sent to the town, and it is on one page only. The app says before and after that the payment goes on, with the name and the day, and that asking for money back can be guessed. A driver's note says nothing about the rider and explains why. Before the ride the safety page offers the ordinary Cancel. After the end the car's details and 911 stay within one tap. A fare that an earlier version put on hold gets a full new payment time; an open question about money goes on with the time it had left. The receipt says after how many days this ride was paid, not what the rule says today.
-**Test Results**: Core 475, app 940 (57 more need a running town and run in CI), town 159, 1 skipped. Journeys: 60 of 60 in practice, 65 of 65 with the test program and its 72 hours. One journey compares every page of both people with and without a note. The old holds are tested with worlds that the previous version really saved. 41 rules were removed one at a time: 39 were noticed at once, one needed a better test, and one was not needed and is gone.
+**Test Results**: Core 475, app 940 (57 more need a running town and run in CI), town 160, 1 skipped. Journeys: 60 of 60 in practice, 65 of 65 with the test program and its 72 hours. One journey compares every page of both people with and without a note. The old holds are tested with worlds that the previous version really saved. 41 rules were removed one at a time: 39 were noticed at once, one needed a better test, and one was not needed and is gone.
 **Deployment Status Update**: None. Nothing deployed or merged.
 **Issues / Blockers**: On Windows in CI the older test "asks for no third case when the app was closed while one was looked for" failed once. It needs one of six people to be drawn twice within six seconds, so it depends on chance and speed; it is not changed here. A driver who was attacked has less for the police afterwards, because the note may not name the rider. With the town, the page of the played driver cannot be looked at, so there the check is that nothing is sent. For somebody who is signed out, the new payment time starts when the new version first opens. Not checked on a real phone or by a native Spanish speaker, and nobody who works with victims has been asked.
 **Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-013, the town's head start
+
+**Commit SHA**: afabdd1 to 8ba7498
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-013
+**Changes Made**: Found by the independent review. The town's clock starts in the past so that the public random numbers for its draws exist already. A skip to a payment now takes three days of that head start instead of one, so 60 days were used up after about 20 rides; then no neighbors could be drawn and the 7-day rule decided. The clock now starts 180 days ago. The page of a ride without a draw also says to start the test program again if it happens again. The recorded answers were made again; they had been out of date in other lines too.
+**Test Results**: A new test pays 20 rides and then asks neighbors: it fails with 60 days ("not_published") and passes with 180. Town 162 (1 skipped), app 927 (60 skipped), app against a live town 396 (2 skipped), journeys with the test program 63 of 63. A first live run is not counted: its town was stopped by mistake while it ran.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The head start still ends, after about 60 paid rides or 18 with the longest dispute. The town does not warn before, and the page gives one text for every reason why no number came.
+**Grok Feedback / Questions**: none
 
 ## 2026-12-24 — RIDE-013, drivers are paid after 72 hours
 

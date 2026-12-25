@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rideCall } from '../../app/src/adapters/town/chain/rides';
 import { openChain } from '../src/chain';
-import { SCREEN_OFFSET } from '../src/town';
-import { openPhone, START, type Phone } from './phone';
+import { openPhone, OPENS, type Phone } from './phone';
 
 let phone: Phone;
 afterEach(() => phone?.close());
@@ -25,7 +24,7 @@ describe('a person who rides', () => {
     phone = await openPhone();
     const id = await phone.takeRide();
     const { endedAt } = await phone.ride(id);
-    const hoursOpen = (at: number): number => (at - (START - SCREEN_OFFSET) / 1000) / 3600;
+    const hoursOpen = (at: number): number => (at - OPENS) / 3600;
     await phone.until(hoursOpen(endedAt! + 72 * 3600 - 1));
     expect((await phone.ride(id)).state).toBe('ended');
     await phone.until(hoursOpen(endedAt! + 72 * 3600));
