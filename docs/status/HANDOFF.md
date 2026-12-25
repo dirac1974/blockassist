@@ -53,10 +53,10 @@ Every rule of these fixes was taken out once, and a test fails for each. The ran
 
 ## What to do next, in this order
 
-1. Done: the last code of #62 (4237584) was checked by somebody who did not write it, and nothing blocks the merge. Three low points are left for a pull request of their own:
-   - "Accept" can report success although nothing was sent, if both tabs accept and the first one's send fails (`deliver()` in `engine.ts`, `if (!intent)`; 4 of 30 tries, 8 of 30 before the fix). The offer stays open and can be accepted again. Idea, not tried: go back only if the chain shows the step, otherwise throw `not_known_yet`.
-   - `sameToTheMinute` in `app/e2e/lib/person.mjs` does not notice a time that disappears. Compare the number of times too.
-   - "does not name news that is heard while the accounts are read" can run into its limit of 5 seconds on a busy computer.
+1. Done: the last code of #62 (4237584) was checked by somebody who did not write it, and nothing blocks the merge. The three low points that were left are fixed in a draft pull request of their own, `feature/RIDE-015-low-points`:
+   - A step that another tab has ended is only reported as done if the chain shows it. Otherwise the person reads that nothing was sent, or that we do not know yet. The fault was in every step, not only in "Accept" (`deliver()` in `engine.ts`, `ended.test.ts`).
+   - `sameToTheMinute` in `app/e2e/lib/person.mjs` notices a time that is gone or has moved.
+   - "does not name news that is heard while the accounts are read" no longer depends on timers. The start tests of the town load only what they need, and the journeys with the town allow for a ride that goes on by itself.
 2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead and said on 2026-12-25 to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
 3. Bring the owner the open questions below. Do not answer them yourself.
 4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
