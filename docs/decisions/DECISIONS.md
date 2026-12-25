@@ -338,3 +338,18 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 6. **"I need more time" and taking "All good" back**: left out for now, as recommended.
 
 **Approved by**: Owner, 2026-12-24.
+
+## 2026-12-25 — The seven-day rule stays; the work goes on; merging into `main`
+
+**Status**: DECIDED as written below. No deployment, real money, key, provider account or spending is approved by this.
+
+**The owner's words**, after an outline of the seven-day rule with four options and the lead's plan: "We can go with your recommendation on everything for now".
+
+1. **The seven-day rule stays as it is.** If a ride has started and neighbors could not decide within seven days, the driver is paid the fare minus the highest refund the driver has offered. The other options were a full refund, half each, and waiting for a third group.
+   - **Why**: the ride did take place, and with a full or half refund anybody could ride free or cheaply by reporting while neighbors are scarce. New accounts cost nothing.
+   - **The case against it, which the owner was told**: a driver who did wrong can offer nothing and hope that no group decides.
+   - **Goes with it**: first lists of about 100 riders and 100 drivers before real rides, and counting how often the rule is used. Look at it again with those numbers. "For now" is part of the decision.
+2. **The work goes on**: the small two-tab faults are fixed and checked by somebody who did not write the fix. Then the fifteen pull requests are merged into `main` in the order of `docs/status/HANDOFF.md`, stopping at the first red check.
+3. **Neighbor pay**: the proposal is in `docs/rides/neighbor-pay.md`. Its figures are new to the owner and not approved. Nothing is built or paid before the owner and an attorney have answered.
+
+**Approved by**: Owner, 2026-12-25, for points 1 and 2.

@@ -1,6 +1,6 @@
 # Handoff: how to go on with the ride app
 
-**Paused**: 2026-12-24, late evening (Pacific), at the owner's request. **Owner of this page**: PM. Read this first, then `docs/decisions/DECISIONS.md` from 2026-12-23 on. Whoever goes on updates or deletes this page.
+**Paused** on 2026-12-24, **going on** since 2026-12-25 with the owner's word. **Owner of this page**: PM. Read this first, then `docs/decisions/DECISIONS.md` from 2026-12-23 on. Whoever goes on updates or deletes this page.
 
 ## Where things stand
 
@@ -53,8 +53,11 @@ Every rule of these fixes was taken out once, and a test fails for each. The ran
 
 ## What to do next, in this order
 
-1. Let somebody who did not write them check the last commits of #62 (from 33a4114 on), and see that CI is green on it.
-2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead. Work was paused, so start only when the owner has said to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
+1. Done: the last code of #62 (4237584) was checked by somebody who did not write it, and nothing blocks the merge. Three low points are left for a pull request of their own:
+   - "Accept" can report success although nothing was sent, if both tabs accept and the first one's send fails (`deliver()` in `engine.ts`, `if (!intent)`; 4 of 30 tries, 8 of 30 before the fix). The offer stays open and can be accepted again. Idea, not tried: go back only if the chain shows the step, otherwise throw `not_known_yet`.
+   - `sameToTheMinute` in `app/e2e/lib/person.mjs` does not notice a time that disappears. Compare the number of times too.
+   - "does not name news that is heard while the accounts are read" can run into its limit of 5 seconds on a busy computer.
+2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead and said on 2026-12-25 to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
 3. Bring the owner the open questions below. Do not answer them yourself.
 4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
 
@@ -64,10 +67,11 @@ Approved, for drafts only: no mediator first, no $50 minimum, split refunds; the
 
 Answered at the pause (last entry of `docs/decisions/DECISIONS.md`): the merge strategy is the lead's; the owner is the second approver for now; neighbors are to be paid a small amount, and first lists are to have about 100 and 100, both without anything built; no "more time" button and no taking "All good" back.
 
+Answered on 2026-12-25: the seven-day rule stays as it is for now, and the work and the merging go on.
+
 **Open, for the owner:**
-- Whether the seven-day rule should still favour the driver when neighbors could not decide. The owner has an outline and will give an opinion.
 - Who asks people who work with victims to check the safety pages: the owner consults an attorney first. **Needed before any real ride.** Contact nobody.
-- A proposal for neighbor pay: how much, who pays, when. Write it, do not build it.
+- The proposal for neighbor pay in `docs/rides/neighbor-pay.md`: $1 a case, paid by the project, at most $100 a month in a trial. An attorney has to see it first. Do not build it.
 - How long words about a lost item may stay on a driver's phone, and whether a rider should use a new address for every ride.
 - An account with a wallet service, the app's public address, outside reviews, any spending.
 
