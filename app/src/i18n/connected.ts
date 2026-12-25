@@ -16,7 +16,7 @@ export const connected: Instead = {
       'practice.resetBody': `${account.en['practice.resetBody']} Practice without the test program is not touched.`,
     },
     problem: {
-      'panel.failedLists': 'The draw needs a number from the internet. We did not get it, or there was no time left for a draw. A fixed rule settles it by {when}.',
+      'panel.failedLists': 'The draw needs a number from the internet. We did not get it, or there was no time left for a draw. A fixed rule settles it by {when}. If this happens again, stop the test program and start it again.',
       'panel.waitNote': 'Who it will be depends on a number that an outside service gives out at that time. The clock here runs in the past, so that number could already be looked up. We play the neighbors.',
       'panel.findingLead': 'You do not have to do anything. Ten neighbors were drawn by lot, five riders and five drivers. This phone repeated the draw and got the same ten. The test program checks that the number for it is genuine; this phone does not. Five of those who say yes decide.',
       'panel.again': 'The first group could not decide, so ten other neighbors were drawn by lot. This phone repeated the draw and got the same ten. The test program checks that the number for it is genuine; this phone does not. You do not have to do anything.',
@@ -41,7 +41,7 @@ export const connected: Instead = {
       'practice.resetBody': `${account.es['practice.resetBody']} La práctica sin el programa de prueba no se toca.`,
     },
     problem: {
-      'panel.failedLists': 'El sorteo necesita un número de internet. No lo recibimos, o ya no quedaba tiempo para un sorteo. Lo resuelve una regla fija a más tardar {when}.',
+      'panel.failedLists': 'El sorteo necesita un número de internet. No lo recibimos, o ya no quedaba tiempo para un sorteo. Lo resuelve una regla fija a más tardar {when}. Si vuelve a pasar, cierre el programa de prueba e inícielo otra vez.',
       'panel.waitNote': 'Quiénes serán depende de un número que un servicio externo da a conocer a esa hora. El reloj de aquí va en el pasado, así que ese número ya se podría consultar. Los vecinos los representamos nosotros.',
       'panel.findingLead': 'Usted no tiene que hacer nada. Se eligieron diez vecinos por sorteo, cinco pasajeros y cinco conductores. Este teléfono repitió el sorteo y le salieron los mismos diez. El programa de prueba comprueba que el número del sorteo sea auténtico; este teléfono no. Deciden cinco de los que digan que sí.',
       'panel.again': 'El primer grupo no pudo decidir, así que se eligieron otros diez vecinos por sorteo. Este teléfono repitió el sorteo y le salieron los mismos diez. El programa de prueba comprueba que el número del sorteo sea auténtico; este teléfono no. Usted no tiene que hacer nada.',
