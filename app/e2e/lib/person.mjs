@@ -124,13 +124,12 @@ export class Person {
    */
   async unlessItGoesOn(check) {
     const { town } = this.run;
-    const kept = () => this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world')));
     for (let again = 2; ; again -= 1) {
-      const before = town && await kept();
+      const before = town && await this.kept();
       try {
         return await check();
       } catch (error) {
-        if (!town || again === 0 || !wentOn(before, await kept())) throw error;
+        if (!town || again === 0 || !wentOn(before, await this.kept())) throw error;
       }
     }
   }
@@ -195,8 +194,11 @@ export class Person {
   /** What the app keeps on this phone. Only to check facts that no screen shows. */
   async saved() {
     if (!this.run.town) return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice')));
-    return savedFromTown(await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))));
+    return savedFromTown(await this.kept());
   }
+
+  /** The same as the app with the town saves it. `wentOn` compares two of these. */
+  kept() { return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))); }
 
   // --- Looking ---
 
