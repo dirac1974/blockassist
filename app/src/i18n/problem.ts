@@ -332,7 +332,7 @@ export const problem = dictionary(
     'keep.earnRiding': { one: 'A note does not change your pay. It comes {count} day after the ride ends, or sooner, unless {name} asks for money back.', other: 'A note does not change your pay. It comes {count} days after the ride ends, or sooner, unless {name} asks for money back.' },
     'keep.earnEnded': 'A note does not change your pay. It comes {when}, or sooner, unless {name} asks for money back.',
     'keep.payOpen': 'A note changes nothing about the money you and {name} still have to settle.',
-    'keep.payOver': 'This ride is paid and closed. A note does not change that.',
+    'keep.payOver': 'The money for this ride is settled. A note does not change that.',
     'keep.payNone': 'This ride was cancelled, so nobody pays for it.',
 
     'notes.title': 'Notes on this phone',
@@ -689,7 +689,7 @@ export const problem = dictionary(
     'keep.earnRiding': { one: 'Una nota no cambia su pago. Le llega {count} día después de que termine el viaje, o antes, a menos que {name} pida una devolución.', other: 'Una nota no cambia su pago. Le llega {count} días después de que termine el viaje, o antes, a menos que {name} pida una devolución.' },
     'keep.earnEnded': 'Una nota no cambia su pago. Le llega {when}, o antes, a menos que {name} pida una devolución.',
     'keep.payOpen': 'Una nota no cambia nada del dinero que usted y {name} todavía tienen que resolver.',
-    'keep.payOver': 'Este viaje ya se pagó y está cerrado. Una nota no cambia eso.',
+    'keep.payOver': 'El dinero de este viaje ya está resuelto. Una nota no cambia eso.',
     'keep.payNone': 'Este viaje se canceló, así que nadie paga por él.',
 
     'notes.title': 'Notas en este teléfono',

@@ -167,6 +167,69 @@ export default [
     },
   },
   {
+    name: 'Safety: whoever comes back to the page finds nothing about a note, and its tab says Help',
+    async go(run) {
+      const p = await run.person();
+      await moveIn(p);
+      const id = await bookHome(p);
+      await skipTo(p, 'You have arrived.');
+      const danger = 'Are you in danger right now?';
+      const clean = async (after) => {
+        await p.heading(danger).waitFor();
+        await p.control(KEEP).waitFor();
+        assert.ok(!(await p.allText()).includes(KEPT), `${after}, the page still says that there is a note`);
+      };
+      await toSafety(p);
+      await p.page.waitForFunction(() => document.title.startsWith('Help'));
+
+      await p.tap(KEEP);
+      await p.reads(KEPT);
+      await p.tap(NOTES);
+      await p.tap('Delete this note');
+      await p.heading('Delete this note?').waitFor();
+      await p.page.getByRole('dialog').getByRole('button', { name: 'Delete this note', exact: true }).click();
+      await p.reads('There are no notes');
+      await p.tap(/^Back$/);
+      await clean('with the note deleted');
+
+      await p.tap(KEEP);
+      await p.reads(KEPT);
+      await p.tap(/^Ask for money back/);
+      await p.heading('Is anyone hurt or in danger?').waitFor();
+      await p.page.goBack();
+      await clean('after another page');
+
+      // Another tab deletes it, and nobody touches this one.
+      await p.tap(KEEP);
+      await p.reads(KEPT);
+      const other = await p.secondTab();
+      await other.open('/safety/notes');
+      for (let left = 2; left > 0; left -= 1) {
+        await other.control('Delete this note').first().click();
+        await other.heading('Delete this note?').waitFor();
+        await other.page.getByRole('dialog').getByRole('button', { name: 'Delete this note', exact: true }).click();
+        await other.page.getByRole('dialog').waitFor({ state: 'detached' });
+      }
+      await other.reads('There are no notes');
+      await clean('with the note deleted in another tab');
+      await other.page.close();
+      if (p.run.town) return;
+
+      // After the whole fare went back, nobody was paid.
+      await whileClosed(p, (mine) => {
+        const world = JSON.parse(localStorage.getItem('blockassist.practice'));
+        const { ride } = world.entries.find((e) => e.ride.id === mine);
+        const { totalCents } = ride.quote;
+        Object.assign(ride, { state: 'settled', stateDeadlineAt: null, settlement: { how: 'agreed', refundBps: 10_000, refundCents: totalCents, driverCents: 0, at: ride.endedAt } });
+        world.money.push({ id: 'back', at: ride.endedAt, kind: 'returned', cents: totalCents, rideId: mine });
+        localStorage.setItem('blockassist.practice', JSON.stringify(world));
+      }, id);
+      await p.open(`/safety/${id}`);
+      await p.reads('The money for this ride is settled. A note does not change that.');
+      assert.ok(!/\bpaid\b/.test(await p.allText()), 'it says that somebody was paid');
+    },
+  },
+  {
     name: 'Safety: a driver’s note is about their own car, and holds nothing about the rider',
     async go(run) {
       const p = await run.person();

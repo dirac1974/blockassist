@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import type { Ride, Role } from '@blockassist/core';
 import { PAID_AFTER_DAYS } from '@/features/payout';
 import { useT } from '@/i18n';
-import { useServices } from '@/state';
+import { useNotes, useServices } from '@/state';
 import { Button, Notice, Section, Text } from '@/ui';
 import { nameOf, otherSide } from './sides';
 import { useWhen } from './when';
@@ -25,17 +26,25 @@ function useMoneyWords(ride: Ride, role: Role): string {
   }
 }
 
-/** Says that the note is there only until this page is left: the phone may be watched. */
+/** Says that the note is there only until this page is left, because the phone may be watched, and only while it is there. */
 export function KeepNote({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
   const { notes } = useServices();
-  const [step, setStep] = useState<'ready' | 'busy' | 'done' | 'failed'>('ready');
+  const [step, setStep] = useState<'ready' | 'busy' | 'failed' | { kept: string }>('ready');
+  const visit = useRef(0);
+  useFocusEffect(useCallback(() => () => {
+    visit.current += 1;
+    setStep('ready');
+  }, []));
+  const there = useNotes().some((note) => typeof step === 'object' && note.id === step.kept);
   const money = useMoneyWords(ride, role);
   const name = nameOf(ride, otherSide(role), t);
-  if (step === 'done') return <Notice live title={t('keep.done')}>{`${t('keep.doneBody')} ${money}`}</Notice>;
+  if (there) return <Notice live title={t('keep.done')}>{`${t('keep.doneBody')} ${money}`}</Notice>;
   const keep = () => {
     setStep('busy');
-    notes.keep(ride.id).then(() => setStep('done'), () => setStep('failed'));
+    const now = visit.current;
+    const say = (next: typeof step) => { if (visit.current === now) setStep(next); };
+    notes.keep(ride.id).then((kept) => say({ kept }), () => say('failed'));
   };
   const going = ['on_the_way', 'arrived', 'in_trip'].includes(ride.state);
   return (

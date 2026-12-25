@@ -7,7 +7,7 @@ it('names pages by route, whatever the group or id', () => {
   expect(pageTitleKey(['review'])).toBe('page.review');
   expect(pageTitleKey(['review', '[id]'])).toBe('page.case');
   expect(pageTitleKey(['(tabs)', 'drive', 'earnings'])).toBe('page.earnings');
-  expect(pageTitleKey(['safety', '[id]'])).toBe('page.safety');
+  expect(pageTitleKey(['safety', '[id]'])).toBe('page.help'); // it stays in the browser's history
   expect(pageTitleKey(['safety', 'notes'])).toBe('page.notes');
   expect(pageTitleKey([])).toBe('page.home');
 });

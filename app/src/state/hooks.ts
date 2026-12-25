@@ -39,7 +39,7 @@ export const usePending = (): ReturnType<SignIn['pending']> => useRead((s) => s.
 export const useMoney = (): { free: number; held: number; lines: MoneyLine[]; accountNumber: ReturnType<Money['accountNumber']>; newKey: boolean } =>
   useRead(({ money }) => ({ free: money.free(), held: money.held(), lines: money.lines(), accountNumber: money.accountNumber(), newKey: money.newKey() }), '');
 
-/** What this person noted about their rides. For the page with the notes only. */
+/** What this person noted about their rides. Shown on the page with the notes only. */
 export const useNotes = (): SafetyNote[] => useRead((s) => s.notes.list(), '');
 
 export const useMe = (): ReturnType<Account['me']> => useRead((s) => s.account.me(), '');
