@@ -140,7 +140,7 @@ describe('two weeks of random use', () => {
       expect(s.network.myRides('rider').length + s.network.myRides('driver').length).toBeGreaterThan(20);
       // Nobody touches anything any more: every ride must come to an end by itself.
       s.practice!.setSpeed(60);
-      await pass((10 * DAY) / 60);
+      await pass((11 * DAY) / 60); // a trip, three days, and a problem reported in the last second
       check(s, last);
       for (const role of ['rider', 'driver'] as const) {
         for (const r of s.network.myRides(role)) expect(OVER).toContain(r.state);
