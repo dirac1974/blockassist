@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-25 — RIDE-014, five faults between two tabs with the test program
+
+**Commit SHA**: 42c9173 to the commit that adds this entry
+**Date**: 2026-12-25
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The three open ones. (1) A booking that one tab had sent could be left out, if the newer tab did not know that and one of them had given it up. (2) An old case that one tab had taken out came back from a sleeping tab, and its practice credit counted twice. (3) If the town told two tabs different pasts, they saved without end. They come to rest now, and one says that something is wrong with the town. Then every rule of these fixes was taken out once to see a test fail. Five lines that no test had noticed were deleted as not needed, and that was a mistake for three of them. The independent check found two: "Begin again" stayed set in the other tab, and the next restart of the town took the ride list away unasked; and a tab that was slow to look at an offer put it in the place of the next one, and both were gone. The third had the same effect in a tab that is behind. The lines are back, each with a test. Found on the way, and older than this task: the ride list could also be taken away if only one tab took the town for a new one and was closed. In the journeys, a countdown may now be one minute apart, like a time.
+**Test Results**: Core 475, app 1023 (57 more need a running town), app against a live town 468 of 468, town 160, 1 skipped. Journeys in CI: 66 of 66 with the test program, on both runs of 4237584. On a fully loaded computer: 61 of 61 in practice, 63 of 66 with the test program, and the journey with two tabs 5 of 5. The three stopped because the ride or the town went on by itself while the test was still looking, and passed when they were run again. Four start tests of the town ran into their 30 seconds there; the count is from CI. The tests for (1) to (3) failed first with the old code, and so did those for the lines that are back. The reviewer's repeats with the fix: 72 times "Begin again", no list lost; 20 times two offers, none gone. More than 90 removals, one at a time: each rule of these fixes that is there now is noticed by a test, about 20 of them only after a better one.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Taps on yes in both tabs within a few milliseconds can both sign (10 of 160 tries). The program takes one, no money moves, and both tabs show the ride; left as it is. If the town says "arrived" but refuses every start, the phone goes on trying; probably the same with one tab, not measured. In practice mode two tabs that save at once can still lose a change. If both tabs close in the same moment, the last one to save wins. Not tried on a real phone.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-014, a driver's two tabs with the test program
 
 **Commit SHA**: e2a3e2d and the commit that adds this entry

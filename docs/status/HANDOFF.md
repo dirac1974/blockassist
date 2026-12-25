@@ -32,17 +32,28 @@ Merge order (**#58 comes before #57**):
 
 An independent check found that an offer a driver had answered could come back between two open tabs, with the rider's first name and exact places. Commit e2a3e2d fixes that; `app/src/adapters/town/join.ts` holds one table that says for every saved field which tab wins. The reviewer then found nothing that should block a merge: 576 tries with answered offers, 300 with opposite actions at once, 176 rider runs, 6,000 random pairs of states. That check used a stand-in for the town, not the real one, a browser or a phone.
 
-**Three small faults are open** (town mode, test money only):
+**The three small faults it named are fixed** (town mode, test money only):
 
-1. `PART.entries`: a sent booking can be dropped if the newer tab has it unsent while the older has it sent and its id in `givenUp`. Seen only in the code, and probably needs three tabs. Fix: never leave out a ride that the older tab knows as sent or on the chain.
-2. `creditCents`: if one tab has already removed an old closed case and a sleeping tab still has it open, the case returns and its practice credit counts twice.
-3. Both tabs can sign the same yes (5 of 200 tries, if "request gone" arrives meanwhile); the ride is still accepted once. If the town tells two tabs different pasts, they save about ten times a second without end.
+1. A booking that one tab has sent stays, whoever has given it up and whoever saved last. Both tabs' copies are joined first, and only then an unsent one is left out.
+2. An old case that was taken out is remembered by its address, so a sleeping tab does not bring it back, and its practice credit counts once.
+3. If the town tells two tabs different pasts, they come to rest, and one of them says that something is wrong with the town. The ten saves a second were measured with the short waits of the tests; the app itself waits up to 4 seconds between tries.
 
-**Not done for this fix:** removing each new rule once to see a test fail. Start in `join.ts`, with a failing test for each fault first, then the removals. The random tests are `app/test/town/driverTabs.test.ts` and `tabs.test.ts`.
+A second check of that fix found two new faults, both from lines that were taken out because no test had noticed. The lines are back, each with a test:
+
+- "Begin again" could stay set in the other tab, and the next restart of the town then took the ride list away unasked. The same could happen, and had before, if only one tab had taken the town for a new one; that is closed too.
+- A tab that was slow to look at an offer could put it in the place of the next one, and both were gone.
+
+**Lesson:** a rule that no test notices is not proof that the rule is not needed. Think of the tab that is late, asleep or closed before taking one out.
+
+**Left as it is:** if somebody taps yes in both tabs within a few milliseconds, both can sign (10 of 160 tries). The program takes one and refuses the other, no money moves, and both tabs show the ride. To rule it out, a lock would have to be held across tabs while the town is asked, and a tab that hangs would then block the other one.
+
+Every rule of these fixes was taken out once, and a test fails for each. The random tests are `driverTabs.test.ts`, `tabs.test.ts` and `join.test.ts` in `app/test/town`; the last one has three tabs in any order.
+
+**On a very busy computer** journeys with the town can fail by chance, because the ride goes on by itself while the test is still looking: a driver says yes, the rider says "All good", an invitation to the neighbors comes. Three of 66 did on a fully loaded one; both runs in CI passed them all. The start tests in `town/test/skip.test.ts` can run into their limit of 30 seconds in the same way.
 
 ## What to do next, in this order
 
-1. Fix the three small faults above, let somebody who did not write the fix check it, and see that CI is green on #62.
+1. Let somebody who did not write them check the last commits of #62 (from 33a4114 on), and see that CI is green on it.
 2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead. Work was paused, so start only when the owner has said to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
 3. Bring the owner the open questions below. Do not answer them yourself.
 4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
