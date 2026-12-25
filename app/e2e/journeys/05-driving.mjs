@@ -233,13 +233,16 @@ export default [
       await p.tap('Siguiente');
       await p.tap('Enviar a su pasajero');
       await p.see('driver-lost-sent', 'Su pasajero tiene su mensaje');
-      await p.reads('Su pasajero todavía no ha contestado');
-      if (!(run.town && await p.text('Su pasajero contestó').count())) await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
+      const waits = (await p.text('Su pasajero todavía no ha contestado').count()) > 0;
+      assert.ok(waits || run.town, 'the page does not say that there is no answer yet'); // with the town the rider may have been faster
+      if (waits) await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
       const answered = (await p.text('Su pasajero contestó').count()) > 0;
       if (answered) await p.see('driver-lost-answer', 'Su pasajero tiene su mensaje');
       await p.reloadsTheSame('what was said about something lost');
-      const answer = (await p.allText()).match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
-      assert.equal(answer !== 'Nada todavía.', answered, `the page shows as the answer: ${answer}`);
+      const now = await p.allText();
+      const answer = now.match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
+      const paid = run.town && now.includes('ya no se pueden enviar mensajes'); // since the look above: the answer stays, and only the notice about it goes
+      if (!paid) assert.equal(answer !== 'Nada todavía.', now.includes('Su pasajero contestó'), `the page shows as the answer: ${answer}`);
       await forgot(p, rider);
       await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.open('/drive/earnings');
