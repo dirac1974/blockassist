@@ -245,16 +245,23 @@ describe('a problem with a ride', () => {
     }
   });
 
-  it('pays by itself after a day and calls that automatic', async () => {
+  it('pays by itself 72 hours after the ride, not a second before, and calls that automatic', async () => {
     const s = await onboarded();
     const ride = await rideTo(s, 'ended');
-    s.practice!.setSpeed(60);
-    await pass(23 * MINUTE);
+    const paidAt = ride.endedAt! + 72 * HOUR;
+    await pass(paidAt - SECOND - s.practice!.now());
     expect(stateOf(s, ride.id)).toBe('ended');
-    await pass(2 * MINUTE);
+    expect(availableActions(s.network.ride(ride.id)!, 'rider', s.practice!.now())).toContain('report');
+    await pass(SECOND);
     const { settlement } = s.network.ride(ride.id)!;
-    expect(settlement).toMatchObject({ how: 'auto', refundCents: 0, driverCents: ride.quote.totalCents });
-    expect(settlement!.at).toBe(ride.endedAt! + 24 * HOUR);
+    expect(settlement).toMatchObject({ how: 'auto', refundCents: 0, driverCents: ride.quote.totalCents, at: paidAt });
+  });
+
+  it('one skip in practice mode goes to the payment, for a driver too', async () => {
+    const s = await onboarded({ script: { riderAfterwards: 'silent' } }, 'driver');
+    const { id, endedAt } = await driveTo(s, 'ended');
+    s.practice!.skipToNextDeadline(id);
+    expect(s.network.ride(id)!.settlement).toMatchObject({ how: 'auto', at: endedAt! + 72 * HOUR });
   });
 
   it('passes on a lost item without stopping the payment', async () => {

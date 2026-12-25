@@ -8,6 +8,7 @@ export const problem = dictionary(
     'when.tomorrow': 'tomorrow at {time}',
     'when.yesterday': 'yesterday at {time}',
     'when.day': '{day} at {time}',
+    'when.onDay': 'on {day} at {time}',
 
     'share.10000': 'All of it back',
     'share.7500': 'Three quarters back',
@@ -364,6 +365,7 @@ export const problem = dictionary(
     'when.tomorrow': 'mañana, {time}',
     'when.yesterday': 'ayer, {time}',
     'when.day': 'el {day}, {time}',
+    'when.onDay': 'el {day}, {time}',
 
     'share.10000': 'Devolver todo',
     'share.7500': 'Devolver tres cuartos',

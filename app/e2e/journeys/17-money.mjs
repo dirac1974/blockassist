@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, readCode, rideHome, skipTo, type } from '../lib/ways.mjs';
+import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, PAID_AFTER, readCode, rideHome, skipTo, type } from '../lib/ways.mjs';
 
 const notEnough = (way) => ({
   name: `Not enough money: adding it on the price page keeps the price${way === 'phone' ? '' : `, ${way}`}`,
@@ -75,9 +75,14 @@ export default [
 
       await p.open('/ride');
       await rideHome(p);
+      await p.reads(/ is paid on [A-Z][a-z]+day at \d+:\d\d [AP]M\.$/);
       const waiting = await myMoney(p);
       assert.ok(waiting.held > 0, 'the fare is not set aside any more before it is paid');
-      await p.comeBackAfter(DAY + 60_000); // nobody says anything, and the driver is paid after a day
+      if (!run.town) { // the test program goes straight on to the payment
+        await p.comeBackAfter(2 * DAY);
+        assert.equal((await myMoney(p)).held, waiting.held, 'the driver was paid before three days were over');
+      }
+      await p.comeBackAfter(PAID_AFTER + 60_000 - (run.town ? 0 : 2 * DAY)); // nobody says anything, and the driver is paid
       const paid = await myMoney(p);
       assert.deepEqual([paid.free, paid.held], [15_000 - waiting.held, 0]);
       await p.see('balance-paid', 'My money');
@@ -180,7 +185,7 @@ export default [
       assert.equal(before.free, 10_000);
       assert.match(before.text, new RegExp(`Arriving from driving \\| See your earnings \\| \\$${(fare / 100).toFixed(2)}`));
       await p.see('balance-driver', 'My money');
-      await p.comeBackAfter(DAY + 60_000);
+      await p.comeBackAfter(PAID_AFTER + 60_000);
       const after = await myMoney(p);
       assert.equal(after.free, 10_000 + fare);
       await p.tap(/^Arriving from driving/);

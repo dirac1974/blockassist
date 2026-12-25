@@ -80,6 +80,8 @@ Once nearly everybody honest is busy, the share decided falls again, because mor
 
 What twelve costs: a larger record (649 bytes instead of 265, about 0.0054 SOL of rent instead of 0.0027, returned later), and two transactions instead of one to release a full record. Somebody whose claims nobody releases can say yes twelve times in 30 days instead of four.
 
+**Payment after 72 hours instead of 24 changes no figure here** (`rides.md` §3). The tables count staged disputes that are open at the same time, not days, and a panel's clocks start with the dispute. Helpers do get two days more before they must dispute a ride that one of them ended, so a stock of finished rides, kept ready until a real dispute appears, lasts three days instead of one. They could already have more than that: a trip that nobody ends can be disputed until 84 hours after its start. What they save is network fees for booking again. The $7 stays locked as long as the ride waits.
+
 A limit on open disputes is not recommended as long as keys are free. A fee is the stronger remedy in the long run, but belongs to the question whether reviewers are paid (D9).
 
 **How the figures were made**: a simulation with the assumptions of `jury.md` §1, 20,000 disputes a cell; accomplices hold votes back, and every staged dispute is drawn before the real one. The limit in 30 days is in the last table only. It makes no difference to the others, because it is twice the first one. `contracts/ride-core/tests/take_over.rs` repeats some of the cells in CI with the program's own draw. A limit on disputes is not built, so its table is the number of staged disputes it allows: pairs x 2 x limit.

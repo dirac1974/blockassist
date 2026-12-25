@@ -4,6 +4,7 @@ import type { Ride, Role } from '@blockassist/core';
 import { useT } from '@/i18n';
 import { useRideTitle } from '@/features/driver/rideTitle';
 import { isErased, underWay } from '@/features/driver/underWay';
+import { PAID_AFTER_DAYS } from '@/features/payout';
 import { NotesRow } from '@/features/problem/NotesRow';
 import { useMe, useMyRides, useNow, useServices } from '@/state';
 import { Button, List, ListRow, Notice, Screen, Section, Text, TextField, size, space, useTheme } from '@/ui';
@@ -142,8 +143,8 @@ function HowItWorks() {
   const t = useT('account');
   const driving = useMe()?.mode === 'driver';
   const steps = driving
-    ? ([1, 2, 3, 4] as const).map((n) => ({ title: t(`help.drive${n}`), detail: t(`help.drive${n}Detail`) }))
-    : ([1, 2, 3, 4, 5] as const).map((n) => ({ title: t(`help.how${n}`), detail: t(`help.how${n}Detail`) }));
+    ? ([1, 2, 3, 4] as const).map((n) => ({ title: t(`help.drive${n}`), detail: t(`help.drive${n}Detail`, { count: PAID_AFTER_DAYS }) }))
+    : ([1, 2, 3, 4, 5] as const).map((n) => ({ title: t(`help.how${n}`), detail: t(`help.how${n}Detail`, { count: PAID_AFTER_DAYS }) }));
   return <Section title={t('help.how')} gap={space.lg}><Steps steps={steps} /></Section>;
 }
 

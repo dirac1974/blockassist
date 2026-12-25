@@ -67,11 +67,15 @@ Before a deadline only people act; from the deadline on only the clock does. The
 | Driver may leave | 10 minutes | arrival | the driver may cancel, full refund |
 | No progress | 2 hours | accepting, and again from arrival | full refund |
 | Trip | 12 hours | start | the trip counts as ended |
-| Payout | 24 hours, or 72 hours if the clock ended the trip | the ending; for a clock ending, the 12-hour deadline | driver is paid |
+| Payout | 72 hours, whoever ended the trip | the ending; for a clock ending, the 12-hour deadline | driver is paid |
 | Agree | 24 hours | dispute | panel |
 | Fallback | 7 days | dispute | §5 |
 
 A trip nobody ended can therefore be reported and paid in one go once 12 + 72 hours have passed. Whoever wants to object to such a trip sends `end_trip` and `open_dispute` in one transaction before that.
+
+**Why 72 hours** (it was 24 when a person ended the trip): a rider who needs time after a bad ride has to do nothing, and that looks like any rider who forgot to answer (`safety-hold.md`). The price is paid by drivers who get no "All good", and by whoever paid for the booking, whose rent comes back two days later. `ride-rules.json` still has two numbers, one for each way a trip can end. They are equal, and the tests check both.
+
+**The longest ride did not get longer.** A trip nobody ended already waited 72 hours. From booking to the last settlement it is at most 3 minutes, 2 + 2 + 12 hours, 72 hours and 7 days, less than 11 days. A trip that a person ended is now settled 3 + 7 days after its end at the latest, instead of 1 + 7. The clocks of a panel count from the dispute and do not change.
 
 **A safety hold has no on-chain counterpart yet.** In the app a safety report stops the ride's clocks and keeps the fare on hold. The program knows nothing of it: its clocks run on, and after a safety report about a finished trip anyone can still have the driver paid. A rider can stop that only with `open_dispute`, which gains 7 days.
 

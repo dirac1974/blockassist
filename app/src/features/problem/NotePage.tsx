@@ -14,7 +14,7 @@ import { useWhen } from './when';
 export function NotePage({ ride, role, onMoney }: { ride: Ride; role: Role; onMoney: () => void }) {
   const router = useRouter();
   const t = useT('problem');
-  const when = useWhen();
+  const when = useWhen('when.onDay');
   const now = useNow();
   const { kind, reportedBy, statement } = ride.problem!;
   const name = nameOf(ride, otherSide(role), t);

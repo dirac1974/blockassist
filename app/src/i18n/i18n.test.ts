@@ -3,7 +3,8 @@ import { account } from './account';
 import { common } from './common';
 import { dictionary, translator, type Entries } from './dictionary';
 import { driver } from './driver';
-import { clock, daysFrom, partOfDay } from './format';
+import { PAID_AFTER_DAYS } from '../features/payout';
+import { clock, dayName, daysFrom, partOfDay } from './format';
 import { problem } from './problem';
 import { reviewer } from './reviewer';
 import { rider } from './rider';
@@ -86,6 +87,17 @@ describe('what the driver’s side says about a ride that is over', () => {
   });
 });
 
+describe('when the driver is paid', () => {
+  it('is three days after the ride in every sentence that names no day, as the rules say', () => {
+    const texts = (['en', 'es'] as const).flatMap((lang) => {
+      const [a, d, r] = [translator(account, lang), translator(driver, lang), translator(rider, lang)];
+      const count = PAID_AFTER_DAYS;
+      return [a('help.how4Detail', { count }), a('help.drive4Detail', { count }), a('money.plan2Detail', { count }), d('practice.payout', { count }), r('settled.autoHelp', { count, name: 'Rosa', time: '' })];
+    });
+    for (const text of texts) expect(text).toMatch(/\b3 (real )?(days|días)\b/);
+  });
+});
+
 describe('translator', () => {
   const dict = dictionary(
     { hello: 'Hello {name}', cars: { one: '{count} car', other: '{count} cars' } },
@@ -109,6 +121,15 @@ describe('format', () => {
     expect(daysFrom(new Date(2026, 2, 8, 0, 10).getTime(), late)).toBe(1);
     expect(daysFrom(new Date(2026, 2, 9, 12).getTime(), late)).toBe(2); // across the change to daylight time
     expect(daysFrom(late, late)).toBe(0);
+  });
+  it('calls a day in the week ahead by its name, and gives any other its date', () => {
+    const now = new Date(2026, 11, 24, 13, 31).getTime();
+    const name = (days: number, lang: 'en' | 'es') => dayName(new Date(2026, 11, 24 + days, 9).getTime(), now, lang);
+    expect([3, 6, 7, -3].map((days) => name(days, 'en'))).toEqual(['Sunday', 'Wednesday', 'Thursday, December 31', 'Monday, December 21']);
+    expect([3, 7].map((days) => name(days, 'es'))).toEqual(['domingo', 'jueves, 31 de diciembre']);
+    const [en, es] = [translator(driver, 'en'), translator(driver, 'es')];
+    expect(en('done.later', { when: en('when.onDay', { day: name(3, 'en'), time: '1:31 PM' }) })).toBe('Yours on Sunday at 1:31 PM, or sooner if your rider says all is good.');
+    expect(es('done.later', { when: es('when.onDay', { day: name(3, 'es'), time: 'la 1:31 p. m.' }) })).toBe('Es suyo el domingo a la 1:31 p. m., o antes si su pasajero dice que todo está bien.');
   });
   it('knows the part of the day, and no more', () => {
     const at = (hour: number) => new Date(2026, 0, 5, hour, 59).getTime();

@@ -281,7 +281,7 @@ describe('several people on one phone', () => {
     const s = await onboarded();
     const { id, quote } = await rideTo(s, 'in_trip');
     await s.signIn.signOut();
-    await pass(3 * 24 * HOUR);
+    await pass((12 + 72) * HOUR);
     await signIn(s);
     expect(s.network.ride(id)).toMatchObject({ state: 'settled', settlement: { how: 'auto' } });
     expect([s.money.free(), s.money.held()]).toEqual([100_00 - quote.totalCents, 0]);

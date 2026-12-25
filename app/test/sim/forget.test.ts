@@ -158,7 +158,8 @@ describe('while a problem is open, and after it', () => {
     await s.network.act(id, { type: 'report', ...byDriver, kind: 'lost_item', askedCents: null, statement: 'A blue umbrella. Call 702 555 0100.' });
     await until(() => s.network.ride(id)!.problem!.statement.rider);
     const { rider } = s.network.ride(id)!.problem!.statement;
-    await reach(s, id, 'settled', 26 * HOUR);
+    await pass(72 * HOUR);
+    expect(s.network.ride(id)!.state).toBe('settled');
     expect(s.network.ride(id)!.problem!.statement).toEqual({ rider, driver: 'A blue umbrella. Call 702 555 0100.' });
   });
 });

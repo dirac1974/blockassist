@@ -20,6 +20,12 @@ export function partOfDay(ms: number, lang: Lang): string {
   return PARTS[lang][hour < 5 ? 0 : hour < 12 ? 1 : hour < 17 ? 2 : hour < 21 ? 3 : 0];
 }
 
+/** Inside a sentence: "Sunday" for a day in the week ahead, "Sunday, December 27" for any other. */
+export const dayName = (ms: number, now: number, lang: Lang): string => {
+  const away = daysFrom(ms, now);
+  return away > 1 && away < 7 ? new Date(ms).toLocaleDateString(LOCALE[lang], { weekday: 'long' }) : longDay(ms, lang);
+};
+
 /** Spanish writes days in lower case, also where a line starts. */
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 

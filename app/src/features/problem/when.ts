@@ -1,11 +1,9 @@
 import { useCallback } from 'react';
-import { capital, clock, daysFrom, longDay, useLanguage, useT, type Lang } from '@/i18n';
+import { capital, clock, dayName, daysFrom, longDay, useLanguage, useT } from '@/i18n';
 import { useNow } from '@/state';
 
-const weekday = (ms: number, lang: Lang) => new Date(ms).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long' });
-
 /** Inside a sentence: "tomorrow at 2:40 PM", "Friday at 9:00 AM". */
-export function useWhen(): (ms: number) => string {
+export function useWhen(day: 'when.day' | 'when.onDay' = 'when.day'): (ms: number) => string {
   const t = useT('problem');
   const { lang } = useLanguage();
   const days = useNowDay();
@@ -15,8 +13,8 @@ export function useWhen(): (ms: number) => string {
     if (away === 0) return t('when.today', { time });
     if (away === 1) return t('when.tomorrow', { time });
     if (away === -1) return t('when.yesterday', { time });
-    return t('when.day', { day: away > 1 && away < 7 ? weekday(ms, lang) : longDay(ms, lang), time });
-  }, [t, lang, days]);
+    return t(day, { day: dayName(ms, days, lang), time });
+  }, [t, lang, days, day]);
 }
 
 /** On its own line: "Tomorrow, 2:40 PM". */

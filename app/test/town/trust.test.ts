@@ -382,6 +382,16 @@ describe('the past stays', () => {
     expect(s.network.ride(id)).toEqual(before);
   });
 
+  it.each([['a person', false], ['the clock', true]])('the driver is paid 72 hours after %s ended the ride', async (_who, endedByTimeout) => {
+    const s = await start();
+    const { id } = await book(s);
+    const endedAt = 1_800_000_300;
+    town.move(id, 'ended', town.driver, { acceptedAt: 1_800_000_000, arrivedAt: 1_800_000_100, startedAt: 1_800_000_200, endedAt, endedByTimeout });
+    await until(() => s.network.ride(id)!.state === 'ended');
+    const ride = s.network.ride(id)!;
+    expect(ride.stateDeadlineAt! - ride.endedAt!).toBe(72 * 3600 * 1000);
+  });
+
   it.each([['before seven days are over', 6, 'wrong'], ['after seven days', 8, null]])('the fixed rule %s', async (_when, days, trouble) => {
     const s = await start();
     const { id } = await book(s);

@@ -1,17 +1,16 @@
 import { useState } from 'react';
-import { RULES, type Ride, type Role } from '@blockassist/core';
+import type { Ride, Role } from '@blockassist/core';
+import { PAID_AFTER_DAYS } from '@/features/payout';
 import { useT } from '@/i18n';
 import { useServices } from '@/state';
 import { Button, Notice, Section, Text } from '@/ui';
 import { nameOf, otherSide } from './sides';
 import { useWhen } from './when';
 
-const DAY = 86_400;
-
 /** What a note does to the money: nothing. And what does change it, with who sees that. */
 function useMoneyWords(ride: Ride, role: Role): string {
   const t = useT('problem');
-  const when = useWhen();
+  const when = useWhen('when.onDay');
   const rider = role === 'rider';
   const name = nameOf(ride, otherSide(role), t);
   switch (ride.state) {
@@ -22,10 +21,7 @@ function useMoneyWords(ride: Ride, role: Role): string {
       const at = when(ride.stateDeadlineAt!);
       return rider ? `${t('keep.payEnded', { name, when: at })} ${t('keep.payKnows', { name })}` : t('keep.earnEnded', { name, when: at });
     }
-    default: {
-      const count = RULES.clocks.payoutAfterEndedByPerson / DAY;
-      return rider ? `${t('keep.payRiding', { name, count })} ${t('keep.payKnows', { name })}` : t('keep.earnRiding', { name, count });
-    }
+    default: return rider ? `${t('keep.payRiding', { name, count: PAID_AFTER_DAYS })} ${t('keep.payKnows', { name })}` : t('keep.earnRiding', { name, count: PAID_AFTER_DAYS });
   }
 }
 
