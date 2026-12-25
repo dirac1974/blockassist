@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { clockMs } from '@blockassist/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TownServices } from '../../src/adapters/town';
+import { backupKey } from '../../src/adapters/sim/storage';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink } from '../../src/adapters/town/link';
 import { chainRide } from '../../src/adapters/town/view';
@@ -64,9 +65,20 @@ describe('a note with the town', () => {
   });
 });
 
+it('a note with the town is not in a copy of damaged data', async () => {
+  const { s, id } = await riding();
+  const note = await s.notes.keep(id);
+  await s.saved();
+  s.stop();
+  storage.data.set(TOWN_KEY, JSON.stringify({ ...saved(), entries: 'nothing' }));
+  await keep(await openPhone(phone())).saved();
+  expect(storage.data.get(backupKey(TOWN_KEY))).toContain('notes');
+  expect([...storage.data.values()].join()).not.toContain(note);
+});
+
 describe('notes in two tabs with the town', () => {
   it('are there also when one of the two tabs is closed at that moment', async () => {
-    for (const closes of ['the one with the note', 'the other one'] as const) for (const more of [0, 5]) {
+    for (const closes of ['the one with the note', 'the other one'] as const) for (const [ahead, more] of [[0, 0], [0, 5], [5, 1]] as const) {
       const shared = sharedStorage();
       storage = shared.memory;
       const link = () => createLink('http://localhost:8230/town', town.fetch);
@@ -76,13 +88,14 @@ describe('notes in two tabs with the town', () => {
       await until(() => a.network.ride(id)!.state === 'on_the_way');
       const b = keep(await openPhone({ link: link(), ...shared.tab() }));
       await until(() => b.network.ride(id)?.state === 'on_the_way');
+      for (let i = 0; i < ahead; i += 1) void a.account.update({ firstName: `Ana${i}` });
       void a.notes.keep(id);
       for (let i = 0; i < more; i += 1) void b.account.update({ firstName: `Ana${i}` });
       await new Promise((done) => { setTimeout(done, 0); });
       const [closed, stays] = closes === 'the other one' ? [b, a] : [a, b];
       closed.stop();
       await new Promise((done) => { setTimeout(done, 60); });
-      expect([stays.notes.list().length, saved().notes.length], `${closes} closes, the other tab saved ${more} times`).toEqual([1, 1]);
+      expect([stays.notes.list().length, saved().notes.length], `${closes} closes, they had saved ${ahead} and ${more} times`).toEqual([1, 1]);
       stays.stop();
     }
   });

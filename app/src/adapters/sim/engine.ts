@@ -340,6 +340,14 @@ export async function openEngine(input: EngineInput) {
     if (joined) publish();
     else announce();
     if (startedOver || left) input.forget?.();
+    void lookAgain(text);
+  }
+
+  /** This tab may have saved its older state on top before it heard of `text`, and the other one may be closed by now. */
+  async function lookAgain(text: string | null): Promise<void> {
+    await saver.settled();
+    const there = await storage.getItem(STORAGE_KEY).catch(() => text);
+    if (there !== text) adopt(there);
   }
 
   /**

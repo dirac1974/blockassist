@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import { ANA, BEA, HOUR, PLACE, book, driveTo, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
+import { backupKey, copiesIn } from '../../src/adapters/sim/storage';
+import { ANA, BEA, HOUR, MINUTE, PLACE, book, driveTo, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
 // Whoever felt in danger may keep the facts for the police. The person beside them must have nothing to notice, and this
 // phone may be looked at by others, so a note is in one place only.
@@ -123,19 +124,20 @@ describe('a note on this phone', () => {
   });
 
   it('is there also when one of the two tabs is closed at that moment', async () => {
-    for (const closes of ['the one with the note', 'the other one'] as const) for (const more of [0, 1, 5]) {
+    for (const closes of ['the one with the note', 'the other one'] as const) for (const [ahead, more] of [[0, 0], [0, 1], [0, 5], [5, 1]] as const) {
       const { memory, tab } = sharedStorage();
       const a = await onboarded(tab());
       const { id } = await rideTo(a, 'ended');
       const b = await open({ ...tab(), seed: 2 });
       const before = b.practice!.speed();
+      for (let i = 0; i < ahead; i += 1) a.practice!.setSpeed(before);
       void a.notes.keep(id);
       for (let i = 0; i < more; i += 1) b.practice!.setSpeed(before);
       await pass(0); // both have written
       const [closed, stays] = closes === 'the other one' ? [b, a] : [a, b];
       closed.stop();
       await pass(50);
-      expect([stays.notes.list().length, savedWorld(memory).notes.length], `${closes} closes, the other tab saved ${more} times`).toEqual([1, 1]);
+      expect([stays.notes.list().length, savedWorld(memory).notes.length], `${closes} closes, they had saved ${ahead} and ${more} times`).toEqual([1, 1]);
       stays.stop();
     }
   });
@@ -194,6 +196,44 @@ describe('a note on this phone', () => {
       expect(again.notes.list()).toHaveLength(left);
       expect(again.network.ride(id)!.state).toBe('ended');
       again.stop();
+    }
+  });
+
+  it('is not in a copy of damaged data, where its person could neither see nor delete it', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage });
+    const note = await s.notes.keep((await rideTo(s, 'ended')).id);
+    const { at } = s.notes.list()[0]!;
+    await pass(MINUTE);
+    s.practice!.setSpeed(10); // so that the clock that is saved shows another time
+    await s.saved();
+    s.stop();
+    const good = savedWorld(storage);
+    const { accounts: [account], ...hers } = good;
+    const [entry] = hers.entries;
+    const broken = [{ ...entry!, ride: { ...entry!.ride, pickup: null } }];
+    const copies = () => copiesIn(storage.data.get(backupKey(STORAGE_KEY)) ?? null);
+    for (const [how, text] of [
+      ['signed in', JSON.stringify({ ...good, entries: broken })],
+      ['signed out', JSON.stringify({ ...good, notes: [], entries: [], me: null, money: [], signedIn: null, accounts: [{ ...account, part: { ...hers, entries: broken } }] })],
+      ['another version', JSON.stringify({ ...good, version: 9 })],
+      ['cut off after the notes', `${JSON.stringify({ version: 1, notes: hers.notes })},"entries":`],
+      ['cut off in a note', JSON.stringify({ version: 1, notes: hers.notes }).slice(0, -90)],
+    ] as const) {
+      storage.data.clear();
+      storage.data.set(STORAGE_KEY, text);
+      const t = await open({ storage });
+      await t.saved();
+      t.stop();
+      expect(copies(), how).toHaveLength(1);
+      expect(copies()[0], how).toContain('"notes":[]');
+      for (const fact of [note, `${at}`]) expect([...storage.data.values()].join(), how).not.toContain(fact);
+      // A copy that was made before this was known.
+      storage.data.set(backupKey(STORAGE_KEY), JSON.stringify([text]));
+      const u = await open({ storage });
+      await u.saved();
+      u.stop();
+      for (const fact of [note, `${at}`]) expect(copies().join(), `${how}, made earlier`).not.toContain(fact);
     }
   });
 

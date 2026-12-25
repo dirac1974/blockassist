@@ -124,7 +124,8 @@ const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null
 /**
  * A copy of damaged data is kept as text, and nobody can tell from it which rides are over, or even who drove. So only what
  * is clearly the person's own stays whole: rides they took themselves. Of every other ride it keeps what is listed here. If
- * the text cannot be read at all, every word in it goes but a few that name nobody.
+ * the text cannot be read at all, every word in it goes but a few that name nobody. Notes go in any case: here the person
+ * could neither see nor delete them.
  */
 export function withoutRiders(text: string): string {
   let all: unknown;
@@ -139,6 +140,7 @@ export function withoutRiders(text: string): string {
 
 function ownOf(value: unknown, key: string): unknown {
   if (DRIVES_NOW.includes(key)) return null;
+  if (key === 'notes') return [];
   if (Array.isArray(value)) return value.map((one) => ownOf(one, key));
   if (typeof value === 'string') return key === 'entries' ? null : /^\s*["[{]/.test(value) ? withoutRiders(value) : value; // a ride can have become a text
   if (!isObject(value) || OWN.includes(key) || value.side === 'rider') return value;
@@ -168,5 +170,6 @@ function withoutWords(text: string): string {
       if (isKey) key = inner;
       return isKey || NAMES_NOBODY.includes(key) || (key === 'kind' && LINE_KINDS.includes(inner)) ? all : '""';
     })
-    .replace(/\[\s*-?\d+\.\d+(\s*,\s*(-?\d+(\.\d+)?)?)?\s*\]?/g, '[]');
+    .replace(/\[\s*-?\d+\.\d+(\s*,\s*(-?\d+(\.\d+)?)?)?\s*\]?/g, '[]')
+    .replace(/"notes"\s*:\s*\[(?:[^[\]]|\[\])*\]?/g, '"notes":[]'); // their times too
 }
