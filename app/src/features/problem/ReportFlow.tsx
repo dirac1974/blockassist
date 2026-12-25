@@ -46,7 +46,7 @@ function stepOf(draft: Draft, hasNote: boolean): Step {
 export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props) {
   const router = useRouter();
   const t = useT('problem');
-  const whenText = useWhen();
+  const whenText = useWhen('when.onDay');
   const then = useThen();
   const { act, busy, trouble } = useAct(ride.id);
   const hasNote = ride.problem !== null; // a second note is not possible, only an amount
