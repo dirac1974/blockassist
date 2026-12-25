@@ -58,7 +58,7 @@ townchain: LiteSVM + rides.so + jury.so
 | "Looking for a driver", 5 minutes | `book_ride` **names the driver**, who has 3 minutes | Town asks a driver first, then the phone signs. Another driver means a new booking and a new signature |
 | Four digits | Start needs the **rider's** signature | The rider's phone compares, then signs. It must be online at the car. The five-try limit is the app's only |
 | Notes, lost items, a person's words | Unknown | Through the town. What reviewers read is not fixed on-chain |
-| **Safety hold** | **Does not exist**; the driver can be paid after 24 hours | Town and app send nothing for that ride, and the page says that only the app holds it. See section 7 |
+| **Safety hold** | **Does not exist**; the driver can be paid after 72 hours | Town and app send nothing for that ride, and the page says that only the app holds it. See section 7 |
 | One tap to vote | Claim, wait 12 h, get a seat or not, sealed vote, open | The choice waits on the phone, which sends the rest. **The port lacks "you said yes, seats are not given out yet"** |
 | Being asked to decide | A real draw picks 5 of 24 riders | The town opens practice problems until the person is drawn, and says so. It never bends the draw |
 
