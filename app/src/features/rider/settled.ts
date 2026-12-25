@@ -30,7 +30,7 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
       case 'all_good': return { title: t('settled.good'), why: oneStop(t('settled.goodHelp', { name, time })) };
       case 'auto': {
         const { payoutAfterEndedByTimeout, payoutAfterEndedByPerson } = RULES.clocks;
-        const count = (ride.endedBy === 'timeout' ? payoutAfterEndedByTimeout : payoutAfterEndedByPerson) / 3600;
+        const count = (ride.endedBy === 'timeout' ? payoutAfterEndedByTimeout : payoutAfterEndedByPerson) / (24 * 3600);
         return { title: t('settled.auto'), why: oneStop(t('settled.autoHelp', { name, time, count })) };
       }
       case 'agreed': return { title: t('settled.agreed', { name }), why: shares };
