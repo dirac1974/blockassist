@@ -3,7 +3,7 @@ import { clockMs, type Ride } from '@blockassist/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { cleanPractice, type SimServices } from '../../src/adapters/sim';
-import type { Entry, World } from '../../src/adapters/sim/world';
+import { freshPart, type Entry, type World } from '../../src/adapters/sim/world';
 import { ANA, BEA, HOUR, MINUTE, memoryStorage, open, pass, reload, savedWorld, signIn, useFakeTime } from './helpers';
 
 // Until RIDE-014 a safety report put the fare on hold, with no end. This world was made by the app as it was before that:
@@ -114,10 +114,18 @@ describe('a fare that an earlier version put on hold', () => {
       await start(before, wait);
       expect(ride('in_trip'), `${wait}`).toMatchObject({ state: 'ended', endedBy: 'person', settlement: null, problem: null });
       expect(ride('in_trip').endedAt! - startedAt!).toBeLessThan(10 * MINUTE); // that it was late is not made up
+      expect(ride('in_trip').endedMetersFromDropoff).toBe(4);
       expect(ride('in_trip').stateDeadlineAt! - now).toBe(clockMs('payoutAfterEndedByPerson'));
     }
     await pass(3 * DAY - MINUTE);
     expect(await s.network.act(is.in_trip!, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: FARE, statement: null })).toMatchObject({ state: 'agreeing' });
+  });
+
+  it('still shows that such a trip ended far from the drop-off', async () => {
+    const world = structuredClone(before);
+    world.entries.find((e) => e.ride.id === is.in_trip)!.leg!.stopShare = 0.5;
+    await start(world, 4 * DAY);
+    expect(ride('in_trip').endedMetersFromDropoff).toBeGreaterThan(500);
   });
 
   it('counts the payment of a driver from the first opening, too, when only the clock had ended the trip', async () => {
@@ -172,6 +180,13 @@ describe('a fare that an earlier version put on hold', () => {
     await pass(12 * HOUR);
     for (const secret of ['Rosa', heldTrip().ride.dropoff.name]) expect(await kept(), secret).not.toContain(secret);
     expect(await kept()).toContain('safety_hold');
+    s.stop();
+    const { stamp, version } = before; // nobody is signed in, so nothing else wakes the app
+    const alone: World = { ...freshPart(before.clock.realAt), stamp, version, code: null, unclaimed: null, signedIn: null, accounts: away([heldTrip()]).accounts.slice(1) };
+    await start(alone, HOUR);
+    expect(await kept()).toContain('Rosa');
+    await pass(12 * HOUR);
+    expect(await kept()).not.toContain('Rosa');
     storage = memoryStorage();
     storage.data.set(STORAGE_KEY, JSON.stringify(away([heldTrip()])));
     await cleanPractice(storage, before.clock.realAt + DAY);
