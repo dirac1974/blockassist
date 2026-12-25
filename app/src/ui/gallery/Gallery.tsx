@@ -128,7 +128,7 @@ function Everything() {
       </Block>
       <Block name="Notices">
         <PracticeBox onSkip={none}>The car on the map does not really move.</PracticeBox>
-        <Notice title="Paid automatically">Nobody reported a problem within 24 hours.</Notice>
+        <Notice title="Paid automatically">Nobody reported a problem within 3 days.</Notice>
         <Notice kind="warn" title="We could not find you">Choose your pickup place from the list.</Notice>
         <Notice kind="danger" title="Your ride is on hold">Your fare stays set aside.</Notice>
       </Block>
