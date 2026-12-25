@@ -1,7 +1,7 @@
 // The random draw of a ride panel, the same as contracts/ride-core/src/draw.rs. With it anyone can
 // repeat a draw from public data. core/rules/draw-vectors.json holds the shared cases.
 //
-// An operator who fills the lists still decides. Repeating a draw shows that nobody picked the people
+// Whoever fills the lists still decides. Repeating a draw shows that nobody picked the people
 // for this ride; it says nothing about who is in the lists.
 
 import type { PublicKey } from '@solana/web3.js';
@@ -13,6 +13,7 @@ import {
   INVITES_PER_LIST,
   PUBLIC_BEFORE_BOOKING_SECS,
 } from './constants.js';
+import { join, littleEndian, text } from './bytes.js';
 import { assertBytes32 } from './pda.js';
 
 export type Sha256 = (bytes: Uint8Array) => Uint8Array;
@@ -21,15 +22,6 @@ const TWO_64 = 1n << 64n;
 const MAX_TRIES = 256;
 const SEATS = 5;
 const STREAM = { riders: 0, drivers: 1, fifthSeat: 2 } as const;
-
-const text = (s: string): Uint8Array => new TextEncoder().encode(s);
-const join = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((part) => [...part]));
-
-function littleEndian(size: 4 | 8, value: bigint): Uint8Array {
-  const out = new Uint8Array(8);
-  new DataView(out.buffer).setBigInt64(0, value, true);
-  return out.subarray(0, size);
-}
 
 // The number of the first drand beacon published at or after `time` (unix seconds).
 export function beaconAt(time: bigint): bigint {

@@ -5,10 +5,9 @@
 import * as anchor from '@coral-xyz/anchor';
 import { ComputeBudgetProgram, Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
-import { randomBytes } from 'crypto';
-import { DAY, FARE, HOUR, MINUTE, RideRef } from './ride-bench';
+import { DAY, FARE, HOUR, MINUTE, RideRef, fixedKeypair } from './ride-bench';
 import { DISPUTED_AT, FIRST, JuryBench, OPENING, REDRAW, SEATING, Sealed, VOTING } from './jury-bench';
-import { AnyProgram, airdrop, cpiEvents, expectError, juryOperator, pda, setupProtocol } from './helpers';
+import { AnyProgram, airdrop, cpiEvents, expectError, juryApprover, juryOperator, pda, setupProtocol } from './helpers';
 
 const CANNOT_TELL = 5;
 
@@ -50,7 +49,7 @@ describe('jury', () => {
     const sealed: Sealed[] = [];
     for (const [seat, vote] of [1, 0, 4, 1, 2].entries()) {
       await b.wait((seat + 1) * HOUR);
-      const salt = randomBytes(32);
+      const salt = b.nextBytes();
       await b.commit(panel, five[seat], b.sealFor(panel, 0, five[seat].publicKey, vote, salt));
       sealed.push({ seat, vote, salt });
     }
@@ -76,7 +75,7 @@ describe('jury', () => {
       const r = await b.drawn();
       const panel = b.panel(r);
       const invited = b.invited(r);
-      const some = randomBytes(32);
+      const some = b.nextBytes();
       await b.claim(panel, invited[0]);
       await refused(b.commit(panel, invited[0], some), 'Unauthorized'); // claimed, not seated yet
       for (const i of [1, 2, 5, 6]) await b.claim(panel, invited[i]);
@@ -85,7 +84,7 @@ describe('jury', () => {
       for (const other of [attacker, operator, rider, driver, b.admin, invited[9]]) await refused(b.commit(panel, other, some), 'Unauthorized');
       await refused(b.commit(panel, invited[0], Buffer.alloc(32)), 'InvalidVote');
       await b.commit(panel, invited[0], some);
-      await refused(b.commit(panel, invited[0], randomBytes(32)), 'AlreadyVoted');
+      await refused(b.commit(panel, invited[0], b.nextBytes()), 'AlreadyVoted');
       await b.wait(VOTING - 1);
       await b.commit(panel, invited[1], some);
       await b.wait(1);
@@ -100,11 +99,13 @@ describe('jury', () => {
         await b.send([propose], b.admin);
         const sealed = await b.castAll(panel, [4, 0, 0, 4, null], five);
         await b.send([accept], five[0]);
-        // The same goes for the admin.
+        // The same goes for the admin and the approver.
         b.writeJuryConfig(2, 0, { operator: five[4].publicKey });
-        await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
-        b.writeJuryConfig(2, 0, { admin: five[4].publicKey });
-        await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
+        await refused(b.commit(panel, five[4], b.nextBytes()), 'Unauthorized');
+        for (const role of ['admin', 'approver']) {
+          b.writeJuryConfig(2, 0, { [role]: five[4].publicKey });
+          await refused(b.commit(panel, five[4], b.nextBytes()), 'Unauthorized');
+        }
         b.writeJuryConfig();
         sealed.push(...(await b.castAll(panel, [null, null, null, null, 4], five)));
         // The vote cast before the change still counts: without it the verdict would be 50%.
@@ -135,7 +136,7 @@ describe('jury', () => {
       await b.commit(panel, five[4], Buffer.from(commitments[0]));
       const [first] = sealed;
       await refused(b.openVote(panel, { ...first, vote: 4 }), 'InvalidVote');
-      await refused(b.openVote(panel, { ...first, salt: randomBytes(32) }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, salt: b.nextBytes() }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 1 }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 4 }), 'InvalidVote');
       await refused(b.openVote(panel, { ...first, seat: 5 }), 'InvalidVote');
@@ -223,7 +224,7 @@ describe('jury', () => {
       const [second, others] = [b.panel(r, 1), await b.seat(r, 1)];
       await refused(b.finalize(r, second), 'StillVoting');
       await refused(b.finalize(r), 'BelowQuorum');
-      await refused(b.commit(second, five[0], randomBytes(32)), 'Unauthorized');
+      await refused(b.commit(second, five[0], b.nextBytes()), 'Unauthorized');
       for (const s of await b.castAll(second, [4, 4, 4, 4, 4], others, 1)) await b.openVote(second, s);
       await b.finalize(r, second);
       await b.settles(r, FARE, 0);
@@ -364,28 +365,35 @@ describe('jury', () => {
 });
 
 // Creating the config and changing the admin are in admin.spec.ts, for every program.
-describe('jury operator', () => {
+describe('jury roles', () => {
   const provider = anchor.AnchorProvider.env();
   const jury = anchor.workspace.jury as AnyProgram;
   const admin = provider.wallet.publicKey;
-  const [next, stranger] = [Keypair.generate(), Keypair.generate()];
+  const [next, stranger] = [fixedKeypair('next holder of a role'), fixedKeypair('attacker')];
   const none = PublicKey.default;
 
   before(async () => {
     await setupProtocol(provider);
-    for (const kp of [next, stranger, juryOperator]) await airdrop(provider, kp.publicKey);
+    for (const kp of [next, stranger, juryOperator, juryApprover]) await airdrop(provider, kp.publicKey);
   });
 
   // A different price each time: the validator refuses a transaction it has already seen.
   let price = 0;
   const unique = () => [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: ++price })];
-  const propose = (key: PublicKey, by = admin, signers: Keypair[] = []) =>
-    jury.methods.proposeOperator(key).accountsPartial({ admin: by }).preInstructions(unique()).signers(signers).rpc();
-  const accept = (by: Keypair) =>
-    jury.methods.acceptOperator().accountsPartial({ newOperator: by.publicKey }).preInstructions(unique()).signers([by]).rpc();
-  async function expectConfig(operator: PublicKey, pending: PublicKey): Promise<void> {
+  // by: null is the admin, whose wallet signs every transaction here.
+  const call = (name: string, args: PublicKey[], signerRole: string, by: Keypair | null): Promise<string> => {
+    const accounts = { [signerRole]: by ? by.publicKey : admin };
+    return jury.methods[name](...args).accountsPartial(accounts).preInstructions(unique()).signers(by ? [by] : []).rpc();
+  };
+  const proposeOperator = (key: PublicKey, by: Keypair | null = null) => call('proposeOperator', [key], 'admin', by);
+  const acceptOperator = (by: Keypair) => call('acceptOperator', [], 'newOperator', by);
+  const proposeApprover = (key: PublicKey, by: Keypair | null = juryApprover) => call('proposeApprover', [key], 'approver', by);
+  const acceptApprover = (by: Keypair | null) => call('acceptApprover', [], 'newApprover', by);
+
+  async function expectRole(role: 'operator' | 'approver', holder: PublicKey, pending: PublicKey): Promise<void> {
     const config = await jury.account.juryConfig.fetch(pda.config(jury.programId));
-    expect([config.operator, config.pendingOperator].map(String)).to.deep.equal([operator, pending].map(String));
+    const pendingRole = role === 'operator' ? 'pendingOperator' : 'pendingApprover';
+    expect([config[role], config[pendingRole]].map(String)).to.deep.equal([holder, pending].map(String));
   }
   async function expectEvent(signature: string, name: string, data: Record<string, PublicKey>): Promise<void> {
     const events = await cpiEvents(provider, jury, signature);
@@ -393,31 +401,74 @@ describe('jury operator', () => {
     expect(events.map((e) => ({ name: e.name, data: text(e.data) }))).to.deep.equal([{ name, data: text(data) }]);
   }
 
-  it('the admin proposes, the new operator accepts, and the old one stays until then', async () => {
-    const old = juryOperator.publicKey;
-    await expectError(propose(stranger.publicKey, stranger.publicKey, [stranger]), 'Unauthorized', 6000);
-    await expectError(propose(stranger.publicKey, old, [juryOperator]), 'Unauthorized', 6000);
-    await expectEvent(await propose(next.publicKey), 'operatorProposed', { admin, proposed: next.publicKey });
-    await expectConfig(old, next.publicKey);
-    for (const other of [stranger, juryOperator]) await expectError(accept(other), 'Unauthorized', 6000);
-    await expectEvent(await accept(next), 'operatorChanged', { previous: old, operator: next.publicKey });
-    await expectConfig(next.publicKey, none);
+  describe('operator', () => {
+    it('the admin proposes, the new operator accepts, and the old one stays until then', async () => {
+      const old = juryOperator.publicKey;
+      for (const by of [stranger, juryOperator, juryApprover]) await expectError(proposeOperator(stranger.publicKey, by), 'Unauthorized', 6000);
+      await expectEvent(await proposeOperator(next.publicKey), 'operatorProposed', { admin, proposed: next.publicKey });
+      await expectRole('operator', old, next.publicKey);
+      for (const other of [stranger, juryOperator]) await expectError(acceptOperator(other), 'Unauthorized', 6000);
+      await expectEvent(await acceptOperator(next), 'operatorChanged', { previous: old, operator: next.publicKey });
+      await expectRole('operator', next.publicKey, none);
+    });
+
+    it('an accepted proposal is used up: it cannot take the role back later', async () => {
+      await proposeOperator(stranger.publicKey);
+      await acceptOperator(stranger);
+      await proposeOperator(juryOperator.publicKey);
+      await acceptOperator(juryOperator);
+      await expectError(acceptOperator(juryOperator), 'Unauthorized', 6000);
+      await expectError(acceptOperator(stranger), 'Unauthorized', 6000);
+      await expectRole('operator', juryOperator.publicKey, none);
+    });
+
+    it('a default proposal cancels a pending one', async () => {
+      await proposeOperator(next.publicKey);
+      await proposeOperator(none);
+      await expectError(acceptOperator(next), 'Unauthorized', 6000);
+      await expectRole('operator', juryOperator.publicKey, none);
+    });
   });
 
-  it('an accepted proposal is used up: it cannot take the role back later', async () => {
-    await propose(stranger.publicKey);
-    await accept(stranger);
-    await propose(juryOperator.publicKey);
-    await accept(juryOperator);
-    await expectError(accept(juryOperator), 'Unauthorized', 6000);
-    await expectError(accept(stranger), 'Unauthorized', 6000);
-    await expectConfig(juryOperator.publicKey, none);
-  });
+  describe('approver', () => {
+    it('only the current approver proposes a successor, who accepts; neither the admin nor the operator can', async () => {
+      const old = juryApprover.publicKey;
+      for (const by of [null, juryOperator, stranger]) await expectError(proposeApprover(stranger.publicKey, by), 'Unauthorized', 6000);
+      await expectEvent(await proposeApprover(next.publicKey), 'approverProposed', { approver: old, proposed: next.publicKey });
+      await expectRole('approver', old, next.publicKey);
+      for (const other of [null, juryOperator, juryApprover]) await expectError(acceptApprover(other), 'Unauthorized', 6000);
+      await expectEvent(await acceptApprover(next), 'approverChanged', { previous: old, approver: next.publicKey });
+      await expectRole('approver', next.publicKey, none);
+      // The old one has lost the role, and the proposal is used up.
+      await expectError(proposeApprover(old), 'Unauthorized', 6000);
+      await proposeApprover(old, next);
+      await acceptApprover(juryApprover);
+      for (const other of [next, juryApprover]) await expectError(acceptApprover(other), 'Unauthorized', 6000);
+      await expectRole('approver', old, none);
+    });
 
-  it('a default proposal cancels a pending one', async () => {
-    await propose(next.publicKey);
-    await propose(none);
-    await expectError(accept(next), 'Unauthorized', 6000);
-    await expectConfig(juryOperator.publicKey, none);
+    it('a default proposal cancels a pending one', async () => {
+      await proposeApprover(next.publicKey);
+      await proposeApprover(none);
+      await expectError(acceptApprover(next), 'Unauthorized', 6000);
+      await expectRole('approver', juryApprover.publicKey, none);
+    });
+
+    it('never becomes the operator or the admin, whichever role changes', async () => {
+      await proposeApprover(juryOperator.publicKey);
+      await expectError(acceptApprover(juryOperator), 'ApproverNotSeparate', 6025);
+      await proposeApprover(admin);
+      await expectError(acceptApprover(null), 'ApproverNotSeparate', 6025);
+      await proposeApprover(none);
+
+      await proposeOperator(juryApprover.publicKey);
+      await expectError(acceptOperator(juryApprover), 'ApproverNotSeparate', 6025);
+      await proposeOperator(none);
+      await call('proposeAdmin', [juryApprover.publicKey], 'admin', null);
+      await expectError(call('acceptAdmin', [], 'newAdmin', juryApprover), 'ApproverNotSeparate', 6025);
+      await call('proposeAdmin', [none], 'admin', null);
+      await expectRole('approver', juryApprover.publicKey, none);
+      await expectRole('operator', juryOperator.publicKey, none);
+    });
   });
 });

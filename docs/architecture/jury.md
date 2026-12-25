@@ -4,25 +4,87 @@
 **Date**: 2026-12-23
 **Code**: `contracts/programs/jury/src/` (`pools.rs` the lists, `panel.rs` the draw and the seats, `claims.rs` the limits per reviewer, `lib.rs` votes and roles), `contracts/ride-core/src/draw.rs` and `panel.rs` (pure rules), `contracts/drand/` (signature check). This page matches them; change them together.
 **Rules**: `core/rules/ride-rules.json`; worked cases of the draw in `core/rules/draw-vectors.json`, shared by Rust and TypeScript.
-**Tests**: `contracts/tests/draw.spec.ts`, `jury.spec.ts`, `admin.spec.ts`; `sdk/test/draw-validator.spec.ts` and `integration.spec.ts` (every jury event); unit tests next to the code.
+**Tests**: `contracts/tests/lists.spec.ts`, `draw.spec.ts`, `claims.spec.ts`, `jury.spec.ts`, `admin.spec.ts`; `sdk/test/draw-validator.spec.ts` and `integration.spec.ts` (every jury event); unit tests next to the code.
 **Status**: draft in an unmerged pull request, approved by the owner within limits (`docs/decisions/DECISIONS.md`, 2026-12-23). Tested on a local validator in CI. Not audited, not deployed. **Not deployable to any cluster but localnet**, see §8.
 
 ## 1. The weakness, first
 
-**An operator who fills the lists still decides.** The draw stops anybody from picking who sits on one given ride. It cannot tell whether the people in the lists are real, different or honest.
+**Whoever fills the lists still decides.** The draw stops anybody from picking who sits on one given ride. It cannot tell whether the people in the lists are real, different or honest.
 
-| Share of both lists that one person controls | Disputes they decide |
+| Share of both lists that one group controls | Disputes it decides |
 |---|---|
 | A third | about 42% |
 | Half | about 74% |
 | Two thirds | about 92% |
 
-These figures come from a simulation of the design. Do not call such a panel independent. Together with one side of a ride, a verdict can be worth the whole fare. No real money may be put in.
+Do not call such a panel independent. Together with one side of a ride, a verdict can be worth the whole fare. No real money may be put in.
+
+Lists need two signatures, the operator's and the approver's, and change slowly: at most a tenth of each list may join and a tenth may leave, at most once in 7 days. This is what that achieves:
+
+| Dishonest | What they can do |
+|---|---|
+| Operator | Nothing gets in without the approver. That holds only as far as the approver checks each new person: **the program shows the approver keys, not people.** The operator can also post nothing, or leave honest people out |
+| Admin | Name an accomplice as operator, who accepts. Then as above |
+| Operator and admin | As above. They cannot replace the approver |
+| Approver | Refuse every list. The last ones stay in use, for good if need be. The approver cannot write a list or put anybody in |
+| **Operator and approver** | **Take over, at the pace below.** An honest admin can end it if somebody honest accepts the operator's role. The lists then stay as they are, because the approver also has to sign the repair |
+| **Admin and approver**, or all three | **Take over, at the pace below**, with an accomplice as operator. Nobody can end it |
+| Operator and approver, **at the very first posting** | **Take over at once.** There is nothing to compare the first lists with |
+| Whoever holds the upgrade key | Replace the program, and with it every rule here |
+
+The program sees keys. If one person holds two of them, the row for both applies.
+
+**How long a take-over takes.** From honest lists, if every posting brings in as many accomplices and drops as many honest people as the program allows. **This table is a lower bound**: these accomplices only vote. With staged disputes they are faster (next table).
+
+| Posting | Day | Their share of each list | Disputes they decide, 20 + 20 | 100 + 100 |
+|---|---|---|---|---|
+| 1 | 0 | 10% | 2% | 3% |
+| 2 | 7 | 20% | 15% | 16% |
+| 3 | 14 | 30% | 36% | 35% |
+| 4 | 21 | 40% | **56%** | **56%** |
+| 5 | 28 | 50% | 75% | 73% |
+| 6 | 35 | 60% | 87% | 86% |
+| 7 | 42 | 70% | 95% | 94% |
+| 8 | 49 | 80% | 99% | 98% |
+
+- Each posting serves rides booked 3 days later. So even without any trick they decide most disputes about rides booked from day 24 on, hold half of the lists in use from day 31, and more than half from day 38. The owner was first told seven weeks (`docs/decisions/DECISIONS.md`): that is right only if accomplices leave the lists as often as honest people do.
+- The size of the lists makes no difference to this table, except through rounding: with 29 in each list two may join (7%), and half takes a week longer.
+- The clock starts with the first posting, which can come at any time if the last one is a week old. Accomplices who got into the lists before count as a head start.
+
+**With staged disputes most verdicts can be theirs from day 10.** A few helpers book rides with each other and dispute them, so that the panels are drawn just before the real one, and again before its redraw. Honest reviewers use up their two claims there (§7, attack 21). The accomplices claim nothing in the staged disputes and stay free for the real one. If they are losing the first round, they also leave votes unopened when that forces a redraw. In each cell: real disputes they decide / real disputes that end without a verdict.
+
+| Their share of each list | In use from day | 20 + 20, staged: 0 | 8 | 16 | 24 |
+|---|---|---|---|---|---|
+| None | | 0 / 0% | 0 / 6% | 0 / 66% | 0 / 97% |
+| 10% | 3 | 3 / 0% | 8 / 3% | 23 / 40% | 22 / 72% |
+| 20% | 10 | 17 / 0% | 35 / 1% | **68 / 12%** | **71 / 26%** |
+| 30% | 17 | 40 / 0% | **62 / 0%** | **90 / 2%** | **95 / 4%** |
+
+| Their share of each list | In use from day | 100 + 100, staged: 0 | 16 | 60 | 120 |
+|---|---|---|---|---|---|
+| 20% | 10 | 18 / 0% | 21 / 0% | **49 / 6%** | **67 / 28%** |
+| 30% | 17 | 39 / 0% | 44 / 0% | **75 / 1%** | **90 / 8%** |
+
+- **On lists of 20 + 20, a fifth of the lists and 16 staged disputes decide two of three real disputes**, for rides booked from day 10 on. On 100 + 100 it takes about 60 staged disputes to reach half.
+- **"No verdict" is a win for a dishonest driver**: the fallback then pays the whole fare unless the driver offered less. For that, nobody in the lists is needed (first row).
+- **It costs little**: at least $7 for each staged ride, locked for some days and returned, and network fees. What could be done about it: [`staged-disputes.md`](staged-disputes.md), a study, nothing decided.
+- **Longer first lists help here**, unlike in the table above: about five times as many people need about five times as many staged disputes.
+
+About both tables:
+
+- The figures come from simulations, 20,000 disputes a cell or more. `contracts/ride-core/tests/take_over.rs` repeats them in CI with the program's own limit and draw, 4,000 disputes a cell, to within 3 points. For the path to a take-over it tries every one for 20 + 20, and the first four postings for 100 + 100.
+- **Two numbers are assumptions**: honest people say yes in 60% of cases and then vote in 90%; accomplices always do. If honest people say yes in only 40%, 20% of the lists decide 34% instead of 17% without any staged dispute.
+- The second table is a worst case: every staged dispute is drawn before the real one. If the claims come in a random order, 16 staged disputes help much less.
+- **What this buys is time in public, not safety.** Lists, both signers and every change are on-chain. Somebody has to look, and riders have to stop booking or the admin has to act.
+- **None of this notices keys that are sold or lent.** Somebody who gets the keys of people already in the lists needs no posting.
+- **A repair is as slow as a take-over**, and needs both signatures too.
+
+Honest growth is slowed just as much: from 20 people to 100 takes 19 weeks. The first lists should therefore be as long as they can be.
+
+**Who may be a reviewer is not checked by the program.** The rule is: verified identity, an account at least 30 days old, 5 completed rides (`DECISIONS.md`). The program cannot see any of that. Operator and approver vouch for it with their signatures. The hash of the published statement they signed for is stored with the lists. The program does not check that such a text exists.
 
 Also missing:
 
-- **No check of who may be a reviewer.** That is the second safeguard, and rides and jury stay on localnet until it exists.
-- **No limit on how fast the lists change, and no second signature on them.** The operator alone can post entirely new lists. They serve only rides booked 72 hours later.
 - **No outside review of the signature check** (`contracts/drand`), which is our own code based on an open-source verifier.
 - **No pay and no deposit** for reviewers.
 
@@ -33,7 +95,8 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 | Instruction | Who | When | Effect |
 |---|---|---|---|
 | `start_pool`, `add_to_pool` | Operator, and whoever pays the rent | Any time; one draft at a time | Writes a list of riders and one of drivers, sorted, each key once |
-| `post_pool` | Operator | At least 20 in each list | From now on nobody can change them |
+| `submit_pool` | Operator | At least 20 in each list, and few enough changes | The draft is final. The operator can only throw it away |
+| `approve_pool` | Approver | 7 days after the last lists took effect | Signs the hash of exactly these lists, and they take effect |
 | `draw_panel` | Anyone | From 25 hours after the dispute (§3) | Invites five riders and five drivers |
 | `claim_seat` | An invited person | Within 12 hours of the draw | Says yes |
 | `seat_panel` | Anyone | After the 12 hours, with three claims or more | Gives out the five seats in the order drawn |
@@ -46,13 +109,28 @@ Five people decide how a disputed ride's fare is divided. `rides` holds the mone
 | `close_claims` | Anyone | When every claim in the record is 30 days old | Rent back |
 | `close_pool` | Operator for a draft; otherwise anyone | 30 days after the next lists took over, oldest first | Rent back |
 
-- **No instruction takes the name of a reviewer.** Keys are arguments only for the two roles and for whole lists; a test reads the interface and checks that.
+- **No instruction takes the name of a reviewer.** Keys are arguments only for the three roles and for whole lists; a test reads the interface and checks that.
 - **Votes** are a refund of 0, 25, 50, 75 or 100%, or "cannot tell". The verdict is the median of the refunds named. With an even count it is the middle of the two. `rides` rounds up to the cent for the rider.
 - **A sealed vote** is `SHA-256("blockassist:vote:1" ‖ panel ‖ round ‖ reviewer ‖ vote ‖ salt)`. The salt is 32 random bytes; without it six guesses would find the vote. Because the hash names the panel, round and reviewer, a copied one can never be opened. `contracts/programs/jury/src/vote-vectors.json` holds examples that the program's and the SDK's tests both check.
 - **One panel per dispute and round.** Its address is `[b"panel", ride, disputed_at, round]`. A ride address that is booked and disputed again gets panels of its own. Every panel event carries `ride`, `disputed_at` and `round`, so off-chain records can use the same key.
 - **Two seats at once and four in 30 days** per key. A claim counts towards both until it is released, or until the panel's last deadline for the first and 30 days for the second. It can be released once the person got no seat or the dispute has ended: by a verdict, a concession or the fallback, whether or not the panel's account still exists. While the ride waits for its panel, the claim of somebody with a seat stays, even if all votes are open.
 - **Somebody who had a seat when the dispute ended is treated like everybody else**: the claim goes, also if they voted. If a seat or a vote went on counting, staged disputes could use up everybody's month (§7, attack 21). The price is that the program no longer limits how many disputes one person decides in a month (§6).
 - Somebody with several keys in the lists gets round both limits.
+
+**How the lists change** (`pools.rs`)
+
+- **What they are compared with**: always the lists posted right before. The program takes no others. There is one draft at a time, and a draft that was thrown away leaves nothing behind, so several drafts do not add up.
+- **How it is checked**: each key is looked up in the list before while it is written, 20 to a transaction. The program keeps the number of keys that stayed. Joined and left follow from it and the two lengths. Tested with 1,000 riders and 1,000 drivers, where submitting took about 51,000 compute units. The cost grows by 16 units a person, so by calculation the default of 200,000 is enough for about 11,000 people; beyond that a transaction has to ask for more.
+- **Rounding**: a tenth of the list before, rounded down, so never more than 10%. The smallest list, 20, allows two.
+- **Somebody who moves to the other list** counts as leaving one and joining the other.
+- **At least 20 must remain** in each list. In a list of 20, somebody can only leave if somebody else joins.
+- **Unused changes do not add up.** After a pause of a month it is still a tenth.
+- **The first lists** have nothing before them, so only the two signatures and the minimum of 20 apply.
+- **What the approver signs**: `SHA-256("blockassist:pool:1" ‖ number of the posting ‖ riders ‖ drivers ‖ eligibility hash ‖ all keys)`, with the two counts as 4 bytes. The approver works it out from the keys they have read (`reviewSubmittedPool` in the SDK). If the lists differ in anything, the approval is refused.
+- **Nothing lies between approval and effect in the program**: they are one instruction. It stores no approval, and an approval fits one content only. The 72 hours before a ride can use the lists run from there.
+- **Outside the program an approval can wait.** A multisig keeps its members' approvals until somebody executes the transaction, and a transaction signed with a durable nonce stays valid until it is sent or the nonce is used. Whoever holds it then chooses the moment. The content is still the one that was signed for, and it only works while exactly these lists wait under this number. So approve and execute at once, and cancel what nobody wants any more.
+- **Notice.** `submit_pool` emits `PoolSubmitted` with the number, the lengths, the operator and the hash. Anybody can read the keys from then on. How long that is before the lists take effect is up to the approver; the program sets no minimum.
+- **If the operator is replaced** while a draft waits for the approver, that draft can no longer take effect.
 
 ## 3. The draw
 
@@ -62,12 +140,12 @@ Everything that decides who is invited is fixed before anybody can know the resu
 2. **The beacon.** drand is a public service that publishes a signed random number every 3 seconds (`evmnet` network). The first draw uses the first beacon 25 hours or more after the dispute opened. Its number follows from that time, so it is known a day before the beacon exists. The redraw uses the first beacon an hour or more after the first panel's last deadline; `Panel.redraw_beacon` fixes it when the first panel is drawn.
 3. **The check.** The program verifies drand's signature against a key written into the code. There is no other key, no setting and no test mode. A signature has exactly one accepted encoding: drand's own library would also accept others, and each would have been a second draw.
 4. **The numbers.** `seed = SHA-256("blockassist:draw:1" ‖ SHA-256(signature) ‖ ride ‖ disputed_at ‖ round)`. For each list, `SHA-256("blockassist:pick:1" ‖ seed ‖ list ‖ k)` with k = 0, 1, 2, ... gives positions. Numbers that would favour the start of a list are skipped.
-5. **Who is passed over.** The ride's rider, driver and payer, and for a redraw all ten people of the first round. Somebody in both lists is invited once. The admin and the operator are drawn like anybody else, but cannot claim or vote. If they are in the lists, their place is lost.
+5. **Who is passed over.** The ride's rider, driver and payer, and for a redraw all ten people of the first round. Somebody in both lists is invited once. The admin, the operator and the approver are drawn like anybody else, but cannot claim or vote. If they are in the lists, their place is lost.
 6. **The seats.** Two riders and two drivers first, then the rest in the order drawn. Which side the fifth seat goes to first is drawn too, weighted by the size of the lists. How fast somebody claimed does not count.
 
-Anyone can repeat this from public data: `repeatDraw` in `sdk/src/draw.ts`. Nothing else goes into the draw: not who calls, when, or who is admin or operator.
+Anyone can repeat this from public data: `repeatDraw` in `sdk/src/draw.ts`. Nothing else goes into the draw: not who calls, when, or who holds a role.
 
-In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
+In CI a first draw took up to 307,000 compute units and 624 bytes, a redraw up to 311,000 and 656. The units vary from ride to ride, because more numbers are needed when somebody has to be passed over. A transaction may use 1,400,000 and 1,232.
 
 **What a caller can still choose**: whether to submit the beacon at all, and when. Not submitting does not help for long, because anyone can. Waiting changes the deadlines, not the people, with one exception: the number of the redraw's beacon follows from when the first draw landed. Nobody can know that beacon yet.
 
@@ -84,6 +162,8 @@ In CI a first draw took up to 303,000 compute units and 624 bytes, a redraw up t
 | Together | 159 of the 168 hours in 7 days |
 
 The other 9 hours are for a first draw that lands late. If the clock is more than an hour behind, for example after a long halt, the problem is back.
+
+**No draw before its time by the chain's clock either.** `draw_panel` refuses a first draw less than 25 hours after the dispute, and a redraw less than an hour after the first panel's last deadline, even if the beacon is known. On a chain with the right time the beacon does not exist before then, so this matters only when the chain's clock is behind. A trial on a local chain that was 60 days behind showed that it was missing. Nobody loses a panel by it: a refused draw can be sent again, all deadlines run by the same clock, and the last possible times are the same, 101 hours after the dispute for either draw. The later the first draw lands after 25 hours, the less of the 9 hours is left for the redraw; after 34 hours it is a single second.
 
 **From 25 hours on the result is public before it is on-chain.** Either side can compute the panel once the beacon is out. Offers are closed by then: all a side can still do is ask for the panel, which anyone else can do too, or give up.
 
@@ -113,8 +193,10 @@ Pools are kept for 30 days after the next one took over. The clocks of a ride an
 
 | Who | Can | Cannot |
 |---|---|---|
-| **Operator** | **Fill the lists, and so decide most disputes if enough of the keys are theirs** (§1); leave honest people out; post no lists, so that the fallback applies | Pick a person for a given ride or strike one; change lists that are posted; stop a draw; change or count a vote; replace a panel that has a verdict; send money anywhere but to the ride's two sides |
-| Admin | Propose an operator, also themself or an accomplice, and cancel a proposal; hand over the own role in two steps | Vote or claim a seat; have a say in a draw; make anybody the operator, or silence a reviewer, without that person's signature |
+| **Operator** | Write the lists; leave honest people out; submit none | Let lists take effect without the approver; pick a person for a given ride or strike one; change lists that are posted; stop a draw; change or count a vote; replace a panel that has a verdict; send money anywhere but to the ride's two sides |
+| **Approver** | Refuse lists, for ever if need be; name the next approver | Write or change a list; anything the operator cannot do above; claim a seat or vote |
+| **Operator and approver together** | **Fill the lists, and so decide most disputes** (§1) | Change more than a tenth of each list a week, after the first |
+| Admin | Propose an operator, also themself or an accomplice, and cancel a proposal; hand over the own role in two steps | Replace the approver, or become it; vote or claim a seat; have a say in a draw; make anybody the operator, or silence a reviewer, without that person's signature |
 | Upgrade key of jury, or of rides | Replace the code, and so decide or move every fare | |
 | More than half of drand's members, together | Know a beacon early, and so who will be drawn | Give a beacon another value: each has one valid signature |
 | Reviewer | Claim or not; vote once, sealed; decline to vote or to open | Vote for another seat; change a vote |
@@ -123,12 +205,22 @@ Pools are kept for 30 days after the next one took over. The clocks of a ride an
 
 In the app's plan the salts are on the reviewer's phone and on the operator's server, so the operator can also see votes early. The lists, the invited, the seated and the opened votes are public. Reviewers are known for about 66 hours, long enough for somebody to approach them.
 
-**A change of operator takes two signatures.** The admin proposes, the new operator accepts, and the old one keeps the role until then. The operator cannot vote, so a one-step change would let the admin silence a seated reviewer by naming them.
+**A change of operator takes two signatures.** The admin proposes, the new operator accepts, and the old one keeps the role until then. None of the three roles can vote, so a one-step change would let the admin silence a seated reviewer by naming them.
 
-- A reviewer who accepts either role gives up a claim or a vote not yet made. A vote cast before that still counts, and so does a seat: `seat_panel` does not look at roles, so that nobody can change who gets the seats by changing a role. The seat then stays silent.
-- An admin who proposes an accomplice, or themself, controls every list posted afterwards.
+- A reviewer who accepts a role gives up a claim or a vote not yet made. A vote cast before that still counts, and so does a seat: `seat_panel` does not look at roles, so that nobody can change who gets the seats by changing a role. The seat then stays silent.
 - If the operator's key is stolen, the admin can replace it only once a new operator has signed.
 - The first operator is named when the config is created, without a signature. No lists exist then.
+
+**A change of approver takes the current approver's signature and the new one's. There is no other way.** The admin has no say: otherwise admin and operator together could appoint an accomplice, and the second signature would be worth nothing.
+
+- **The approver is never the operator or the admin.** The program refuses it when the config is created and whenever one of the three roles changes hands. It compares keys: it cannot see that two keys belong to one person.
+- **The first approver is named by whoever holds the upgrade key**, when the config is created, and has to sign as well, so that a mistyped key cannot take the role. This trusts the holder of that key to name somebody independent. Anybody can read who it is before the first lists exist.
+- **If the approver's key is lost, the lists are frozen for good.** Panels go on with the last ones, which never expire. People who leave stay on them, and over the years too few may answer. Only an upgrade of the program could change that.
+- **If it is stolen**, the thief can hand the role to themself. It gives them no list without the operator.
+
+**Against losing the key**, the approver should be several people, for example two of three, behind one shared address (a multisig such as Squads). The program takes any address that can sign. This needs no exception in the rules, and it can be done by handing the role over. It is not tested here. Such an approval waits until somebody executes it (§2): execute it at once, and cancel the ones nobody wants any more.
+
+The alternative is an exception: the admin could replace the approver after a long public wait, say 90 days, unless the approver objects. It would end a freeze without an upgrade. But admin and operator would then only have to wait for an approver who is ill or does not look. It is not built; the owner can choose it (§9).
 
 There is no pause: a dispute that is already open must go on.
 
@@ -138,7 +230,7 @@ There is no pause: a dispute that is already open must go on.
 
 | Rule | On-chain |
 |---|---|
-| Who may be a reviewer; no known relation to either side | Not checked |
+| Who may be a reviewer; no known relation to either side | Not checked. Operator and approver vouch for the first (§1). `ride-rules.json` still had 14 days and 3 rides when this was written |
 | At least two drivers and two riders on a panel | Preferred. If too few of one side claim, the other side fills the seats |
 | A panel is seated within 12 hours | 12 hours after the draw, which is a day or more after the dispute |
 | At most four seats in 30 days | Only claims that nobody has released count, and a claim can be released once its dispute has ended (§2). Somebody can decide more than four disputes in a month |
@@ -147,19 +239,19 @@ There is no pause: a dispute that is already open must go on.
 
 ## 7. Attacks considered
 
-Tests are in `contracts/tests/draw.spec.ts` (D), `jury.spec.ts` (J) and `claims.spec.ts` (C).
+Tests are in `contracts/tests/lists.spec.ts` (L), `draw.spec.ts` (D), `jury.spec.ts` (J) and `claims.spec.ts` (C).
 
 | # | Attack | Why it fails | Test |
 |---|---|---|---|
-| 1 | The operator fills the lists with accounts of their own | **It does not fail** (§1) | None |
+| 1 | Operator and approver fill the lists with accounts of their own, or the approver does not look | **It does not fail**, it takes weeks (§1) | None |
 | 2 | Picking a person for a ride | No instruction takes one | D `no instruction takes a reviewer ...` |
 | 3 | A made-up, altered or older beacon, or a second encoding of the right one | Signature, number and encoding are checked | D `takes one beacon only ...`; `contracts/drand/src/tests.rs` |
 | 4 | Drawing again until the result suits | One address per dispute and round, one beacon for each | D `draws once for each round ...`, `ten other people, from the one beacon ...` |
 | 5 | Posting new lists once a dispute is likely, or using old ones | Only lists public 72 hours before booking; the next one must be shown | D `uses the lists that were public 72 hours before booking ...` |
-| 6 | Changing or closing lists in use | Fixed once posted; closed oldest first, 30 days after they were replaced | D `nothing changes after posting ...`, `old lists stay for 30 days ...` |
+| 6 | Changing or closing lists in use | Fixed once posted; closed oldest first, 30 days after they were replaced | L `nothing changes after posting ...`, `old lists stay for 30 days ...` |
 | 7 | A caller keeps ten people out of a first draw by passing along another panel | It is looked at for a redraw only, where it must be the first panel of the same dispute | D `a first draw takes no advice ...`, `needs the first panel of the same dispute ...` |
 | 8 | A side or a payer on the panel; one key twice | Passed over in the draw | D `passes over the rider ...`, `invites somebody who is in both lists once` |
-| 9 | The admin changes a role once the beacon is out, to change the panel | Roles have no say in a draw or in who gets the seats. The admin and the operator cannot claim or vote | D `a change of admin or operator after the beacon ...`, `somebody who takes over a role after claiming ...` |
+| 9 | The admin changes a role once the beacon is out, to change the panel | Roles have no say in a draw or in who gets the seats. Nobody with a role can claim or vote | D `a change of admin or operator after the beacon ...`, `somebody who takes over a role after claiming ...` |
 | 10 | Claiming first with a bot | Seats go by the order drawn, after the 12 hours | D `nobody is seated before the 12 hours end ...` |
 | 11 | Replacing a panel whose verdict somebody dislikes | A redraw needs a finished round without a verdict | J `a panel that has a verdict cannot be drawn again` |
 | 12 | Copying another reviewer's sealed vote, or using one on another ride | The hash names the panel and the reviewer | J `a vote opens only as it was sealed ...`, `a vote sealed for one ride ...` |
@@ -172,6 +264,12 @@ Tests are in `contracts/tests/draw.spec.ts` (D), `jury.spec.ts` (J) and `claims.
 | 19 | Money sent to a panel's address to block it | The panel is created all the same | D `money sent to the panel address beforehand ...` |
 | 20 | A verdict without the jury | `rides` accepts only this program's resolver | `rides.spec.ts`: `no key can give a verdict ...`; `verdict_tests.rs` |
 | 21 | A rider and driver who work together stage disputes, so that the reviewers have no claims left for a real one | **While the staged disputes are open, it works** (below). Once they end, every claim can be released | C `16 of them block a real panel while they are open ...`, `disputes that end with a verdict ...` |
+| 22 | The operator posts lists without the approver, or changes them after the approver has looked | Submitted lists cannot change. The approver signs their hash, and in the same instruction they take effect | L `nobody but the approver can approve ...`, `nothing changes between submitting and approving`, `an approval fits one content only ...` |
+| 23 | An approval is kept and used later, or for another draft | It names one content, so it is useless for another draft. The program does not store it. **A multisig or a durable nonce does**: that approval can be used later, for the same content, as long as the draft waits (§2) | L `an approval signed for one draft is useless for the next one` |
+| 24 | More than a tenth a week: several drafts, two postings in a week, a comparison with older lists, moving people between the lists | Each is counted against the latest posted lists, list by list | L `a tenth of each list ...`, `somebody who moves ...`, `is measured against the latest posted lists ...`, `takes effect when the approver signs ...`, `several drafts do not add up ...` |
+| 25 | Admin and operator get rid of the approver, or one of them becomes the approver | Only the approver can hand over the role, never to them | J `only the current approver proposes ...`, `never becomes the operator or the admin ...`; `admin.spec.ts` |
+| 26 | A dismissed operator and the approver post a draft that was still waiting | The draft must come from the present operator | L `an operator who was replaced ...` |
+| 27 | Drawing before the time while the chain's clock is behind | Refused by the chain's clock | D `not before 25 hours have passed ...`, `not before an hour after the first panel's last deadline ...` |
 
 Attack 14 has a second side: a reviewer who sees the other votes opened can decide not to open their own. One withheld vote can change the verdict a lot: with votes of 0, 0, 100, 100 and 100% it falls from 100 to 50%. It can also take the panel below three answers. Reviewers have nothing at stake that would stop them.
 
@@ -184,23 +282,24 @@ Attack 14 has a second side: a reviewer who sees the other votes opened can deci
 | 16 | 98% | 62% |
 | 24 | 100% | 92% |
 
-With 100 in each list, 16 staged disputes block nothing; it takes about 60 to block 70%. (A simulation of the draw and the limits, 4,000 runs each.)
+With 100 in each list, 16 staged disputes block nothing; it takes about 60 to block 70%. (A simulation of the draw and the limits, 4,000 runs each. These are single panels. The tables in §1 count a dispute as blocked only if its redraw fails too, and only 60% say yes there.)
 
 - **What it costs**: at least $7 for each staged ride, locked while the ride is open. The two get it back, and the rent too. Only network fees are lost.
 - **What is needed**: the staged disputes must be drawn at about the same time as the real one, and again for its redraw 67 hours later.
 - **What it no longer does**: go on after the staged disputes have ended. Without `release_claim` for ended disputes, 16 that were conceded at once would block until the last deadline of their panels, 66 hours after the draw, and 32 in a month could block for the rest of it.
 - **What it relies on**: somebody has to send `release_claim`. `releaseClaims` in the SDK finds what can go; a reviewer's app should call it before claiming.
-- **What would help**: longer lists; or a limit on how many disputes one person may have open, which would change the rules of `rides` and is a question for the owner (§9). New keys get round such a limit unless there is a check of who may ride.
+- **With accomplices in the lists it is worse**: honest people are busy, accomplices are not. With a fifth of the lists and 16 staged disputes they decide 68% of real ones on 20 + 20 (§1).
+- **What would help**: [`staged-disputes.md`](staged-disputes.md) compares a limit on open disputes with four other remedies. Not decided.
 
 Asking ten people and taking those who say yes favours an organised group, because its members always say yes. The alternative, five people without spares, would leave far more disputes without a verdict.
 
 ## 8. Where it may run
 
-`rides` and `jury` are refused on every cluster but a local validator **until there is a random draw and a check of who may be a reviewer**. That is the owner's condition. The draw exists as a draft; the check does not, so nothing is unlocked.
+`rides` and `jury` are refused on every cluster but a local validator **until the owner decides otherwise**. The draw and the two signatures exist as drafts. They do not lift the block by themselves (`docs/decisions/DECISIONS.md`, 2026-12-23).
 
 - `scripts/devnet/deploy-programs.sh` and `.github/workflows/deploy-devnet.yml` refuse both. They accept exact program names only, so a path such as `./jury` is refused too.
 - `scripts/devnet/verify-deploy.ts` fails if anything is found at either ID on another cluster.
-- `scripts/devnet/set-program-ids.ts --check`, whose tests run in CI, fails if either program is taken off the list in `cluster-policy.ts` while one of the two safeguards has no test suite of that name. It sees that the suite is there and not skipped, not that it proves anything: a person has to read it, and the owner decides.
+- `scripts/devnet/set-program-ids.ts --check`, whose tests run in CI, fails if either program is taken off the list in `cluster-policy.ts` while an entry there is missing. Draw and lists name their test suites; the check sees that a suite is there and not skipped, not that it proves anything. The third entry is the owner's decision, and it is missing.
 
 These are guards in our own tooling. They do not stop somebody else from deploying a copy.
 
@@ -208,16 +307,18 @@ The program ID is a **placeholder** (ADV-F-014), and `rides` trusts whatever run
 
 ## 9. Open for the owner
 
-None of these is built. Each has a place where it would go.
+None of these is decided. Each has a place where it would go.
 
 | Question | Where |
 |---|---|
-| How fast may the lists change? The design suggests 10% a week | `post_pool`, against the pool before |
-| Who, independent of the operator, approves the lists? | A second signature in `post_pool` |
-| Which rule says who may be a reviewer? D3 of the jury checklist and `ride-rules.json` disagree | Not decided |
+| Who is the approver? One key that can be lost, or several people behind a shared address (§5) | Named when the config is created |
+| Is a tenth a week slow enough? Two dishonest signers decide most disputes of rides booked from day 24, and with staged disputes from day 10 (§1), not after seven weeks | `ONE_IN` and `BETWEEN_POSTINGS` in `ride-core/src/draw.rs` |
+| Who is on the first lists? Nothing limits them but the two signatures | The first `approve_pool` |
+| What is the text of the statement of who may be a reviewer, and where is it published? | Its hash goes into `submit_pool` |
+| Should an approver who cannot be reached be replaceable after a long public wait (§5)? | Not built, on purpose |
 | Should the fallback still favour the driver when no panel was possible? | `rides::expire_dispute` |
 | Are reviewers paid (D9)? | Not decided |
-| Should one person have only so many disputes open, against staged disputes (§7)? | `rides::open_dispute`, and a count per person |
+| What is to be done about staged disputes (§1, §7)? Recommended for a decision: six claims at once instead of two ([`staged-disputes.md`](staged-disputes.md)) | `MAX_OPEN_SEATS` in `ride-core/src/draw.rs`, `ride-rules.json`, the size of `Claims` |
 | Should somebody decide at most four disputes a month, as `ride-rules.json` says? Counting finished disputes makes staged ones stronger: on 20 + 20 lists, 32 of them in 30 days would use up everybody | `release_claim` |
 
 ## 10. Not tested
@@ -225,6 +326,9 @@ None of these is built. Each has a place where it would go.
 - Anything outside a local validator and bankrun: no devnet, no real USDC, no load.
 - The signature check against more than the recorded beacons and the comparison values of `contracts/drand`. No proof and no outside review. The pairing itself is the Solana runtime's code.
 - Whether drand's relays stay reachable. If drand stopped, there would be no panels, and the fallback would decide.
+- An approver that is a shared address (multisig) instead of a single key.
+- Whether an approver really checks people. The tests show that lists need the signature, not that it means anything.
+- The figures of §1 come from a simulation, with assumptions about how many honest people answer.
 - The app: it simulates the panel on the device and does not call this program.
 - Collusion among reviewers, and whether real people claim and answer in time.
 - No external review.

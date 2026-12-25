@@ -243,3 +243,23 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Condition, unchanged**: `rides` and `jury` stay blocked from every cluster but a local validator until the draw and a check on who may be a reviewer are in place.
 
 **Approved by**: Owner, 2026-12-23.
+
+## 2026-12-23 — Who gets on the reviewer lists: three protections
+
+**Status**: APPROVED for a draft pull request. Not approved for merging, deployment or real money.
+
+**Context**: The random draw stops anybody from choosing who sits on one ride. It does not limit who is on the lists. Somebody who controls half of them wins about 74% of disputes.
+
+**Approved by the owner**, for rides only:
+1. Slow changes: the lists change by at most 10% a week, checked on-chain. From an honest list, taking over half would need about seven weeks, in public. The owner was told that this also slows honest growth.
+   **Correction, 2026-12-24**: the owner was told seven weeks, and that is wrong. If operator and approver are both dishonest, they can add their own people and remove honest ones at the same time. In the simulation (`contracts/ride-core/tests/take_over.rs`) they hold half of each list after about four weeks (day 28) and then decide about three of four disputes. **That is a lower bound.** If helpers also stage disputes that keep honest reviewers busy, a fifth of each list is enough: with 16 staged disputes they decide about 68% of real ones on lists of 20 + 20, for rides booked from day 10 on; on 100 + 100 it takes about 60 staged disputes for half (`docs/architecture/jury.md` §1). The owner has to be told and may want a slower limit or a remedy against staged disputes (`docs/architecture/staged-disputes.md`).
+2. A second approver: every list needs the signature of somebody independent of the operator, ideally chosen by riders and drivers. The owner names this person later.
+3. One eligibility rule: verified identity, an account at least 30 days old and 5 completed rides (D3). It replaces the 14 days and 3 rides in `core/rules/ride-rules.json`. The program cannot check it; both signers vouch for it.
+
+**Also told to the owner**: the limit of four cases in 30 days no longer counts finished disputes, because staged disputes could otherwise use up every reviewer. Staged disputes still block panels while they are open.
+
+**Still open, for the owner**: who the second approver is, whether the seven-day fallback should still favour the driver when no panel was possible, a limit on open disputes per person, reviewer pay (D9), and any spending.
+
+**Condition**: `rides` and `jury` stay blocked from every cluster but a local validator. These protections do not lift that by themselves; the owner decides.
+
+**Approved by**: Owner, 2026-12-23.

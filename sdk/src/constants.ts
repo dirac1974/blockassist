@@ -50,5 +50,7 @@ export const REDRAW_AFTER_SECS = 60n * 60n;
 export const INVITES_PER_LIST = 5;
 export const MIN_LIST = 20;
 export const PUBLIC_BEFORE_BOOKING_SECS = 72n * 60n * 60n;
+export const BETWEEN_POSTINGS_SECS = 7n * 24n * 60n * 60n;
+export const POOL_DOMAIN = 'blockassist:pool:1';
 // The signature check takes about 260,000 units, more than a transaction gets by default.
 export const DRAW_COMPUTE_UNITS = 600_000;

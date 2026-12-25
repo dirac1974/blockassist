@@ -5,9 +5,9 @@
 
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { BN } from '@coral-xyz/anchor';
-import { createHash, randomBytes } from 'crypto';
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
-import { FARE, HOUR, RideBench, RideRef } from './ride-bench';
+import { DAY, FARE, HOUR, RideBench, RideRef, fixedKeypair } from './ride-bench';
 import { AnyProgram, pda } from './helpers';
 import { Reference, referenceDraw } from './draw-reference';
 
@@ -33,6 +33,7 @@ export const PUBLIC = 72 * HOUR;
 // RideBench.rideIn() opens the dispute this long after booking.
 export const BOOKED_AT = DISPUTED_AT - 367;
 export const NO_KEY = PublicKey.default;
+export const ELIGIBILITY = createHash('sha256').update('who may be a reviewer').digest();
 
 export interface Sealed {
   seat: number;
@@ -51,19 +52,22 @@ interface Draw {
   accounts?: Record<string, PublicKey>;
 }
 
-const byKey = (a: Keypair, b: Keypair) => Buffer.compare(a.publicKey.toBuffer(), b.publicKey.toBuffer());
-export const sortedPeople = (count: number, ...also: Keypair[]): Keypair[] =>
-  [...Array.from({ length: count }, () => Keypair.generate()), ...also].sort(byKey);
+export const compare = (a: PublicKey, b: PublicKey): number => Buffer.compare(a.toBuffer(), b.toBuffer());
 export const keysOf = (people: Keypair[]): PublicKey[] => people.map((kp) => kp.publicKey);
+export const sorted = (keys: PublicKey[]): PublicKey[] => [...keys].sort(compare);
+// Where the keys of newcomers sort in the list they join.
+export const PLACES = ['anywhere', 'before all', 'after all'] as const;
+export type Place = (typeof PLACES)[number];
 
 export class JuryBench extends RideBench {
-  readonly operator = Keypair.generate();
+  readonly operator = fixedKeypair('operator');
+  readonly approver = fixedKeypair('approver');
   jury!: AnyProgram;
   // The lists of pool 0. Unless start() gets others, both hold the ride's own people, who may never be
   // drawn, the admin and the operator, who may never claim, and `twice`.
   riders!: Keypair[];
   drivers!: Keypair[];
-  readonly twice = Keypair.generate();
+  readonly twice = fixedKeypair('twice');
   private people = new Map<string, Keypair>();
 
   async start(lists?: { riders: Keypair[]; drivers: Keypair[] }): Promise<void> {
@@ -71,23 +75,25 @@ export class JuryBench extends RideBench {
     this.jury = this.load('jury');
     this.writeJuryConfig(0, 0);
     const both = [this.rider, this.driver, this.payer, this.admin, this.operator, this.twice];
-    this.riders = lists?.riders ?? sortedPeople(18, ...both);
-    this.drivers = lists?.drivers ?? sortedPeople(14, ...both);
+    this.riders = lists?.riders ?? this.newPeople(18, both);
+    this.drivers = lists?.drivers ?? this.newPeople(14, both);
     for (const kp of [...this.riders, ...this.drivers]) this.people.set(kp.publicKey.toBase58(), kp);
 
-    // Pool 0 has been public for exactly 72 hours when a ride is booked at BOOKED_AT; pool 1 is one second short.
-    await this.at(BOOKED_AT - PUBLIC);
+    // When a ride is booked at BOOKED_AT, pool 1 has been public for one second less than 72 hours.
+    await this.at(BOOKED_AT - PUBLIC + 1 - 7 * DAY);
     await this.publish(0, keysOf(this.riders), keysOf(this.drivers));
-    await this.wait(1);
-    await this.publish(1, keysOf(sortedPeople(20)), keysOf(sortedPeople(20)));
+    await this.wait(7 * DAY);
+    await this.publish(1, this.changed(keysOf(this.riders), 2, 2), this.changed(keysOf(this.drivers), 2, 2));
   }
 
-  writeJuryConfig(poolsPosted = 2, oldestPool = 0, over: { operator?: PublicKey; admin?: PublicKey } = {}): void {
+  writeJuryConfig(poolsPosted = 2, oldestPool = 0, over: { operator?: PublicKey; admin?: PublicKey; approver?: PublicKey } = {}): void {
     const none = PublicKey.default.toBuffer();
     const admin = over.admin ?? this.admin.publicKey;
     const operator = over.operator ?? this.operator.publicKey;
+    const approver = over.approver ?? this.approver.publicKey;
     const counters = [poolsPosted, oldestPool].map((n) => new BN(n).toArrayLike(Buffer, 'le', 8));
-    this.writeConfig(this.jury, 'JuryConfig', [admin.toBuffer(), none, operator.toBuffer(), none, ...counters]);
+    const roles = [admin, operator, approver].flatMap((key) => [key.toBuffer(), none]);
+    this.writeConfig(this.jury, 'JuryConfig', [...roles, ...counters]);
   }
 
   refusedByJury(call: Promise<unknown>, name: string): Promise<void> {
@@ -95,6 +101,28 @@ export class JuryBench extends RideBench {
   }
 
   // ---------------------------------------------------------------- lists
+
+  // New people whose keys fit, and `also`, in the order of their keys.
+  newPeople(count: number, also: Keypair[] = [], fits: (key: PublicKey) => boolean = () => true): Keypair[] {
+    const one = (): Keypair => {
+      for (;;) {
+        const person = this.nextKeypair();
+        if (fits(person.publicKey)) return person;
+      }
+    };
+    return [...Array.from({ length: count }, one), ...also].sort((a, b) => compare(a.publicKey, b.publicKey));
+  }
+
+  // The first `leave` people go, and `join` new ones come.
+  changed(keys: PublicKey[], leave: number, join: number, place: Place = 'anywhere'): PublicKey[] {
+    const [first, last] = [keys[0], keys[keys.length - 1]];
+    const fits = (key: PublicKey) => place === 'anywhere' || (place === 'before all' ? compare(key, first) < 0 : compare(key, last) > 0);
+    return sorted([...keys.slice(leave), ...keysOf(this.newPeople(join, [], fits))]);
+  }
+
+  configAddress(): PublicKey {
+    return this.address('config');
+  }
 
   pool(epoch: number): PublicKey {
     return this.address('pool', new BN(epoch).toArrayLike(Buffer, 'le', 8));
@@ -112,24 +140,61 @@ export class JuryBench extends RideBench {
     await this.send([ix], this.payer, operator);
   }
 
-  async addToPool(epoch: number, list: 'riders' | 'drivers', keys: PublicKey[], operator = this.operator): Promise<void> {
-    const accounts = { payer: this.payer.publicKey, operator: operator.publicKey, pool: this.pool(epoch) };
+  // The pool before, which a draft is compared with.
+  before(epoch: number): PublicKey | null {
+    return epoch === 0 ? null : this.pool(epoch - 1);
+  }
+
+  async addToPool(epoch: number, list: 'riders' | 'drivers', keys: PublicKey[], operator = this.operator, previous = this.before(epoch)): Promise<void> {
+    const accounts = { payer: this.payer.publicKey, operator: operator.publicKey, pool: this.pool(epoch), previous };
     for (let i = 0; i < keys.length; i += 12) {
       const ix = await this.jury.methods.addToPool({ [list]: {} }, keys.slice(i, i + 12)).accountsPartial(accounts).instruction();
       await this.send([ix], this.payer, operator);
     }
   }
 
-  async postPool(epoch: number, operator = this.operator): Promise<void> {
-    const ix = await this.jury.methods.postPool().accountsPartial({ operator: operator.publicKey, pool: this.pool(epoch) }).instruction();
-    await this.send([ix], operator);
+  async submitPool(epoch: number, operator = this.operator, previous = this.before(epoch)): Promise<{ units: number }> {
+    const ix = await this.jury.methods
+      .submitPool([...ELIGIBILITY])
+      .accountsPartial({ operator: operator.publicKey, pool: this.pool(epoch), previous })
+      .instruction();
+    return this.measure([ix], operator);
   }
 
-  async publish(epoch: number, riders: PublicKey[], drivers: PublicKey[]): Promise<void> {
+  // Written out here on purpose: the byte layout is part of the interface.
+  content(epoch: number, riders: PublicKey[], drivers: PublicKey[], eligibility = ELIGIBILITY): Buffer {
+    const numbers = [new BN(epoch).toArrayLike(Buffer, 'le', 8), ...[riders, drivers].map((l) => new BN(l.length).toArrayLike(Buffer, 'le', 4))];
+    const keys = [...riders, ...drivers].map((key) => key.toBuffer());
+    return createHash('sha256').update(Buffer.concat([Buffer.from('blockassist:pool:1'), ...numbers, eligibility, ...keys])).digest();
+  }
+
+  async approvePool(epoch: number, content: Buffer, approver = this.approver, previous = this.before(epoch)): Promise<void> {
+    const ix = await this.jury.methods
+      .approvePool([...content])
+      .accountsPartial({ approver: approver.publicKey, pool: this.pool(epoch), previous })
+      .instruction();
+    await this.send([ix], approver);
+  }
+
+  async draft(epoch: number, riders: PublicKey[], drivers: PublicKey[]): Promise<void> {
     await this.startPool(epoch);
     await this.addToPool(epoch, 'riders', riders);
     await this.addToPool(epoch, 'drivers', drivers);
-    await this.postPool(epoch);
+  }
+
+  async publish(epoch: number, riders: PublicKey[], drivers: PublicKey[]): Promise<void> {
+    await this.draft(epoch, riders, drivers);
+    await this.submitPool(epoch);
+    await this.approvePool(epoch, this.content(epoch, riders, drivers));
+  }
+
+  // As if it had never been written.
+  async removePool(epoch: number): Promise<void> {
+    if (await this.exists(this.pool(epoch))) this.remove(this.pool(epoch));
+  }
+
+  private remove(address: PublicKey): void {
+    this.context.setAccount(address, { lamports: 0, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false });
   }
 
   async closePool(epoch: number, nextPool: number | null, signer = this.attacker, to = this.payer.publicKey): Promise<void> {
@@ -235,10 +300,9 @@ export class JuryBench extends RideBench {
 
   // Everybody lives through one dispute per test: claims are wiped, as if a month had passed.
   async forgetClaims(): Promise<void> {
-    const gone = { lamports: 0, data: Buffer.alloc(0), owner: SystemProgram.programId, executable: false };
     for (const kp of this.people.values()) {
       const record = this.claims(kp.publicKey);
-      if (await this.exists(record)) this.context.setAccount(record, gone);
+      if (await this.exists(record)) this.remove(record);
     }
   }
 
@@ -260,7 +324,7 @@ export class JuryBench extends RideBench {
     const sealed: Sealed[] = [];
     for (const [seat, vote] of votes.entries()) {
       if (vote === null) continue;
-      const salt = randomBytes(32);
+      const salt = this.nextBytes();
       await this.commit(panel, people[seat], this.sealFor(panel, round, people[seat].publicKey, vote, salt));
       sealed.push({ seat, vote, salt });
     }

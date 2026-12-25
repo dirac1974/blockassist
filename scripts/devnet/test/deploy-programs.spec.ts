@@ -63,7 +63,7 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
   it('plans the deployable programs on devnet with a loud jury warning', () => {
     const r = run('plan', DEVNET_RPC, ['escrow']);
     expect(r.status, r.out).toBe(0);
-    for (const text of [r.out, r.summary]) expect(text).toContain('a dishonest operator still decides ride disputes');
+    for (const text of [r.out, r.summary]) expect(text).toContain('and so decides ride disputes');
     expect(r.out).toContain('::warning::');
   });
 
@@ -72,7 +72,7 @@ describe('deploy-programs.sh', { timeout: 60_000 }, () => {
     const r = run(mode, DEVNET_RPC, ['escrow', program]);
     expect(r.status).toBe(1);
     expect(r.out).toContain(`::error::${program} refused`);
-    expect(r.out).toContain('until there is a check of who may be a reviewer');
+    expect(r.out).toContain('until the owner decides otherwise');
     expect(r.calls).toBe('');
   });
 
@@ -118,7 +118,7 @@ describe('deploy-devnet.yml', () => {
   it('never offers a localnet-only program and names the reason', () => {
     const all = /^\s*ALL_PROGRAMS: '([^']*)'$/m.exec(workflow)![1].split(' ');
     for (const p of LOCALNET_ONLY) expect(all).not.toContain(p);
-    const refused = /^\s*(.+)\) echo "::error::\$p is refused on devnet until there is a check of who may be a reviewer [^\n]*exit 1 ;;$/m.exec(workflow)?.[1].split(' | ');
+    const refused = /^\s*(.+)\) echo "::error::\$p is refused on devnet until the owner decides otherwise [^\n]*exit 1 ;;$/m.exec(workflow)?.[1].split(' | ');
     expect(refused).toEqual(LOCALNET_ONLY);
   });
 });

@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-24 — RIDE-005, after review
+
+**Commit SHA**: 2e543a0e2853da7e979d2681ce2578c4f87c0262
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-005
+**Changes Made**: The review found no way past the code. (1) **The take-over table was a lower bound.** With disputes staged to keep honest reviewers busy, two dishonest signers can decide most disputes of rides booked from day 10 on, not day 24: on lists of 20 + 20 with a fifth of the lists and 16 staged disputes, about 68%. `take_over.rs` repeats that in CI; `jury.md`, the audit scope, the key guide and the decision log are corrected. (2) The documents say that a multisig or a durable nonce can hold an approval back for later. (3) `submit_pool` emits `PoolSubmitted`, so that everybody can see lists before the approver signs. (4) A study of what could be done about staged disputes, `docs/architecture/staged-disputes.md`. None of it is built.
+**Test Results**: 226 Anchor, 85 Rust, 12 + 4 SDK tests on a validator, 154 SDK unit tests. The new event was removed once, and each of its fields was made wrong once; the SDK integration test noticed all six.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Staged disputes stay possible.
+**Grok Feedback / Questions**: For the owner: whether a reviewer may hold six claims at once instead of two. That is the recommendation of the study; a limit on open disputes is not, because new keys are free.
+
+## 2026-12-23 — RIDE-005
+
+**Commit SHA**: 2e5f745e6a92b97b8527646f0c3df3ad730068c8
+**Date**: 2026-12-23
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-005
+**Changes Made**: Three protections for the lists of reviewers, approved by the owner. **Whoever fills the lists still decides; operator and approver together can still take over.** (1) At most one posting in 7 days, and at most a tenth of each list added and a tenth removed, against the lists posted right before. (2) Lists take effect only when an approver, who is never operator or admin, signs the hash of exactly their content. Only the current approver can hand over the role; there is no override, so a lost key freezes the lists. (3) The hash of the statement of who may be a reviewer is stored with the lists; the program cannot check the people. Also: `draw_panel` refuses a draw before its time by the chain's own clock, which a trial on a local chain with a wrong clock showed to be missing.
+**Test Results**: 226 Anchor, 83 Rust, 12 + 4 SDK tests on a validator, 154 SDK unit, 7 for the frame check, 50 deploy-script and 2 ops tests; the pull request names the CI jobs. 126 rules and event fields were removed or changed one at a time in CI. Two were missed at first (lists closing oldest first, 19 riders); their tests were repaired, and both are noticed now. Twice a test failed only because of the order of random keys. The jury and list tests now use the same keys in every run, and passed with 25 other sets of keys.
+**Deployment Status Update**: None. Nothing deployed or merged, no keys created. `rides` and `jury` stay refused on every cluster but a local validator until the owner decides otherwise.
+**Issues / Blockers**: A take-over is faster than the seven weeks named in the decision: most disputes about rides booked from day 24 on, half of the lists from day 31 (`docs/architecture/jury.md` §1). The first lists have no limit. No outside review.
+**Grok Feedback / Questions**: For the owner (`docs/architecture/jury.md` §9): who the approver is, best several people behind one address; whether a tenth a week is slow enough; who is on the first lists.
+
 ## 2026-12-23 — RIDE-004, fixes after review
 
 **Commit SHA**: f1697afa63634d08f1ee43eee569af13ff26adde

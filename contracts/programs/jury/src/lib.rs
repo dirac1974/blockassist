@@ -1,18 +1,21 @@
 // RIDE-003, RIDE-004: jury program. Neighbors drawn at random decide how a disputed ride's fare is
 // divided.
 //
-// WEAKNESS: an operator who fills the lists still decides. The draw stops anyone from picking who
-// sits on one given ride. It cannot tell whether the people in the lists are real, different or
-// honest: whoever controls half of both lists decides about 74% of disputes.
-//   - Nothing checks who may be a reviewer, or limits how fast the lists change.
-//   - The operator alone signs the lists. A second signature would belong in post_pool.
+// WEAKNESS: whoever fills the lists still decides. The draw stops anyone from picking who sits on one
+// given ride. It cannot tell whether the people in the lists are real, different or honest: whoever
+// controls half of both lists decides about 74% of disputes.
+//   - Lists need two signatures, the operator's and the approver's. If both are dishonest, or one
+//     person holds both keys, they take over: at once with the very first lists, and later a tenth
+//     per week, in public. The program sees two keys, not two people.
+//   - It cannot check who may be a reviewer. Both signers vouch for that.
 //   - Reviewers are neither paid nor bonded, and their keys are public for about 66 hours.
 //   - The check of the drand signature (contracts/drand) has had no outside review.
-// Until a check of who may be a reviewer exists, this program and rides run on a local validator
-// only (scripts/devnet/cluster-policy.ts). No real money.
+// This program and rides run on a local validator only until the owner decides otherwise
+// (scripts/devnet/cluster-policy.ts). No real money.
 //
-//   start_pool, add_to_pool, post_pool
-//                  the operator publishes a list of riders and one of drivers, 20 or more in each
+//   start_pool, add_to_pool, submit_pool
+//                  the operator writes a list of riders and one of drivers, 20 or more in each
+//   approve_pool   the approver signs exactly that content, and it takes effect
 //   draw_panel     anyone, 25 h after the dispute: five of each are invited, by a public beacon
 //   claim_seat     12 h: an invited person says yes
 //   seat_panel     anyone, then: five of them get the seats, in the order drawn
@@ -43,6 +46,8 @@
 //     read the votes early, or decline to open them once others are open. The phone can open its
 //     own vote without the server. Votes and reviewer keys are public after opening.
 //   - The admin proposes the operator, who has to accept. The upgrade key can replace this code.
+//   - Only the approver can hand over the approver's role. If that key is lost, the lists stay as
+//     they are for good; panels go on with them. Only an upgrade could change that.
 //
 // declare_id! is a placeholder (ADV-F-014). rides trusts whatever runs at this ID, so both programs
 // need real IDs before they run anywhere but a local validator.
@@ -81,6 +86,8 @@ const NO_COMMITMENT: [u8; 32] = [0; 32];
 pub mod jury {
     use super::*;
 
+    // The first approver signs too: a mistyped key could never be replaced. Whether that person is
+    // independent of the operator is up to whoever holds the upgrade key.
     pub fn initialize_config(ctx: Context<InitializeConfig>, admin: Pubkey, operator: Pubkey) -> Result<()> {
         require_keys_neq!(admin, Pubkey::default(), JuryError::InvalidKey);
         require_keys_neq!(operator, Pubkey::default(), JuryError::InvalidKey);
@@ -89,8 +96,10 @@ pub mod jury {
         config.pending_admin = Pubkey::default();
         config.operator = operator;
         config.pending_operator = Pubkey::default();
+        config.approver = ctx.accounts.approver.key();
+        config.pending_approver = Pubkey::default();
         config.bump = ctx.bumps.config;
-        Ok(())
+        config.check_approver_is_separate()
     }
 
     // Step 1 of the admin transfer. Pubkey::default() cancels a pending proposal.
@@ -106,6 +115,7 @@ pub mod jury {
         let previous = config.admin;
         config.admin = config.pending_admin;
         config.pending_admin = Pubkey::default();
+        config.check_approver_is_separate()?;
         let admin = config.admin;
         emit_cpi!(AdminChanged { previous, admin });
         Ok(())
@@ -126,8 +136,30 @@ pub mod jury {
         let previous = config.operator;
         config.operator = config.pending_operator;
         config.pending_operator = Pubkey::default();
+        config.check_approver_is_separate()?;
         let operator = config.operator;
         emit_cpi!(OperatorChanged { previous, operator });
+        Ok(())
+    }
+
+    // Step 1 of a change of approver, by the current one. The admin has no say in it: together with
+    // the operator the admin could otherwise get round the second signature.
+    // Pubkey::default() cancels a pending proposal.
+    pub fn propose_approver(ctx: Context<ProposeApprover>, new_approver: Pubkey) -> Result<()> {
+        ctx.accounts.config.pending_approver = new_approver;
+        emit_cpi!(ApproverProposed { approver: ctx.accounts.approver.key(), proposed: new_approver });
+        Ok(())
+    }
+
+    // Step 2: the proposed key signs to take over.
+    pub fn accept_approver(ctx: Context<AcceptApprover>) -> Result<()> {
+        let config = &mut ctx.accounts.config;
+        let previous = config.approver;
+        config.approver = config.pending_approver;
+        config.pending_approver = Pubkey::default();
+        config.check_approver_is_separate()?;
+        let approver = config.approver;
+        emit_cpi!(ApproverChanged { previous, approver });
         Ok(())
     }
 
@@ -141,9 +173,18 @@ pub mod jury {
         pools::add_to_pool(ctx, list, keys)
     }
 
-    // From here on nothing can change the lists. They serve rides booked 72 h later or after that.
-    pub fn post_pool(mut ctx: Context<PostPool>) -> Result<()> {
-        let posted = pools::post_pool(&mut ctx)?;
+    // The operator is done. The draft waits for the approver and cannot change any more.
+    // eligibility: SHA-256 of the published statement of who may be a reviewer.
+    pub fn submit_pool(mut ctx: Context<SubmitPool>, eligibility: [u8; 32]) -> Result<()> {
+        let submitted = pools::submit_pool(&mut ctx, eligibility)?;
+        emit_cpi!(submitted);
+        Ok(())
+    }
+
+    // content: the hash of the lists, the statement and their number, worked out by the approver from
+    // what they read. The lists take effect here and serve rides booked 72 h later or after that.
+    pub fn approve_pool(mut ctx: Context<ApprovePool>, content: [u8; 32]) -> Result<()> {
+        let posted = pools::approve_pool(&mut ctx, content)?;
         emit_cpi!(posted);
         Ok(())
     }
@@ -199,8 +240,7 @@ pub mod jury {
         let reviewer = ctx.accounts.reviewer.key();
         // A reviewer who accepted a role after the draw gave up a vote not yet cast. One that
         // was cast still counts.
-        let config = &ctx.accounts.config;
-        require!(![config.operator, config.admin].contains(&reviewer), JuryError::Unauthorized);
+        require!(!ctx.accounts.config.has_role(&reviewer), JuryError::Unauthorized);
         let panel = &mut ctx.accounts.panel;
         let seat = panel.reviewers.iter().position(|r| *r == reviewer).ok_or(JuryError::Unauthorized)?;
         require!(Clock::get()?.unix_timestamp < panel.commit_deadline, JuryError::TooLate);
@@ -278,6 +318,7 @@ pub fn vote_commitment(panel: &Pubkey, round: u8, reviewer: &Pubkey, vote: u8, s
 pub struct InitializeConfig<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
+    pub approver: Signer<'info>,
     #[account(
         init,
         payer = authority,
@@ -334,6 +375,32 @@ pub struct AcceptOperator<'info> {
         seeds = [CONFIG_SEED],
         bump = config.bump,
         constraint = config.pending_operator == new_operator.key() @ JuryError::Unauthorized,
+    )]
+    pub config: Account<'info, JuryConfig>,
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+pub struct ProposeApprover<'info> {
+    pub approver: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        has_one = approver @ JuryError::Unauthorized,
+    )]
+    pub config: Account<'info, JuryConfig>,
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+pub struct AcceptApprover<'info> {
+    pub new_approver: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        constraint = config.pending_approver == new_approver.key() @ JuryError::Unauthorized,
     )]
     pub config: Account<'info, JuryConfig>,
 }
@@ -420,15 +487,30 @@ pub struct JuryConfig {
     pub admin: Pubkey,
     // Proposed by propose_admin; default when no transfer is pending.
     pub pending_admin: Pubkey,
-    // Posts the lists. Cannot claim a seat or vote, and has no say in a draw.
+    // Writes the lists. Cannot claim a seat or vote, and has no say in a draw.
     pub operator: Pubkey,
     // Proposed by propose_operator; default when no change is pending.
     pub pending_operator: Pubkey,
+    // Signs the lists after the operator. Never the operator or the admin.
+    pub approver: Pubkey,
+    // Proposed by propose_approver; default when no change is pending.
+    pub pending_approver: Pubkey,
     // Pools ever posted; also the epoch of the draft.
     pub pools_posted: u64,
     // The oldest pool not closed yet.
     pub oldest_pool: u64,
     pub bump: u8,
+}
+
+impl JuryConfig {
+    pub(crate) fn has_role(&self, key: &Pubkey) -> bool {
+        [self.admin, self.operator, self.approver].contains(key)
+    }
+
+    fn check_approver_is_separate(&self) -> Result<()> {
+        require!(![self.admin, self.operator].contains(&self.approver), JuryError::ApproverNotSeparate);
+        Ok(())
+    }
 }
 
 // Every panel event names the ride and the dispute first: a ride address can be used again.
@@ -501,6 +583,19 @@ pub struct OperatorChanged {
     pub operator: Pubkey,
 }
 
+#[event]
+pub struct ApproverProposed {
+    pub approver: Pubkey,
+    // Pubkey::default() when a pending proposal is cancelled.
+    pub proposed: Pubkey,
+}
+
+#[event]
+pub struct ApproverChanged {
+    pub previous: Pubkey,
+    pub approver: Pubkey,
+}
+
 // Error codes are stable (6000 + index): append only.
 #[error_code]
 pub enum JuryError {
@@ -546,6 +641,16 @@ pub enum JuryError {
     TooManySeats,
     #[msg("No claim here to release")]
     NothingToRelease,
+    #[msg("The operator has submitted these lists and they can no longer change")]
+    PoolSubmitted,
+    #[msg("Not the lists posted right before these")]
+    WrongPreviousPool,
+    #[msg("At most a tenth of each list may join and a tenth leave per posting")]
+    TooManyChanges,
+    #[msg("Not the content that was submitted")]
+    WrongContent,
+    #[msg("The approver must not be the operator or the admin")]
+    ApproverNotSeparate,
 }
 
 #[cfg(test)]

@@ -12147,6 +12147,77 @@ export const juryIdl = {
       "args": []
     },
     {
+      "name": "accept_approver",
+      "discriminator": [
+        105,
+        133,
+        86,
+        138,
+        149,
+        210,
+        229,
+        73
+      ],
+      "accounts": [
+        {
+          "name": "new_approver",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "accept_operator",
       "discriminator": [
         216,
@@ -12283,6 +12354,10 @@ export const juryIdl = {
           }
         },
         {
+          "name": "previous",
+          "optional": true
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -12300,6 +12375,116 @@ export const juryIdl = {
           "name": "keys",
           "type": {
             "vec": "pubkey"
+          }
+        }
+      ]
+    },
+    {
+      "name": "approve_pool",
+      "discriminator": [
+        48,
+        238,
+        167,
+        120,
+        0,
+        44,
+        59,
+        29
+      ],
+      "accounts": [
+        {
+          "name": "approver",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.epoch",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "previous",
+          "optional": true
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "content",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
           }
         }
       ]
@@ -12948,6 +13133,10 @@ export const juryIdl = {
           "signer": true
         },
         {
+          "name": "approver",
+          "signer": true
+        },
+        {
           "name": "config",
           "writable": true,
           "pda": {
@@ -13064,102 +13253,6 @@ export const juryIdl = {
       ]
     },
     {
-      "name": "post_pool",
-      "discriminator": [
-        83,
-        221,
-        126,
-        185,
-        237,
-        223,
-        55,
-        65
-      ],
-      "accounts": [
-        {
-          "name": "operator",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
-          "name": "config",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "pool",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  111,
-                  111,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "pool.epoch",
-                "account": "Pool"
-              }
-            ]
-          }
-        },
-        {
-          "name": "event_authority",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  95,
-                  95,
-                  101,
-                  118,
-                  101,
-                  110,
-                  116,
-                  95,
-                  97,
-                  117,
-                  116,
-                  104,
-                  111,
-                  114,
-                  105,
-                  116,
-                  121
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "program"
-        }
-      ],
-      "args": []
-    },
-    {
       "name": "propose_admin",
       "discriminator": [
         121,
@@ -13234,6 +13327,85 @@ export const juryIdl = {
       "args": [
         {
           "name": "new_admin",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "propose_approver",
+      "discriminator": [
+        4,
+        245,
+        239,
+        150,
+        184,
+        185,
+        142,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "approver",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "new_approver",
           "type": "pubkey"
         }
       ]
@@ -13497,6 +13669,115 @@ export const juryIdl = {
         }
       ],
       "args": []
+    },
+    {
+      "name": "submit_pool",
+      "discriminator": [
+        138,
+        6,
+        64,
+        197,
+        135,
+        17,
+        242,
+        41
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.epoch",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "previous",
+          "optional": true
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "eligibility",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -13591,6 +13872,32 @@ export const juryIdl = {
         82,
         110,
         243
+      ]
+    },
+    {
+      "name": "ApproverChanged",
+      "discriminator": [
+        30,
+        180,
+        107,
+        39,
+        95,
+        205,
+        189,
+        25
+      ]
+    },
+    {
+      "name": "ApproverProposed",
+      "discriminator": [
+        247,
+        109,
+        182,
+        26,
+        100,
+        109,
+        95,
+        172
       ]
     },
     {
@@ -13695,6 +14002,19 @@ export const juryIdl = {
         157,
         92,
         217
+      ]
+    },
+    {
+      "name": "PoolSubmitted",
+      "discriminator": [
+        254,
+        137,
+        29,
+        20,
+        68,
+        225,
+        220,
+        85
       ]
     },
     {
@@ -13842,6 +14162,31 @@ export const juryIdl = {
       "code": 6020,
       "name": "NothingToRelease",
       "msg": "No claim here to release"
+    },
+    {
+      "code": 6021,
+      "name": "PoolSubmitted",
+      "msg": "The operator has submitted these lists and they can no longer change"
+    },
+    {
+      "code": 6022,
+      "name": "WrongPreviousPool",
+      "msg": "Not the lists posted right before these"
+    },
+    {
+      "code": 6023,
+      "name": "TooManyChanges",
+      "msg": "At most a tenth of each list may join and a tenth leave per posting"
+    },
+    {
+      "code": 6024,
+      "name": "WrongContent",
+      "msg": "Not the content that was submitted"
+    },
+    {
+      "code": 6025,
+      "name": "ApproverNotSeparate",
+      "msg": "The approver must not be the operator or the admin"
     }
   ],
   "types": [
@@ -13868,6 +14213,38 @@ export const juryIdl = {
         "fields": [
           {
             "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "proposed",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ApproverChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "previous",
+            "type": "pubkey"
+          },
+          {
+            "name": "approver",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ApproverProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "approver",
             "type": "pubkey"
           },
           {
@@ -13949,6 +14326,14 @@ export const juryIdl = {
           },
           {
             "name": "pending_operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "approver",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_approver",
             "type": "pubkey"
           },
           {
@@ -14275,6 +14660,36 @@ export const juryIdl = {
             "type": "u32"
           },
           {
+            "name": "kept_riders",
+            "type": "u32"
+          },
+          {
+            "name": "kept_drivers",
+            "type": "u32"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "eligibility",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "content",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
             "name": "posted_at",
             "type": "i64"
           },
@@ -14317,6 +14732,65 @@ export const juryIdl = {
           {
             "name": "posted_at",
             "type": "i64"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "approver",
+            "type": "pubkey"
+          },
+          {
+            "name": "eligibility",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "content",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolSubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
+          },
+          {
+            "name": "riders",
+            "type": "u32"
+          },
+          {
+            "name": "drivers",
+            "type": "u32"
+          },
+          {
+            "name": "operator",
+            "type": "pubkey"
+          },
+          {
+            "name": "content",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }

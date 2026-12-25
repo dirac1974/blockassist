@@ -6,6 +6,7 @@ export * from './programs.js';
 export * from './instructions.js';
 export * from './accounts.js';
 export * from './draw.js';
+export * from './lists.js';
 export * from './events.js';
 export * from './flows.js';
 export * from './idl/index.js';

@@ -14,7 +14,8 @@ import * as sdk from '../src/index.js';
 const RPC = process.env.BLOCKASSIST_RPC_URL;
 const T = 120_000;
 
-const sha = (s: string): Uint8Array => createHash('sha256').update(s).digest();
+const sha256 = (bytes: Uint8Array): Uint8Array => createHash('sha256').update(bytes).digest();
+const sha = (s: string): Uint8Array => sha256(Buffer.from(s));
 
 describe.runIf(!!RPC)('localnet integration', () => {
   const connection = new Connection(RPC ?? 'http://127.0.0.1:8899', 'confirmed');
@@ -27,6 +28,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
   const mediator = Keypair.generate();
   const cranker = Keypair.generate();
   const operator = Keypair.generate();
+  const approver = Keypair.generate();
   let usdcMint: PublicKey;
 
   const send = (ixs: TransactionInstruction[], ...signers: Keypair[]) => client.send(ixs, signers);
@@ -73,12 +75,15 @@ describe.runIf(!!RPC)('localnet integration', () => {
       init.push(sdk.marketplaceInitializeConfigIx(ids, { ...admin, feeTreasury: wallet.publicKey }));
     if (!(await sdk.fetchCollateralConfig(connection, ids))) init.push(sdk.collateralInitializeConfigIx(ids, admin));
     if (!(await sdk.fetchRidesConfig(connection, ids))) init.push(sdk.ridesInitializeConfigIx(ids, admin));
-    if (!(await sdk.fetchJuryConfig(connection, ids)))
-      init.push(sdk.juryInitializeConfigIx(ids, { authority: wallet.publicKey, admin: wallet.publicKey, operator: operator.publicKey }));
     if (!(await sdk.fetchDisputeConfig(connection, ids)))
       init.push(sdk.disputeInitializeConfigIx(ids, { ...admin, mediator: mediator.publicKey }));
     else init.push(sdk.setMediatorIx(ids, { admin: wallet.publicKey, mediator: mediator.publicKey }));
     await send(init, wallet);
+    // On its own: with the approver's signature all of them no longer fit into one transaction.
+    if (!(await sdk.fetchJuryConfig(connection, ids))) {
+      const roles = { admin: wallet.publicKey, operator: operator.publicKey, approver: approver.publicKey };
+      await send([sdk.juryInitializeConfigIx(ids, { authority: wallet.publicKey, ...roles })], wallet, approver);
+    }
     expect((await sdk.fetchDisputeConfig(connection, ids))?.mediator.equals(mediator.publicKey)).toBe(true);
     expect((await client.getUsdcMint()).equals(usdcMint)).toBe(true);
 
@@ -294,7 +299,7 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await expect(client.drawPanel(draw)).rejects.toThrow(/no lists were public/);
   }, T);
 
-  it('jury lists: the operator writes and posts them; from then on they stay', async () => {
+  it('jury lists: the operator submits them, the approver reviews and signs them; from then on they stay', async () => {
     const people = () => Array.from({ length: 21 }, () => Keypair.generate().publicKey);
     const [riders, drivers] = [people(), people()];
     const accounts = { payer: cranker.publicKey, operator: operator.publicKey, epoch: 0n };
@@ -306,15 +311,30 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
     for (const ix of sdk.addToPoolIxs(ids, { ...accounts, riders, drivers })) await send([ix], cranker, operator);
     expect((await sdk.fetchPool(connection, ids, 0n))?.postedAt).toBeNull();
-    const sig = await send([sdk.postPoolIx(ids, accounts)], cranker, operator);
+    const eligibility = Uint8Array.from(sha('who may be a reviewer'));
+    expect(await client.reviewSubmittedPool(sha256), 'not submitted yet').toBeNull();
+    const submitted = await send([sdk.submitPoolIx(ids, { ...accounts, eligibility })], cranker, operator);
+
+    const review = (await client.reviewSubmittedPool(sha256))!;
+    // Before the approver signs, everybody can see that lists are waiting, and which.
+    const waiting = { epoch: 0n, riders: 21, drivers: 21, operator: operator.publicKey, content: Uint8Array.from(review.content) };
+    expect(await events(submitted)).toEqual([{ program: 'jury', name: 'poolSubmitted', data: waiting }]);
+    const texts = (keys: PublicKey[]) => keys.map(String).sort();
+    expect([review.riders, review.drivers].map((c) => texts(c.joined))).toEqual([texts(riders), texts(drivers)]);
+    expect(review).toMatchObject({ previous: null, notBefore: 0n, riders: { left: [], slowEnough: true }, drivers: { left: [], slowEnough: true } });
+    expect(review.draft.content).toEqual(Uint8Array.from(review.content));
+    const approval = { approver: approver.publicKey, epoch: 0n, content: review.content };
+    await expect(send([sdk.approvePoolIx(ids, { ...approval, content: sha('other lists') })], cranker, approver)).rejects.toThrow(/0x1788|WrongContent/);
+    const sig = await send([sdk.approvePoolIx(ids, approval)], cranker, approver);
     const pool = (await sdk.fetchPool(connection, ids, 0n))!;
-    expect(await events(sig)).toEqual([{ program: 'jury', name: 'poolPosted', data: { epoch: 0n, riders: 21, drivers: 21, postedAt: pool.postedAt } }]);
+    expect(await events(sig)).toEqual([{ program: 'jury', name: 'poolPosted', data: { epoch: 0n, riders: 21, drivers: 21, postedAt: pool.postedAt, operator: operator.publicKey, approver: approver.publicKey, eligibility, content: Uint8Array.from(review.content) } }]);
     const sorted = (keys: PublicKey[]) => keys.map((key) => key.toBuffer().toString('hex')).sort();
     expect([pool.riders, pool.drivers].map((keys) => keys.map((key) => key.toBuffer().toString('hex')))).toEqual([sorted(riders), sorted(drivers)]);
     expect((await sdk.fetchJuryConfig(connection, ids))?.poolsPosted).toBe(1n);
 
     const [late] = sdk.addToPoolIxs(ids, { ...accounts, riders: [], drivers: people() });
-    await expect(send([late], cranker, operator)).rejects.toThrow(/0x177e|PoolPosted/);
+    await expect(send([late], cranker, operator)).rejects.toThrow(/0x1785|PoolSubmitted/);
+    expect(await client.reviewSubmittedPool(sha256)).toBeNull();
     // They serve rides booked 72 hours later, not before.
     expect(await client.getPoolFor(pool.postedAt! + 259_199n)).toBeNull();
     expect((await client.getPoolFor(pool.postedAt! + 259_200n))?.epoch).toBe(0n);
