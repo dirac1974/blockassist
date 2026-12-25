@@ -1,11 +1,11 @@
-import type { Beacon } from '../src/beacons';
+import { publishedAt, type Beacon } from '../src/beacons';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VoteChoice } from '@blockassist/core';
 import { ids, PublicKey, sdk, sha256 } from '../src/solana';
 import type { TownInput } from '../src/town';
 import { openChain } from '../src/chain';
 import { offline, recorded } from './beacons';
-import { openPhone, type Phone } from './phone';
+import { openPhone, START, type Phone } from './phone';
 
 type Script = NonNullable<TownInput['script']>;
 const HOUR = 3600;
@@ -245,6 +245,19 @@ describe('neighbors decide', () => {
     expect(await phone.said('no_draw')).toEqual([]);
     expect(await panel(id)).not.toBeNull();
   }, 20_000);
+
+  it('neighbors can still be drawn after twenty rides that nobody said a word about', async () => {
+    const published = { get: async (round: number) => (publishedAt(round) * 1000 > START ? { missing: 'not_published' as const } : recorded.get(round)), forget: () => {} };
+    phone = await openPhone({ answers: 'counter' }, 7, false, { beacons: published });
+    await phone.town.addDollars({ cents: 1000_00 });
+    for (let i = 0; i < 20; i++) await skip(await phone.takeRide());
+    const id = await phone.takeRide();
+    await phone.act(id, { call: 'open_dispute', cents: 500 });
+    await phone.act(id, { call: 'ask_panel' });
+    await skip(id);
+    expect(await phone.said('no_draw')).toEqual([]);
+    expect(await panel(id)).not.toBeNull();
+  }, 60_000);
 
   it('stops at once if the panel on the chain is not what the rules say', async () => {
     const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
