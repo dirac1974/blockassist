@@ -29,8 +29,11 @@ import { centsIn, genesisOf, ids, Keypair, mintTo, PublicKey, sdk, signBytes, si
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
-/** The town lives in the past, so that the public random numbers its panels will need exist already. */
-export const SCREEN_OFFSET = 60 * DAY;
+/**
+ * The town lives in the past, so that the public random numbers its panels will need exist already. Every skip to a payment
+ * uses up three of these days, and a ride that goes to neighbors up to ten.
+ */
+export const SCREEN_OFFSET = 180 * DAY;
 export const START_CENTS = 100_00;
 const MOST_AT_ONCE = 1000_00;
 const LONGEST_NAP = MINUTE;
