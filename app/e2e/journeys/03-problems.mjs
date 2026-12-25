@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { DAY, DECIDED, moveIn, myMoney, nextRide, rideHome } from '../lib/ways.mjs';
+import { DECIDED, moveIn, myMoney, nextRide, PAID_AFTER, rideHome } from '../lib/ways.mjs';
 
 const WAITING = /^Waiting for/;
 const OFFERS = /offers \$[\d.]+ back$/;
@@ -154,7 +154,7 @@ export default [
       await p.tap('Done');
       await p.heading('Where to?').waitFor();
 
-      await p.comeBackAfter(DAY + 60_000);
+      await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.open(`/receipt/${id}`);
       await p.see('receipt-automatic', 'Receipt');
       await p.reads('Paid automatically');
