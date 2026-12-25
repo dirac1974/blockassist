@@ -20,9 +20,9 @@ Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 to 4 are bu
 **Choice: LiteSVM behind a small program of our own ("townchain").** Only it can put the clock in the past, and the draw needs that.
 
 ### The draw, honestly
-The jury program accepts exactly one beacon: the first one 25 hours after the dispute. Tomorrow's does not exist (drand answered 425), and a key of our own is not allowed. So **the town lives in the past**: its clock starts 60 days ago, and every beacon it will need is already published. The town fetches the real one by number from drand; the program checks drand's signature against drand's key. Program and key are unchanged.
+The jury program accepts exactly one beacon: the first one 25 hours after the dispute. Tomorrow's does not exist (drand answered 425), and a key of our own is not allowed. So **the town lives in the past**: its clock starts 180 days ago, so the beacons for those days are already published. The town fetches the real one by number from drand; the program checks drand's signature against drand's key. Program and key are unchanged.
 
-- Each panel or fallback uses up to 7 days. When less than 9 days are left, the town says it has to start again.
+- **The head start runs out.** A skip to the payment uses 3 days, a ride that goes to neighbors up to 10. So 180 days are about 60 rides that nobody said a word about, or 18 with the longest dispute. After that no neighbors can be drawn and the 7-day rule decides. The town does not warn before. The page of such a ride says that the number for the draw did not come, and to start the test program again if it happens again. It was 60 days while the driver was paid after one day.
 - In such a town the result **could be looked up in advance**. It shows that the draw works, not that nobody could know it. The page must say so.
 - **Finding:** `draw_panel` never looks at the chain's clock. I drew 25 hours too early with the genuine beacon. With a correct clock that is impossible, but the town must keep the time itself. Told to the contracts engineer.
 - Without internet there is no beacon and the 7-day rule decides. For CI, beacons are recorded once and stored with their numbers; the program verifies them like any other.
