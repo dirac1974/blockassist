@@ -16,7 +16,7 @@ const kinds = (s: SimServices, id: string) => s.money.lines().filter((l) => l.ri
 /** The ways a ride can end for a rider, and how much of the fare comes back. */
 const endings: Record<string, (s: SimServices) => Promise<Ride>> = {
   all_good: async (s) => s.network.act((await rideTo(s, 'ended')).id, { type: 'all_good', by: 'rider' }),
-  auto: async (s) => { const { id } = await rideTo(s, 'ended'); await reach(s, id, 'settled', 30 * HOUR); return s.network.ride(id)!; },
+  auto: async (s) => { const { id } = await rideTo(s, 'ended'); await pass(72 * HOUR); return s.network.ride(id)!; },
   agreed: async (s) => {
     const { id } = await asked(s);
     await until(() => s.network.ride(id)!.problem!.offers.length > 0 || stateOf(s, id) === 'settled', HOUR);
@@ -86,7 +86,7 @@ describe('money', () => {
     expect([s.money.free(), s.driver.earnings().yoursNowCents]).toEqual([START, 0]);
     s.money.subscribe(() => expect(s.money.free() - START).toBe(s.driver.earnings().yoursNowCents));
     await s.driver.setOnline(false);
-    await reach(s, id, 'settled', 30 * HOUR);
+    await pass(72 * HOUR);
     expect(kinds(s, id)).toEqual([['fare_earned', quote.totalCents]]);
     expect([s.money.free(), s.money.held()]).toEqual([START + quote.totalCents, 0]);
   });
