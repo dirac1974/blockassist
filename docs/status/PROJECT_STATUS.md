@@ -13,7 +13,12 @@
 | Signing in, a stand-in wallet, practice money | #55. No account with a wallet service exists |
 | The app on the real programs, on one computer | #56 (rides and money), #58 (neighbors). One service plays everybody else (`docs/rides/TOWN.md`) |
 | Invite a friend | #57. Shows no link until the app has a public address |
+| Six open cases for a neighbor instead of two | #59. Makes staged disputes about three times dearer and does not stop them (`docs/architecture/staged-disputes.md`) |
+| After a ride the driver's phone forgets the rider's name and exact places; a hold gives no reason | #60. What a driver can still find out is listed in `docs/rides/SPEC.md` |
+| What happens to a fare after a safety report | Designed in `docs/architecture/safety-hold.md`, not decided. Until then the hold exists only in the app, and the `rides` program knows nothing of it |
 | Backend for the ride app, a public test network, real phones | Not started |
+
+**Known limit in practice mode**: if somebody's clock is set back and then corrected while the app is open, the difference counts as time passed, and a ride can settle early. Found by reading the code, not tried. The programs use the chain's clock.
 
 Nothing is deployed and no real money is held. The sections below describe the state on 2026-12-13, before this work.
 
