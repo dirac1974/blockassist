@@ -15,9 +15,10 @@ import { ids, Keypair, PublicKey, sdk, signBytes } from '../src/solana';
 import { openTown, SCREEN_OFFSET, type Town, type TownInput } from '../src/town';
 import { recorded } from './beacons';
 
-/** The same day every time: which beacons a town needs follows from its clock. */
-export const START = Date.UTC(2026, 11, 20, 12);
-const OPENS = (START - SCREEN_OFFSET) / 1000;
+/** The town opens at the same moment every time: which beacons it needs follows from its clock. */
+export const OPENS = Date.UTC(2026, 9, 21, 12) / 1000;
+/** The real time then. */
+export const START = OPENS * 1000 + SCREEN_OFFSET;
 
 const NO_NEEDS: Needs = { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false };
 const router = createRouter({ getJson: () => Promise.reject(new Error('offline')), remote: false });
