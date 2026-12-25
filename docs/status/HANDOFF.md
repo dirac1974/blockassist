@@ -6,7 +6,7 @@
 
 Fifteen draft pull requests, #48 to #62, each based on the one before. **Nothing is merged, deployed or marked ready, and no real money or key is involved.** All of them were mergeable, with green CI, when this page was written; look again before relying on it. The newest code is on the last branch, `feature/RIDE-014-safety-note`.
 
-Merge order, once the owner says so (**#58 comes before #57**):
+Merge order (**#58 comes before #57**):
 
 | # | Branch | What it adds |
 |---|---|---|
@@ -43,25 +43,24 @@ An independent check found that an offer a driver had answered could come back b
 ## What to do next, in this order
 
 1. Fix the three small faults above, let somebody who did not write the fix check it, and see that CI is green on #62.
-2. Ask the owner the open questions below. Do not answer them yourself.
-3. Merge only on the owner's word, in the order above. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
+2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead. Work was paused, so start only when the owner has said to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
+3. Bring the owner the open questions below. Do not answer them yourself.
 4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
 
 ## What the owner has decided, and what not
 
 Approved, for drafts only: no mediator first, no $50 minimum, split refunds; the draw with drand, 10 invited for 5 seats, at least 20 riders and 20 drivers; lists change by a tenth a week at most, with a second signature; sign-in, town and invite link without rewards; six open cases; no hold after a safety report; payment after 72 hours; push every commit.
 
+Answered at the pause (last entry of `docs/decisions/DECISIONS.md`): the merge strategy is the lead's; the owner is the second approver for now; neighbors are to be paid a small amount, and first lists are to have about 100 and 100, both without anything built; no "more time" button and no taking "All good" back.
+
 **Open, for the owner:**
-- When to merge.
-- Who the second approver of the lists is, independent of the operator.
-- Whether the seven-day rule should still favour the driver when no panel was possible.
-- Whether neighbors are paid (D9), and whether the first lists should have about 100 riders and 100 drivers.
-- A button "I need more time with this fare" (recommended: not yet) and taking "All good" back (recommended: not for now).
-- Who asks people who work with victims to check the safety pages, and whether that may cost something. **Needed before any real ride.**
+- Whether the seven-day rule should still favour the driver when neighbors could not decide. The owner has an outline and will give an opinion.
+- Who asks people who work with victims to check the safety pages: the owner consults an attorney first. **Needed before any real ride.** Contact nobody.
+- A proposal for neighbor pay: how much, who pays, when. Write it, do not build it.
 - How long words about a lost item may stay on a driver's phone, and whether a rider should use a new address for every ride.
 - An account with a wallet service, the app's public address, outside reviews, any spending.
 
-**Never approved:** merging, deploying, real money, real keys, opening accounts with providers, spending.
+**Never approved:** deploying, real money, real keys, opening accounts with providers, spending.
 
 ## Running it
 

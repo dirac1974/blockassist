@@ -325,3 +325,16 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Still open, for the owner**: the second approver, whether the seven-day rule should still favour the driver, reviewer pay (D9), first lists of about 100 + 100, merging, and any spending.
 
 **Approved by**: Owner, 2026-12-24, for the two numbered points.
+
+## 2026-12-24 — The owner's answers at the pause: merging, second approver, neighbor pay, first lists
+
+**Status**: DECIDED as written below. No deployment, real money, key, provider account or spending is approved by this.
+
+1. **When to merge**: the owner leaves the strategy to the project lead ("whatever you recommend as the best strategy"). The lead's choice: first fix the three small two-tab faults named in `docs/status/HANDOFF.md`, have the fix checked by somebody else, and see green CI on every pull request. Then merge #48 to #56, #58, #57, #59 to #62 into `main` one after the other, each with a merge commit and never squashed, because each branch builds on the one before. Stop at the first red check. A merge deploys nothing: the only deploy workflow is started by hand. Not started yet, because the owner paused the work.
+2. **Second approver of the lists**: stays a separate role, held by the owner for now, until somebody is assigned. The `jury` program wants a key that is neither the admin's nor the operator's. Lead's note: while one person holds both roles, the second signature protects against a stolen key, not against that person. It does not count as an independent approver, and the rule stands that no real money goes in while one operator fills the lists.
+3. **People who work with victims**: the owner will ask an attorney first. Nobody is contacted until then. Still needed before any real ride.
+4. **The seven-day rule**: open. The owner asked for an outline and will decide after reading it.
+5. **Neighbor pay and first lists**: yes to both. Pay is expected to be small. The first lists should have about 100 riders and 100 drivers; the program's minimum stays 20 and 20. How much, who pays it and when is not decided, and nothing is built: it needs a proposal first, and belongs on the attorney's list.
+6. **"I need more time" and taking "All good" back**: left out for now, as recommended.
+
+**Approved by**: Owner, 2026-12-24.
