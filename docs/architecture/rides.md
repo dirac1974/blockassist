@@ -77,7 +77,7 @@ A trip nobody ended can therefore be reported and paid in one go once 12 + 72 ho
 
 **The longest ride did not get longer.** A trip nobody ended already waited 72 hours. From booking to the last settlement it is at most 3 minutes, 2 + 2 + 12 hours, 72 hours and 7 days, less than 11 days. A trip that a person ended is now settled 3 + 7 days after its end at the latest, instead of 1 + 7. The clocks of a panel count from the dispute and do not change.
 
-**A safety hold has no on-chain counterpart yet.** In the app a safety report stops the ride's clocks and keeps the fare on hold. The program knows nothing of it: its clocks run on, and after a safety report about a finished trip anyone can still have the driver paid. A rider can stop that only with `open_dispute`, which gains 7 days.
+**There is no safety hold, here or in the app.** The app had one until RIDE-014, and the program never knew of it. A safety report is now a note on the person's own phone and changes no clock (`safety-hold.md`). A rider who wants the fare to wait has only `open_dispute`, and the driver sees that.
 
 ## 4. Money
 
@@ -115,7 +115,7 @@ The fallback favours the driver. Without a verdict, a driver who ends a started 
 | USDC issuer | Freeze the vault or an account: payouts wait for the thaw | Change what is owed |
 | Rider, driver | What §2 says | Settle a dispute alone; take back a signed offer after it was accepted |
 
-Also outside the program: a ride's location or conduct is never proved on-chain; the app's safety hold does not stop the on-chain clocks (§3); the terms hash must be salted (32 random bytes), because an unsalted hash of an address or a name can be guessed. Keys, amounts and times are public.
+Also outside the program: a ride's location or conduct is never proved on-chain; the terms hash must be salted (32 random bytes), because an unsalted hash of an address or a name can be guessed. Keys, amounts and times are public.
 
 ## 7. The jury seat
 

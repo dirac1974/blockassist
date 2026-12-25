@@ -1,6 +1,6 @@
 # What happens to the fare after a safety report
 
-**Decided on 2026-12-24** (`docs/decisions/DECISIONS.md`): the recommendation, that is no hold, an honest message, and 72 hours for every ride. Questions 2, 3 and 4 below are open, and nothing is built for them.
+**Decided on 2026-12-24** (`docs/decisions/DECISIONS.md`): the recommendation, that is no hold, an honest message, and 72 hours for every ride. Questions 2, 3 and 4 below are open, and nothing is built for them. Built as drafts: the 72 hours in RIDE-013, the rest in RIDE-014 (`docs/rides/SPEC.md`).
 
 **Owner of this document**: PM. Second version, 2026-12-24, after two reviews. Nothing here is built; the project's owner decides. The first version made the fare wait 14 days after a safety report. A reviewer showed that this can point the driver to the person who reported, for the sake of about $14. This version turns it around.
 

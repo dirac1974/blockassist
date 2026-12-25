@@ -1,6 +1,6 @@
 # Step 2: the app on the rides and jury programs, on one test computer
 
-> Decided by the project lead for this test setup, 2026-12-23: the small chain program is built from source on the computer that runs it, and no binary is handed out. A draw whose result could be looked up in advance is shown only with that sentence beside it. Milestones 1 and 2 come first. Open for the owner: whether a safety report must also stop the fare in the program.
+> Decided by the project lead for this test setup, 2026-12-23: the small chain program is built from source on the computer that runs it, and no binary is handed out. A draw whose result could be looked up in advance is shown only with that sentence beside it. Milestones 1 and 2 come first. Decided by the owner on 2026-12-24: a safety report does not stop a fare, here or in the program (`docs/architecture/safety-hold.md`).
 
 Plan and trials of 2026-12-23. **State on 2026-12-24:** milestones 1 to 4 are built and run in the browser on the real programs (`town/README.md` says how to start them): a ride paid in full, problems, offers, giving in, the 7-day rule, neighbors drawn by the program, and the person as one of them. Of the remaining journeys (5), those that cannot run with the town are listed with the reason in `app/e2e/lib/notYet.mjs`. The programs in use come from CI run 51542151290, which passed from start to end; `town/` names it and checks both files. The trials below used the files of run 51524195392.
 
@@ -58,7 +58,7 @@ townchain: LiteSVM + rides.so + jury.so
 | "Looking for a driver", 5 minutes | `book_ride` **names the driver**, who has 3 minutes | Town asks a driver first, then the phone signs. Another driver means a new booking and a new signature |
 | Four digits | Start needs the **rider's** signature | The rider's phone compares, then signs. It must be online at the car. The five-try limit is the app's only |
 | Notes, lost items, a person's words | Unknown | Through the town. What reviewers read is not fixed on-chain |
-| **Safety hold** | **Does not exist**; the driver can be paid after 72 hours | Town and app send nothing for that ride, and the page says that only the app holds it. See section 7 |
+| A note after feeling in danger | Unknown | Stays on the phone. The town and the program are told nothing, and the ride goes on as it is |
 | One tap to vote | Claim, wait 12 h, get a seat or not, sealed vote, open | The choice waits on the phone, which sends the rest. **The port lacks "you said yes, seats are not given out yet"** |
 | Being asked to decide | A real draw picks 5 of 24 riders | The town opens practice problems until the person is drawn, and says so. It never bends the draw |
 
@@ -107,7 +107,7 @@ Milestones: (1) one ride paid in full in the browser; (2) problems, offers, givi
 - *We test on an engine nobody uses in production.* True. That is why the validator tests stay. surfpool would be closer, but cannot draw for a day.
 - *The town is a second simulator.* Its people are. Only money, rules, draw and votes become real. If that is not worth the work, stop after milestone 2, or show the draw with the story script.
 - *One party with all the keys is the opposite of decentralized.* Yes. This proves the programs and the app fit together, nothing about trust. The wording must not suggest more.
-- *The safety hold may mislead.* The strongest objection. I would put the hold into the program before any network beyond this computer.
+- *The safety hold may mislead.* Settled: there is no hold any more. The app says that the payment goes on.
 - *Our own .exe is unsigned* and Windows may warn. Building it from source avoids that but needs a compiler.
 
-**Only the owner can decide:** (1) whether a safety report must also stop the fare in the program; (2) whether showing a draw whose result could be looked up is acceptable for a demonstration; (3) whether people may run our unsigned program on Windows. None blocks milestones 1 and 2.
+**Only the owner can decide:** (1) whether showing a draw whose result could be looked up is acceptable for a demonstration; (2) whether people may run our unsigned program on Windows. None blocks milestones 1 and 2.
