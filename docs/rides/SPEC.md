@@ -72,7 +72,7 @@ What a driver can still find out:
 - The test program keeps its rides in memory while it runs. It does not hand them out again, but whoever runs it could read them.
 - An app that is closed erases nothing until it is opened again.
 
-**Auto-payment.** Receipt says "Paid automatically", never "You approved". 24 h after a person ended the ride, 72 h if the clock did.
+**Auto-payment.** Receipt says "Paid automatically", never "You approved". 72 hours after the ride, whoever ended it. Until then the rider can report a problem. Say the day: "Marisol is paid on Sunday at 2:14 PM". Where no ride is meant, say "after 3 days", with the number from the rule.
 
 **If neighbors cannot decide** (two groups drawn and neither decided, or fewer than 20 riders or 20 drivers on the lists): 7 days after the report the driver is paid minus the highest refund the driver offered; a ride that never started is refunded. Say so in plain words, with the day. When the lists are too short, say it on the price page too, beside the button that books.
 
