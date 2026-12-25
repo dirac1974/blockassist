@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-014, two tabs with the test program
+
+**Commit SHA**: 353c483 to the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: Found by the recheck, and older than this task. If two tabs saved at the same moment, the one that had saved more often won, and a ride that only the other tab knew was gone from the phone although its booking had been sent and paid. Now whatever only one tab knows is joined in both directions and saved, also if one of them has just signed out. Found on the way and fixed: (1) a booking that had failed could come back from the other tab; the addresses of such bookings are remembered, unless something of them was sent. (2) That something was sent, or that a decision is over, could be forgotten. (3) A ride could go back to an earlier state and stay there until the app was opened again; the phone reads it again now. (4) A price that one tab had just shown could be gone when the other tab saved. Second point: what a rider wrote about an old held ride stayed on the phone of a driver who never came back. It goes after 10 days, the longest that a payment and a problem can last.
+**Test Results**: Core 475, app 977 (57 more need a running town), app against a live town 422 of 422, town 160, 1 skipped. Journeys: 61 of 61 in practice, 66 of 66 with the test program, and the journey with two tabs 8 more times with it. The new tests fail with the old code. The reviewer's attack, 36 tries: none lost, no tab that goes on saving. The price, if the other tab saves once in that moment: gone in 17 of 40 tries with the old code, in none of 160 now. 22 rules were removed one at a time: 14 were noticed at once, 7 after a better test, and one was not needed and is gone.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: "Two tabs show one ride" failed once in CI - Town (run 51668732060): the app went from the booking back to the price page and booked nothing. That is what (4) does, so it is the likely cause; the run itself cannot prove it. If a phone does not know a ride of its own that is on the chain, it still cannot read it again: the account holds only a hash of the terms, and the town never gives out what it was told. That needs a new call to the town and is not built; the app says that something is wrong with the test program. In practice mode two tabs that save at once can still lose a ride or a price; no money is anywhere else then.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-014, after the independent review
 
 **Commit SHA**: 3279bb6 to the commit that adds this entry
