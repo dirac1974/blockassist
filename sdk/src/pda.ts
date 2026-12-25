@@ -107,11 +107,30 @@ export interface DisputeRef {
   disputedAt: bigint;
 }
 
-// `[b"panel", ride, disputed_at as i64 little-endian]` (jury program).
-export function panelPda(ids: ProgramIds, p: DisputeRef): PublicKey {
-  const at = new Uint8Array(8);
-  new DataView(at.buffer).setBigInt64(0, p.disputedAt, true);
-  return find([s(SEEDS.panel), p.ride.toBytes(), at], ids.jury);
+// One panel of a dispute: round 0, or 1 for the redraw.
+export interface PanelRef extends DisputeRef {
+  round: number;
+}
+
+function i64Bytes(value: bigint): Uint8Array {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigInt64(0, value, true);
+  return bytes;
+}
+
+// `[b"panel", ride, disputed_at as i64 little-endian, [round]]` (jury program).
+export function panelPda(ids: ProgramIds, p: PanelRef): PublicKey {
+  return find([s(SEEDS.panel), p.ride.toBytes(), i64Bytes(p.disputedAt), Uint8Array.of(p.round)], ids.jury);
+}
+
+// `[b"pool", epoch as u64 little-endian]` (jury program): one posting of both lists.
+export function poolPda(ids: ProgramIds, epoch: bigint): PublicKey {
+  return find([s(SEEDS.pool), i64Bytes(epoch)], ids.jury);
+}
+
+// `[b"claims", reviewer]` (jury program).
+export function claimsPda(ids: ProgramIds, reviewer: PublicKey): PublicKey {
+  return find([s(SEEDS.claims), reviewer.toBytes()], ids.jury);
 }
 
 // `[b"resolver"]` (jury program): the only signer rides resolve_dispute accepts.

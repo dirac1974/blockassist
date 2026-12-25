@@ -1,296 +1,170 @@
-// jury program: seating, sealed votes, the median verdict, and what the operator cannot do.
-// Votes and time run under bankrun (ride-bench.ts); the upgrade-authority gate on the config needs
-// the validator that `anchor test` starts.
+// jury program: sealed votes, the median verdict, and what the operator cannot do. How a panel is
+// drawn and seated is in draw.spec.ts. Votes and time run under bankrun (jury-bench.ts); the
+// upgrade-authority gate on the config needs the validator that `anchor test` starts.
 
 import * as anchor from '@coral-xyz/anchor';
-import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { ComputeBudgetProgram, Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
-import { createHash, randomBytes } from 'crypto';
-import { DAY, FARE, HOUR, MINUTE, RideBench, RideRef } from './ride-bench';
+import { randomBytes } from 'crypto';
+import { DAY, FARE, HOUR, MINUTE, RideRef } from './ride-bench';
+import { DISPUTED_AT, FIRST, JuryBench, OPENING, REDRAW, SEATING, Sealed, VOTING } from './jury-bench';
 import { AnyProgram, airdrop, cpiEvents, expectError, juryOperator, pda, setupProtocol } from './helpers';
 
 const CANNOT_TELL = 5;
-const VOTING = 48 * HOUR;
-const OPENING = 6 * HOUR;
-
-interface Sealed {
-  seat: number;
-  vote: number;
-  salt: Buffer;
-}
 
 describe('jury', () => {
-  const b = new RideBench();
-  const { rider, driver, payer, attacker } = b;
-  const operator = Keypair.generate();
-  const five = Array.from({ length: 5 }, () => Keypair.generate());
-  const others = Array.from({ length: 5 }, () => Keypair.generate());
-  const keys = (people: Keypair[]) => people.map((kp) => kp.publicKey);
-  let jury: AnyProgram;
-  // The latest panel of each ride. Its address holds the time of the dispute.
-  const panels = new Map<string, PublicKey>();
+  const b = new JuryBench();
+  const { rider, driver, payer, attacker, operator } = b;
 
-  const writeConfig = (operatorKey: PublicKey, adminKey = b.admin.publicKey) => {
-    const none = PublicKey.default.toBuffer();
-    b.writeConfig(jury, 'JuryConfig', [adminKey.toBuffer(), none, operatorKey.toBuffer(), none]);
-  };
-
-  before(async () => {
-    await b.start();
-    jury = b.load('jury');
-    writeConfig(operator.publicKey);
+  before(() => b.start());
+  afterEach(async () => {
+    await b.check();
+    await b.forgetClaims();
   });
-  afterEach(() => b.check());
 
-  const refused = (call: Promise<unknown>, name: string) => b.refused(call, name, jury);
-  const panelOf = (r: RideRef) => panels.get(r.key.toBase58())!;
-  const fetchPanel = (r: RideRef) => jury.account.panel.fetch(panelOf(r));
+  const refused = (call: Promise<unknown>, name: string) => b.refusedByJury(call, name);
 
-  async function open(r: RideRef, reviewers = keys(five), signer = operator, sponsor = payer): Promise<void> {
-    const { disputedAt } = await b.fetch(r);
-    const seeds = [Buffer.from('panel'), r.key.toBuffer(), disputedAt.toArrayLike(Buffer, 'le', 8)];
-    const [panel] = PublicKey.findProgramAddressSync(seeds, jury.programId);
-    const ix = await jury.methods
-      .openPanel(reviewers)
-      .accountsPartial({ payer: sponsor.publicKey, operator: signer.publicKey, ride: r.key, panel })
-      .instruction();
-    await b.send([ix], sponsor, signer);
-    panels.set(r.key.toBase58(), panel);
+  // A ride with a seated panel, and the five people on it by seat.
+  interface Case {
+    r: RideRef;
+    panel: PublicKey;
+    five: Keypair[];
   }
 
-  async function redraw(r: RideRef, reviewers = keys(others), signer = operator): Promise<void> {
-    const ix = await jury.methods.redrawPanel(reviewers).accountsPartial({ operator: signer.publicKey, ride: r.key, panel: panelOf(r) }).instruction();
-    await b.send([ix], signer);
-  }
-
-  // Written out here on purpose: the byte layout is part of the interface.
-  function seal(r: RideRef, round: number, reviewer: PublicKey, vote: number, salt: Buffer): Buffer {
-    const parts = [Buffer.from('blockassist:vote:1'), panelOf(r).toBuffer(), Buffer.from([round]), reviewer.toBuffer(), Buffer.from([vote]), salt];
-    return createHash('sha256').update(Buffer.concat(parts)).digest();
-  }
-
-  async function commit(r: RideRef, reviewer: Keypair, commitment: Buffer): Promise<void> {
-    const ix = await jury.methods
-      .commitVote([...commitment])
-      .accountsPartial({ reviewer: reviewer.publicKey, panel: panelOf(r) })
-      .instruction();
-    await b.send([ix], reviewer);
-  }
-
-  // null: this seat does not vote.
-  async function castAll(r: RideRef, votes: (number | null)[], people = five, round = 0): Promise<Sealed[]> {
-    const sealed: Sealed[] = [];
-    for (const [seat, vote] of votes.entries()) {
-      if (vote === null) continue;
-      const salt = randomBytes(32);
-      await commit(r, people[seat], seal(r, round, people[seat].publicKey, vote, salt));
-      sealed.push({ seat, vote, salt });
-    }
-    return sealed;
-  }
-
-  // Opened by a stranger: knowing the salt is what counts.
-  async function openVote(r: RideRef, s: Sealed): Promise<void> {
-    const ix = await jury.methods
-      .openVote(s.seat, s.vote, [...s.salt])
-      .accountsPartial({ signer: attacker.publicKey, panel: panelOf(r) })
-      .instruction();
-    await b.send([ix], attacker);
-  }
-
-  async function finalize(r: RideRef, panel = panelOf(r)): Promise<void> {
-    const ix = await jury.methods
-      .finalizePanel()
-      .accountsPartial({ signer: attacker.publicKey, ride: r.key, panel, ridesEventAuthority: pda.eventAuthority(b.rides.programId) })
-      .instruction();
-    await b.send([ix], attacker);
-  }
-
-  async function closePanel(r: RideRef, to = payer.publicKey, panel = panelOf(r), ride = r.key): Promise<void> {
-    const ix = await jury.methods
-      .closePanel()
-      .accountsPartial({ signer: attacker.publicKey, panel, ride, payer: to })
-      .instruction();
-    await b.send([ix], attacker);
-  }
-
-  async function seated(fare = FARE): Promise<RideRef> {
-    const r = await b.rideIn('panel', fare);
-    await open(r);
-    return r;
+  async function seated(fare = FARE): Promise<Case> {
+    const r = await b.drawn(fare);
+    return { r, panel: b.panel(r), five: await b.seat(r) };
   }
 
   // Five sealed and opened votes: the panel has a verdict that nobody has delivered yet.
-  async function decided(vote: number, fare = FARE): Promise<RideRef> {
-    const r = await seated(fare);
-    for (const s of await castAll(r, Array(5).fill(vote))) await openVote(r, s);
-    return r;
+  async function decided(vote: number): Promise<Case> {
+    const c = await seated();
+    for (const s of await b.castAll(c.panel, Array(5).fill(vote), c.five)) await b.openVote(c.panel, s);
+    return c;
   }
 
-  it('the whole way: dispute, panel, five votes, verdict, both sides paid to the cent, all rent back', async () => {
+  it('the whole way: dispute, draw, claims, five votes, verdict, both sides paid to the cent, all rent back', async () => {
     const rent = await b.lamports(payer.publicKey);
     // 25% of $14.23 is $3.5575: the rider gets the odd part of a cent.
-    const r = await b.rideIn('ended', 14_230_000);
-    await b.dispute(rider, r, 7_000_000);
-    await b.offer(driver, r, 1_000_000);
-    await b.act('askPanel', driver, r);
-    await b.wait(7 * HOUR);
-    await open(r);
+    const { r, panel, five } = await seated(14_230_000);
     const sealed: Sealed[] = [];
     for (const [seat, vote] of [1, 0, 4, 1, 2].entries()) {
       await b.wait((seat + 1) * HOUR);
       const salt = randomBytes(32);
-      await commit(r, five[seat], seal(r, 0, five[seat].publicKey, vote, salt));
+      await b.commit(panel, five[seat], b.sealFor(panel, 0, five[seat].publicKey, vote, salt));
       sealed.push({ seat, vote, salt });
     }
     for (const s of sealed.reverse()) {
       await b.wait(13 * MINUTE);
-      await openVote(r, s);
+      await b.openVote(panel, s);
     }
     await b.wait(HOUR);
-    await finalize(r);
+    await b.finalize(r);
     // Also proves that each side can be paid once, and that the ride closes.
     await b.settles(r, 3_560_000, 10_670_000);
-    await closePanel(r);
+    await b.closePanel(panel, r.key);
+    await b.wait(30 * DAY);
+    for (const person of five) {
+      const accounts = { signer: attacker.publicKey, claims: b.claims(person.publicKey), payer: payer.publicKey };
+      await b.send([await b.jury.methods.closeClaims().accountsPartial(accounts).instruction()], attacker);
+    }
     expect(await b.lamports(payer.publicKey)).to.equal(rent);
-  });
-
-  describe('open_panel', () => {
-    it('only the operator seats a panel, once per ride', async () => {
-      const r = await b.rideIn('panel');
-      for (const other of [attacker, rider, driver, b.admin]) await refused(open(r, keys(five), other), 'Unauthorized');
-      await open(r);
-      const panel = await fetchPanel(r);
-      expect(panel.reviewers.map(String)).to.deep.equal(keys(five).map(String));
-      expect(panel.commitDeadline.toNumber()).to.equal((await b.now()) + VOTING);
-      await refused(open(r, keys(others)), 'AlreadyInUse');
-    });
-
-    it('refuses anybody with a part in the ride or its operation, and the same person twice', async () => {
-      const r = await b.rideIn('panel');
-      const [a, c, d, e] = keys(five);
-      const barred = [rider, driver, payer, operator, b.admin].map((kp) => kp.publicKey);
-      for (const bad of [...barred, PublicKey.default, a]) await refused(open(r, [a, c, d, e, bad]), 'InvalidReviewer');
-      // When somebody else pays for the panel, neither they nor whoever paid for the ride may sit on it.
-      const sponsor = Keypair.generate();
-      await b.send([SystemProgram.transfer({ fromPubkey: b.admin.publicKey, toPubkey: sponsor.publicKey, lamports: 100_000_000 })]);
-      for (const bad of [sponsor, payer]) await refused(open(r, [a, c, d, e, bad.publicKey], operator, sponsor), 'InvalidReviewer');
-      await open(r, keys(five), operator, sponsor);
-      expect((await fetchPanel(r)).payer.equals(sponsor.publicKey)).to.equal(true);
-    });
-
-    it('money sent to the panel address beforehand does not block it, and goes to the payer in the end', async () => {
-      // Less and more than the rent of a panel.
-      for (const lamports of [1_000_000, 50_000_000]) {
-        const r = await b.rideIn('panel');
-        const { disputedAt } = await b.fetch(r);
-        const seeds = [Buffer.from('panel'), r.key.toBuffer(), disputedAt.toArrayLike(Buffer, 'le', 8)];
-        const [panel] = PublicKey.findProgramAddressSync(seeds, jury.programId);
-        await b.send([SystemProgram.transfer({ fromPubkey: b.admin.publicKey, toPubkey: panel, lamports })]);
-        const before = await b.lamports(payer.publicKey);
-        await open(r);
-        expect((await fetchPanel(r)).ride.equals(r.key)).to.equal(true);
-        await b.act('concede', driver, r);
-        await closePanel(r);
-        expect((await b.lamports(payer.publicKey)) - before).to.equal(lamports);
-      }
-    });
-
-    it('needs a ride that is waiting for a panel, with time for both windows before the 7 days end', async () => {
-      await refused(open(await b.rideIn('agreeing')), 'RideNotWaiting');
-      await refused(open(await b.rideIn('ended')), 'RideNotWaiting');
-      const [last, late] = [await b.rideIn('panel'), await b.rideIn('panel')];
-      const due = async (r: RideRef) => (await b.fetch(r)).disputedAt.toNumber() + 7 * DAY - VOTING - OPENING - HOUR;
-      await b.wait((await due(last)) - (await b.now()));
-      await open(last);
-      await b.wait((await due(late)) - (await b.now()) + 1);
-      await refused(open(late), 'TooLate');
-    });
   });
 
   describe('sealed votes', () => {
     it('only a seated reviewer votes, once, within 48 hours', async () => {
-      const r = await seated();
+      const r = await b.drawn();
+      const panel = b.panel(r);
+      const invited = b.invited(r);
       const some = randomBytes(32);
-      for (const other of [attacker, operator, rider, driver, b.admin, others[0]]) await refused(commit(r, other, some), 'Unauthorized');
-      await refused(commit(r, five[0], Buffer.alloc(32)), 'InvalidVote');
-      await commit(r, five[0], some);
-      await refused(commit(r, five[0], randomBytes(32)), 'AlreadyVoted');
+      await b.claim(panel, invited[0]);
+      await refused(b.commit(panel, invited[0], some), 'Unauthorized'); // claimed, not seated yet
+      for (const i of [1, 2, 5, 6]) await b.claim(panel, invited[i]);
+      await b.wait(SEATING);
+      await b.seatPanel(r);
+      for (const other of [attacker, operator, rider, driver, b.admin, invited[9]]) await refused(b.commit(panel, other, some), 'Unauthorized');
+      await refused(b.commit(panel, invited[0], Buffer.alloc(32)), 'InvalidVote');
+      await b.commit(panel, invited[0], some);
+      await refused(b.commit(panel, invited[0], randomBytes(32)), 'AlreadyVoted');
       await b.wait(VOTING - 1);
-      await commit(r, five[1], some);
+      await b.commit(panel, invited[1], some);
       await b.wait(1);
-      await refused(commit(r, five[2], some), 'TooLate');
+      await refused(b.commit(panel, invited[2], some), 'TooLate');
     });
 
     it('the admin alone cannot silence a reviewer; one who accepts the role gives up a vote not yet cast', async () => {
-      const [r, other] = [await seated(), await seated()];
-      const propose = await jury.methods.proposeOperator(five[0].publicKey).accountsPartial({ admin: b.admin.publicKey }).instruction();
-      const accept = await jury.methods.acceptOperator().accountsPartial({ newOperator: five[0].publicKey }).instruction();
+      const { r, panel, five } = await seated();
+      const propose = await b.jury.methods.proposeOperator(five[0].publicKey).accountsPartial({ admin: b.admin.publicKey }).instruction();
+      const accept = await b.jury.methods.acceptOperator().accountsPartial({ newOperator: five[0].publicKey }).instruction();
       try {
         await b.send([propose], b.admin);
-        const sealed = await castAll(r, [4, 0, 0, 4, 4]);
+        const sealed = await b.castAll(panel, [4, 0, 0, 4, null], five);
         await b.send([accept], five[0]);
-        await refused(commit(other, five[0], randomBytes(32)), 'Unauthorized');
-        // The vote cast before that still counts: without it the verdict would be 50%.
-        for (const s of sealed) await openVote(r, s);
-        await finalize(r);
-        await b.settles(r, FARE, 0);
         // The same goes for the admin.
-        writeConfig(operator.publicKey, five[1].publicKey);
-        await refused(commit(other, five[1], randomBytes(32)), 'Unauthorized');
+        b.writeJuryConfig(2, 0, { operator: five[4].publicKey });
+        await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
+        b.writeJuryConfig(2, 0, { admin: five[4].publicKey });
+        await refused(b.commit(panel, five[4], randomBytes(32)), 'Unauthorized');
+        b.writeJuryConfig();
+        sealed.push(...(await b.castAll(panel, [null, null, null, null, 4], five)));
+        // The vote cast before the change still counts: without it the verdict would be 50%.
+        for (const s of sealed) await b.openVote(panel, s);
+        await b.finalize(r);
+        await b.settles(r, FARE, 0);
       } finally {
-        writeConfig(operator.publicKey);
+        b.writeJuryConfig();
       }
     });
 
     it('nothing opens while somebody can still vote', async () => {
-      const r = await seated();
-      const sealed = await castAll(r, [0, 1, 2, 3, null]);
-      await refused(openVote(r, sealed[0]), 'StillVoting');
+      const { panel, five } = await seated();
+      const sealed = await b.castAll(panel, [0, 1, 2, 3, null], five);
+      await refused(b.openVote(panel, sealed[0]), 'StillVoting');
       await b.wait(VOTING);
-      await openVote(r, sealed[0]);
-      await refused(openVote(r, sealed[0]), 'AlreadyVoted');
+      await b.openVote(panel, sealed[0]);
+      await refused(b.openVote(panel, sealed[0]), 'AlreadyVoted');
       await b.wait(OPENING);
-      await refused(openVote(r, sealed[1]), 'TooLate');
+      await refused(b.openVote(panel, sealed[1]), 'TooLate');
     });
 
     it('a vote opens only as it was sealed, for that seat', async () => {
-      const r = await seated();
-      const sealed = await castAll(r, [0, 1, 2, 3, null]);
+      const { panel, five } = await seated();
+      const sealed = await b.castAll(panel, [0, 1, 2, 3, null], five);
       // The fifth copies the first one's seal instead of voting.
-      const { commitments } = await fetchPanel(r);
-      await commit(r, five[4], Buffer.from(commitments[0]));
+      const { commitments } = await b.jury.account.panel.fetch(panel);
+      await b.commit(panel, five[4], Buffer.from(commitments[0]));
       const [first] = sealed;
-      await refused(openVote(r, { ...first, vote: 4 }), 'InvalidVote');
-      await refused(openVote(r, { ...first, salt: randomBytes(32) }), 'InvalidVote');
-      await refused(openVote(r, { ...first, seat: 1 }), 'InvalidVote');
-      await refused(openVote(r, { ...first, seat: 4 }), 'InvalidVote');
-      await refused(openVote(r, { ...first, seat: 5 }), 'InvalidVote');
-      await openVote(r, first);
+      await refused(b.openVote(panel, { ...first, vote: 4 }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, salt: randomBytes(32) }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, seat: 1 }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, seat: 4 }), 'InvalidVote');
+      await refused(b.openVote(panel, { ...first, seat: 5 }), 'InvalidVote');
+      await b.openVote(panel, first);
       // A sealed vote outside the six answers can never be opened.
       const other = await seated();
-      const odd = await castAll(other, [6, 0, 0, 0, 0]);
-      await refused(openVote(other, odd[0]), 'InvalidVote');
+      const odd = await b.castAll(other.panel, [6, 0, 0, 0, 0], other.five);
+      await refused(b.openVote(other.panel, odd[0]), 'InvalidVote');
     });
 
     it('a vote sealed for one ride is worthless on another', async () => {
-      const [r, other] = [await seated(), await seated()];
-      const sealed = await castAll(r, [4, 4, 4, 4, 4]);
-      const { commitments } = await fetchPanel(r);
-      for (const [i, person] of five.entries()) await commit(other, person, Buffer.from(commitments[i]));
-      await refused(openVote(other, sealed[0]), 'InvalidVote');
+      const one = await seated();
+      const other = await seated();
+      const [first] = await b.castAll(one.panel, [4, 4, 4, 4, 4], one.five);
+      const { commitments } = await b.jury.account.panel.fetch(one.panel);
+      for (const [i, person] of other.five.entries()) await b.commit(other.panel, person, Buffer.from(commitments[i]));
+      await refused(b.openVote(other.panel, first), 'InvalidVote');
     });
   });
 
   describe('verdict', () => {
     it('the median divides the fare, as soon as all five have opened; anyone can finalize, once', async () => {
-      const r = await seated();
-      const sealed = await castAll(r, [0, 1, 2, 2, 4]);
-      for (const s of sealed.slice(0, 4)) await openVote(r, s);
-      await refused(finalize(r), 'StillVoting');
-      await openVote(r, sealed[4]);
-      await finalize(r);
-      await refused(finalize(r), 'RideNotWaiting');
+      const { r, panel, five } = await seated();
+      const sealed = await b.castAll(panel, [0, 1, 2, 2, 4], five);
+      for (const s of sealed.slice(0, 4)) await b.openVote(panel, s);
+      await refused(b.finalize(r), 'StillVoting');
+      await b.openVote(panel, sealed[4]);
+      await b.finalize(r);
+      await refused(b.finalize(r), 'RideNotWaiting');
       await b.settles(r, FARE / 2, FARE / 2);
     });
 
@@ -302,175 +176,189 @@ describe('jury', () => {
         [[0, 0, 4, CANNOT_TELL, null], 0],
       ];
       for (const [votes, refund] of cases) {
-        const r = await seated();
-        const sealed = await castAll(r, votes);
+        const { r, panel, five } = await seated();
+        const sealed = await b.castAll(panel, votes, five);
         await b.wait(VOTING);
-        for (const s of sealed) await openVote(r, s);
-        await finalize(r);
+        for (const s of sealed) await b.openVote(panel, s);
+        await b.finalize(r);
         await b.settles(r, refund, FARE - refund);
+        await b.forgetClaims();
       }
     });
 
-    it('a sealed vote that is never opened delays the result by 6 hours and does not count', async () => {
-      const r = await seated();
-      const sealed = await castAll(r, [3, 3, 3, 0, 0]);
-      for (const s of sealed.slice(0, 3)) await openVote(r, s);
-      await b.wait(VOTING);
-      await refused(finalize(r), 'StillVoting');
-      await b.wait(OPENING);
-      await finalize(r);
-      await b.settles(r, FARE * 0.75, FARE * 0.25);
-    });
-
-    it('below three answers there is no verdict; one redraw with five other people decides', async () => {
-      const r = await seated();
-      const sealed = await castAll(r, [0, 0, CANNOT_TELL, CANNOT_TELL, null]);
-      await refused(redraw(r), 'StillVoting');
-      await b.wait(VOTING);
-      for (const s of sealed) await openVote(r, s);
-      await refused(finalize(r), 'BelowQuorum');
-      await refused(redraw(r, keys(others), attacker), 'Unauthorized');
-      await refused(redraw(r, [...keys(others).slice(0, 4), five[2].publicKey]), 'InvalidReviewer');
-      await redraw(r);
-      await refused(finalize(r), 'StillVoting');
-      await refused(commit(r, five[0], randomBytes(32)), 'Unauthorized');
-      const second = await castAll(r, [4, 4, 4, 4, 4], others, 1);
-      for (const s of second) await openVote(r, s);
-      await finalize(r);
+    it('three people on a panel decide without waiting for the two empty seats', async () => {
+      const r = await b.drawn();
+      const [panel, invited] = [b.panel(r), b.invited(r)];
+      const three = [invited[3], invited[6], invited[8]];
+      for (const person of three) await b.claim(panel, person);
+      await b.wait(SEATING);
+      await b.seatPanel(r);
+      const sealed = await b.castAll(panel, [4, 1, 4], three);
+      // An empty seat has nothing to open.
+      await refused(b.openVote(panel, { ...sealed[0], seat: 3 }), 'InvalidVote');
+      for (const s of sealed) await b.openVote(panel, s);
+      await b.finalize(r);
       await b.settles(r, FARE, 0);
     });
 
-    it('no second panel starts when there is no time left to finish it', async () => {
-      const r = await seated();
-      const lastStart = (await b.fetch(r)).disputedAt.toNumber() + 7 * DAY - VOTING - OPENING - HOUR;
-      await b.wait(lastStart - (await b.now()) + 1);
-      await refused(redraw(r), 'TooLate');
-      await refused(finalize(r), 'BelowQuorum');
+    it('a sealed vote that is never opened delays the result by 6 hours and does not count', async () => {
+      const { r, panel, five } = await seated();
+      const sealed = await b.castAll(panel, [3, 3, 3, 0, 0], five);
+      for (const s of sealed.slice(0, 3)) await b.openVote(panel, s);
+      await b.wait(VOTING);
+      await refused(b.finalize(r), 'StillVoting');
+      await b.wait(OPENING);
+      await b.finalize(r);
+      await b.settles(r, FARE * 0.75, FARE * 0.25);
     });
 
-    it('a first panel seated 65 hours after the dispute can still be drawn again; a second later it cannot', async () => {
-      const [last, late] = [await b.rideIn('panel'), await b.rideIn('panel')];
-      const until = async (r: RideRef, at: number) => b.wait((await b.fetch(r)).disputedAt.toNumber() + at - (await b.now()));
-      await until(last, 65 * HOUR);
-      await open(last);
-      await until(late, 65 * HOUR + 1);
-      await open(late);
-      await until(last, 65 * HOUR + VOTING);
-      await redraw(last);
-      await until(late, 65 * HOUR + 1 + VOTING);
-      await refused(redraw(late), 'TooLate');
+    it('below three answers there is no verdict; one redraw decides, and the first panel has no say in it', async () => {
+      const { r, panel, five } = await seated();
+      const sealed = await b.castAll(panel, [0, 0, CANNOT_TELL, CANNOT_TELL, null], five);
+      await b.wait(VOTING);
+      for (const s of sealed) await b.openVote(panel, s);
+      await refused(b.finalize(r), 'BelowQuorum');
+      await b.at(REDRAW.time);
+      await b.draw(r, { round: 1 });
+      const [second, others] = [b.panel(r, 1), await b.seat(r, 1)];
+      await refused(b.finalize(r, second), 'StillVoting');
+      await refused(b.finalize(r), 'BelowQuorum');
+      await refused(b.commit(second, five[0], randomBytes(32)), 'Unauthorized');
+      for (const s of await b.castAll(second, [4, 4, 4, 4, 4], others, 1)) await b.openVote(second, s);
+      await b.finalize(r, second);
+      await b.settles(r, FARE, 0);
+      // Both rounds give their rent back.
+      const [before, rents] = [await b.lamports(payer.publicKey), (await b.lamports(panel)) + (await b.lamports(second))];
+      await b.closePanel(second, r.key);
+      await b.closePanel(panel, r.key);
+      expect((await b.lamports(payer.publicKey)) - before).to.equal(rents);
     });
 
-    it('an operator cannot replace a panel whose verdict they dislike, nor redraw twice', async () => {
-      const r = await seated();
-      for (const s of await castAll(r, [4, 4, 4, 4, 4])) await openVote(r, s);
-      await refused(redraw(r), 'HasVerdict');
-
-      const empty = await seated();
-      await b.wait(VOTING);
-      await redraw(empty);
-      await b.wait(VOTING);
-      await refused(redraw(empty, keys(five)), 'NoRedrawLeft');
-      await refused(finalize(empty), 'BelowQuorum');
+    it('a panel that has a verdict cannot be drawn again', async () => {
+      const { r } = await decided(4);
+      await b.at(REDRAW.time);
+      await refused(b.draw(r, { round: 1 }), 'HasVerdict');
+      await b.finalize(r);
+      await b.settles(r, FARE, 0);
     });
 
     it('two silent panels still leave a way out: the 7-day fallback', async () => {
+      await b.at(DISPUTED_AT - 367);
       const r = await b.rideIn('agreeing');
       await b.offer(driver, r, 3_000_000);
       await b.act('askPanel', rider, r);
-      await open(r);
-      await b.wait(VOTING);
-      await redraw(r);
-      await b.wait(7 * DAY - VOTING);
+      await b.at(FIRST.time);
+      await b.draw(r);
+      await b.at(REDRAW.time);
+      await b.draw(r, { round: 1 });
+      await b.at(DISPUTED_AT + 7 * DAY - 1);
+      await refused(b.finalize(r, b.panel(r, 1)), 'BelowQuorum');
+      await b.refused(b.act('expireDispute', attacker, r), 'TooEarly');
+      await b.wait(1);
       await b.act('expireDispute', attacker, r);
-      await refused(finalize(r), 'RideNotWaiting');
+      await refused(b.finalize(r), 'RideNotWaiting');
       await b.settles(r, 3_000_000, FARE - 3_000_000);
     });
 
     it('a verdict counts until the last second before the 7 days end, and never after', async () => {
       const [inTime, late] = [await decided(4), await decided(4)];
-      const end = async (r: RideRef) => (await b.fetch(r)).disputedAt.toNumber() + 7 * DAY;
-      await b.wait((await end(inTime)) - (await b.now()) - 1);
-      await b.refused(b.act('expireDispute', attacker, inTime), 'TooEarly');
-      await finalize(inTime);
-      await b.settles(inTime, FARE, 0);
+      await b.at(DISPUTED_AT + 7 * DAY - 1);
+      await b.finalize(inTime.r);
+      await b.settles(inTime.r, FARE, 0);
 
-      await b.wait((await end(late)) - (await b.now()));
+      await b.at(DISPUTED_AT + 7 * DAY);
       // rides refuses the verdict, so what follows does not depend on who comes first.
-      await b.refused(finalize(late), 'TooLate');
-      await b.act('expireDispute', attacker, late);
-      await refused(finalize(late), 'RideNotWaiting');
-      await b.settles(late, 0, FARE);
-      await closePanel(late);
+      await b.refused(b.finalize(late.r), 'TooLate');
+      await b.act('expireDispute', attacker, late.r);
+      await refused(b.finalize(late.r), 'RideNotWaiting');
+      await b.settles(late.r, 0, FARE);
+      await b.closePanel(late.panel, late.r.key);
     });
 
     it('one side gives up while a panel is at work: its votes decide nothing, and its rent comes back', async () => {
       for (const [who, refund] of [[rider, 0], [driver, FARE]] as const) {
         // The votes say half; whoever gives up gets nothing.
-        const r = await decided(2);
+        const { r, panel } = await decided(2);
         await b.act('concede', who, r);
-        await refused(finalize(r), 'RideNotWaiting');
-        await refused(redraw(r), 'RideNotWaiting');
-        await refused(open(r), 'AlreadyInUse');
-        await closePanel(r);
-        await refused(open(r), 'RideNotWaiting');
+        await refused(b.finalize(r), 'RideNotWaiting');
         await b.settles(r, refund, FARE - refund);
+        await b.closePanel(panel, r.key);
+        await b.forgetClaims();
       }
     });
 
+    it('giving up between two rounds: no redraw, and the first panel can be cleared at once', async () => {
+      const r = await b.drawn();
+      await b.act('concede', rider, r);
+      await b.at(REDRAW.time);
+      await refused(b.draw(r, { round: 1 }), 'RideNotWaiting');
+      await b.closePanel(b.panel(r), r.key);
+      await refused(b.draw(r), 'RideNotWaiting');
+    });
+
     it('no offer can be made or accepted while a panel is at work', async () => {
+      await b.at(DISPUTED_AT - 367);
       const r = await b.rideIn('agreeing');
       await b.offer(driver, r, 3_000_000);
       await b.act('askPanel', rider, r);
-      await open(r);
+      await b.at(FIRST.time);
+      await b.draw(r);
       await b.refused(b.acceptOffer(rider, r, 3_000_000), 'InvalidState');
       await b.refused(b.offer(driver, r, 4_000_000), 'InvalidState');
     });
 
     it('one ride’s panel cannot decide another ride', async () => {
-      const [r, other] = [await decided(4), await seated()];
-      await refused(finalize(other, panelOf(r)), 'RideNotWaiting');
+      const one = await decided(4);
+      const other = await b.disputed();
+      await refused(b.finalize(other, one.panel), 'RideNotWaiting');
     });
   });
 
   describe('close_panel', () => {
     it('refused until the dispute is over, then exactly the rent goes back, and only to the payer', async () => {
-      const r = await seated();
+      const { r, panel, five } = await seated();
       const other = await b.rideIn('ended');
-      await refused(closePanel(r), 'StillVoting');
-      for (const s of await castAll(r, [2, 2, 2, 2, 2])) await openVote(r, s);
-      await refused(closePanel(r), 'StillVoting');
+      await refused(b.closePanel(panel, r.key), 'StillVoting');
+      for (const s of await b.castAll(panel, [2, 2, 2, 2, 2], five)) await b.openVote(panel, s);
+      await refused(b.closePanel(panel, r.key), 'StillVoting');
       // Another ride, whose dispute is not this panel's.
-      await refused(closePanel(r, payer.publicKey, panelOf(r), other.key), 'RideNotWaiting');
-      await finalize(r);
-      await refused(closePanel(r, attacker.publicKey), 'Unauthorized');
-      const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(panelOf(r))];
-      await closePanel(r);
+      await refused(b.closePanel(panel, other.key), 'RideNotWaiting');
+      await b.finalize(r);
+      await refused(b.closePanel(panel, r.key, attacker.publicKey), 'Unauthorized');
+      const [before, rent] = [await b.lamports(payer.publicKey), await b.lamports(panel)];
+      await b.closePanel(panel, r.key);
       expect((await b.lamports(payer.publicKey)) - before).to.equal(rent);
-      expect(await b.exists(panelOf(r))).to.equal(false);
+      expect(await b.exists(panel)).to.equal(false);
     });
 
     it('a ride booked again at the same address gets its own panel; the old one has no say and can still be cleared', async () => {
-      const r = await decided(4);
-      const old = panelOf(r);
-      await finalize(r);
+      // Two disputes a second apart belong to the same beacon.
+      const { r, panel: old } = await decided(4);
+      await b.finalize(r);
       await b.settles(r, FARE, 0);
-      await b.wait(HOUR);
 
+      const disputedAt = DISPUTED_AT - 1;
+      await b.at(disputedAt - 60);
       await b.book(r);
       await b.accept(r);
       await b.act('markArrived', driver, r);
       await b.act('startTrip', rider, r);
       await b.act('endTrip', driver, r);
+      await b.at(disputedAt);
       await b.dispute(rider, r);
       await b.act('askPanel', rider, r);
-      await refused(finalize(r, old), 'RideNotWaiting');
-      await open(r);
-      expect(panelOf(r).equals(old)).to.equal(false);
-      expect((await fetchPanel(r)).votes).to.deep.equal([255, 255, 255, 255, 255]);
-      await refused(finalize(r, old), 'RideNotWaiting');
-      await closePanel(r, payer.publicKey, old);
-      await refused(closePanel(r), 'StillVoting');
+      await refused(b.finalize(r, old), 'RideNotWaiting');
+      await b.at(FIRST.time);
+      // Booked later, so the next lists apply.
+      await b.draw(r, { disputedAt, pool: 1, nextPool: null });
+      const panel = b.panel(r, 0, disputedAt);
+      expect(panel.equals(old)).to.equal(false);
+      expect((await b.fetchPanel(r, 0, disputedAt)).votes).to.deep.equal([255, 255, 255, 255, 255]);
+      await b.at(REDRAW.time);
+      await refused(b.finalize(r, old), 'RideNotWaiting');
+      await refused(b.draw(r, { disputedAt, round: 1, pool: 1, nextPool: null, previous: old }), 'WrongPreviousPanel');
+      await b.closePanel(old, r.key);
+      await refused(b.closePanel(panel, r.key), 'StillVoting');
     });
   });
 });

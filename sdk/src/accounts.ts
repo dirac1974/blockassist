@@ -1,8 +1,8 @@
 import type { BN } from '@coral-xyz/anchor';
-import type { Commitment, Connection, PublicKey } from '@solana/web3.js';
+import { PublicKey, type Commitment, type Connection } from '@solana/web3.js';
 import type { ProgramIds } from './config.js';
 import { VOTE_NOT_OPENED } from './constants.js';
-import { configPda } from './pda.js';
+import { claimsPda, configPda, poolPda } from './pda.js';
 import { compiledIdl, type ProgramName } from './programs.js';
 
 // Matches escrow `EscrowState` variant for variant, in on-chain order (Borsh index 0..7).
@@ -205,29 +205,65 @@ export interface RideAccount {
   bump: number;
 }
 
-// The five neighbors who divide one disputed fare.
+// One draw for one disputed fare: ten people invited, five of them seated.
 export interface PanelAccount {
   ride: PublicKey;
   disputedAt: bigint;
-  payer: PublicKey;
+  // 0, or 1 for the redraw.
   round: number;
-  reviewers: PublicKey[];
+  payer: PublicKey;
+  // Epoch of the lists the ten were drawn from.
+  pool: bigint;
+  // Number of the drand beacon that decided this draw.
+  beacon: bigint;
+  // The only beacon a redraw can use; null in the last round.
+  redrawBeacon: bigint | null;
+  // By place, in the order drawn: riders 0-4, drivers 5-9. null if too few people could be drawn.
+  invited: (PublicKey | null)[];
+  claimed: boolean[];
+  fifthSeat: 'rider' | 'driver';
+  // By seat; null until the panel is seated, and for a seat nobody claimed.
+  reviewers: (PublicKey | null)[];
   // Sealed votes by seat; null until cast.
   commitments: (Uint8Array | null)[];
   // Opened votes by seat: 0..4 a refund choice, VOTE_CANNOT_TELL, or null while not opened.
   votes: (number | null)[];
+  claimDeadline: bigint;
   commitDeadline: bigint;
   openingDeadline: bigint;
+  bump: number;
+}
+
+// One posting of both lists. Whoever fills them decides who can be drawn.
+export interface PoolAccount {
+  epoch: bigint;
+  payer: PublicKey;
+  // null while the operator is still writing the lists.
+  postedAt: bigint | null;
+  riders: PublicKey[];
+  drivers: PublicKey[];
+  bump: number;
+}
+
+// What one reviewer has claimed lately.
+export interface ClaimsAccount {
+  reviewer: PublicKey;
+  payer: PublicKey;
+  latest: { panel: PublicKey; claimedAt: bigint; busyUntil: bigint }[];
   bump: number;
 }
 
 export interface JuryConfigAccount {
   admin: PublicKey;
   pendingAdmin: PublicKey | null;
-  // Seats panels; cannot vote or move money.
+  // Posts the lists; has no say in a draw, and cannot vote or move money.
   operator: PublicKey;
   // null when no change is proposed.
   pendingOperator: PublicKey | null;
+  // Pools ever posted; also the epoch of the draft.
+  poolsPosted: bigint;
+  // The oldest pool that is still on-chain.
+  oldestPool: bigint;
   bump: number;
 }
 
@@ -417,20 +453,66 @@ export function decodePanel(data: Uint8Array): PanelAccount {
   return {
     ride: r.ride,
     disputedAt: big(r.disputedAt),
-    payer: r.payer,
     round: r.round,
-    reviewers: r.reviewers,
+    payer: r.payer,
+    pool: big(r.pool),
+    beacon: big(r.beacon),
+    redrawBeacon: r.redrawBeacon.isZero() ? null : big(r.redrawBeacon),
+    invited: r.invited.map(optionalKey),
+    claimed: r.claimed,
+    fifthSeat: r.fifthIsRider ? 'rider' : 'driver',
+    reviewers: r.reviewers.map(optionalKey),
     commitments: r.commitments.map((c: number[]) => (c.every((b) => b === 0) ? null : bytes(c))),
     votes: r.votes.map((v: number) => (v === VOTE_NOT_OPENED ? null : v)),
+    claimDeadline: big(r.claimDeadline),
     commitDeadline: big(r.commitDeadline),
     openingDeadline: big(r.openingDeadline),
     bump: r.bump,
   };
 }
 
+// 8-byte discriminator, epoch, payer, riders, drivers, posted_at, bump; the keys follow.
+const POOL_KEYS_START = 8 + 8 + 32 + 4 + 4 + 8 + 1;
+
+export function decodePool(data: Uint8Array): PoolAccount {
+  const r = decodeRaw('jury', 'pool', data);
+  const keys = Array.from({ length: r.riders + r.drivers }, (_, i) => {
+    const start = POOL_KEYS_START + 32 * i;
+    return new PublicKey(data.subarray(start, start + 32));
+  });
+  return {
+    epoch: big(r.epoch),
+    payer: r.payer,
+    postedAt: r.postedAt.isZero() ? null : big(r.postedAt),
+    riders: keys.slice(0, r.riders),
+    drivers: keys.slice(r.riders),
+    bump: r.bump,
+  };
+}
+
+export function decodeClaims(data: Uint8Array): ClaimsAccount {
+  const r = decodeRaw('jury', 'claims', data);
+  return {
+    reviewer: r.reviewer,
+    payer: r.payer,
+    latest: r.latest
+      .filter((c: Raw) => optionalKey(c.panel) !== null)
+      .map((c: Raw) => ({ panel: c.panel, claimedAt: big(c.claimedAt), busyUntil: big(c.busyUntil) })),
+    bump: r.bump,
+  };
+}
+
 export function decodeJuryConfig(data: Uint8Array): JuryConfigAccount {
   const r = decodeRaw('jury', 'juryConfig', data);
-  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), operator: r.operator, pendingOperator: optionalKey(r.pendingOperator), bump: r.bump };
+  return {
+    admin: r.admin,
+    pendingAdmin: optionalKey(r.pendingAdmin),
+    operator: r.operator,
+    pendingOperator: optionalKey(r.pendingOperator),
+    poolsPosted: big(r.poolsPosted),
+    oldestPool: big(r.oldestPool),
+    bump: r.bump,
+  };
 }
 
 function adminFields(r: Raw): AdminConfig {
@@ -490,6 +572,10 @@ export const fetchRide = (c: Connection, ids: ProgramIds, address: PublicKey, co
   fetchDecoded(c, address, ids.rides, decodeRide, commitment);
 export const fetchPanel = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
   fetchDecoded(c, address, ids.jury, decodePanel, commitment);
+export const fetchPool = (c: Connection, ids: ProgramIds, epoch: bigint, commitment?: Commitment) =>
+  fetchDecoded(c, poolPda(ids, epoch), ids.jury, decodePool, commitment);
+export const fetchClaims = (c: Connection, ids: ProgramIds, reviewer: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, claimsPda(ids, reviewer), ids.jury, decodeClaims, commitment);
 export const fetchJuryConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
   fetchDecoded(c, configPda(ids.jury), ids.jury, decodeJuryConfig, commitment);
 export const fetchEscrowConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>

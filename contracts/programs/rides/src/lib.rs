@@ -5,9 +5,9 @@
 //   Booked | OnTheWay | Arrived -> Cancelled            (cancel_ride, expire_ride: full refund)
 //   Ended -> Agreeing -> Panel -> Settled               (an offer, a concession, a verdict, the fallback)
 //
-// The jury program gives the verdict (resolve_dispute). WEAKNESS: its operator picks the five
-// reviewers, so a dishonest operator decides the refund. Until there is a random draw and a check
-// of who may be a reviewer, both programs run on a local validator only.
+// The jury program gives the verdict (resolve_dispute). WEAKNESS: its operator fills the
+// lists that the reviewers are drawn from, so a dishonest operator still decides the refund. Until
+// there is a check of who may be a reviewer, both programs run on a local validator only.
 //
 // Money
 //   - book_ride moves the whole fare from the rider to the vault, the USDC ATA of the Ride PDA.
@@ -30,7 +30,7 @@
 //     other key or program can divide it; the jury itself is only as honest as its operator.
 //   - Every state has a deadline after which anyone can move the ride on. If the USDC issuer
 //     freezes the vault or the mint, payouts fail until it is thawed; nothing is lost meanwhile.
-//   - Not covered when no panel decides (the operator need not seat one): after the rider has
+//   - Not covered when no panel decides (there may be no lists, or nobody free to claim): after the rider has
 //     signed the start, a driver who ends the trip at once and offers nothing back is owed the
 //     whole fare on day 7. A rider's dispute only delays that. Do not put real money in.
 //

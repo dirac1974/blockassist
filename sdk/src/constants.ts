@@ -12,6 +12,8 @@ export const SEEDS = {
   assistant: 'assistant',
   ride: 'ride',
   panel: 'panel',
+  pool: 'pool',
+  claims: 'claims',
 } as const;
 
 // Anchor's emit_cpi! event authority seed (anchor-lang, not a program constant); one PDA per program.
@@ -37,4 +39,16 @@ export const BASE_UNITS_PER_CENT = 10_000n;
 // jury: votes 0..4 are a refund of 0, 25, 50, 75 or 100%.
 export const VOTE_DOMAIN = 'blockassist:vote:1';
 export const VOTE_CANNOT_TELL = 5;
+// jury: a panel needs this many claims, and a verdict this many opened votes.
+export const QUORUM = 3;
 export const VOTE_NOT_OPENED = 255;
+// jury: the draw (contracts/ride-core/src/draw.rs). The beacons are those of drand's evmnet network.
+export const DRAND_GENESIS = 1_727_521_075n;
+export const DRAND_PERIOD = 3n;
+export const FIRST_DRAW_AFTER_SECS = 25n * 60n * 60n;
+export const REDRAW_AFTER_SECS = 60n * 60n;
+export const INVITES_PER_LIST = 5;
+export const MIN_LIST = 20;
+export const PUBLIC_BEFORE_BOOKING_SECS = 72n * 60n * 60n;
+// The signature check takes about 260,000 units, more than a transaction gets by default.
+export const DRAW_COMPUTE_UNITS = 600_000;

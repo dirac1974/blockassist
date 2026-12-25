@@ -9,7 +9,7 @@
 // lock_for_dispute / unlock_for_dispute (resolver PDA CPI), collateral slash (halted, ADV-F-005) and
 // rides resolve_dispute (the jury's resolver PDA, via jury finalize_panel).
 
-import type { PublicKey, TransactionInstruction } from '@solana/web3.js';
+import { SystemProgram, type PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { RideParty } from './accounts.js';
 import type { ProgramIds } from './config.js';
 import { VOTE_DOMAIN } from './constants.js';
@@ -18,6 +18,7 @@ import {
   assertBytes32,
   bondVault,
   casePda,
+  claimsPda,
   collateralLockPda,
   collateralPda,
   collateralVault,
@@ -29,6 +30,7 @@ import {
   juryResolverPda,
   listingPda,
   panelPda,
+  poolPda,
   programDataPda,
   registryProfilePda,
   resolverPda,
@@ -36,7 +38,7 @@ import {
   rideVault,
   usdcAta,
   type Bytes32,
-  type DisputeRef,
+  type PanelRef,
 } from './pda.js';
 import { buildInstruction, type ProgramName } from './programs.js';
 
@@ -649,8 +651,8 @@ export function acceptOfferIx(ids: ProgramIds, p: RideSigner & { refund: bigint 
 export function concedeRideIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'concede', {}, p);
 }
-// Rider or driver; anyone after 24 hours without agreement. Ends the offers. There is no jury
-// program yet, so the ride then waits for the 7-day fallback (expireRideDisputeIx).
+// Rider or driver; anyone after 24 hours without agreement. Ends the offers. The jury can
+// draw a panel an hour after those 24 (drawPanelIx); without a verdict the 7-day fallback decides.
 export function askPanelIx(ids: ProgramIds, p: RideSigner): TransactionInstruction {
   return buildInstruction('rides', ids, 'askPanel', {}, p);
 }
@@ -715,43 +717,129 @@ export function acceptOperatorIx(ids: ProgramIds, p: { newOperator: PublicKey })
   return buildInstruction('jury', ids, 'acceptOperator', {}, { newOperator: p.newOperator, config: configPda(ids.jury) });
 }
 
-function fiveReviewers(reviewers: PublicKey[]): PublicKey[] {
-  if (reviewers.length !== 5) throw new Error(`a panel has 5 reviewers, got ${reviewers.length}`);
-  return reviewers;
-}
-
-// payer: pays the panel's rent and gets it back from close_panel.
-export function openPanelIx(
-  ids: ProgramIds,
-  p: { payer: PublicKey; operator: PublicKey; reviewers: PublicKey[] } & DisputeRef,
-): TransactionInstruction {
-  return buildInstruction('jury', ids, 'openPanel', { reviewers: fiveReviewers(p.reviewers) }, {
+// The lists. The operator starts a draft, adds both lists and posts it; nobody can change it after
+// that. epoch: JuryConfig.poolsPosted. payer: pays the rent of the lists (about 0.45 SOL for 1,000
+// people) and gets it back from close_pool.
+export function startPoolIx(ids: ProgramIds, p: { payer: PublicKey; operator: PublicKey; epoch: bigint }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'startPool', {}, {
     payer: p.payer,
     operator: p.operator,
     config: configPda(ids.jury),
+    pool: poolPda(ids, p.epoch),
+  });
+}
+
+// As many as fit into a transaction next to two signatures.
+export const POOL_KEYS_PER_IX = 20;
+
+// One instruction per transaction: all riders, then all drivers, each sorted as the program wants it.
+export function addToPoolIxs(
+  ids: ProgramIds,
+  p: { payer: PublicKey; operator: PublicKey; epoch: bigint; riders: readonly PublicKey[]; drivers: readonly PublicKey[] },
+): TransactionInstruction[] {
+  const accounts = { payer: p.payer, operator: p.operator, config: configPda(ids.jury), pool: poolPda(ids, p.epoch) };
+  const add = (list: 'riders' | 'drivers') => {
+    const keys = [...p[list]].sort(compareKeys);
+    if (keys.some((key, i) => i > 0 && key.equals(keys[i - 1]))) throw new Error(`${list}: somebody is listed twice`);
+    const calls: TransactionInstruction[] = [];
+    for (let i = 0; i < keys.length; i += POOL_KEYS_PER_IX) {
+      const args = { list: { [list]: {} }, keys: keys.slice(i, i + POOL_KEYS_PER_IX) };
+      calls.push(buildInstruction('jury', ids, 'addToPool', args, accounts));
+    }
+    return calls;
+  };
+  return [...add('riders'), ...add('drivers')];
+}
+
+function compareKeys(a: PublicKey, b: PublicKey): number {
+  const [x, y] = [a.toBytes(), b.toBytes()];
+  const i = x.findIndex((byte, at) => byte !== y[at]);
+  return i < 0 ? 0 : x[i] - y[i];
+}
+
+export function postPoolIx(ids: ProgramIds, p: { operator: PublicKey; epoch: bigint }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'postPool', {}, { operator: p.operator, config: configPda(ids.jury), pool: poolPda(ids, p.epoch) });
+}
+
+// draft: the operator throws it away. Otherwise anyone, oldest first, 30 days after the next lists
+// took over. payer: PoolAccount.payer.
+export function closePoolIx(
+  ids: ProgramIds,
+  p: { signer: PublicKey; epoch: bigint; payer: PublicKey; draft?: boolean },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'closePool', {}, {
+    signer: p.signer,
+    config: configPda(ids.jury),
+    pool: poolPda(ids, p.epoch),
+    nextPool: p.draft ? null : poolPda(ids, p.epoch + 1n),
+    payer: p.payer,
+  });
+}
+
+// Anyone. Who is invited follows from the ride, the lists and the beacon; the caller only decides
+// whether to submit it. signature: the 64 bytes drand published for that beacon. pool: the lists that
+// apply (BlockAssistClient.drawPanel finds them); nextPool only if newer ones exist. payer: pays the
+// panel's rent and gets it back from close_panel. The transaction needs DRAW_COMPUTE_UNITS.
+export function drawPanelIx(
+  ids: ProgramIds,
+  p: PanelRef & { payer: PublicKey; signature: Uint8Array; pool: bigint; nextPool: bigint | null },
+): TransactionInstruction {
+  if (p.signature.length !== 64) throw new Error(`a beacon signature has 64 bytes, got ${p.signature.length}`);
+  return buildInstruction('jury', ids, 'drawPanel', { round: p.round, signature: p.signature }, {
+    payer: p.payer,
+    config: configPda(ids.jury),
     ride: p.ride,
+    pool: poolPda(ids, p.pool),
+    nextPool: p.nextPool === null ? null : poolPda(ids, p.nextPool),
+    previous: p.round === 0 ? null : panelPda(ids, { ...p, round: p.round - 1 }),
     panel: panelPda(ids, p),
   });
 }
 
-// Once, after a round with fewer than three answers.
-export function redrawPanelIx(
-  ids: ProgramIds,
-  p: { operator: PublicKey; reviewers: PublicKey[] } & DisputeRef,
-): TransactionInstruction {
-  return buildInstruction('jury', ids, 'redrawPanel', { reviewers: fiveReviewers(p.reviewers) }, {
-    operator: p.operator,
+// Within 12 hours of the draw. payer: pays for the reviewer's record of claims (once).
+export function claimSeatIx(ids: ProgramIds, p: PanelRef & { payer: PublicKey; reviewer: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'claimSeat', {}, {
+    payer: p.payer,
+    reviewer: p.reviewer,
     config: configPda(ids.jury),
-    ride: p.ride,
     panel: panelPda(ids, p),
+    claims: claimsPda(ids, p.reviewer),
   });
+}
+
+// Anyone, after the 12 hours.
+export function seatPanelIx(ids: ProgramIds, p: PanelRef & { signer: PublicKey }): TransactionInstruction {
+  return buildInstruction('jury', ids, 'seatPanel', {}, { signer: p.signer, panel: panelPda(ids, p) });
+}
+
+// Anyone: a claim that led to no seat, or whose dispute has ended, stops counting towards the
+// reviewer's limits. ride: the panel's; null if the panel's account is gone.
+// BlockAssistClient.releaseClaims finds the claims that can go.
+export function releaseClaimIx(
+  ids: ProgramIds,
+  p: { signer: PublicKey; reviewer: PublicKey; panel: PublicKey; ride: PublicKey | null },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'releaseClaim', {}, {
+    signer: p.signer,
+    panel: p.panel,
+    ride: p.ride ?? SystemProgram.programId,
+    claims: claimsPda(ids, p.reviewer),
+  });
+}
+
+// Anyone, once every claim in the record is 30 days old. payer: ClaimsAccount.payer.
+export function closeClaimsIx(
+  ids: ProgramIds,
+  p: { signer: PublicKey; reviewer: PublicKey; payer: PublicKey },
+): TransactionInstruction {
+  return buildInstruction('jury', ids, 'closeClaims', {}, { signer: p.signer, claims: claimsPda(ids, p.reviewer), payer: p.payer });
 }
 
 // The bytes whose SHA-256 is the sealed vote. salt: 32 fresh random bytes, kept until the vote is
 // opened; without it the vote cannot be opened, and a guessable one gives the vote away.
 export function voteCommitmentBytes(
   ids: ProgramIds,
-  p: DisputeRef & { round: number; reviewer: PublicKey; vote: number; salt: Bytes32 },
+  p: PanelRef & { reviewer: PublicKey; vote: number; salt: Bytes32 },
 ): Uint8Array {
   return Uint8Array.from([
     ...new TextEncoder().encode(VOTE_DOMAIN),
@@ -765,7 +853,7 @@ export function voteCommitmentBytes(
 
 export function commitVoteIx(
   ids: ProgramIds,
-  p: DisputeRef & { reviewer: PublicKey; commitment: Bytes32 },
+  p: PanelRef & { reviewer: PublicKey; commitment: Bytes32 },
 ): TransactionInstruction {
   return buildInstruction('jury', ids, 'commitVote', { commitment: assertBytes32(p.commitment, 'commitment') }, {
     reviewer: p.reviewer,
@@ -777,7 +865,7 @@ export function commitVoteIx(
 // Anyone who knows the salt, after voting has ended.
 export function openVoteIx(
   ids: ProgramIds,
-  p: DisputeRef & { signer: PublicKey; seat: number; vote: number; salt: Bytes32 },
+  p: PanelRef & { signer: PublicKey; seat: number; vote: number; salt: Bytes32 },
 ): TransactionInstruction {
   return buildInstruction('jury', ids, 'openVote', { seat: p.seat, vote: p.vote, salt: assertBytes32(p.salt, 'salt') }, {
     signer: p.signer,
@@ -786,7 +874,7 @@ export function openVoteIx(
 }
 
 // Anyone: settles the ride by the median of the opened votes.
-export function finalizePanelIx(ids: ProgramIds, p: DisputeRef & { signer: PublicKey }): TransactionInstruction {
+export function finalizePanelIx(ids: ProgramIds, p: PanelRef & { signer: PublicKey }): TransactionInstruction {
   return buildInstruction('jury', ids, 'finalizePanel', {}, {
     signer: p.signer,
     ride: p.ride,
@@ -798,7 +886,7 @@ export function finalizePanelIx(ids: ProgramIds, p: DisputeRef & { signer: Publi
 }
 
 // Anyone, once the dispute is over, also if the ride is closed or booked again. payer: Panel.payer.
-export function closePanelIx(ids: ProgramIds, p: DisputeRef & { signer: PublicKey; payer: PublicKey }): TransactionInstruction {
+export function closePanelIx(ids: ProgramIds, p: PanelRef & { signer: PublicKey; payer: PublicKey }): TransactionInstruction {
   return buildInstruction('jury', ids, 'closePanel', {}, {
     signer: p.signer,
     panel: panelPda(ids, p),

@@ -1,0 +1,7 @@
+This crate follows the approach of alea-verifier 0.1.0, https://github.com/alea-drand/alea,
+Copyright 2026 Aaron Kruger / alea-drand contributors, licensed under the Apache License 2.0 (LICENSE-APACHE in this folder).
+
+Taken from it: the point decompression syscall as a square root, the parameters written out in
+src/lib.rs, and the order of the checks. Changed: rewritten and reduced to one function; ark 0.4
+instead of 0.5; the same code runs natively and on-chain; no program, accounts, configuration,
+events or debug instruction. Its deployed program is not used.

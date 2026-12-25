@@ -118,6 +118,12 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
         run: anchor build
 
+      # Silent memory corruption otherwise; see the script.
+      - name: Stack frames
+        run: |
+          python3 test_check_frames.py
+          python3 check-frames.py "$(find ~/.cache/solana -name llvm-objdump | head -n 1)" target/sbf-solana-solana/release/*.so
+
       # contracts/idl/*.json and sdk/src/idl/*.ts are the committed anchor build output (SDK-001);
       # the SDK is generated from them, so they must match this build exactly.
       - name: IDL drift check
@@ -199,6 +205,16 @@ jobs:
           export BLOCKASSIST_RPC_URL=http://127.0.0.1:8899
           export ANCHOR_WALLET="$HOME/.config/solana/id.json"
           npm run test:integration
+
+      # A panel is drawn from a beacon 25 hours after the dispute. This test starts its own validator with
+      # the clock at the time of a recorded beacon.
+      - name: SDK draw test
+        working-directory: sdk
+        run: |
+          pkill -f solana-test-validator || true
+          sudo apt-get install -y --no-install-recommends faketime
+          export BLOCKASSIST_PROGRAMS="$GITHUB_WORKSPACE/contracts/target/deploy"
+          npx vitest run test/draw-validator.spec.ts
 
       - name: Upload validator log
         if: failure()

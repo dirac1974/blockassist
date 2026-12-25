@@ -45,8 +45,8 @@ env:
   # Same toolchain as ci-contracts.yml (see the notes there).
   RUST_TOOLCHAIN: '1.79.0'
   IDL_TOOLCHAIN: 'nightly-2025-04-01'
-  # rides and jury are left out on purpose: the jury operator picks the reviewers, so a dishonest one
-  # decides every ride dispute. deploy-programs.sh refuses both as well (docs/architecture/jury.md).
+  # rides and jury are left out on purpose: the jury operator fills the lists reviewers are drawn from,
+  # so a dishonest one still decides. deploy-programs.sh refuses both as well (docs/architecture/jury.md).
   ALL_PROGRAMS: 'escrow marketplace collateral dispute registry'
 
 jobs:
@@ -72,7 +72,7 @@ jobs:
           [ -n "$list" ] || { echo "::error::programs is empty"; exit 1; }
           for p in $list; do
             case "$p" in
-              rides | jury) echo "::error::$p is refused on devnet until there is a random draw of the reviewers and a check of who may be one (docs/architecture/jury.md)"; exit 1 ;;
+              rides | jury) echo "::error::$p is refused on devnet until there is a check of who may be a reviewer (docs/architecture/jury.md)"; exit 1 ;;
             esac
             case " $ALL_PROGRAMS " in *" $p "*) ;; *) echo "::error::unknown program '$p'"; exit 1 ;; esac
           done

@@ -13,7 +13,7 @@ It holds one fixed fare for one ride between one rider and one driver, and divid
 
 Two weaknesses matter more than the rest of this page:
 
-- **One operator picks the reviewers.** `resolve_dispute` takes its verdict from the jury program (`jury.md`). That program's operator names the five reviewers, so a dishonest operator decides the refund. There is no random draw and no check of who may be a reviewer yet.
+- **One operator fills the lists of reviewers.** `resolve_dispute` takes its verdict from the jury program (`jury.md`). It draws the reviewers at random from lists that its operator alone writes, so an operator who fills them with accounts of their own still decides. Nothing checks who may be a reviewer yet.
 - **Users do not govern anything on-chain today.** The upgrade key can replace this code (§6).
 
 ## 2. States
@@ -98,14 +98,14 @@ A trip nobody ended can therefore be reported and paid in one go once 12 + 72 ho
 
 A trip that never started cannot be disputed and needs no dispute: `expire_ride` gives the whole fare back.
 
-The fallback favours the driver. Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare on day 7. Whether there is a verdict depends on the jury's operator, who has to seat a panel in time. **No real money may be put in while one operator picks the reviewers.**
+The fallback favours the driver. Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare on day 7. There is no verdict if no lists were public 72 hours before the booking, if too few invited people claim a seat, or if nobody submits the draw in time. Whether the fallback should favour the driver in those cases too is open for the owner. **No real money may be put in while one operator fills the lists.**
 
 ## 6. Trust limits
 
 | Who | Can | Cannot |
 |---|---|---|
 | Upgrade key | Replace the code, and so move every fare | Nothing is out of reach until the key is frozen or behind a time lock |
-| Jury operator, through the jury program | Pick the five reviewers, and so decide how a fare in `Panel` is divided; or seat nobody, so that the fallback applies | Pay a third party; touch a ride in any other state |
+| Jury operator, through the jury program | Fill the lists that reviewers are drawn from, and so decide most fares in `Panel` if enough of the keys are theirs; or post no lists, so that the fallback applies | Pay a third party; touch a ride in any other state |
 | Upgrade key of the jury program | Decide every fare in `Panel` | The same |
 | Admin | Stop new bookings; hand over the role in two steps | Touch a booked ride |
 | USDC issuer | Freeze the vault or an account: payouts wait for the thaw | Change what is owed |
@@ -119,7 +119,7 @@ Also outside the program: a ride's location or conduct is never proved on-chain;
 
 The ID is a constant, so no admin can appoint another resolver, and there is no build flag for tests. **It is a placeholder** (ADV-F-014), and rides trusts whatever runs there: whoever holds that key could deploy a program of their own. Real IDs come before any deployment outside localnet. `set-program-ids.ts --check`, whose tests run in CI, fails if the constant differs from the jury's `declare_id!` or cannot be read, also behind a `cfg` attribute.
 
-Both programs stay on localnet until there is a random draw of the reviewers and a check of who may be one (`docs/decisions/DECISIONS.md`, 2026-12-23):
+Both programs stay on localnet until there is a random draw of the reviewers and a check of who may be one (`docs/decisions/DECISIONS.md`, 2026-12-23). The draw exists as a draft, the check does not:
 
 - `scripts/devnet/deploy-programs.sh` and `.github/workflows/deploy-devnet.yml` refuse `rides` and `jury` on every cluster but a local validator.
 - `scripts/devnet/verify-deploy.ts` fails if anything is found at either ID on another cluster. Both scripts look at the genesis hash as well as the URL, because a loopback URL can be a tunnel.
@@ -157,4 +157,4 @@ Not defended on-chain: a dishonest jury operator (§1), the driver who ends a st
 ## 10. Not tested
 
 - Anything on devnet, with real USDC or under real load. No external review.
-- What the jury leaves open: `jury.md` §9.
+- What the jury leaves open: `jury.md` §9 and §10.

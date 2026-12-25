@@ -12218,6 +12218,247 @@ export const juryIdl = {
       "args": []
     },
     {
+      "name": "add_to_pool",
+      "discriminator": [
+        138,
+        192,
+        217,
+        186,
+        40,
+        124,
+        140,
+        203
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.epoch",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "list",
+          "type": {
+            "defined": {
+              "name": "List"
+            }
+          }
+        },
+        {
+          "name": "keys",
+          "type": {
+            "vec": "pubkey"
+          }
+        }
+      ]
+    },
+    {
+      "name": "claim_seat",
+      "discriminator": [
+        47,
+        217,
+        3,
+        139,
+        51,
+        238,
+        55,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "reviewer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "panel",
+          "writable": true
+        },
+        {
+          "name": "claims",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "reviewer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_claims",
+      "discriminator": [
+        118,
+        193,
+        228,
+        27,
+        108,
+        156,
+        187,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "claims",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "claims.reviewer",
+                "account": "Claims"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "close_panel",
       "discriminator": [
         190,
@@ -12236,6 +12477,88 @@ export const juryIdl = {
         },
         {
           "name": "panel",
+          "writable": true
+        },
+        {
+          "name": "ride"
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_pool",
+      "discriminator": [
+        140,
+        189,
+        209,
+        23,
+        239,
+        62,
+        239,
+        11
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
           "writable": true,
           "pda": {
             "seeds": [
@@ -12243,27 +12566,22 @@ export const juryIdl = {
                 "kind": "const",
                 "value": [
                   112,
-                  97,
-                  110,
-                  101,
+                  111,
+                  111,
                   108
                 ]
               },
               {
                 "kind": "account",
-                "path": "panel.ride",
-                "account": "Panel"
-              },
-              {
-                "kind": "account",
-                "path": "panel.disputed_at",
-                "account": "Panel"
+                "path": "pool.epoch",
+                "account": "Pool"
               }
             ]
           }
         },
         {
-          "name": "ride"
+          "name": "next_pool",
+          "optional": true
         },
         {
           "name": "payer",
@@ -12341,31 +12659,7 @@ export const juryIdl = {
         },
         {
           "name": "panel",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "panel.ride",
-                "account": "Panel"
-              },
-              {
-                "kind": "account",
-                "path": "panel.disputed_at",
-                "account": "Panel"
-              }
-            ]
-          }
+          "writable": true
         },
         {
           "name": "event_authority",
@@ -12413,6 +12707,113 @@ export const juryIdl = {
       ]
     },
     {
+      "name": "draw_panel",
+      "discriminator": [
+        220,
+        133,
+        115,
+        121,
+        118,
+        184,
+        138,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ride"
+        },
+        {
+          "name": "pool"
+        },
+        {
+          "name": "next_pool",
+          "optional": true
+        },
+        {
+          "name": "previous",
+          "optional": true
+        },
+        {
+          "name": "panel",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "round",
+          "type": "u8"
+        },
+        {
+          "name": "signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "finalize_panel",
       "discriminator": [
         187,
@@ -12434,30 +12835,7 @@ export const juryIdl = {
           "writable": true
         },
         {
-          "name": "panel",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "ride"
-              },
-              {
-                "kind": "account",
-                "path": "ride.disputed_at",
-                "account": "Ride"
-              }
-            ]
-          }
+          "name": "panel"
         },
         {
           "name": "resolver",
@@ -12612,128 +12990,6 @@ export const juryIdl = {
       ]
     },
     {
-      "name": "open_panel",
-      "discriminator": [
-        61,
-        85,
-        149,
-        153,
-        44,
-        63,
-        27,
-        170
-      ],
-      "accounts": [
-        {
-          "name": "payer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "operator",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "ride"
-        },
-        {
-          "name": "panel",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "ride"
-              },
-              {
-                "kind": "account",
-                "path": "ride.disputed_at",
-                "account": "Ride"
-              }
-            ]
-          }
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        },
-        {
-          "name": "event_authority",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  95,
-                  95,
-                  101,
-                  118,
-                  101,
-                  110,
-                  116,
-                  95,
-                  97,
-                  117,
-                  116,
-                  104,
-                  111,
-                  114,
-                  105,
-                  116,
-                  121
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "program"
-        }
-      ],
-      "args": [
-        {
-          "name": "reviewers",
-          "type": {
-            "array": [
-              "pubkey",
-              5
-            ]
-          }
-        }
-      ]
-    },
-    {
       "name": "open_vote",
       "discriminator": [
         133,
@@ -12752,31 +13008,7 @@ export const juryIdl = {
         },
         {
           "name": "panel",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  110,
-                  101,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "panel.ride",
-                "account": "Panel"
-              },
-              {
-                "kind": "account",
-                "path": "panel.disputed_at",
-                "account": "Panel"
-              }
-            ]
-          }
+          "writable": true
         },
         {
           "name": "event_authority",
@@ -12830,6 +13062,102 @@ export const juryIdl = {
           }
         }
       ]
+    },
+    {
+      "name": "post_pool",
+      "discriminator": [
+        83,
+        221,
+        126,
+        185,
+        237,
+        223,
+        55,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.epoch",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  95,
+                  95,
+                  101,
+                  118,
+                  101,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
     },
     {
       "name": "propose_admin",
@@ -12990,72 +13318,78 @@ export const juryIdl = {
       ]
     },
     {
-      "name": "redraw_panel",
+      "name": "release_claim",
       "discriminator": [
-        31,
-        22,
-        142,
-        95,
-        249,
-        14,
-        153,
-        134
+        109,
+        194,
+        80,
+        47,
+        30,
+        93,
+        16,
+        253
       ],
       "accounts": [
         {
-          "name": "operator",
-          "signer": true,
-          "relations": [
-            "config"
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "panel"
+        },
+        {
+          "name": "ride",
+          "docs": [
+            "Any account if the panel is gone."
           ]
         },
         {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "ride"
-        },
-        {
-          "name": "panel",
+          "name": "claims",
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
                 "value": [
-                  112,
+                  99,
+                  108,
                   97,
-                  110,
-                  101,
-                  108
+                  105,
+                  109,
+                  115
                 ]
               },
               {
                 "kind": "account",
-                "path": "ride"
-              },
-              {
-                "kind": "account",
-                "path": "ride.disputed_at",
-                "account": "Ride"
+                "path": "claims.reviewer",
+                "account": "Claims"
               }
             ]
           }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "seat_panel",
+      "discriminator": [
+        185,
+        181,
+        11,
+        2,
+        158,
+        232,
+        78,
+        229
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "panel",
+          "writable": true
         },
         {
           "name": "event_authority",
@@ -13090,20 +13424,95 @@ export const juryIdl = {
           "name": "program"
         }
       ],
-      "args": [
+      "args": []
+    },
+    {
+      "name": "start_pool",
+      "discriminator": [
+        220,
+        195,
+        251,
+        224,
+        68,
+        190,
+        216,
+        185
+      ],
+      "accounts": [
         {
-          "name": "reviewers",
-          "type": {
-            "array": [
-              "pubkey",
-              5
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "operator",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
             ]
           }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.pools_posted",
+                "account": "JuryConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
-      ]
+      ],
+      "args": []
     }
   ],
   "accounts": [
+    {
+      "name": "Claims",
+      "discriminator": [
+        145,
+        206,
+        157,
+        143,
+        3,
+        32,
+        10,
+        146
+      ]
+    },
     {
       "name": "JuryConfig",
       "discriminator": [
@@ -13128,6 +13537,19 @@ export const juryIdl = {
         57,
         156,
         38
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
       ]
     },
     {
@@ -13224,16 +13646,68 @@ export const juryIdl = {
       ]
     },
     {
-      "name": "PanelOpened",
+      "name": "PanelDrawn",
       "discriminator": [
+        165,
+        19,
+        185,
+        162,
+        177,
+        32,
+        193,
+        198
+      ]
+    },
+    {
+      "name": "PanelSeated",
+      "discriminator": [
+        108,
+        95,
+        14,
+        105,
+        170,
+        151,
+        123,
+        9
+      ]
+    },
+    {
+      "name": "PoolClosed",
+      "discriminator": [
+        106,
+        46,
+        29,
+        231,
+        42,
+        44,
+        73,
+        119
+      ]
+    },
+    {
+      "name": "PoolPosted",
+      "discriminator": [
+        14,
+        60,
+        234,
+        75,
+        148,
+        157,
+        92,
+        217
+      ]
+    },
+    {
+      "name": "SeatClaimed",
+      "discriminator": [
+        252,
         5,
-        168,
-        8,
-        118,
-        77,
-        35,
-        230,
-        165
+        62,
+        111,
+        207,
+        187,
+        140,
+        97
       ]
     },
     {
@@ -13281,8 +13755,8 @@ export const juryIdl = {
     },
     {
       "code": 6003,
-      "name": "InvalidReviewer",
-      "msg": "Reviewers must be five different people with no part in the ride, its panel or its operation"
+      "name": "InvalidList",
+      "msg": "Keys must be in ascending order without repeats, riders before drivers"
     },
     {
       "code": 6004,
@@ -13318,6 +13792,56 @@ export const juryIdl = {
       "code": 6010,
       "name": "NoRedrawLeft",
       "msg": "The panel was already drawn again once"
+    },
+    {
+      "code": 6011,
+      "name": "WrongBeacon",
+      "msg": "Not the drand signature that decides this round"
+    },
+    {
+      "code": 6012,
+      "name": "WrongPool",
+      "msg": "Not the lists that were public when the ride was booked"
+    },
+    {
+      "code": 6013,
+      "name": "PoolTooSmall",
+      "msg": "Each list needs at least 20 people"
+    },
+    {
+      "code": 6014,
+      "name": "PoolPosted",
+      "msg": "These lists are posted and can no longer change"
+    },
+    {
+      "code": 6015,
+      "name": "WrongPreviousPanel",
+      "msg": "A redraw needs the panel of the round before"
+    },
+    {
+      "code": 6016,
+      "name": "TooEarly",
+      "msg": "Too early for this action"
+    },
+    {
+      "code": 6017,
+      "name": "AlreadyClaimed",
+      "msg": "This seat was already claimed"
+    },
+    {
+      "code": 6018,
+      "name": "AlreadySeated",
+      "msg": "The panel is already seated"
+    },
+    {
+      "code": 6019,
+      "name": "TooManySeats",
+      "msg": "At most two seats at once and four in 30 days"
+    },
+    {
+      "code": 6020,
+      "name": "NothingToRelease",
+      "msg": "No claim here to release"
     }
   ],
   "types": [
@@ -13354,6 +13878,59 @@ export const juryIdl = {
       }
     },
     {
+      "name": "Claim",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "panel",
+            "type": "pubkey"
+          },
+          {
+            "name": "claimed_at",
+            "type": "i64"
+          },
+          {
+            "name": "busy_until",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Claims",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "reviewer",
+            "type": "pubkey"
+          },
+          {
+            "name": "payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "latest",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Claim"
+                  }
+                },
+                4
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "JuryConfig",
       "type": {
         "kind": "struct",
@@ -13375,8 +13952,30 @@ export const juryIdl = {
             "type": "pubkey"
           },
           {
+            "name": "pools_posted",
+            "type": "u64"
+          },
+          {
+            "name": "oldest_pool",
+            "type": "u64"
+          },
+          {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "List",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Riders"
+          },
+          {
+            "name": "Drivers"
           }
         ]
       }
@@ -13427,12 +14026,46 @@ export const juryIdl = {
             "type": "i64"
           },
           {
+            "name": "round",
+            "type": "u8"
+          },
+          {
             "name": "payer",
             "type": "pubkey"
           },
           {
-            "name": "round",
-            "type": "u8"
+            "name": "pool",
+            "type": "u64"
+          },
+          {
+            "name": "beacon",
+            "type": "u64"
+          },
+          {
+            "name": "redraw_beacon",
+            "type": "u64"
+          },
+          {
+            "name": "invited",
+            "type": {
+              "array": [
+                "pubkey",
+                10
+              ]
+            }
+          },
+          {
+            "name": "claimed",
+            "type": {
+              "array": [
+                "bool",
+                10
+              ]
+            }
+          },
+          {
+            "name": "fifth_is_rider",
+            "type": "bool"
           },
           {
             "name": "reviewers",
@@ -13467,6 +14100,10 @@ export const juryIdl = {
             }
           },
           {
+            "name": "claim_deadline",
+            "type": "i64"
+          },
+          {
             "name": "commit_deadline",
             "type": "i64"
           },
@@ -13493,6 +14130,10 @@ export const juryIdl = {
           {
             "name": "disputed_at",
             "type": "i64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
           }
         ]
       }
@@ -13531,7 +14172,60 @@ export const juryIdl = {
       }
     },
     {
-      "name": "PanelOpened",
+      "name": "PanelDrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ride",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputed_at",
+            "type": "i64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "pool",
+            "type": "u64"
+          },
+          {
+            "name": "beacon",
+            "type": "u64"
+          },
+          {
+            "name": "invited",
+            "type": {
+              "array": [
+                "pubkey",
+                10
+              ]
+            }
+          },
+          {
+            "name": "fifth_is_rider",
+            "type": "bool"
+          },
+          {
+            "name": "claim_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "commit_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "opening_deadline",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PanelSeated",
       "type": {
         "kind": "struct",
         "fields": [
@@ -13555,13 +14249,73 @@ export const juryIdl = {
                 5
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
           },
           {
-            "name": "commit_deadline",
+            "name": "payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "riders",
+            "type": "u32"
+          },
+          {
+            "name": "drivers",
+            "type": "u32"
+          },
+          {
+            "name": "posted_at",
             "type": "i64"
           },
           {
-            "name": "opening_deadline",
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolPosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "epoch",
+            "type": "u64"
+          },
+          {
+            "name": "riders",
+            "type": "u32"
+          },
+          {
+            "name": "drivers",
+            "type": "u32"
+          },
+          {
+            "name": "posted_at",
             "type": "i64"
           }
         ]
@@ -13727,6 +14481,30 @@ export const juryIdl = {
           },
           {
             "name": "Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SeatClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ride",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputed_at",
+            "type": "i64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "invite",
+            "type": "u8"
           }
         ]
       }

@@ -1,7 +1,7 @@
 # External audit package — scope and readiness
 
 **Owner**: Security Lead (drafted by Claude acting as Security Lead, SEC-002). **Date**: 2026-12-13.
-**Revision 2026-12-23 (RIDE-002)**: rides program and `ride-core` added (§1.2, §2, §3, §4, I-15 to I-20, §6), dispute timing change, sizes recounted, SEC-F statuses after CONTRACT-005. Same day (RIDE-003): draft jury program added (§1.2, §2 to §5, RIDE-R1, R2, R6).
+**Revision 2026-12-23 (RIDE-002)**: rides program and `ride-core` added (§1.2, §2, §3, §4, I-15 to I-20, §6), dispute timing change, sizes recounted, SEC-F statuses after CONTRACT-005. Same day (RIDE-003): draft jury program added (§1.2, §2 to §5, RIDE-R1, R2, R6). Then (RIDE-004): random draw, `contracts/drand` (§1.2, §3 to §5, RIDE-R6 to R8).
 **Roadmap**: phase 7 (`docs/ROADMAP.md`). Audits are commissioned by the owner; nothing here contacts a firm.
 **Companion docs**: `docs/security/threat-model.md`, `docs/security/bug-bounty-plan.md`, `docs/ops/key-management.md`, `docs/ops/multisig-runbook.md`, `docs/architecture/escrow-state-machine.md`, `docs/review/2026-12-13-review.md`.
 
@@ -17,7 +17,7 @@ This is the document an audit firm receives with the repository. It states what 
 |---|---|
 | Repository | `github.com/dirac1974/blockassist` (private; read access granted per firm) |
 | Former candidate commit (superseded: CONTRACT-005 and RIDE-002 changed the programs) | `124e0111a0b0db0ec380d852a256dcf1a23acdfb` (`main`, 2026-12-13, after CONTRACT-004 #38) |
-| Final freeze commit | **To be set by the owner** when the audit is booked. It must be the commit **after** the real program IDs are generated (`anchor keys sync`, ADV-F-014), because that change rewrites `declare_id!` and the hard-coded cross-program IDs (§6, SEC-F-007). With rides and jury in scope it must also come after the random draw and the eligibility check for reviewers (§6, RIDE-R6). Any change after the freeze goes to the auditors as a diff review. |
+| Final freeze commit | **To be set by the owner** when the audit is booked. It must be the commit **after** the real program IDs are generated (`anchor keys sync`, ADV-F-014), because that change rewrites `declare_id!` and the hard-coded cross-program IDs (§6, SEC-F-007). With rides and jury in scope it must also come after the eligibility check for reviewers (§6, RIDE-R6). Any change after the freeze goes to the auditors as a diff review. |
 | Toolchain | Anchor 0.30.1, Solana CLI / platform tools 1.18.x (rustc 1.75 for SBF), `contracts/Cargo.lock` committed |
 | Build | `cd contracts && anchor build` (verifiable build for deployment: `anchor build --verifiable` or `solana-verify build`) |
 | Tests | `cd contracts && anchor test` (CI: `.github/workflows/ci-contracts.yml`) |
@@ -30,15 +30,16 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
 | rides | `contracts/programs/rides/src/lib.rs` | 836 (1,035) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
-| jury | `contracts/programs/jury/src/lib.rs`, `seats.rs` | 508 (646) | 11 | Five sealed votes divide a disputed fare through `rides::resolve_dispute`; holds no money (`docs/architecture/jury.md`). Draft; `seats.rs` will be replaced by a random draw. |
+| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,155 (1,444) | 18 | Draws ten people from posted lists by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
-| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 385 (471) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) is used by jury. |
-| **Total** | | **4,459 (5,499)** | **80** | |
+| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 459 (589) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) and `draw.rs` (the draw, checked against `core/rules/draw-vectors.json`) are used by jury. |
+| `drand` (library) | `contracts/drand/src/lib.rs` | 171 (224) | none | **Checks a drand beacon: BLS signature on BN254, hash to curve (RFC 9380), one accepted encoding.** Own code based on alea-verifier (Apache-2.0, see `NOTICE`). Needs a reviewer who knows pairing cryptography. |
+| **Total** | | **5,351 (6,639)** | **87** | |
 
-Test code: `contracts/tests/*.ts`, 4,202 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,337 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
@@ -76,7 +77,7 @@ Test code: `contracts/tests/*.ts`, 4,202 lines, and `contracts/ride-core/tests/*
 - **Mediator**: a key stored in `DisputeConfig`. Today it is the only ruling source. The jury will replace it inside the dispute program without an escrow change (DECISIONS 2026-12-13).
 - **Config PDAs**: each of escrow, collateral, dispute, marketplace has one `[b"config"]` PDA created once by `initialize_config`, which requires the program's current upgrade authority as signer (ProgramData check). It pins the USDC mint and, for dispute and marketplace, the admin roles. Registry has no config.
 - **Rides** calls no other BlockAssist program. Only the jury calls it. Its vault is the associated token account of the ride PDA `[b"ride", rider, ride_id]`. Settling records what each side is owed; `pay_out` moves it. The only outside authority it accepts is the resolver PDA of the jury program (`docs/architecture/rides.md` §7).
-- **Jury** seats five reviewers on a ride in `Panel`, takes their sealed votes and sends the median to `rides::resolve_dispute`. Its operator picks the reviewers (`docs/architecture/jury.md` §1).
+- **Jury** draws reviewers for a ride in `Panel`, takes the sealed votes of five and sends the median to `rides::resolve_dispute`. Its operator writes the lists they are drawn from, and so can still decide (`docs/architecture/jury.md` §1). The random number is a drand signature, checked inside the program against a fixed key.
 - **Fees**: rides charges none. Escrow charges 0%. The only fee is the marketplace listing fee ($0.05 placeholder), refunded on accept/cancel and forfeited to the fee treasury on expiry.
 
 ---
@@ -96,9 +97,9 @@ Test code: `contracts/tests/*.ts`, 4,202 lines, and `contracts/ride-core/tests/*
 | Rider | User wallet | Book, cancel before the start, sign the start, confirm, dispute, offer, accept an offer, concede | Settle a dispute alone; name a payout account for the driver |
 | Driver | User wallet | Accept, cancel (10 min after arriving), arrive, end, dispute, offer, accept an offer | Start the trip; settle a dispute alone |
 | **Jury resolver PDA** | PDA of the jury program | Divide a fare in `Panel` between the two sides | Pay a third party; touch other states; sign outside jury code |
-| **Jury operator** | One hot key | **Pick the five reviewers, and so decide the refund**; seat nobody | Change or count a vote; replace a panel that has a verdict |
-| **Jury admin** | Not decided (localnet only) | Propose an operator, who has to accept; hand over the role in two steps | Vote; be seated; silence a reviewer |
-| Reviewer | User wallet | One sealed vote per panel | Change it; vote for another seat |
+| **Jury operator** | One hot key | **Fill the lists that reviewers are drawn from, and so decide most refunds**; post no lists | Pick or strike a person for a given ride; change posted lists; change or count a vote; replace a panel that has a verdict |
+| **Jury admin** | Not decided (localnet only) | Propose an operator, who has to accept; hand over the role in two steps | Vote or claim a seat; have a say in a draw; silence a reviewer |
+| Reviewer | User wallet | Claim a seat when invited; one sealed vote per panel | Change it; vote for another seat |
 | **Rides admin** | Squads vault | Pause bookings; hand over the role in two steps | Touch a booked ride |
 | **Upgrade authority** (×7) | Squads vault with time lock | Replace any program's code (therefore move every lamport and token the program controls); run `initialize_config` once per program | Nothing is out of reach: this is total control |
 | Circle (USDC issuer) | External | Freeze any USDC account, including vaults | — (accepted risk CC-3; `frozen` flag not settable, see §6) |
@@ -120,9 +121,10 @@ Effective power ranking: **upgrade authority** (all funds, all programs) > **dis
 | marketplace | `set_fee_treasury(fee_treasury)` | `config.admin` | Redirects future forfeited fees; emits `FeeTreasuryChanged` | Admin sets another |
 | rides | `initialize_config(admin)` | Rides upgrade authority | Creates `RidesConfig {admin, pending_admin, usdc_mint, paused}`. Once. | Admin transfer |
 | rides | `resolve_dispute(rider_bps, disputed_at)` | Resolver PDA of `JURY_PROGRAM_ID` | Panel → Settled; divides the fare between the two sides. Reached through jury `finalize_panel` | None (terminal) |
-| jury | `initialize_config(admin, operator)` | Jury upgrade authority | Creates `JuryConfig {admin, pending_admin, operator, pending_operator}`. Once. | Admin transfer / change of operator |
+| jury | `initialize_config(admin, operator)` | Jury upgrade authority | Creates `JuryConfig {admin, pending_admin, operator, pending_operator, pools_posted, oldest_pool}`. Once. | Admin transfer / change of operator |
 | jury | `propose_operator(new_operator)`, then `accept_operator` | `config.admin`, then the proposed key | Two-step change of operator; emits `OperatorProposed`, `OperatorChanged` | Propose again; the default key cancels |
-| jury | `open_panel(reviewers)`, `redraw_panel(reviewers)` | `config.operator` | Names the five reviewers of one dispute; the redraw once, after a round without a verdict | None |
+| jury | `start_pool`, `add_to_pool(list, keys)`, `post_pool` | `config.operator` | Writes both lists, then fixes them; they serve rides booked 72 hours later | `close_pool` for a draft; none once posted |
+| jury | `draw_panel(round, signature)` | Anyone | Invites ten people by the one beacon of that round; the redraw once, after a round without a verdict | None |
 | all but registry | `propose_admin(new_admin)`, then `accept_admin` | `config.admin`, then the proposed key | Two-step admin transfer; emits `AdminProposed`, `AdminChanged` | Propose again; the default key cancels |
 | all but registry and jury | `set_paused(paused)` | `config.admin` | Blocks new inflows only (`escrow-state-machine.md` §11.1; rides: `book_ride`); emits `PauseChanged` | `set_paused(false)` |
 | escrow | `resolve_dispute(refund_customer)` | Resolver PDA | Disputed → Refunded / Completed; full vault to the ruling's payee | None (terminal) |
@@ -162,6 +164,8 @@ Each invariant lists where it is enforced so auditors can target it. "Test" name
 | I-20 | **The admin cannot touch a booked ride**, and a pause blocks `book_ride` only. | rides `AdminOnly`, `BookRide` | `no instruction lets the admin touch a ride`; `pause stops new bookings and nothing else` |
 | I-21 | **A verdict is the median of at least three opened votes**, each sealed by the key in its seat before any vote was opened, on the panel of this ride and this dispute, before 7 days have passed. | jury `commit_vote`, `open_vote`, `finalize_panel`; rides `resolve_dispute` | `jury.spec.ts` |
 | I-22 | **A panel cannot hold up a ride or lose its rent**: concession and fallback work while it is open; the rent goes to its payer. | rides `concede`, `expire_dispute`; jury `close_panel` | `one side gives up while a panel is at work ...`; `two silent panels ...`; `close_panel` block |
+| I-23 | **Nobody chooses a reviewer**: the invited follow only from the ride, the lists public 72 hours before its booking, one beacon whose number is fixed before it exists, and for a redraw the people of the first round. No role and no caller has a say. One draw per dispute and round. | jury `draw_panel`, `Pool::serves`; `ride-core/draw.rs`; `drand::verify` | `draw.spec.ts`; `draw-validator.spec.ts`; `contracts/drand/src/tests.rs`; `ride-core/tests/draw.rs` |
+| I-24 | **A claim counts while the ride waits for its panel** and that person may have a seat on it; after that anybody can release it, once. | jury `release_claim`, `Panel::is_awaited_by` | `claims.spec.ts` |
 
 ---
 
@@ -179,9 +183,11 @@ Auditors should not spend time re-reporting these; they may comment on severity 
 | ADV-D-002 | `AFFIRMATIVE_ACCEPT_THRESHOLD_USDC_BASE` = $50 placeholder. | Open. |
 | B3 / ruling 5 | Expo SDK 51 npm advisories allowlisted in `mobile/audit-ci.jsonc` (mobile only, out of scope). | Accepted until the Expo upgrade. |
 | B3 | `contracts/.cargo/audit.toml` ignores 19 RUSTSEC advisories, all transitive via Solana 1.18 / Anchor 0.30.1 (curve25519-dalek 3.x timing and AVX-512 issues, ed25519-dalek 1.x signing oracle, unmaintained/unsound notices). None is reachable from on-chain code by the rationale in that file. | Accepted until the Solana 2.x / Anchor 0.31+ upgrade; auditors are asked to confirm reachability. |
-| RIDE-R6 | **The jury operator picks the five reviewers and so can decide every refund.** No random draw, no eligibility check, no alternates, no pay. | Open; accepted by the owner for an undeployed draft only. Tooling refuses rides and jury outside localnet until the draw and the check exist (`jury.md` §7). |
+| RIDE-R6 | **The jury operator fills the lists that reviewers are drawn from; with half of the keys in them they decide about 74% of disputes.** No eligibility check, no limit on changes, no second signer, no pay. | Open; accepted by the owner for an undeployed draft only. Tooling refuses rides and jury outside localnet until a check of who may be a reviewer exists too (`jury.md` §8). |
+| RIDE-R7 | The drand signature check (`contracts/drand`) is our own code. It agrees with two independent implementations on the hash to curve and with recorded beacons, and refuses the altered signatures tried. That is no proof. | Open: outside review before real money. |
+| RIDE-R8 | Staged disputes can keep every listed reviewer busy, so that a real dispute gets no panel and the fallback favours the driver (`jury.md` §7). | Partly fixed: claims can be released once a dispute has ended. Open while staged disputes are open; a limit on open disputes per person is a question for the owner. |
 | RIDE-R1 | `rides::JURY_PROGRAM_ID` is the jury's placeholder ID. We hold no key for it; somebody else might, and could deploy there. | Open with ADV-F-014: real IDs before any deployment. |
-| RIDE-R2 | Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. A verdict needs an operator who seats a panel in time. | Open; no real money. |
+| RIDE-R2 | Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. A verdict needs lists that were public in time, three claims and a submitted draw. | Open; no real money. |
 | RIDE-R3 | `resolve_dispute` had never succeeded on a validator. | Fixed: `jury.spec.ts` and the SDK integration test settle rides by verdict. |
 | RIDE-R5 | The app's safety hold has no on-chain counterpart: the program's clocks run on after a safety report (`rides.md` §3). | Open; before any real fare. |
 | RIDE-R4 | The start is the rider's signature. It does not prove that a trip took place, and rider and driver may be one person. | Accepted. |
@@ -213,9 +219,10 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **177 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), 39 of the test cases for rides and 27 in `jury.spec.ts`.
-- **48 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table and random sequences of events.
-- **11 SDK integration tests** against a local validator.
+- **203 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`).
+- **74 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table and random sequences of events, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
+- **12 SDK integration tests** against a local validator, and 4 that take a panel from beacon to verdict on a validator whose clock runs at a recorded beacon.
+- `contracts/check-frames.py` looks in every built program for functions whose calls would overwrite their own stack variables. It is a heuristic; `contracts/test_check_frames.py` holds the case that crashed.
 - Covered: happy path, every cancel/expiry exit, mint pinning in all four programs, listing link, dispute authority, case squatting, mediator-is-party, payee pinning, donation sweeps, pre-created vault ATAs, timeout boundaries (bankrun), collateral lock.
 - Not covered: escrow property tests (SEC-F-010). No coverage measurement tool runs (Anchor programs; line coverage is not reported in CI).
 - CI: `ci-contracts.yml` builds and runs `anchor test` on every PR since CI-002 (#37). The freeze commit must have a green run linked in the audit kick-off email.

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PublicKey } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
@@ -33,7 +33,10 @@ const RUST = {
   ride: 'EAkESzEwgKMF5YvANgcvDHemcdxi1gVNd7D1cqWphFFj',
   rideVault: '3V3JyxfRkcK3CkQnwQGeanEu6b5bDdTSnFghsNYk8qeG',
   juryConfig: '2qndkWyG86YattDfdhQX8TaAyuferKuWPZ4UMcWubriH',
-  panel: '4pVxVKPGpuHhE7kbxgeVB2G5HupqJLcbwpLEuGyESNrt',
+  panel: 'CyWegpAMA9sAeLYpec7ccdgryBrb2qEBAR2vTJLp28bF',
+  redraw: 'CBHoFfApYqVzmsq5uGNSL96qwWvCWqXyTG1pC3zG4cQk',
+  pool: 'FD4XXoNxdyghMkhcw2Wq6mUGTQrhdwMRtgqeQEPWpYPU',
+  claims: 'FTxN3WQ2TAs5KpHcpcM8njeHBFMGzc9Rw2tKJsbgqVHX',
   juryResolver: '5rcj2XrUcsF43zxdgDAVnRYCX78QA3tsFAdd9aP5G6rQ',
   escrowProgramData: 'FcSvQF4a863JCekVtd71QmnpL8uBPGe342L6vBRp8g2m',
 };
@@ -65,7 +68,10 @@ describe('PDA helpers', () => {
       ride,
       rideVault: sdk.rideVault(mint, ride),
       juryConfig: sdk.configPda(ids.jury),
-      panel: sdk.panelPda(ids, { ride, disputedAt: 1_700_000_000n }),
+      panel: sdk.panelPda(ids, { ride, disputedAt: 1_700_000_000n, round: 0 }),
+      redraw: sdk.panelPda(ids, { ride, disputedAt: 1_700_000_000n, round: 1 }),
+      pool: sdk.poolPda(ids, 3n),
+      claims: sdk.claimsPda(ids, customer),
       juryResolver: sdk.juryResolverPda(ids),
       escrowProgramData: sdk.programDataPda(ids.escrow),
     };
@@ -75,7 +81,9 @@ describe('PDA helpers', () => {
   it('seed strings match the constants in the Rust sources', () => {
     const programs = join(__dirname, '..', '..', 'contracts', 'programs');
     const src = ['escrow', 'marketplace', 'collateral', 'dispute', 'registry', 'rides', 'jury']
-      .map((p) => readFileSync(join(programs, p, 'src', 'lib.rs'), 'utf8'))
+      .flatMap((p) => readdirSync(join(programs, p, 'src')).map((file) => join(programs, p, 'src', file)))
+      .filter((file) => file.endsWith('.rs'))
+      .map((file) => readFileSync(file, 'utf8'))
       .join('\n');
     const rustSeeds = new Set([...src.matchAll(/_SEED: &\[u8\] = b"(\w+)"/g)].map((m) => m[1]));
     for (const m of src.matchAll(/seeds = \[b"(\w+)"/g)) rustSeeds.add(m[1]);

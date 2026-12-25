@@ -9,14 +9,14 @@ export const LOCALNET_ONLY: readonly string[] = ['rides', 'jury'];
 // anything. Whoever changes this list has to read the suite, and the owner decides.
 export type Safeguards = Readonly<Record<string, string | null>>;
 export const RIDE_SAFEGUARDS: Safeguards = {
-  'a random draw of the reviewers': null,
+  'a random draw of the reviewers': 'contracts/tests/draw.spec.ts',
   'a check of who may be a reviewer': null,
 };
 
 export const RIDE_WARNING =
-  'the jury operator picks the five reviewers, so a dishonest operator decides every ride dispute. ' +
+  'the jury operator fills the lists that reviewers are drawn from, so a dishonest operator still decides ride disputes. ' +
   'rides and jury must not be deployed to any cluster but localnet until these exist: ' +
-  Object.keys(RIDE_SAFEGUARDS).join(', ');
+  Object.entries(RIDE_SAFEGUARDS).flatMap(([name, suite]) => (suite === null ? [name] : [])).join(', ');
 
 export const PUBLIC_GENESIS: readonly string[] = [
   '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', // mainnet-beta

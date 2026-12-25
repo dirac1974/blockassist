@@ -273,7 +273,8 @@ describe.runIf(!!RPC)('localnet integration', () => {
     expect((await balance(driver.publicKey)) - start[1]).toBe(fare - refund);
   }, T);
 
-  it('ride: five neighbors decide a dispute with sealed votes', async () => {
+  // The beacon that decides it comes 25 hours later; draw-validator.spec.ts goes on from there.
+  it('ride: a dispute that asks for a panel names its beacon, and has none without lists', async () => {
     const [rider, driver] = [customer, assistant];
     const fare = sdk.usdToBase('10');
     const termsHash = sha('panel terms');
@@ -285,54 +286,38 @@ describe.runIf(!!RPC)('localnet integration', () => {
     await send([sdk.startTripIx(ids, by(rider)), sdk.endTripIx(ids, by(rider))], rider);
     await send([sdk.openRideDisputeIx(ids, { ...by(rider), asked: fare }), sdk.askPanelIx(ids, by(rider))], rider);
 
-    const { disputedAt } = await client.getRide(ride);
-    const dispute = { ride, disputedAt };
-    // Every event of the jury program, in order.
-    const seen: unknown[] = [];
-    const juryEvents = async (sig: string) => {
-      const all = await events(sig);
-      seen.push(...all.filter((e) => e.program === 'jury').map((e) => ({ [e.name]: e.data })));
-      return all;
-    };
-    const people = [0, 1].map(() => Array.from({ length: 5 }, () => Keypair.generate()));
-    const reviewers = people.map((five) => five.map((kp) => kp.publicKey));
-    const opened = async (round: number) => {
-      const { commitDeadline, openingDeadline } = (await client.getPanel(ride))!;
-      expect(openingDeadline - commitDeadline).toBe(6n * 3600n);
-      return { panelOpened: { ...dispute, round, reviewers: reviewers[round], commitDeadline, openingDeadline } };
-    };
-    const vote = async (round: number, votes: number[]) => {
-      const salts = votes.map(() => sdk.randomBytes32());
-      for (const [i, kp] of people[round].entries()) {
-        const bytes = sdk.voteCommitmentBytes(ids, { ...dispute, round, reviewer: kp.publicKey, vote: votes[i], salt: salts[i] });
-        const commitment = createHash('sha256').update(bytes).digest();
-        await juryEvents(await send([sdk.commitVoteIx(ids, { reviewer: kp.publicKey, ...dispute, commitment })], cranker, kp));
-      }
-      const open = votes.map((v, seat) => sdk.openVoteIx(ids, { ...dispute, signer: cranker.publicKey, seat, vote: v, salt: salts[seat] }));
-      await juryEvents(await send(open, cranker));
-      expect((await client.getPanel(ride))?.votes).toEqual(votes);
-      return [
-        ...votes.map((_, seat) => ({ voteSealed: { ...dispute, round, seat } })),
-        ...votes.map((v, seat) => ({ voteOpened: { ...dispute, round, seat, vote: v } })),
-      ];
-    };
-
+    const { bookedAt, disputedAt } = await client.getRide(ride);
     expect(await client.getPanel(ride)).toBeNull();
-    const seat = { operator: operator.publicKey, ...dispute };
-    await juryEvents(await send([sdk.openPanelIx(ids, { payer: cranker.publicKey, ...seat, reviewers: reviewers[0] })], cranker, operator));
-    // Nobody in the first panel can tell, so there is a second one.
-    const expected: unknown[] = [await opened(0), ...(await vote(0, Array(5).fill(sdk.VOTE_CANNOT_TELL)))];
-    await juryEvents(await send([sdk.redrawPanelIx(ids, { ...seat, reviewers: reviewers[1] })], cranker, operator));
-    const votes = [0, 3, 3, 4, sdk.VOTE_CANNOT_TELL];
-    expected.push(await opened(1), ...(await vote(1, votes)));
+    expect(await client.getDrawBeacon(ride)).toEqual({ round: 0, beacon: sdk.beaconAt(disputedAt + 25n * 3_600n) });
+    expect(await client.getPoolFor(bookedAt)).toBeNull();
+    const draw = { payer: cranker.publicKey, ride, round: 0, signature: new Uint8Array(64) };
+    await expect(client.drawPanel(draw)).rejects.toThrow(/no lists were public/);
+  }, T);
 
-    const ev = await juryEvents(await send([sdk.finalizePanelIx(ids, { ...dispute, signer: cranker.publicKey })], cranker));
-    expect(ev.map((e) => `${e.program}.${e.name}`)).toEqual(['rides.rideMoved', 'rides.rideSettled', 'jury.panelDecided']);
-    expect(ev[1].data).toEqual({ ride, by: sdk.RideSettledBy.Panel, riderAmount: (fare * 3n) / 4n, driverAmount: fare / 4n });
-    await juryEvents(await send([sdk.closePanelIx(ids, { ...dispute, signer: cranker.publicKey, payer: cranker.publicKey })], cranker));
-    expect(await client.getPanel(ride)).toBeNull();
-    expected.push({ panelDecided: { ...dispute, round: 1, votes: Uint8Array.from(votes), riderBps: 7_500 } }, { panelClosed: dispute });
-    expect(seen).toEqual(expected);
+  it('jury lists: the operator writes and posts them; from then on they stay', async () => {
+    const people = () => Array.from({ length: 21 }, () => Keypair.generate().publicKey);
+    const [riders, drivers] = [people(), people()];
+    const accounts = { payer: cranker.publicKey, operator: operator.publicKey, epoch: 0n };
+    await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
+    const discarded = await send([sdk.closePoolIx(ids, { signer: operator.publicKey, epoch: 0n, payer: cranker.publicKey, draft: true })], cranker, operator);
+    expect(await events(discarded)).toEqual([{ program: 'jury', name: 'poolClosed', data: { epoch: 0n } }]);
+    expect(await sdk.fetchPool(connection, ids, 0n)).toBeNull();
+
+    await send([sdk.startPoolIx(ids, accounts)], cranker, operator);
+    for (const ix of sdk.addToPoolIxs(ids, { ...accounts, riders, drivers })) await send([ix], cranker, operator);
+    expect((await sdk.fetchPool(connection, ids, 0n))?.postedAt).toBeNull();
+    const sig = await send([sdk.postPoolIx(ids, accounts)], cranker, operator);
+    const pool = (await sdk.fetchPool(connection, ids, 0n))!;
+    expect(await events(sig)).toEqual([{ program: 'jury', name: 'poolPosted', data: { epoch: 0n, riders: 21, drivers: 21, postedAt: pool.postedAt } }]);
+    const sorted = (keys: PublicKey[]) => keys.map((key) => key.toBuffer().toString('hex')).sort();
+    expect([pool.riders, pool.drivers].map((keys) => keys.map((key) => key.toBuffer().toString('hex')))).toEqual([sorted(riders), sorted(drivers)]);
+    expect((await sdk.fetchJuryConfig(connection, ids))?.poolsPosted).toBe(1n);
+
+    const [late] = sdk.addToPoolIxs(ids, { ...accounts, riders: [], drivers: people() });
+    await expect(send([late], cranker, operator)).rejects.toThrow(/0x177e|PoolPosted/);
+    // They serve rides booked 72 hours later, not before.
+    expect(await client.getPoolFor(pool.postedAt! + 259_199n)).toBeNull();
+    expect((await client.getPoolFor(pool.postedAt! + 259_200n))?.epoch).toBe(0n);
   }, T);
 
   it('pause: entry refused, exits still work, admin-only, PauseChanged emitted', async () => {
