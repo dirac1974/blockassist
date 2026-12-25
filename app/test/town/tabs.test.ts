@@ -37,12 +37,15 @@ const busy = (s: TownServices, times: number): void => { for (let n = 0; n < tim
 function when(s: TownServices, so: () => boolean, then: () => void): void {
   const off = s.network.subscribe(() => { if (so()) { off(); then(); } });
 }
-/** Nobody saves or asks any more, but for the news. */
+/** Nobody saves or asks any more, but for the news. What was just done may take a moment to end, more so on a busy computer. */
 async function quiet(): Promise<void> {
   const now = () => [saved().stamp.revision, town.asked.filter((x) => x.call === 'join' || x.call === 'hello').length];
-  const before = now();
-  await wait(250);
-  const [saves, calls] = now().map((n, i) => n - before[i]!);
+  let [saves, calls] = [Infinity, Infinity];
+  for (let n = 0; n < 6 && (saves > 2 || calls > 0); n += 1) {
+    const before = now();
+    await wait(500);
+    [saves, calls] = now().map((x, i) => x - before[i]!) as [number, number];
+  }
   expect(saves, 'the two tabs go on saving').toBeLessThanOrEqual(2); // the clock of the town alone saves nothing
   expect(calls, 'the app goes on asking who the town is').toBe(0);
 }
@@ -192,6 +195,60 @@ describe('a town that tells two tabs different things', () => {
   });
 });
 
+describe('two tabs that both hear that the town was started again', () => {
+  it.each([true, false])('ask again the next time if it was the same town after all, and lose no ride; the tab with the tap closes: %s', async (closes) => {
+    let lost = false;
+    const link = () => createLink('http://localhost:8230/town', async (url, options) => (lost && JSON.parse(options.body).call !== 'hello'
+      ? { json: async () => ({ error: { code: 'no_town' } }) } : town.fetch(url, options)) as never);
+    const a = await begun({ link: link(), ...shared.tab() });
+    const b = await openPhone({ link: link(), ...shared.tab() });
+    open.push(a, b);
+    await until(() => b.money.free() > 0);
+    const { id } = await book(a);
+    await until(() => b.network.activeRide('rider'));
+    lost = true;
+    town.pass(1);
+    await until(() => [a, b].every((s) => s.town.trouble() === 'restarted'));
+    a.town.startAgain();
+    await until(() => b.town.startingAgain());
+    if (closes) a.stop();
+    const rest = closes ? [b] : [a, b];
+    lost = false;
+    await until(() => rest.every((s) => s.town.trouble() === null));
+    await until(() => !saved().leaving, 1000);
+    expect(rest.map((s) => s.town.startingAgain())).toEqual(rest.map(() => false));
+    await quiet();
+    town = createFakeTown(78);
+    await until(() => rest.every((s) => s.town.trouble() === 'restarted'));
+    await wait(200);
+    for (const s of rest) expect(s.network.myRides('rider').map((r) => r.id)).toEqual([id]);
+    expect(saved().entries.map((e) => e.id)).toEqual([id]);
+  });
+});
+
+it('a town that only one of two tabs took for a new one does not take the rides away later, without asking', async () => {
+  let lost = false;
+  const a = await begun({ link: createLink('http://localhost:8230/town', async (url, options) => (lost && JSON.parse(options.body).call !== 'hello'
+    ? { json: async () => ({ error: { code: 'no_town' } }) } : town.fetch(url, options)) as never), ...shared.tab() });
+  const b = await openPhone({ link: createLink('http://localhost:8230/town', (url, options) => town.fetch(url, options)), ...shared.tab() });
+  open.push(a, b);
+  await until(() => b.money.free() > 0);
+  const { id } = await book(a);
+  await until(() => b.network.activeRide('rider'));
+  lost = true;
+  town.pass(1);
+  await until(() => a.town.trouble() === 'restarted');
+  a.town.startAgain();
+  await until(() => b.town.startingAgain());
+  a.stop();
+  await until(() => !b.town.startingAgain() && !saved().leaving, 2000);
+  await quiet();
+  town = createFakeTown(78);
+  await until(() => b.town.trouble() === 'restarted');
+  await wait(200);
+  expect(b.network.myRides('rider').map((r) => r.id)).toEqual([id]);
+});
+
 describe('an offer that is over', () => {
   const offer = () => { const { ride, told } = town.request(); return { ride, say: () => town.say(ride, { what: 'request', request: told }) }; };
   async function online(fetch: FakeTown['fetch'] = town.fetch): Promise<TownServices> {
@@ -215,6 +272,43 @@ describe('an offer that is over', () => {
     const two = offer();
     two.say();
     expect((await until(() => s.driver.currentOffer())).ride.id).toBe(two.ride);
+  });
+
+  it.each([['was declined', true], ['had to make room', false]] as const)('does not take the place of the next one in a tab that was slow to look at it: it %s in the other tab', async (_name, declined) => {
+    let held: string | null = null;
+    let looking = false;
+    let free = (): void => {};
+    const gate = new Promise<void>((done) => { free = done; });
+    const slow: FakeTown['fetch'] = async (url, options) => {
+      const { call, ask } = JSON.parse(options.body) as { call: string; ask: { keys?: string[] } };
+      const answer = await town.fetch(url, options);
+      if (held !== null && call === 'accounts' && ask.keys?.[0] === held) {
+        looking = true;
+        await gate;
+      }
+      return answer;
+    };
+    const a = await online();
+    const b = await openPhone({ link: createLink('http://localhost:8230/town', slow), ...shared.tab() });
+    open.push(b);
+    await until(() => b.driver.online() && b.money.free() > 0);
+    await wait(50);
+    const one = offer();
+    held = one.ride;
+    one.say();
+    await until(() => looking && a.driver.currentOffer()?.ride.id === one.ride);
+    if (declined) await a.driver.declineOffer(one.ride);
+    const two = offer();
+    two.say();
+    await until(() => [a, b].every((s) => s.driver.currentOffer()?.ride.id === two.ride));
+    a.stop(); // nobody else can bring it back
+    let gone = false;
+    b.network.subscribe(() => { gone ||= b.driver.currentOffer()?.ride.id !== two.ride; });
+    free();
+    await wait(300);
+    expect(gone).toBe(false);
+    expect(b.driver.currentOffer()?.ride.id).toBe(two.ride);
+    expect(saved().request?.id).toBe(two.ride);
   });
 
   it('is remembered as over also if its time just runs out', async () => {

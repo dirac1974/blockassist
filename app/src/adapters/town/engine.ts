@@ -19,7 +19,7 @@ import { JURY_CONFIG, decodePanel, decodePool, decodePoolsPosted, panelAddress, 
 import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
-import { forgetAway, forgetRiders, isUnderWay, willForget } from './forget';
+import { forgetAway, forgetRiders, isAnswered, isUnderWay, willForget } from './forget';
 import { merged } from './join';
 import { linesOf } from './lines';
 import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw, type Lists } from './panels';
@@ -690,8 +690,10 @@ export async function openTownEngine(input: EngineInput) {
     if (fresh.length > 0 || news.n > world.after) {
       change(() => {
         for (const item of fresh) hear(item);
-        for (const entry of asked) { // forgetRiders drops it again if it was answered in another tab
-          if (!world.desk.online) continue; // the person has stopped while this was looked at
+        for (const entry of asked) {
+          // While this was looked at, the person may have stopped, or answered in another tab: that one may show the next offer by now.
+          if (!world.desk.online || isAnswered(world, entry.id)) continue;
+          if (world.request?.id !== entry.id) endRequest(world); // or a tab that is still looking at the one before puts it back
           world.request = entry;
         }
         world.after = Math.max(world.after, news.n);
@@ -826,7 +828,8 @@ export async function openTownEngine(input: EngineInput) {
     }
     const joined = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
     // A town that does not fit is asked again and again. Only the first time is there anything to save, for the other tabs too.
-    const first = clock === null || JSON.stringify(world.town) !== JSON.stringify(joined);
+    // `leaving` may come from another tab. It has to go, or the next new town would take the rides away unasked.
+    const first = clock === null || world.leaving || JSON.stringify(world.town) !== JSON.stringify(joined);
     setClock(town.clock);
     if (first) change(() => {
       if (another) {
@@ -850,7 +853,8 @@ export async function openTownEngine(input: EngineInput) {
       let quiet = false;
       try {
         const suspicious = suspect();
-        if (!connected || suspicious) await connect(); // a town that was wrong once has to prove everything again
+        // A town that was wrong once has to prove everything again. And whoever began again in another tab may have closed it.
+        if (!connected || suspicious || world.leaving) await connect();
         connected = true;
         looked();
         if (!suspicious) {
