@@ -3,8 +3,16 @@ import { ASK, cleansTheOther, DAY, driveOne, forgot, hearNumber, moveIn, nextOff
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
-/** What the phone keeps if it took a ride under way for over, because its clock was wrong. */
-const erase = (p, id) => p.page.evaluate((mine) => {
+/**
+ * What the phone keeps if it took a ride under way for over, because its clock was wrong. The app is closed first, by
+ * opening a file that is not a page of it: while it runs, the next answer makes it save its own copy over this one.
+ */
+const erase = async (p, id) => {
+  await p.open('/metadata.json');
+  await p.page.evaluate(eraseSaved, id);
+};
+
+const eraseSaved = (mine) => {
   const key = ['blockassist-town.world', 'blockassist.practice'].find((k) => localStorage.getItem(k));
   const world = JSON.parse(localStorage.getItem(key));
   const entry = world.entries.find((e) => (e.id ?? e.ride.id) === mine);
@@ -15,7 +23,7 @@ const erase = (p, id) => p.page.evaluate((mine) => {
   if (entry.terms) Object.assign(entry, { forgotten: true, salt: '', heard: null, drive: null });
   entry.approach.points = [];
   localStorage.setItem(key, JSON.stringify(world));
-}, id);
+};
 
 const wrongNumber = (right, n) => String((Number(right) + n) % 10_000).padStart(4, '0');
 
