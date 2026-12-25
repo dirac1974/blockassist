@@ -60,7 +60,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 | Surge pricing and hot zones | They break the promise that the price will not change. |
 | Events, tourist mode, tipping calculator, tier badges | They add screens without helping anyone get a ride. |
 | SOS button that notified nobody | A false promise of help is worse than none. |
-| The hold on a fare after a safety report | The driver saw that the fare was on hold, and only two people were in the car. So the hold pointed to the person who reported, for the sake of one fare. Nobody read the report, and the programs never knew of the hold. Every rider has 72 hours instead, without having to tap anything. The price: a rider who does nothing pays the full fare, and asking for money back can still be guessed. |
+| The hold on a fare after a safety report, in the app and as a plan for the program | The owner decided against it on 2026-12-24. The driver saw that the fare was on hold, and only two people were in the car. So the hold pointed to the person who reported, for the sake of one fare. Nobody read the report, and the programs never knew of the hold. Every rider has 72 hours instead, without having to tap anything. The price: a rider who does nothing pays the full fare, and asking for money back can still be guessed. |
 | Wallet and crypto words | Only the page "How your money is held" uses them, because there they are the honest answer. |
 
 ## Missing on purpose
