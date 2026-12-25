@@ -299,6 +299,17 @@ describe('somebody who signs out', () => {
     }
   });
 
+  it('and also after two weeks, as long as the played rider still has something to say', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage }, 'driver');
+    s.practice!.setNextTrip('short');
+    const { route: { meters, seconds } } = s.network.ride((await driveTo(s, 'ended')).id)!;
+    await s.signIn.signOut();
+    await pass(14 * 24 * HOUR);
+    await s.saved();
+    expect(partOf(storage)!.entries.find((e) => e.side === 'driver')!.ride.route).toMatchObject({ meters, seconds });
+  });
+
   it('what the rider wrote goes when nothing can be decided any more', async () => {
     const storage = memoryStorage();
     const s = await onboarded({ storage }, 'driver');

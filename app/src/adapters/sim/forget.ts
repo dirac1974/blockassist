@@ -1,4 +1,4 @@
-import { step } from '@blockassist/core';
+import { clockMs, step } from '@blockassist/core';
 import type { LngLat, Person, Place, Problem, Ride, RouteInfo } from '@blockassist/core';
 import { areaOf, publicSpotNear } from '../geo/areas';
 import { isHeld, takeOffHold } from './oldHolds';
@@ -34,10 +34,9 @@ const OPEN = ['ended', 'agreeing', 'panel'];
 /** Nothing about the fare can be weighed any more. */
 export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state) && !isHeld(ride);
 
-/** `stands`: the ride as the rules have it by now, if nobody has played it that far yet. */
-export function forgetRider(entry: Entry, stands: Ride = entry.ride): void {
+/** `closed`: as the rules have it by now, if nobody has played the ride that far yet. */
+export function forgetRider(entry: Entry, closed = isClosed(entry.ride)): void {
   const { ride } = entry;
-  const closed = isClosed(stands);
   const place = onlyArea(ride.pickup);
   const { problem } = ride;
   const words = problem?.statement.rider;
@@ -70,20 +69,25 @@ export function passedSince(from: number, at: { setBack?: SetBack }, wall: numbe
 /** For what was saved by earlier versions. An old hold counts as the ride it is for somebody who comes at `now`. */
 export function forgetRiders({ entries, desk }: Part, now: number): void {
   const drives = entries.filter((e) => e.side === 'driver').map((entry) => ({ entry, stands: takeOffHold(entry, now).ride }));
-  for (const { entry, stands } of drives) if (!isRiding(stands)) forgetRider(entry, stands);
+  for (const { entry, stands } of drives) if (!isRiding(stands)) forgetRider(entry, isClosed(stands));
   if (drives.length > 0 && !drives.some(({ stands }) => isRiding(stands))) desk.at = parked(desk.at);
 }
+
+/** The longest time from the end of a ride until nothing about its fare can be decided any more. */
+const LONGEST_OPEN = Math.max(clockMs('payoutAfterEndedByPerson'), clockMs('payoutAfterEndedByTimeout')) + clockMs('disputeDeadline');
 
 /**
  * For somebody who is signed out, or in whose mode the app is not: nobody plays their rides on. Practice time still passes
  * for them, at least as fast as the clock on the wall, and the clocks of ride-rules.json end a ride without anybody. No
  * other phone can move it, so what those clocks say by now is what the person will find; until then the pickup stays.
- * `left`: signed out. Then nobody can answer an open offer any more. Returns whether anything went.
+ * An old hold waits for this person without an end (oldHolds.ts), but the rider's words do not wait longer than any problem
+ * lasts. `left`: signed out. Then nobody can answer an open offer any more. Returns whether anything went.
  */
 export function forgetAway(part: Part, realNow: number, left: boolean): boolean {
   const { clock, entries, desk } = part;
   const before = JSON.stringify([entries.filter((e) => e.side === 'driver'), desk]);
-  const now = clock.at + passedSince(clock.realAt, part, realNow) * clock.speed;
+  const passed = passedSince(clock.realAt, part, realNow) * clock.speed;
+  const now = clock.at + passed;
   let going = false;
   for (const entry of entries) {
     if (entry.side !== 'driver') continue;
@@ -92,7 +96,7 @@ export function forgetAway(part: Part, realNow: number, left: boolean): boolean 
     const stands = played.ok ? played.ride : ride;
     if (isRiding(stands)) going = true;
     // What the played rider still has to do is done when this person is back, as if in time. Neighbors then need the exact figures.
-    else forgetRider(entry, entry.tasks.length > 0 ? entry.ride : stands);
+    else forgetRider(entry, isClosed(entry.tasks.length > 0 ? entry.ride : stands) || (isHeld(entry.ride) && passed >= LONGEST_OPEN));
   }
   if (!going && entries.some((e) => e.side === 'driver')) desk.at = parked(desk.at);
   if (left || (desk.offerEndsAt !== null && now >= desk.offerEndsAt)) dropOffer(desk);

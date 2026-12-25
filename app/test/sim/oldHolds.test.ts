@@ -193,6 +193,30 @@ describe('a fare that an earlier version put on hold', () => {
     expect(storage.data.get(STORAGE_KEY)).not.toMatch(/Rosa/);
   });
 
+  it('keeps what a rider wrote no longer than a problem can last, for a driver who does not come back', async () => {
+    const [ana, bea] = [before.accounts.find((a) => a.id === before.signedIn)!, before.accounts.find((a) => a.id !== before.signedIn)!];
+    const { ride: asked, ...entry } = structuredClone(before.entries.find((e) => e.ride.id === is.agreeing)!);
+    const drove: Entry = { ...entry, side: 'driver', ride: { ...asked, id: 'drove-asked' } };
+    const world = (): World => ({ ...before, accounts: [ana, { ...bea, part: { ...bea.part!, clock: before.clock, entries: [drove] } }] });
+    const words = 'I waited a long time';
+    const herPart = () => JSON.stringify(savedWorld(storage).accounts);
+    s.stop();
+    for (const [days, there] of [[9, true], [11, false]] as const) {
+      storage = memoryStorage();
+      storage.data.set(STORAGE_KEY, JSON.stringify(world()));
+      await cleanPractice(storage, before.clock.realAt + days * DAY);
+      expect(herPart().includes(words), `in the other mode, ${days} days`).toBe(there);
+    }
+    await start(world(), 9 * DAY);
+    expect(herPart()).toContain(words);
+    await pass(2 * DAY);
+    await s.saved();
+    expect(herPart()).not.toContain(words);
+    await s.signIn.signOut();
+    await signIn(s, BEA);
+    expect(s.network.ride('drove-asked')).toMatchObject({ state: 'agreeing', problem: { askedCents: 700, statement: { rider: '' } } });
+  });
+
   it('starts again only once: opening the app does not move the payment', async () => {
     const at = ride('ended').stateDeadlineAt;
     await pass(5 * HOUR);
