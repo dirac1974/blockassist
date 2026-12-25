@@ -38,6 +38,8 @@ An independent check found that an offer a driver had answered could come back b
 2. `creditCents`: if one tab has already removed an old closed case and a sleeping tab still has it open, the case returns and its practice credit counts twice.
 3. Both tabs can sign the same yes (5 of 200 tries, if "request gone" arrives meanwhile); the ride is still accepted once. If the town tells two tabs different pasts, they save about ten times a second without end.
 
+**Not done for this fix:** removing each new rule once to see a test fail. Start in `join.ts`, with a failing test for each fault first, then the removals. The random tests are `app/test/town/driverTabs.test.ts` and `tabs.test.ts`.
+
 ## What to do next, in this order
 
 1. Fix the three small faults above, let somebody who did not write the fix check it, and see that CI is green on #62.
