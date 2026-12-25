@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASK, cleansTheOther, DAY, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, type, whoRides } from '../lib/ways.mjs';
+import { ASK, cleansTheOther, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, PAID_AFTER, type, whoRides } from '../lib/ways.mjs';
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
@@ -75,6 +75,8 @@ export default [
       await p.tap('We have arrived');
       await p.see('drive-earned', 'You earned');
       assert.equal((await p.amounts())[0], fare, 'the driver earns something else than was offered');
+      await p.reads(/^Yours on [A-Z][a-z]+day at \d+:\d\d [AP]M, or sooner if your rider says all is good\.$/);
+      await p.reads('You do not have to wait 3 real days here.');
       await p.reloadsTheSame('earned');
       await forgot(p, rider);
       await p.open('/drive');
@@ -85,7 +87,7 @@ export default [
       await p.tab('Earnings');
       await p.see('earnings-later', 'Earnings');
       assert.match(await p.allText(), new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
-      await p.comeBackAfter(DAY + 60_000);
+      await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.see('earnings-now', 'Earnings');
       const earned = await p.allText();
       assert.match(earned, new RegExp(`Earned so far \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
@@ -227,7 +229,7 @@ export default [
       const answer = (await p.allText()).match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
       assert.equal(answer !== 'Nada todavía.', answered, `the page shows as the answer: ${answer}`);
       await forgot(p, rider);
-      await p.comeBackAfter(DAY + 60_000);
+      await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.open('/drive/earnings');
       await p.see('earnings-now', 'Ganancias');
       await p.open(`/problem/${rider.id}`);
