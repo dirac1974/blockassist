@@ -209,9 +209,9 @@ export default [
         await other.heading('Delete this note?').waitFor();
         await other.page.getByRole('dialog').getByRole('button', { name: 'Delete this note', exact: true }).click();
         await other.page.getByRole('dialog').waitFor({ state: 'detached' });
+        await clean('with the note deleted in another tab'); // the newest goes first, and the older one is still there
       }
       await other.reads('There are no notes');
-      await clean('with the note deleted in another tab');
       await other.page.close();
       if (p.run.town) return;
 
