@@ -87,14 +87,12 @@ export function Riding({ ride, etaSeconds }: { ride: Ride; etaSeconds: number | 
   const count = etaSeconds === null ? 0 : Math.ceil(etaSeconds / 60);
   return (
     <>
-      {ride.held ? <Notice title={t('live.heldMine')}>{t('live.heldHelp')}</Notice> : null}
       <View>
         <Text>{t('live.arriveAt')}</Text>
         <Text variant="sign">{clock(now + (etaSeconds ?? 0) * 1000, lang)}</Text>
         <Text tone="soft">{count > 0 ? t('live.minutesLeft', { count }) : t('live.arriving')}</Text>
       </View>
-      {ride.held && ride.driver ? <CarCheck driver={ride.driver} /> : null}
-      <WordAndDriver noCar={ride.held !== null} ride={ride} words={t('live.with', { name: ride.driver?.firstName ?? '' })} />
+      <WordAndDriver ride={ride} words={t('live.with', { name: ride.driver?.firstName ?? '' })} />
     </>
   );
 }

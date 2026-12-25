@@ -85,7 +85,7 @@ describe('what it answers', () => {
       ['accounts', { town: 1, keys: Array(21).fill(me) }], ['accounts', { town: -1, keys: [] }], ['accounts', { town: 1.5, keys: [] }],
       ['send', { town: 1, message: '!!', signature: '' }], ['practice', { town: 1, speed: 1000 }], ['news', { town: 1, after: 0 }],
       ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'constructor' } }], ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'words', text: 'x'.repeat(2001) } }],
-      ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'problem', kind: 'unsafe', askedCents: 1, words: null } }],
+      ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'problem', kind: 'unsafe', askedCents: 1, words: null } }], ['tell', { town: 1, id: 'x', ride: me, tell: { what: 'unsafe' } }], // nobody tells the town that somebody felt in danger
     ];
     for (const [name, question] of wrong) expect([name, question, (await call(name, question)).status]).toEqual([name, question, 400]);
     expect((await send('/town', 'POST', JSON_TYPE, '{')).status).toBe(400);

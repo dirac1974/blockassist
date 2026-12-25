@@ -90,32 +90,6 @@ describe('problems', () => {
     expect((await phone.ride(id)).state).toBe('settled');
   });
 
-  it('a safety report: from then on nothing is sent for this ride, by the town or for the phone', async () => {
-    phone = await openPhone();
-    const id = await phone.takeRide();
-    await phone.tell(id, { what: 'unsafe' });
-    const steps = (await phone.town.history({ ride: id })).length;
-    await expect(phone.act(id, { call: 'confirm' })).rejects.toThrow('not_now');
-    await phone.town.skip({ ride: id });
-    await phone.pass(30);
-    expect((await phone.ride(id)).state).toBe('ended');
-    expect(await phone.town.history({ ride: id })).toHaveLength(steps);
-    // The rest of the town goes on.
-    const next = await phone.takeRide();
-    expect((await phone.ride(next)).state).toBe('ended');
-  });
-
-  it('a safety report during the trip: the car drives to the end, and the chain hears nothing of it', async () => {
-    phone = await openPhone();
-    const id = await phone.takeRide('in_trip');
-    await phone.tell(id, { what: 'unsafe' });
-    const steps = (await phone.town.history({ ride: id })).length;
-    while ((await phone.said('stopped')).length === 0) await phone.town.skip({ ride: id });
-    await phone.pass(60);
-    expect((await phone.ride(id)).state).toBe('in_trip');
-    expect(await phone.town.history({ ride: id })).toHaveLength(steps);
-  });
-
   it('the same thing told twice counts once', async () => {
     phone = await openPhone();
     const id = await phone.takeRide();

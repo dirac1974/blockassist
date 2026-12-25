@@ -1,3 +1,4 @@
+import type { Role } from '@blockassist/core';
 import type { Locator, Places, Router, Services } from '../../ports';
 import type { Lang } from '../../i18n/dictionary';
 import { createStandInWallets, testKeyOf } from '../wallet/standIn';
@@ -5,6 +6,7 @@ import { createAccount, createPractice, createReviewDesk } from './desks';
 import { STORAGE_KEY, openEngine } from './engine';
 import { forgetAway } from './forget';
 import { createMoney } from './money';
+import { createNotes } from './notes';
 import { createDriverDesk, createNetwork } from './network';
 import { createSignIn } from './signIn';
 import type { Script } from './sim';
@@ -68,6 +70,13 @@ export async function createSimServices(options: SimOptions): Promise<SimService
     account: createAccount(engine),
     signIn: createSignIn({ engine, wallets, realNow, randomBytes, forgetKey: (key) => storage.removeItem(key) }),
     money: createMoney(engine, practice),
+    notes: createNotes({
+      notes: () => engine.sim.world().notes, change: engine.change, now: engine.now, newId: () => `note-${engine.sim.chance.code()}`, subscribe: engine.subscribe,
+      ride: (id) => {
+        const entry = engine.sim.world().entries.find((e) => !e.file && e.ride.id === id);
+        return entry ? { ride: entry.ride, side: entry.side as Role } : null;
+      },
+    }),
     practice: createPractice(engine),
     places, router, locator,
     stop: engine.stop,

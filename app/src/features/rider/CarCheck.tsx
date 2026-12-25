@@ -43,7 +43,7 @@ export function DriverRow({ driver }: { driver: Driver }) {
 }
 
 /** The word and who drove, in one line: while riding and afterwards. */
-export function WordAndDriver({ ride, words, noCar = false }: { ride: Ride; words: string; noCar?: boolean }) {
+export function WordAndDriver({ ride, words }: { ride: Ride; words: string }) {
   const { textScale } = useTheme();
   const carName = useCarName();
   const { driver, signWord } = ride;
@@ -54,7 +54,7 @@ export function WordAndDriver({ ride, words, noCar = false }: { ride: Ride; word
       <MatchSign size="inline" word={signWord} />
       <View style={{ flexShrink: 1 }}>
         <Text variant="smallBold">{words}</Text>
-        {noCar ? null : <Text variant="small" tone="soft">{carName(driver)}</Text>}
+        <Text variant="small" tone="soft">{carName(driver)}</Text>
       </View>
     </View>
   );

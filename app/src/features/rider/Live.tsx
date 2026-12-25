@@ -8,7 +8,6 @@ import { PracticeBox, Screen, useTheme, type ScreenProps } from '@/ui';
 import { CancelRide } from './CancelRide';
 import { CancelledFooter, CancelledWords, useCancelledTitle } from './Cancelled';
 import { donePath, problemPath, useDriversPage } from './gate';
-import { heldOnTheWay } from './rideStatus';
 import { Arrived, Coming, EndRide, Riding, Searching, useMinutesTo } from './liveParts';
 import { useMapProps } from './mapProps';
 import { usePlaceWords } from './places';
@@ -23,7 +22,6 @@ export default function Live() {
   if (drivers) return <Redirect href={drivers} />;
   switch (ride.state) {
     case 'ended': case 'settled': return <Redirect href={donePath(id)} />;
-    case 'safety_hold': return heldOnTheWay(ride) ? <LiveRide key={id} ride={ride} /> : <Redirect href={donePath(id)} />;
     case 'agreeing': case 'panel': return <Redirect href={problemPath(id)} />;
     default: return <LiveRide key={id} ride={ride} />;
   }
@@ -74,7 +72,7 @@ function LiveRide({ ride }: { ride: Ride }) {
       body = <Arrived ride={ride} locked={locked} />;
       break;
     }
-    case 'in_trip': case 'safety_hold':
+    case 'in_trip':
       page = {
         title: dropoff.kind === 'home' ? t('live.ridingHome') : t('live.riding', { place: dropoff.name }),
         map: <RideMap {...map} dropoff={dropoff} route={ride.route.points} car={spot} accessibilityLabel={t('map.riding', { place: dropoff.name })} />,

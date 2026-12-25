@@ -16,7 +16,7 @@ export const problemPath = (id: string): Href => ({ pathname: '/problem/[id]', p
 export function ridePath(ride: Ride): Href {
   const { id, state } = ride;
   if (goingOn(ride)) return livePath(id);
-  if (state === 'ended' || state === 'safety_hold') return donePath(id);
+  if (state === 'ended') return donePath(id);
   if (state === 'agreeing' || state === 'panel') return problemPath(id);
   return receiptPath(id);
 }

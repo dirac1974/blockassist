@@ -14,8 +14,6 @@ export interface Harness {
   until(done: () => unknown): Promise<unknown>;
   /** The digits the rider says to this person, the driver. */
   hearNumber(rideId: string): Promise<string>;
-  /** The driver of this ride, also a rider's trip under way, reports a safety problem. */
-  otherAsksForSafety(rideId: string): Promise<Services>;
   signIn(services: Services): Promise<unknown>;
   /** The same person after closing and opening the app. */
   reopen(): Promise<Services>;
@@ -152,52 +150,26 @@ export function describeServices(name: string, start: () => Promise<Harness>, no
       expect(driver.lastRide()).toBeNull();
     });
 
-    promise('holds a safety report back from everybody', async () => {
+    promise('keeps a note about a ride and changes nothing else', async () => {
       const x = await begin();
       const { id } = await rideTo(x, 'on_the_way');
-      const held = await x.services.network.act(id, { type: 'safety_report', by: 'rider' });
-      expect(held).toMatchObject({ state: 'safety_hold', settlement: null, problem: { panel: null } });
-      expect((await book(x)).state).toEqual(UNDER_WAY); // and it does not keep the person from riding
-    });
-
-    promise('does not say who asked for safety help', async () => {
-      const x = await begin();
-      const { id } = await rideTo(x, 'on_the_way');
-      const { network } = await x.otherAsksForSafety(id);
-      for (const ride of [network.ride(id)!, network.myRides('rider')[0]!]) {
-        expect(ride.state).toBe('safety_hold');
-        expect(JSON.stringify(ride)).not.toMatch(/reportedBy|unsafe|reportedAt/);
-      }
-    });
-
-    promise('lets a trip go on after a safety report, and is over with it when the car has arrived', async () => {
-      const x = await begin();
-      const { network } = x.services;
-      const { id } = await rideTo(x, 'in_trip');
-      await network.act(id, { type: 'safety_report', by: 'rider' });
-      expect(network.activeRide('rider')).toMatchObject({ id, state: 'safety_hold', endedAt: null, held: { from: 'in_trip', by: 'rider' }, problem: { kind: 'unsafe' } });
-      const before = network.driverPosition(id)!;
-      await x.until(() => network.driverPosition(id)!.etaSeconds < before.etaSeconds);
-      await network.act(id, { type: 'safety_report', by: 'rider' }); // again: no error
-      await x.until(() => network.ride(id)!.endedAt !== null);
-      expect(network.ride(id)).toMatchObject({ state: 'safety_hold', settlement: null, stateDeadlineAt: null });
-      expect(network.driverPosition(id)).toBeNull();
-      expect(network.activeRide('rider')).toBeNull();
-      expect((await book(x)).state).toEqual(UNDER_WAY);
-    });
-
-    promise('shows an ordinary trip while the person who reported is still in the car', async () => {
-      const x = await begin();
-      const { id } = await rideTo(x, 'in_trip');
-      const plain = x.services.network.ride(id)!;
-      const { network } = await x.otherAsksForSafety(id);
-      expect(network.ride(id)).toEqual(plain);
-      expect(network.activeRide('rider')).toEqual(plain);
-      expect(network.driverPosition(id)).not.toBeNull();
-      await x.until(() => network.ride(id)!.state !== 'in_trip');
-      const { state, held, endedAt, problem } = network.ride(id)!;
-      expect({ state, held, problem }).toEqual({ state: 'safety_hold', held: { from: 'in_trip', at: endedAt }, problem: null });
-      expect(network.activeRide('rider')).toBeNull();
+      const { network, money, notes, account } = x.services;
+      expect(notes.list()).toEqual([]);
+      const seen = () => JSON.stringify([network.ride(id), network.myRides('rider'), money.free(), money.held(), money.lines(), account.me()]);
+      const before = seen();
+      await notes.keep(id);
+      expect(seen()).toBe(before);
+      const { driver, pickup, dropoff } = network.ride(id)!;
+      const { colorName, make, model, plate } = driver!.car;
+      expect(notes.list()).toMatchObject([{ side: 'rider', car: { colorName, make, model, plate }, driver: driver!.firstName, pickup, dropoff, startedAt: null, endedAt: null }]);
+      await notes.keep(id);
+      const [newest, first] = notes.list();
+      expect(newest!.at).toBeGreaterThanOrEqual(first!.at);
+      await notes.remove(newest!.id);
+      expect(notes.list()).toEqual([first]);
+      await expect(notes.keep('ride-none')).rejects.toMatchObject({ code: 'not_found' });
+      x.services = await x.reopen();
+      expect(x.services.notes.list()).toEqual([first]);
     });
 
     promise('does not say who the reviewers are', async () => {

@@ -43,7 +43,6 @@ function stands(entry: Entry, { time, wall, lost }: When): 'going' | 'over' | 'c
     return time >= chain.bookedAt * SECOND + clockMs('acceptTimeout') || (lost && alone >= clockMs('acceptTimeout')) ? 'closed' : 'going';
   }
   const going = isUnderWay(chain) && !(lost && alone >= stillGoing(chain));
-  if (entry.unsafeAt !== null) return going && entry.unsafeFrom === 'in_trip' && entry.endedHere === null ? 'going' : 'closed';
   if (going) return 'going';
   return lost && alone >= stillOpen(chain) ? 'closed' : 'over';
 }

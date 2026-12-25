@@ -30,7 +30,7 @@ export const withoutWay = (route: RouteInfo, closed: boolean): RouteInfo => ({ .
 export const keepsWords = (kind: Problem['kind'] | undefined, closed: boolean): boolean => !closed || kind === 'lost_item';
 
 const OPEN = ['ended', 'agreeing', 'panel'];
-/** Nothing about the fare can be weighed any more, or not by anybody in the app. */
+/** Nothing about the fare can be weighed any more. */
 export const isClosed = (ride: Ride): boolean => !isRiding(ride) && !OPEN.includes(ride.state);
 
 /** `stands`: the ride as the rules have it by now, if nobody has played it that far yet. */

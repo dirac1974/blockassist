@@ -2,7 +2,7 @@
 const TITLES = {
   '': 'page.home', welcome: 'page.welcome', help: 'page.help',
   ride: 'page.ride', 'ride/pickup': 'page.pickup', 'ride/price': 'page.price', 'ride/live': 'page.live', 'ride/done': 'page.done',
-  rides: 'page.rides', receipt: 'page.receipt', problem: 'page.problem', safety: 'page.safety',
+  rides: 'page.rides', receipt: 'page.receipt', problem: 'page.problem', safety: 'page.safety', 'safety/notes': 'page.notes',
   review: 'page.review', 'review/case': 'page.case', community: 'page.community',
   drive: 'page.drive', 'drive/earnings': 'page.earnings', 'drive-setup': 'page.setup',
   me: 'page.me', 'me/places': 'page.places', 'me/people': 'page.people', 'me/needs': 'page.needs', 'me/balance': 'page.balance', 'me/money': 'page.money', 'me/invite': 'page.invite',

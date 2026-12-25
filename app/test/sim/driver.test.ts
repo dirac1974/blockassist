@@ -168,28 +168,6 @@ describe('driving', () => {
     expect(s.driver.wayToPickup(id)).toBeNull();
   });
 
-  it('brings new offers after a safety hold, whoever asked for help', async () => {
-    for (const state of ['on_the_way', 'in_trip'] as const) {
-      const s = await onboarded({}, 'driver');
-      const { id } = await driveTo(s, state);
-      expect(await s.network.act(id, { type: 'safety_report', by: 'driver' })).toMatchObject({ state: 'safety_hold' });
-      if (state === 'in_trip') { // the rider is still in the car
-        expect(s.network.activeRide('driver')).toMatchObject({ id, state: 'safety_hold', endedAt: null });
-        expect(s.driver.lastRide()).toBeNull();
-        await pass(20 * SECOND);
-        expect(s.driver.currentOffer()).toBeNull();
-        await until(() => s.network.driverPosition(id)!.etaSeconds === 0);
-        await s.network.act(id, { type: 'end', by: 'driver' });
-      }
-      expect(s.network.activeRide('driver')).toBeNull();
-      expect(s.driver.lastRide()?.id).toBe(id);
-      await s.driver.markSeen(id);
-      const next = await driveTo(s, 'ended');
-      expect(next.id).not.toBe(id);
-      expect(s.network.ride(id)!.state).toBe('safety_hold');
-    }
-  });
-
   it('keeps no offers coming while the person is riding', async () => {
     const s = await onboarded();
     await s.driver.setOnline(true);

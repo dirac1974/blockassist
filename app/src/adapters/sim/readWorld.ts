@@ -1,10 +1,11 @@
 import { RULES } from '@blockassist/core';
-import type { Place, ProblemKind, Ride, RideState, Settlement } from '@blockassist/core';
+import type { Place, ProblemKind, RideState, Settlement } from '@blockassist/core';
 import type { MoneyLine } from '../../ports';
 import { leaveUnclaimed, takeOut } from './accounts';
 import { forgetRiders } from './forget';
 import { freeCents, heldCents, linesFor } from './ledger';
-import { freshPart, onTrip, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
+import { takeOffHold } from './oldHolds';
+import { freshPart, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
 
 export interface Read {
   world: World;
@@ -23,7 +24,7 @@ export function readWorld(text: string | null, realNow: number): Read | null {
     if (!isFrame(world)) return null;
     if (world.accounts === undefined) {
       addAccounts(world);
-      if (!isUsable(world)) return null;
+      if (!isUsable(world, realNow)) return null;
       leaveUnclaimed(world);
     }
     return { world, damaged: leaveOut(world, realNow) };
@@ -44,17 +45,17 @@ function leaveOut(world: World, realNow: number): string[] {
   world.accounts = world.accounts.filter(isAccount);
   for (const account of world.accounts) {
     // Whoever is signed in has everything in the world itself.
-    if (account.part === null || (account.id !== world.signedIn && isUsable(account.part))) continue;
+    if (account.part === null || (account.id !== world.signedIn && isUsable(account.part, realNow))) continue;
     setAside(account);
     account.part = null;
   }
   const owner = world.accounts.find((a) => a.id === world.signedIn);
   const nobodys = () => !owner && (world.signedIn !== null || world.me !== null || world.entries.length > 0 || world.money.length > 0);
-  if (!isUsable(world) || nobodys()) {
+  if (!isUsable(world, realNow) || nobodys()) {
     setAside({ ...owner, part: takeOut(world) });
     Object.assign(world, freshPart(realNow), { signedIn: null });
   }
-  if (world.unclaimed !== null && !isUsable(world.unclaimed)) {
+  if (world.unclaimed !== null && !isUsable(world.unclaimed, realNow)) {
     setAside({ part: world.unclaimed });
     world.unclaimed = null;
   }
@@ -65,9 +66,9 @@ function leaveOut(world: World, realNow: number): string[] {
 }
 
 /** Also brings a part from an earlier version up to date. */
-function isUsable(part: Part): boolean {
+function isUsable(part: Part, realNow: number): boolean {
   try {
-    addNewFields(part);
+    addNewFields(part, realNow);
     if (!isPart(part)) return false;
   } catch {
     return false;
@@ -87,15 +88,15 @@ function addAccounts(world: World): void {
 }
 
 /** Rides saved by an earlier version do not have the fields that were added later. Damaged ones are left for the checks. */
-function addNewFields({ entries, desk }: Part): void {
-  for (const { ride } of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
-    const { problem } = ride;
+function addNewFields(part: Part, realNow: number): void {
+  const { entries, desk, clock } = part;
+  const now = Math.floor(clock.at + Math.max(0, realNow - clock.realAt) * clock.speed);
+  for (const entry of [...entries, ...(desk.offer ? [desk.offer] : [])]) {
+    const { problem } = entry.ride;
     if (problem) problem.statementAt ??= { rider: null, driver: null };
-    // Nobody wrote down where an old hold began. From these two nothing goes on, just as it was then.
-    if (ride.held === undefined) {
-      ride.held = ride.state === 'safety_hold' && problem ? { from: ride.startedAt === null ? 'arrived' : 'ended', at: problem.reportedAt, by: problem.reportedBy } : null;
-    }
+    entry.ride = takeOffHold(entry.ride, now);
   }
+  part.notes = Array.isArray(part.notes) ? part.notes.filter(isNote) : [];
 }
 
 type Loose = Record<string, unknown>;
@@ -116,7 +117,7 @@ export const has = (fields: Record<string, Check>): Check => (x) => isObject(x) 
 const KINDS: Record<Place['kind'], true> = { home: true, saved: true, medical: true, shop: true, airport: true, fun: true, food: true, worship: true, address: true, pin: true };
 export const PROBLEMS: Record<ProblemKind, true> = {
   wrong_charge: true, wrong_place: true, wrong_route: true, very_late: true, no_show: true, car_condition: true, behaviour: true,
-  damage_or_mess: true, something_else: true, lost_item: true, unsafe: true,
+  damage_or_mess: true, something_else: true, lost_item: true,
 };
 const ENDINGS: Record<Settlement['how'], true> = { all_good: true, auto: true, agreed: true, conceded: true, panel: true, fallback: true, cancelled: true };
 const TASKS: Record<Task['do'], true> = {
@@ -148,13 +149,12 @@ const isSettlement = has({
 });
 
 const isState: Check = (x) => RULES.states.includes(x as string);
-const isHeld = has({ from: isState, at: isTime, by: isRole, alsoAt: orMissing(isTime) });
 
 const rideFields = has({
   id: isText, state: isState, pickup: isPlace, dropoff: isPlace, route: isRoute, quote: isQuote, needs: isNeeds,
   rider: has(person), driver: orNull(isDriver), signWord: orNull(isText), promisedPickupAt: orNull(isTime), bookedAt: isTime,
   acceptedAt: orNull(isTime), arrivedAt: orNull(isTime), startedAt: orNull(isTime), endedAt: orNull(isTime), endedBy: orNull(isOneOf({ person: true, timeout: true })), endedMetersFromDropoff: orNull(isTime),
-  pinAttempts: isTime, problem: orNull(isProblem), held: orNull(isHeld), settlement: orNull(isSettlement), stateDeadlineAt: orNull(isTime),
+  pinAttempts: isTime, problem: orNull(isProblem), settlement: orNull(isSettlement), stateDeadlineAt: orNull(isTime),
   cancelledBy: orNull((x) => isRole(x) || x === 'clock'),
 });
 
@@ -169,13 +169,11 @@ const NEEDED: Record<RideState, string[]> = {
   ended: [...ENDED, 'stateDeadlineAt'],
   agreeing: [...ENDED, 'problem', 'stateDeadlineAt'],
   panel: [...ENDED, 'problem', 'stateDeadlineAt'],
-  safety_hold: [...ACCEPTED, 'problem', 'held'],
   settled: [...ENDED, 'settlement'],
   cancelled: ['settlement'],
 };
 
 const isRide: Check = (x) => rideFields(x) && isObject(x) && NEEDED[x.state as RideState].every((field) => x[field] !== null)
-  && (x.state === 'safety_hold') === (x.held !== null) && (x.stateDeadlineAt !== null || !onTrip(x as unknown as Ride))
   && (x.state !== 'panel' || (x.problem as Loose).panel !== null);
 
 const isSketch: Check = (x) => isList(x, has({ x: isNumber, y: isNumber }));
@@ -207,6 +205,11 @@ const isProfile = has({
 const LINES: Record<MoneyLine['kind'], true> = { added: true, held: true, returned: true, fare_paid: true, fare_earned: true };
 const isLines: Check = (x) => isList(x, has({ id: isText, at: isTime, kind: isOneOf(LINES), cents: (c) => Number.isSafeInteger(c) && isTime(c), rideId: orNull(isText) }));
 const isMoney: Check = (x) => isLines(x) && freeCents(x as MoneyLine[]) >= 0 && heldCents(x as MoneyLine[]) >= 0;
+
+export const isNote = has({
+  id: isText, side: isRole, at: isTime, startedAt: orNull(isTime), endedAt: orNull(isTime), driver: orNull(isText), pickup: isPlace, dropoff: orNull(isPlace),
+  car: has({ colorName: isText, make: isText, model: isText, plate: isText }),
+});
 
 const isPart = has({
   clock: has({ at: isTime, realAt: isTime, speed: (x) => [1, 10, 60].includes(x as number) }),

@@ -11,7 +11,7 @@ useFakeTime();
 // More seeds for a longer look: SIM_SEEDS=60 npx vitest run test/sim/random.test.ts
 const SEEDS = Number(process.env.SIM_SEEDS ?? 4);
 const DAY = 24 * HOUR;
-const OVER = ['settled', 'cancelled', 'safety_hold'];
+const OVER = ['settled', 'cancelled'];
 const ACTIVE = ['searching', 'on_the_way', 'arrived', 'in_trip'];
 const reached = new Set<string>();
 const settledHow = new Set<string>();
@@ -57,7 +57,6 @@ function check(s: SimServices, last: Last): void {
         expect(r.stateDeadlineAt).toBeGreaterThanOrEqual(now);
         expect(r.stateDeadlineAt! - now).toBeLessThanOrEqual(7 * DAY);
       }
-      expect(r.held === null).toBe(r.state !== 'safety_hold');
       if (r.driver && r.needs.wheelchair) expect(r.driver.car.wheelchairReady).toBe(true);
       if (r.state === 'on_the_way' || r.state === 'in_trip') expect(s.network.driverPosition(r.id)!.at.every(Number.isFinite)).toBe(true);
     }
@@ -94,12 +93,12 @@ async function tap(s: SimServices, random: () => number, last: Last): Promise<vo
     () => on((r) => (random() < 0.5 ? s.network.act(r.id, { type: 'end', by: role }) : Promise.resolve())),
     () => on((r) => (random() < 0.15 ? s.network.act(r.id, { type: 'cancel', by: role }) : Promise.resolve())),
     () => on((r) => s.network.act(r.id, { type: 'all_good', by: 'rider' })),
-    () => on((r) => s.network.act(r.id, { type: 'report', by: role, kind: pick<ProblemKind>(['wrong_place', 'very_late', 'behaviour', 'lost_item', 'damage_or_mess', 'unsafe']), askedCents: random() < 0.2 ? null : some, statement: 'x' })),
+    () => on((r) => s.network.act(r.id, { type: 'report', by: role, kind: pick<ProblemKind>(['wrong_place', 'very_late', 'behaviour', 'lost_item', 'damage_or_mess']), askedCents: random() < 0.2 ? null : some, statement: 'x' })),
     () => on((r) => s.network.act(r.id, { type: 'statement', by: role, text: 'y' })),
     () => on((r) => s.network.act(r.id, { type: 'offer', by: role, refundCents: some })),
     () => on((r) => s.network.act(r.id, { type: 'accept_offer', by: role, refundCents: r.problem?.offers.at(-1)?.refundCents ?? 0 })),
     () => on((r) => s.network.act(r.id, { type: 'ask_panel', by: role })),
-    () => on((r) => (random() < 0.1 ? s.network.act(r.id, { type: 'safety_report', by: role }) : Promise.resolve())),
+    () => on((r) => (random() < 0.1 ? s.notes.keep(r.id) : Promise.resolve())),
     async () => { const c = s.review.cases().find((x) => x.myVote === null && !x.result); if (c) await s.review.vote(c.id, pick<VoteChoice>([0, 2500, 5000, 7500, 10000, 'cannot_tell']), null); },
     async () => { const c = s.review.cases()[0]; if (c && random() < 0.3) await s.review.recuse(c.id); },
     async () => { if (s.money.free() < 50_00) { await s.money.add(100_00); last.addedCents += 100_00; } },

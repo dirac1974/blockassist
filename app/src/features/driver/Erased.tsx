@@ -4,7 +4,6 @@ import { useT } from '@/i18n';
 import { useServices } from '@/state';
 import { Button, ConfirmDialog, Screen, Text } from '@/ui';
 import { FooterNote, useSpoken } from './parts';
-import { inTheCar } from './underWay';
 import { useTry } from './useTry';
 
 /**
@@ -16,7 +15,7 @@ export function Erased({ ride }: { ride: Ride }) {
   const { network } = useServices();
   const { busy, error, run } = useTry();
   const [asking, setAsking] = useState(false);
-  const driving = inTheCar(ride);
+  const driving = ride.state === 'in_trip';
   const title = t(driving ? 'erased.tripTitle' : 'erased.title');
   useSpoken(title);
   const act = (type: 'cancel' | 'end') => {

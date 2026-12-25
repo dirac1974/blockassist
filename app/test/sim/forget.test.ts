@@ -80,19 +80,6 @@ describe('what a driver’s phone forgets when a ride is over', () => {
     await nothingLeft(s, storage, ride);
   });
 
-  it('after a safety report: at once before the trip, and only when the car has stopped during it', async () => {
-    const early = await drive('arrived');
-    await early.s.network.act(early.ride.id, { type: 'safety_report', ...byDriver });
-    await nothingLeft(early.s, early.storage, early.ride);
-
-    const { s, storage, ride } = await drive('in_trip');
-    const held = await s.network.act(ride.id, { type: 'safety_report', ...byDriver });
-    expect(held).toMatchObject({ rider: ride.rider, dropoff: ride.dropoff }); // somebody is still in the car
-    await until(() => s.network.driverPosition(ride.id)!.etaSeconds === 0);
-    await s.network.act(ride.id, { type: 'end', ...byDriver });
-    await nothingLeft(s, storage, ride);
-  });
-
   it('of an offer nobody took', async () => {
     const storage = memoryStorage();
     const s = await onboarded({ storage }, 'driver');
@@ -358,7 +345,7 @@ describe('what earlier versions have saved', () => {
   }
 
   it('is erased when the app opens, before anybody does anything', async () => {
-    for (const events of [undefined, [{ type: 'safety_report', by: 'rider' }, { type: 'end', by: 'driver', metersFromDropoff: 10 }]] as (RideEvent[] | undefined)[]) {
+    for (const events of [undefined, [{ type: 'end', by: 'driver', metersFromDropoff: 10 }]] as (RideEvent[] | undefined)[]) {
       const { world, ride, storage } = await oldWorld(events);
       storage.data.set(STORAGE_KEY, JSON.stringify(world));
       expect(tells(storage.data.get(STORAGE_KEY)!, secretsOf(ride)).length).toBeGreaterThan(5);

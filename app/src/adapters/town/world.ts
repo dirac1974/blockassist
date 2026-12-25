@@ -1,6 +1,6 @@
 import type { Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Person, Place, ProblemKind, Role, RouteInfo } from '@blockassist/core';
 import type { Base64, CaseFile, Drive, Key, NoDraw, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
-import type { PracticeTrip } from '../../ports';
+import type { PracticeTrip, SafetyNote } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
 import type { OpenCode, Profile, SetBack, Stamp, Wait } from '../sim/world';
 import type { RideCall } from './chain/rides';
@@ -62,9 +62,6 @@ export interface Entry extends Drawn {
   report: { kind: ProblemKind; by: Role; askedCents: Cents | null; at: EpochMs } | null;
   said: Said[];
   stoppedAt: number | null; // meters from the drop-off
-  unsafeAt: EpochMs | null; // this person reported it. Nothing is signed for this ride any more
-  unsafeFrom: string | null;
-  endedHere: EpochMs | null; // a trip under a safety report ends in the app only
   intent: Intent | null;
   ended?: number; // when the last decision was made that is over, done or given up. A tab that still has it lets go of it
   /** Its booking has left this phone. From then on it is never forgotten, whatever the town says: it may still arrive. */
@@ -126,6 +123,7 @@ export interface Part {
   nextTrip: PracticeTrip;
   cases: Case[]; // oldest first
   creditCents: Cents; // practice thanks for answering
+  notes: SafetyNote[]; // oldest first. The town never hears of them
 }
 
 export interface SavedAccount { id: string; contact: string; known: string; address: Key; newKey?: true; part: Part | null }
@@ -145,7 +143,7 @@ export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settle
 export const NOTHING_DRAWN = (): Drawn => ({ panels: [], numbers: {}, noDraw: null });
 
 export const freshPart = (): Part => ({
-  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0,
+  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0, notes: [],
 });
 export const freshWorld = (stamp: Stamp): World => ({ version: 1, stamp, accounts: [], signedIn: null, code: null, ...freshPart() });
 
@@ -163,11 +161,14 @@ export function putAway(world: World): void {
   Object.assign(world, freshPart(), { signedIn: null, code: null });
 }
 
+/** Without the rides and the money, which belong to one key in one town. Who the person is and what they noted stay. */
+export const startAnew = (world: World): void => { Object.assign(world, freshPart(), { me: world.me, notes: world.notes }); };
+
 /** The key was damaged or gone, and this is a new one. The rides and dollars of the old one are out of reach; the person is the same. */
 export function otherKey(world: World, address: Key): void {
   const account = world.accounts.find((a) => a.id === world.signedIn)!;
   Object.assign(account, { address, newKey: true });
-  Object.assign(world, freshPart(), { me: world.me });
+  startAnew(world);
 }
 
 export function bringBack(world: World, account: Omit<SavedAccount, 'part' | 'newKey'>): { isNew: boolean } {

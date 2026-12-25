@@ -131,7 +131,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
           route, approach, quote, rider: meAsPerson(engine), driver: { ...person, id: driver },
           number: pinFromRandom(randomBytes(32)), account: null, heldCents: 0, announced: NOTHING_ANNOUNCED,
           drive: null, heard: null, heardN: 0, answeredN: 0, checked: null, wrongDigits: 0, report: null, said: [], stoppedAt: null,
-          unsafeAt: null, unsafeFrom: null, endedHere: null, intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
+          intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
         };
         world().entries.push(entry);
         return entry.id;
@@ -163,23 +163,8 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
       };
       may();
 
-      if (action.type === 'safety_report') {
-        note((e) => {
-          if (e.unsafeAt !== null) return;
-          e.unsafeFrom = viewOf(e).state;
-          e.unsafeAt = engine.chainNow();
-        });
-        engine.endHeldTrips();
-        // The app holds back by itself, whether the town hears of it or not.
-        await engine.tell(entry, 'unsafe', { what: 'unsafe' }).catch(() => {});
-        return viewOf(engine.find(rideId) ?? entry);
-      }
       if (action.type === 'end') {
         const meters = metersLeft(driven(entry, viewOf(entry)), engine.chainNow(), chance);
-        if (entry.unsafeAt !== null) {
-          note((e) => { e.endedHere = engine.chainNow(); e.stoppedAt = meters; });
-          return viewOf(engine.find(rideId) ?? entry);
-        }
         note((e) => { e.stoppedAt = meters; });
         return viewOf(await engine.carry(rideId, { call: 'end_trip' }, engine.may({ ...action, metersFromDropoff: meters }), [{ id: 'stopped', tell: { what: 'stopped', metersFromDropoff: meters } }]));
       }

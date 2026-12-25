@@ -40,7 +40,7 @@ export function NotePage({ ride, role, onMoney }: { ride: Ride; role: Role; onMo
       {mine && open && !answered ? <SkipWait rideId={ride.id} /> : null}
       <BothSides ride={ride} role={role} />
       <Text>{!open ? t('note.closed') : role === 'rider' ? t('note.paidRider', { name, when: paid }) : t('note.paidDriver', { when: paid })}</Text>
-      {open ? <DangerRow rideId={ride.id} /> : null}
+      <DangerRow rideId={ride.id} />
     </Screen>
   );
 }

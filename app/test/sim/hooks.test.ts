@@ -28,6 +28,7 @@ const calls = (id: string): Record<keyof typeof hooks, () => unknown> => ({
   useSession: () => hooks.useSession(),
   usePending: () => hooks.usePending(),
   useMoney: () => hooks.useMoney(),
+  useNotes: () => hooks.useNotes(),
   useMe: () => hooks.useMe(),
   useNotSaved: () => hooks.useNotSaved(),
   useDriverOnline: () => hooks.useDriverOnline(),

@@ -11,7 +11,6 @@ export const connected: Instead = {
     account: {
       'contact.failed': 'The test program on this computer does not answer. Nothing was sent.',
       'money.now': `${account.en['money.now']} Your test dollars for a ride are held by a program on this computer, not by the app. Nobody checked who the neighbors here are. We play them.`,
-      'balance.onHold': `${account.en['balance.onHold']} Only this app holds it. The test program on this computer does not know that.`,
       'balance.newKeyWhy': 'The key to your test money was damaged or missing on this phone, so we made a new one. The rides and test dollars of the old key are gone. You have new test dollars.',
       'practice.resetBody': `${account.en['practice.resetBody']} Practice without the test program is not touched.`,
     },
@@ -22,7 +21,6 @@ export const connected: Instead = {
       'panel.again': 'The first group could not decide, so ten other neighbors were drawn by lot. This phone repeated the draw and got the same ten. The test program checks that the number for it is genuine; this phone does not. You do not have to do anything.',
       'panel.sealed': 'Nobody on the ride sees any answer until voting ends. We play these neighbors, and nobody checked who they are.',
       'story.noLists': 'No neighbors could be drawn',
-      'danger.heldBody': `${problem.en['danger.heldBody']} Only this app holds the ride. The test program on this computer does not know about the report.`,
     },
     reviewer: {
       'desk.emptyBody': 'The test program makes up problems and draws neighbors for them by lot. When the lot falls on you, you will see it here. The draw needs the internet.',
@@ -36,7 +34,6 @@ export const connected: Instead = {
     account: {
       'contact.failed': 'El programa de prueba de esta computadora no responde. No se envió nada.',
       'money.now': `${account.es['money.now']} Sus dólares de prueba para un viaje los guarda un programa en esta computadora, no la aplicación. Nadie comprobó quiénes son los vecinos aquí. Los representamos nosotros.`,
-      'balance.onHold': `${account.es['balance.onHold']} Solo esta aplicación los detiene. El programa de prueba de esta computadora no lo sabe.`,
       'balance.newKeyWhy': 'La llave de su dinero de prueba estaba dañada o faltaba en este teléfono, así que hicimos una nueva. Los viajes y dólares de prueba de la llave anterior ya no existen. Tiene dólares de prueba nuevos.',
       'practice.resetBody': `${account.es['practice.resetBody']} La práctica sin el programa de prueba no se toca.`,
     },
@@ -47,7 +44,6 @@ export const connected: Instead = {
       'panel.again': 'El primer grupo no pudo decidir, así que se eligieron otros diez vecinos por sorteo. Este teléfono repitió el sorteo y le salieron los mismos diez. El programa de prueba comprueba que el número del sorteo sea auténtico; este teléfono no. Usted no tiene que hacer nada.',
       'panel.sealed': 'Nadie del viaje ve las respuestas hasta que termine la votación. A estos vecinos los representamos nosotros, y nadie comprobó quiénes son.',
       'story.noLists': 'No se pudo elegir a ningún vecino',
-      'danger.heldBody': `${problem.es['danger.heldBody']} Solo esta aplicación detiene el viaje. El programa de prueba de esta computadora no sabe nada del aviso.`,
     },
     reviewer: {
       'desk.emptyBody': 'El programa de prueba inventa problemas y elige vecinos por sorteo. Cuando le toque a usted, lo verá aquí. El sorteo necesita internet.',

@@ -13,7 +13,7 @@ import { OnTheWay } from './OnTheWay';
 import { FooterNote } from './parts';
 import { RideOver } from './RideOver';
 import { Waiting } from './Waiting';
-import { inTheCar, isErased } from './underWay';
+import { isErased } from './underWay';
 import { useTry } from './useTry';
 
 /** One page, one state, one thing to do. The state comes from the ride itself, so a reload shows the same page again. */
@@ -34,7 +34,7 @@ export default function Drive() {
   if (active && isErased(active) && active.state !== 'arrived') return <Erased key={active.id} ride={active} />; // at the pickup, the word and the number still work
   if (active?.state === 'on_the_way') return <OnTheWay key={active.id} ride={active} />;
   if (active?.state === 'arrived') return <AtPickup key={active.id} ride={active} />;
-  if (active && inTheCar(active)) return <InTrip key={active.id} ride={active} />;
+  if (active?.state === 'in_trip') return <InTrip key={active.id} ride={active} />;
   if (over) return <RideOver key={over.id} ride={over} onLeave={() => driver.markSeen(over.id)} />;
   if (ownRide) {
     const see = () => router.push({ pathname: '/ride/live/[id]', params: { id: ownRide.id } });

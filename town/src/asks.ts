@@ -70,7 +70,6 @@ const TELLS: { [K in Tell['what']]: Read<Extract<Tell, { what: K }>> } = {
   }),
   words: fields({ what: oneOf('words'), text: text() }),
   stopped: fields({ what: oneOf('stopped'), metersFromDropoff: meters }),
-  unsafe: fields({ what: oneOf('unsafe') }),
 };
 const tell: Read<Tell> = (v) => {
   const what = (v as { what?: unknown } | null)?.what;

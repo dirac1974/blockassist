@@ -1,4 +1,4 @@
-import { RULES, pinMatches, quoteFare, signWordFor, viewFor } from '@blockassist/core';
+import { RULES, pinMatches, quoteFare, signWordFor } from '@blockassist/core';
 import type { Cents, Driver, Needs, Person, Place, Ride, Role } from '@blockassist/core';
 import { RideError, type DriverDesk, type RideNetwork } from '../../ports';
 import { distanceMeters } from '../geo/geometry';
@@ -27,10 +27,10 @@ export function meAsPerson(engine: Engine): Person {
 
 /**
  * What one of the two people on a ride may know. Neighbors stay unknown and their answers sealed; afterwards only the
- * totals are shown. `viewFor` keeps from each of them what the other one did about safety.
+ * totals are shown.
  */
-export function publicRide(entry: Pick<Entry, 'ride' | 'side'>): Ride {
-  const ride = viewFor(entry.ride, entry.side as Role);
+export function publicRide(entry: Pick<Entry, 'ride'>): Ride {
+  const { ride } = entry;
   const { problem } = ride;
   if (!problem?.panel) return ride;
   const seats = problem.panel.seats.map((s, i) => ({ ...s, reviewerId: `seat-${i + 1}`, vote: null, reason: null }));

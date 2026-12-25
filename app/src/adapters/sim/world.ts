@@ -1,5 +1,5 @@
 import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride, Role, RouteInfo } from '@blockassist/core';
-import type { Contact, MoneyLine, PracticeTrip } from '../../ports';
+import type { Contact, MoneyLine, PracticeTrip, SafetyNote } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
 
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
@@ -101,6 +101,7 @@ export interface Part {
   cases: { nextAt: EpochMs | null; told: string[]; creditCents: Cents };
   resolved: Resolved[];
   money: MoneyLine[]; // oldest first, never shortened: the balance is their sum
+  notes: SafetyNote[]; // oldest first. No ride, and nobody else, knows of them
   setBack?: SetBack;
 }
 
@@ -149,24 +150,21 @@ export const freshPart = (realNow: number): Part => ({
   cases: { nextAt: null, told: [], creditCents: 0 },
   resolved: [],
   money: [],
+  notes: [],
 });
 
 export const freshWorld = (realNow: number, stamp: Stamp): World => ({
   version: 1, stamp, accounts: [], signedIn: null, code: null, unclaimed: null, ...freshPart(realNow),
 });
 
-/** Somebody is in the car. After a safety report the trip goes on, although the fare is already on hold. */
-export const onTrip = (ride: Ride): boolean => ride.state === 'in_trip' || (ride.held?.from === 'in_trip' && ride.endedAt === null);
-
-/** Changes whenever the ride moves on, including inside a panel. A safety report does not move a trip on: the car keeps driving. */
+/** Changes whenever the ride moves on, including inside a panel. */
 export function stageOf(ride: Ride): string {
-  if (onTrip(ride)) return 'in_trip';
   const panel = ride.problem?.panel;
   return ride.state === 'panel' && panel ? `panel:${panel.round}:${panel.phase}` : ride.state;
 }
 
 /** From the search until the drop-off. */
-export const isRiding = (ride: Ride): boolean => ['searching', 'on_the_way', 'arrived'].includes(ride.state) || onTrip(ride);
+export const isRiding = (ride: Ride): boolean => ['searching', 'on_the_way', 'arrived', 'in_trip'].includes(ride.state);
 
 /** Whoever holds the phone. Empty before there is an account. */
 export const myId = (world: World): string => world.me?.id ?? '';

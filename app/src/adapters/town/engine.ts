@@ -24,7 +24,7 @@ import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw,
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
 import { readWorld } from './readWorld';
 import { chainRide, driveNow, rideView } from './view';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshPart, freshWorld, merged, otherKey, type Case, type Entry, type Intent, type Part, type SavedCall, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, freshWorld, merged, otherKey, startAnew, type Case, type Entry, type Intent, type Part, type SavedCall, type World } from './world';
 
 /** Apart from everything of practice mode, which erases only what begins with "blockassist." */
 export const TOWN_KEY = 'blockassist-town.world';
@@ -81,7 +81,6 @@ export async function openTownEngine(input: EngineInput) {
   let clock: { said: Clock; at: number } | null = null;
   let shown = 0;
   let listening: AbortController | null = null;
-  let heldTimer: ReturnType<typeof setTimeout> | undefined;
   let codeTimer: ReturnType<typeof setTimeout> | undefined;
   let riderTimer: ReturnType<typeof setTimeout> | undefined;
   let lost = false; // the last question to the town got no answer that counts. Until the first one is back, nobody knows
@@ -708,7 +707,7 @@ export async function openTownEngine(input: EngineInput) {
       driver: { id: me?.id ?? '', firstName: me?.firstName ?? '', photo: null, ridesCompleted: 0, ridesAllGood: 0, car: { colorName: { en: '', es: '' }, colorHex: '', make: '', model: '', plate: '', wheelchairReady: false } },
       number: null, account: toBase64(account.data), heldCents: chain.fareCents, announced: NOTHING_ANNOUNCED,
       drive: null, heard: null, heardN: 0, answeredN: 0, checked: null, wrongDigits: 0, report: null, said: [], stoppedAt: null,
-      unsafeAt: null, unsafeFrom: null, endedHere: null, intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
+      intent: null, tells: [], seen: false, ...NOTHING_DRAWN(),
     };
   }
 
@@ -723,7 +722,7 @@ export async function openTownEngine(input: EngineInput) {
 
   async function atTheCar(): Promise<void> {
     for (const entry of [...world.entries]) {
-      if (entry.side !== 'rider' || !entry.number || entry.unsafeAt !== null || entry.intent || busy.has(entry.id)) continue;
+      if (entry.side !== 'rider' || !entry.number || entry.intent || busy.has(entry.id)) continue;
       if (chainRide(entry)?.state !== 'arrived') continue;
       if (entry.heardN <= entry.answeredN) {
         if (entry.heardN === 0) await tell(entry, 'number', { what: 'digits', digits: entry.number });
@@ -749,15 +748,6 @@ export async function openTownEngine(input: EngineInput) {
     const result = step(ride, event, now());
     if (!result.ok) throw new RideError(result.error);
   };
-
-  /** Under a safety report nobody ends the trip on the chain. In the app it is over when the car is there. */
-  function endHeldTrips(): void {
-    clearTimeout(heldTimer);
-    const held = world.entries.filter((e) => e.unsafeAt !== null && e.unsafeFrom === 'in_trip' && e.endedHere === null);
-    const over = held.flatMap((e) => { const drive = driveNow(e); return drive && driveEnd(drive) <= chainNow() ? [{ e, at: driveEnd(drive) }] : []; });
-    if (over.length > 0) change(() => { for (const { e, at } of over) { e.endedHere = at; e.stoppedAt ??= 0; } });
-    if (held.length > over.length && !stopped) heldTimer = setTimeout(endHeldTrips, 1000);
-  }
 
   // --- The connection ---
 
@@ -785,7 +775,7 @@ export async function openTownEngine(input: EngineInput) {
     setClock(town.clock);
     change(() => {
       if (another) {
-        Object.assign(world, freshPart(), { me: world.me });
+        startAnew(world);
         world.stamp = { ...world.stamp, revision: world.stamp.revision + 1000 }; // wins over what another tab still says of the old town
       }
       world.town = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
@@ -817,7 +807,6 @@ export async function openTownEngine(input: EngineInput) {
         if (stop.signal.aborted) return;
         await takeNews(news);
         if (!suspect()) inTouch();
-        endHeldTrips();
         quiet = news.items.length === 0 && news.changed.length === 0;
         failures = 0;
         if (suspicious || !suspect()) setTrouble(null); // not if it has become wrong while this answer was on its way
@@ -840,7 +829,6 @@ export async function openTownEngine(input: EngineInput) {
 
   /** After signing in or out, here or in another tab. */
   function begin(): void {
-    clearTimeout(heldTimer);
     listening?.abort();
     listening = null;
     turn += 1;
@@ -892,7 +880,6 @@ export async function openTownEngine(input: EngineInput) {
     hearNow: async (): Promise<void> => takeNews(await link.ask('news', { town: townOf().number, after: world.after, wait: false }), false),
     townOf,
     begin,
-    endHeldTrips,
     speed: (): 1 | 10 | 60 => clock?.said.speed ?? 1,
     trouble: () => trouble,
     quiet,
@@ -937,7 +924,6 @@ export async function openTownEngine(input: EngineInput) {
     },
     stop(): void {
       stopped = true;
-      clearTimeout(heldTimer);
       clearTimeout(codeTimer);
       clearTimeout(riderTimer);
       listening?.abort();
@@ -950,7 +936,6 @@ export async function openTownEngine(input: EngineInput) {
 }
 
 const NEIGHBOR_NEWS: readonly string[] = ['drawn', 'no_draw', 'invited'];
-const driveEnd = ({ startAt, driveMs, stopShare, holdMs }: Drive): number => startAt + Math.ceil(driveMs * stopShare) + holdMs;
 function raw(a: Account | null): RawAccount | null {
   try {
     return a && { owner: a.owner, data: fromBase64(a.data) };

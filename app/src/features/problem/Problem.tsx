@@ -1,12 +1,13 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
-import { formatUsd, type Ride, type Role } from '@blockassist/core';
+import type { Ride, Role } from '@blockassist/core';
 import { SignInFirst } from '@/features/account/SignInFirst';
 import { useT } from '@/i18n';
 import { useMe, useRide, useSession } from '@/state';
-import { Button, EmptyState, ListRow, Screen, Text, announce } from '@/ui';
+import { Button, EmptyState, Screen, Text, announce } from '@/ui';
 import { Agreeing } from './Agreeing';
+import { DangerRow } from './DangerRow';
 import { Deciding } from './Deciding';
 import { useDraft } from './draft';
 import { GiveInQuestion, useGivingIn } from './GiveIn';
@@ -35,8 +36,6 @@ function Page({ ride, role }: { ride: Ride; role: Role }) {
   const { problem, state } = ride;
   const isNote = problem !== null && problem.askedCents === null;
 
-  // Two people were in the car. Whoever did not report learns that the fare is on hold, and nothing that names the other one.
-  if (state === 'safety_hold') return ride.held?.by === role ? <Redirect href={{ pathname: '/safety/[id]', params: { id: ride.id } }} /> : <OnHold ride={ride} role={role} />;
   if (state === 'agreeing' || state === 'panel') {
     const At = state === 'agreeing' ? Agreeing : Deciding;
     return (
@@ -86,17 +85,6 @@ function StillRiding({ ride, role }: { ride: Ride; role: Role }) {
   );
 }
 
-/** They may have something to report as well. The row does not say what about: under these words "danger" would be a reason. */
-function OnHold({ ride, role }: { ride: Ride; role: Role }) {
-  const t = useT('problem');
-  return (
-    <Screen back title={t('hold.title')} footer={<MoneyButton ride={ride} role={role} />}>
-      <Text>{t('hold.body', { amount: formatUsd(ride.quote.totalCents) })}</Text>
-      <ListRow icon="flag" title={t('hold.report')} to={{ pathname: '/safety/[id]', params: { id: ride.id } }} />
-    </Screen>
-  );
-}
-
 function Closed({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
   const when = useWhen();
@@ -107,6 +95,7 @@ function Closed({ ride, role }: { ride: Ride; role: Role }) {
       footer={<MoneyButton ride={ride} role={role} />}
     >
       <Text>{ride.state === 'cancelled' ? t('closed.cancelled') : t('closed.paid', { when: when(ride.settlement!.at) })}</Text>
+      <DangerRow rideId={ride.id} />
     </Screen>
   );
 }

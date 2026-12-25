@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Needs } from '@blockassist/core';
 import { areaOf } from '../../src/adapters/geo/areas';
-import { addressBytes, u64 } from '../../src/adapters/town/chain/bytes';
+import { addressBytes, toBase64, u64 } from '../../src/adapters/town/chain/bytes';
 import { toUnits } from '../../src/adapters/town/chain/rides';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { cleanTown } from '../../src/adapters/town';
@@ -10,8 +10,9 @@ import { createLink } from '../../src/adapters/town/link';
 import { putAway, type Entry, type World } from '../../src/adapters/town/world';
 import type { TownServices } from '../../src/adapters/town';
 import { backupKey } from '../../src/adapters/sim/storage';
+import { chainRide } from '../../src/adapters/town/view';
 import { memoryStorage } from '../sim/helpers';
-import { createFakeTown, eventData, type FakeTown } from './fakeTown';
+import { createFakeTown, eventData, rideData, type FakeTown } from './fakeTown';
 import { begun, openPhone, until, type Phone } from './phone';
 
 // With the programs, the driver's phone holds the signed terms: the rider's name, both addresses, and the salt that makes
@@ -81,20 +82,6 @@ describe('what a driver’s phone forgets with the programs', () => {
   it('and when a ride is given up', async () => {
     const { s, id, told } = await driving('on_the_way');
     expect((await s.network.act(id, { type: 'cancel', by: 'driver' })).state).toBe('cancelled');
-    await nothingLeft(s, id, told);
-  });
-
-  it('and with a safety report: at once at the pickup, but in the car only when it has stopped', async () => {
-    const early = await driving('on_the_way');
-    await early.s.network.act(early.id, { type: 'safety_report', by: 'driver' });
-    await nothingLeft(early.s, early.id, early.told);
-    early.s.stop();
-
-    town = createFakeTown();
-    storage = memoryStorage();
-    const { s, id, told } = await driving('in_trip');
-    expect((await s.network.act(id, { type: 'safety_report', by: 'driver' })).rider.firstName).toBe('Rosa');
-    await s.network.act(id, { type: 'end', by: 'driver' });
     await nothingLeft(s, id, told);
   });
 
@@ -187,7 +174,7 @@ describe('what a driver’s phone forgets with the programs', () => {
     await nothingLeft(s, late.ride, late.told);
   });
 
-  it('what was read out and the way of the car go too, and a trip on hold that has ended on the chain', async () => {
+  it('what was read out and the way of the car go too, and everything once the trip has ended on the chain', async () => {
     const { s, id } = await driving('in_trip');
     town.say(id, { what: 'digits', digits: '4711' });
     town.say(id, { what: 'drives', to: 'dropoff', drive: { startAt: 1_800_000_000_000, driveMs: 60_000, holdShare: 0, holdMs: 0, stopShare: 1 } });
@@ -198,7 +185,6 @@ describe('what a driver’s phone forgets with the programs', () => {
     const [entry] = driven();
     expect([entry!.heard, entry!.drive, entry!.salt]).toEqual([null, null, '']);
 
-    Object.assign(full.entries[0]!, { unsafeAt: 1, unsafeFrom: 'in_trip', endedHere: null });
     const when = { time: 0, wall: Date.now(), lost: false };
     forgetRiders(full, when);
     expect(full.entries[0]!.rider.firstName).toBe('Rosa'); // somebody is still in the car
@@ -548,7 +534,7 @@ describe('what an earlier version has saved', () => {
     const [entry] = world.entries;
     forgetRiders(world, { time: 0, wall: 0, lost: false });
     expect([entry!.terms.meters, entry!.route.meters, entry!.quote.meters]).toEqual([4747, 4747, 4747]);
-    Object.assign(entry!, { unsafeAt: 1, unsafeFrom: 'ended' });
+    entry!.account = toBase64(rideData({ ...chainRide(entry!)!, state: 'settled', settledAt: 1 }));
     forgetRiders(world, { time: 0, wall: 0, lost: false });
     expect([entry!.terms.meters, entry!.route.meters, entry!.quote.meters]).toEqual([4667, 4667, 4667]);
   });

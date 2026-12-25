@@ -2,25 +2,16 @@ import type { Href } from 'expo-router';
 import { View } from 'react-native';
 import { formatUsd, type Ride } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { useNow, useReviewCases } from '@/state';
+import { useReviewCases } from '@/state';
 import { Icon, PressLink, radius, space, Text, useTheme, type IconName } from '@/ui';
 import { donePath, problemPath } from './gate';
 import { usePlaceWords } from './places';
-import { driverOffer, stoppedBefore } from './rideStatus';
+import { driverOffer } from './rideStatus';
 
-const HOUR = 3_600_000; // after that a ride on hold is found under My rides
-
-/** The newest finished ride that still needs an answer from the person holding the phone, or that was just put on hold. */
+/** The newest finished ride that still needs an answer from the person holding the phone. */
 export function RideWaiting({ rides }: { rides: readonly Ride[] }) {
   const t = useT('rider');
   const words = usePlaceWords();
-  const now = useNow();
-  const held = rides.find((r) => r.state === 'safety_hold' && r.held && now - (r.endedAt ?? r.held.at) < HOUR);
-  if (held) {
-    return stoppedBefore(held)
-      ? <Card mine icon="close" title={t('where.stopped')} detail={t('where.stoppedDetail')} to={donePath(held.id)} />
-      : <Card mine icon="money" title={t('where.held')} detail={t('where.heldDetail', { place: words(held.dropoff).name })} to={donePath(held.id)} />;
-  }
   const ride = rides.find((r) => driverOffer(r) !== null) ?? rides.find((r) => r.state === 'ended' && !r.problem);
   if (!ride) return null;
   const name = ride.driver?.firstName ?? '';

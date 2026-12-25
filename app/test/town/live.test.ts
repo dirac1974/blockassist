@@ -11,7 +11,6 @@ import { TRIP, begun, book, openPhone, reach, skipUntil, until } from './phone';
 const url = process.env.TOWN_URL;
 const link = createLink(url ?? 'http://127.0.0.1:1/town', fetch);
 
-const NO_SECOND_PHONE = 'the program knows nothing of a safety report, and the people of the town do not make any';
 
 describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
   describeServices('the connected app', async () => {
@@ -31,7 +30,6 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
         await until(() => s.money.free() > 0);
       },
       async hearNumber(id) { return fast(() => services.practice!.riderSays(id)); },
-      otherAsksForSafety: () => Promise.reject(new Error(NO_SECOND_PHONE)),
       async reopen() {
         await services.saved();
         services.stop();
@@ -40,9 +38,6 @@ describe.skipIf(!url)('on the real programs', { timeout: 90_000 }, () => {
       },
       close: () => services.stop(),
     };
-  }, {
-    'does not say who asked for safety help': NO_SECOND_PHONE,
-    'shows an ordinary trip while the person who reported is still in the car': NO_SECOND_PHONE,
   });
 
   describe('money and problems', () => {

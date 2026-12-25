@@ -71,15 +71,6 @@ describe('money', () => {
     expect([s.money.free(), s.money.held()]).toEqual([START - settlement!.driverCents, 0]);
   });
 
-  it('stays held on a safety hold', async () => {
-    const s = await onboarded();
-    const { id, quote } = await rideTo(s, 'on_the_way');
-    await s.network.act(id, { type: 'safety_report', by: 'rider' });
-    await pass(30 * 24 * HOUR);
-    expect(kinds(s, id)).toEqual([['held', quote.totalCents]]);
-    expect([s.money.free(), s.money.held()]).toEqual([START - quote.totalCents, quote.totalCents]);
-  });
-
   it('comes in for a drive when the fare is settled, together with the earnings', async () => {
     const s = await onboarded({ script: { riderAfterwards: 'silent' } }, 'driver');
     const { id, quote } = await driveTo(s, 'ended');
