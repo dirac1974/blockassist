@@ -1,96 +1,85 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { INVITES_PER_LIST, drawFifthSeat, drawFromList, drawSeed, seatOrder, type SeedInput } from './draw';
 import { RULES } from './rules';
 import type { Bps, PoolMember, Role, VoteChoice } from './types';
 
 const rules = RULES.panel;
 
-export interface PanelCase {
-  caseId: string;
-  riderId: string;
-  driverId: string;
-  round: number; // 0, then 1 after a redraw
-  earlier: readonly string[]; // everyone invited in an earlier round, whether or not they took a seat
-}
+/** Everybody who may be drawn: sorted, each person once per list. Somebody who rides and drives is on both. */
+export interface PanelLists { riders: readonly string[]; drivers: readonly string[] }
 
-export type IneligibleReason =
-  | 'party' | 'linked' | 'already_on_case'
-  | 'staff' | 'resting' | 'account_too_new' | 'too_few_rides' | 'too_few_partners'
-  | 'too_many_open_seats' | 'too_many_recent_seats';
+export type NotListed = 'identity_not_checked' | 'account_too_new' | 'too_few_rides';
 
-type CaseContext = Pick<PanelCase, 'riderId' | 'driverId' | 'earlier'>;
-
-/** Every reason this person may not review this case. Empty means they may. */
-export function ineligibleReasons(member: PoolMember, context: CaseContext): IneligibleReason[] {
-  const parties = [context.riderId, context.driverId];
-  const checks: [boolean, IneligibleReason][] = [
-    [parties.includes(member.id), 'party'],
-    [parties.some((id) => member.linkedTo.includes(id)), 'linked'],
-    [context.earlier.includes(member.id), 'already_on_case'],
-    [member.staff, 'staff'],
-    [member.resting, 'resting'],
+/** Why somebody is not on the lists. Empty means they are. The on-chain program cannot check this. */
+export function reasonsNotListed(member: PoolMember): NotListed[] {
+  const checks: [boolean, NotListed][] = [
+    [!member.identityChecked, 'identity_not_checked'],
     [member.accountAgeDays < rules.minAccountAgeDays, 'account_too_new'],
     [member.completedRides < rules.minCompletedRides, 'too_few_rides'],
-    [member.distinctPartners < rules.minDistinctPartners, 'too_few_partners'],
-    [member.openSeats >= rules.maxOpenSeats, 'too_many_open_seats'],
-    [member.seatsLast30Days >= rules.maxSeatsPer30Days, 'too_many_recent_seats'],
   ];
   return checks.flatMap(([applies, reason]) => (applies ? [reason] : []));
 }
 
-export const eligible = (member: PoolMember, context: CaseContext): boolean =>
-  ineligibleReasons(member, context).length === 0;
+export function listsOf(pool: readonly PoolMember[]): PanelLists {
+  const listed = pool.filter((m) => reasonsNotListed(m).length === 0);
+  const idsOf = (role: Role) => [...new Set(listed.filter((m) => m.roles.includes(role)).map((m) => m.id))].sort();
+  return { riders: idsOf('rider'), drivers: idsOf('driver') };
+}
 
-export interface Invite { reviewerId: string; role: Role; order: number } // order 0 was drawn first
+/** With fewer people than this no panel can be drawn, and the fallback decides. */
+export const canDraw = ({ riders, drivers }: PanelLists): boolean => riders.length >= rules.minList && drivers.length >= rules.minList;
+
+export type CannotSayYes = 'staff' | 'resting' | 'too_many_open_seats' | 'too_many_unsettled_seats';
+
+/** Why somebody who was drawn cannot say yes. The draw does not look at this, so their place is lost. */
+export function reasonsToMiss(member: PoolMember): CannotSayYes[] {
+  const checks: [boolean, CannotSayYes][] = [
+    [member.staff, 'staff'],
+    [member.resting, 'resting'],
+    [member.openSeats >= rules.maxOpenSeats, 'too_many_open_seats'],
+    [member.seatsLast30Days >= rules.maxSeatsPer30Days, 'too_many_unsettled_seats'],
+  ];
+  return checks.flatMap(([applies, reason]) => (applies ? [reason] : []));
+}
+
+export interface Invite { reviewerId: string; side: Role; place: number } // riders 0 to 4, drivers 5 to 9, as drawn
 
 export type Draw =
-  | { ok: true; invites: Invite[] }
-  | { ok: false; reason: 'pool_too_small'; eligibleCount: number; neededCount: number };
+  | { ok: true; invites: Invite[]; fifthSeat: Role }
+  | { ok: false; reason: 'lists_too_short' };
 
-const rankOf = (seed: string, target: PanelCase, id: string): string =>
-  bytesToHex(sha256(utf8ToBytes(`${seed}|${target.caseId}|${target.round}|${id}`)));
-
-/**
- * Who is asked to review, in an order anyone can recompute from the seed and the pool. Half the invites go to riders
- * and half to drivers; if one side is too small, the other side fills up.
- */
-export function drawPanel(input: PanelCase & { seed: string; pool: readonly PoolMember[] }): Draw {
-  const { pool, seed } = input;
-  if (new Set(pool.map((m) => m.id)).size !== pool.length) throw new Error('The same person is in the pool twice');
-
-  // A link counts even if only the rider's or driver's own record mentions it.
-  const linkedToParty = new Set(pool.filter((m) => m.id === input.riderId || m.id === input.driverId).flatMap((m) => m.linkedTo));
-  const able = pool.filter((m) => eligible(m, input) && !linkedToParty.has(m.id));
-
-  const neededCount = rules.minEligiblePerSeat * rules.seats;
-  if (able.length < neededCount) return { ok: false, reason: 'pool_too_small', eligibleCount: able.length, neededCount };
-
-  const ranked = able
-    .map((m) => ({ reviewerId: m.id, role: m.role, rank: rankOf(seed, input, m.id) }))
-    .sort((a, b) => (a.rank < b.rank ? -1 : 1));
-  const total = rules.seats * rules.invitesPerSeat;
-  const firstOf = (role: Role) => ranked.filter((m) => m.role === role).slice(0, total / 2);
-  const chosen = withFill([...firstOf('rider'), ...firstOf('driver')], ranked, total);
-  return { ok: true, invites: ranked.filter((m) => chosen.has(m)).map(({ reviewerId, role }, order) => ({ reviewerId, role, order })) };
+export interface DrawInput extends SeedInput {
+  lists: PanelLists;
+  barred: readonly string[]; // the rider, the driver and whoever paid; for a redraw also everybody asked in the first round
 }
 
-/**
- * Seats for the people who said yes, by draw order. Answering fast never helps: call this once everyone has answered
- * or the seating time is ending, not as answers arrive. Empty seats of one role go to the next people drawn.
- */
-export function seatPanel(invites: readonly Invite[], acceptedIds: Iterable<string>): string[] {
-  const accepted = new Set(acceptedIds);
-  const willing = invites.filter((i) => accepted.has(i.reviewerId)).sort((a, b) => a.order - b.order);
-  const firstOf = (role: Role, count: number) => willing.filter((i) => i.role === role).slice(0, count);
-  const reserved = [...firstOf('rider', rules.riderSeats), ...firstOf('driver', rules.driverSeats)];
-  const seated = withFill(reserved, willing, rules.seats);
-  return willing.filter((i) => seated.has(i)).map((i) => i.reviewerId);
+/** Stands in for the address of an account wherever there are only ids. */
+export const keyOf = (id: string): Uint8Array => sha256(utf8ToBytes(id));
+
+const inOrder = (list: readonly string[]): boolean => list.every((id, i) => i === 0 || list[i - 1]! < id);
+
+/** Who is asked: five riders and five drivers. Anybody with the same input gets the same ten people. */
+export function drawPanel({ lists, barred, ...seedInput }: DrawInput): Draw {
+  const { riders, drivers } = lists;
+  if (!inOrder(riders) || !inOrder(drivers)) throw new Error('A list must be sorted, with each person once');
+  if (!canDraw(lists)) return { ok: false, reason: 'lists_too_short' };
+  const seed = drawSeed(seedInput);
+  const passedOver = new Set(barred);
+  const from = (list: readonly string[], side: Role): Invite[] =>
+    drawFromList(seed, side, list.length, (i) => passedOver.has(list[i]!))
+      .map((index, i) => ({ reviewerId: list[index]!, side, place: i + (side === 'rider' ? 0 : INVITES_PER_LIST) }));
+  const invitedRiders = from(riders, 'rider');
+  for (const { reviewerId } of invitedRiders) passedOver.add(reviewerId); // on both lists, but asked once
+  return { ok: true, invites: [...invitedRiders, ...from(drivers, 'driver')], fifthSeat: drawFifthSeat(seed, riders.length, drivers.length) };
 }
 
-function withFill<T>(reserved: readonly T[], inOrder: readonly T[], size: number): Set<T> {
-  const chosen = new Set(reserved);
-  for (const item of inOrder) if (chosen.size < size) chosen.add(item);
-  return chosen;
+/** Who gets the seats, by seat, once the time to say yes is over. */
+export function seatPanel({ invites, fifthSeat }: Extract<Draw, { ok: true }>, saidYes: Iterable<string>): string[] {
+  const yes = new Set(saidYes);
+  const atPlace = (place: number) => invites.find((i) => i.place === place)?.reviewerId;
+  const claimed = Array.from({ length: 2 * INVITES_PER_LIST }, (_, place) => yes.has(atPlace(place) ?? ''));
+  return seatOrder(claimed, fifthSeat).map((place) => atPlace(place)!);
 }
 
 export type Tally = { ok: true; bps: Bps; counted: number } | { ok: false; reason: 'below_quorum'; counted: number };

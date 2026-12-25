@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { newRide, quoteFare, step, type Driver, type Place, type Ride, type RideEvent } from '@blockassist/core';
+import { newRide, nextDeadline, quoteFare, step, type Driver, type Place, type Ride, type RideEvent } from '@blockassist/core';
 import { translator } from '../../i18n/dictionary';
 import { problem } from '../../i18n/problem';
 import { textLink } from './callLinks';
 import { amountsToOffer, canAccept, saidNo, sideOf, turnOf, wants } from './sides';
 import { newsOf } from './news';
-import { storyOf } from './storyOf';
+import { ruleOf, storyOf } from './storyOf';
 
 const MINUTE = 60_000;
 const place = (id: string): Place => ({ id, name: id, detail: '', at: [-115.1, 36.1], kind: 'pin' });
@@ -15,20 +15,23 @@ const driver: Driver = { ...person('d', 'Marisol'), car: { colorName: 'Blue', co
 function play(...events: RideEvent[]): Ride {
   const quote = quoteFare({ id: 'q', meters: 8000, seconds: 900 });
   const route = { points: [], meters: 8000, seconds: 900, source: 'bundled' as const };
+  let now = 0;
   let ride = newRide({ id: 'r', pickup: place('a'), dropoff: place('b'), route, quote, needs: { wheelchair: false, walker: false, doorHelp: false, serviceAnimal: false }, rider: person('me', 'Rosa') }, 0);
   const start: RideEvent[] = [
     { type: 'driver_accepts', by: 'driver', driver, signWord: 'HERON', promisedPickupAt: 5 * MINUTE }, { type: 'driver_arrives', by: 'driver' },
     { type: 'pin_tried', by: 'driver', matches: true }, { type: 'end', by: 'driver', metersFromDropoff: 0 },
   ];
-  [...start, ...events].forEach((event, i) => {
-    const result = step(ride, event, (i + 1) * MINUTE);
+  for (const event of [...start, ...events]) {
+    now = event.type === 'tick' ? nextDeadline(ride)! : now + MINUTE; // a tick is the next thing the clock does
+    const result = step(ride, event, now);
     if (!result.ok) throw new Error(`${event.type}: ${result.error}`);
     ride = result.ride;
-  });
+  }
   return ride;
 }
+const tick: RideEvent = { type: 'tick' };
 const report: RideEvent = { type: 'report', by: 'rider', kind: 'wrong_route', askedCents: 800, statement: null };
-const story = (ride: Ride, role: 'rider' | 'driver') => storyOf(ride, role, translator(problem, 'en') as never, { onItsOwn: () => 'then', inside: () => 'later' }).map((s) => `${s.state}: ${s.title}`);
+const story = (ride: Ride, role: 'rider' | 'driver') => storyOf(ride, role, translator(problem, 'en') as never, { onItsOwn: () => 'then', inside: () => 'later', then: 'five neighbors decide' }).map((s) => `${s.state}: ${s.title}`);
 
 describe('whose turn it is', () => {
   it('is the side that did not speak last', () => {
@@ -74,10 +77,31 @@ describe('story', () => {
   });
   it('follows the neighbors to the end', () => {
     const seats = ['n1', 'n2', 'n3'].map((reviewerId) => ({ reviewerId, simulated: true }));
-    const asked = [report, { type: 'ask_panel', by: 'rider' }, { type: 'panel_seated', seats }] as RideEvent[];
+    const drawn = [report, { type: 'ask_panel', by: 'rider' }] as RideEvent[];
+    const later = ['next: Then they read both sides and decide', 'next: You both see the decision here'];
+    expect(story(play(...drawn), 'rider').slice(-3)).toEqual(['now: Ten neighbors are drawn by lot', ...later]);
+    expect(story(play(...drawn, tick), 'rider').slice(-3)).toEqual(['now: Neighbors are being asked', ...later]);
+    const asked = [...drawn, tick, { type: 'panel_seated', seats }, tick] as RideEvent[];
     expect(story(play(...asked), 'rider').slice(-3)).toEqual(['done: 3 neighbors agreed to help', 'now: They read both sides and decide', 'next: You both see the decision here']);
     const votes = seats.map(({ reviewerId }): RideEvent => ({ type: 'vote', reviewerId, choice: 0, reason: null }));
     expect(story(play(...asked, ...votes), 'rider').at(-1)).toBe('done: They decided on $0.00 back');
+  });
+  it('says why the fixed rule settles it, and when', () => {
+    const asked = [report, { type: 'offer', by: 'driver', refundCents: 200 }, { type: 'ask_panel', by: 'rider' }] as RideEvent[];
+    const nobody = [...asked, tick, tick]; // drawn, and nobody said yes
+    expect(story(play(...nobody), 'rider').slice(-4)).toEqual([
+      'done: The first group could not decide', 'now: Ten neighbors are drawn by lot', 'next: Then they read both sides and decide', 'next: You both see the decision here',
+    ]);
+    const twice = play(...nobody, tick, tick);
+    expect(story(twice, 'rider').slice(-3)).toEqual(['done: The first group could not decide', 'done: The second group could not decide either', 'now: A fixed rule settles it']);
+    expect(story(play(...nobody, tick, tick, tick), 'rider').at(-1)).toBe('done: They could not decide. The fixed rule: $2.00 back');
+    const short = play(...asked, { type: 'no_draw' });
+    expect(story(short, 'rider').slice(-2)).toEqual(['done: Too few people were on the lists to draw from', 'now: A fixed rule settles it']);
+    const t = translator(problem, 'en') as never;
+    expect(ruleOf(short, t)).toContain('That was $2.00.');
+    expect(ruleOf(play(report, { type: 'ask_panel', by: 'rider' }, { type: 'no_draw' }), t)).toContain('had not offered any');
+    expect(ruleOf({ ...short, startedAt: null }, t)).toContain('never started');
+    expect(newsOf(play(...asked), short, 'rider', t, false)).toBe('Your neighbors could not decide');
   });
   it('says who gave in, and that only the person who reported can drop a problem', () => {
     const last = (reportedBy: 'rider' | 'driver', by: 'rider' | 'driver', role: 'rider' | 'driver') =>

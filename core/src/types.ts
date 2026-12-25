@@ -73,9 +73,10 @@ export interface PanelSeat {
 
 export interface Panel {
   round: number; // 0, then 1 after a redraw
-  phase: 'seating' | 'voting' | 'closed';
+  // waiting for the draw; people drawn may say yes; those with a seat vote; nobody could decide, the fallback comes at deadlineAt; over
+  phase: 'waiting' | 'seating' | 'voting' | 'failed' | 'closed';
   phaseEndsAt: EpochMs;
-  seats: PanelSeat[];
+  seats: PanelSeat[]; // while seating: who will sit, once that is known
 }
 
 export interface Problem {
@@ -149,7 +150,8 @@ export type RideEvent =
   | { type: 'accept_offer'; by: Role; refundCents: Cents } // the amount this person saw and agreed to
   | { type: 'concede'; by: Role } // the other person gets the whole fare; possible until the ride is settled
   | { type: 'ask_panel'; by: Role }
-  | { type: 'panel_seated'; seats: { reviewerId: string; simulated: boolean }[] } // [] = pool too small
+  | { type: 'no_draw' } // too few people on the lists
+  | { type: 'panel_seated'; seats: { reviewerId: string; simulated: boolean }[] } // once, while people may say yes
   | { type: 'vote'; reviewerId: string; choice: VoteChoice; reason: string | null }
   | { type: 'recuse'; reviewerId: string }
   | { type: 'safety_report'; by: Role }
@@ -164,15 +166,15 @@ export type StepResult =
   | { ok: true; ride: Ride }
   | { ok: false; error: ErrorCode };
 
+/** Somebody who may be asked to decide. */
 export interface PoolMember {
   id: string;
-  role: Role;
+  roles: readonly Role[]; // both for somebody who rides and drives
+  identityChecked: boolean;
   accountAgeDays: number;
   completedRides: number;
-  distinctPartners: number;
-  openSeats: number;
-  seatsLast30Days: number;
-  resting: boolean;
-  staff: boolean;
-  linkedTo: string[]; // people sharing a ride within the lookback, device, address, payment or referral
+  openSeats: number; // seats, and yeses that may still become one, on panels at work now
+  seatsLast30Days: number; // the same over 30 days, but only for problems that are not settled yet
+  resting: boolean; // does not want to be asked for now
+  staff: boolean; // keeps the lists or runs the service
 }

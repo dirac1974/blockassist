@@ -1,8 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { RULES, availableActions, nextDeadline, step } from '../src';
-import type { EpochMs, ProblemKind, Ride, RideEvent, RideState, VoteChoice } from '../src';
-import { HOUR, SECOND, STATES, T0, accepts, rideIn, seats } from './helpers';
+import type { EpochMs, ProblemKind, Ride, RideEvent, VoteChoice } from '../src';
+import { AT, HOUR, SECOND, STATES, T0, accepts, panelIn, rideIn, seats } from './helpers';
 
 const TERMINAL = ['settled', 'cancelled', 'safety_hold'];
 const isOver = (ride: Ride): boolean => TERMINAL.includes(ride.state) && !(ride.held?.from === 'in_trip' && ride.endedAt === null);
@@ -29,25 +29,28 @@ const anyEvent = fc.oneof(
   often(1, role.map((by) => ({ type: 'concede', by }))),
   often(3, role.map((by) => ({ type: 'ask_panel', by }))),
   often(4, fc.record({ n: fc.constantFrom(5, 5, 5, 4, 3, 2, 0, 6), from: fc.constantFrom(0, 5) }).map(({ n, from }) => seats(n, from))),
+  often(1, fc.constant({ type: 'no_draw' })),
   often(12, fc.record({ type: fc.constant('vote'), reviewerId: fc.integer({ min: 0, max: 9 }).map((i) => `n${i}`), choice, reason: text })),
   often(1, fc.integer({ min: 0, max: 9 }).map((i) => ({ type: 'recuse', reviewerId: `n${i}` }))),
   often(1, role.map((by) => ({ type: 'safety_report', by }))),
   often(1, fc.constant({ type: 'tick' })),
 ) as fc.Arbitrary<RideEvent>;
 
-const wait = fc.oneof({ weight: 8, arbitrary: fc.nat(60 * SECOND) }, { weight: 2, arbitrary: fc.nat(3 * HOUR) }, { weight: 1, arbitrary: fc.nat(60 * HOUR) });
+const TO_DEADLINE = -1;
+const wait = fc.oneof({ weight: 8, arbitrary: fc.nat(60 * SECOND) }, { weight: 2, arbitrary: fc.nat(3 * HOUR) }, { weight: 1, arbitrary: fc.nat(60 * HOUR) }, { weight: 1, arbitrary: fc.constant(TO_DEADLINE) });
 
 // Each move offers several events and the first legal one is used, so runs get deep instead of being refused forever.
 const move = fc.record({ wait, tries: fc.array(anyEvent, { minLength: 1, maxLength: 12 }) });
 
-const startIn = fc.constantFrom<RideState>('searching', 'searching', 'in_trip', 'ended', 'agreeing', 'panel');
+const START = { searching: rideIn('searching'), in_trip: rideIn('in_trip'), ended: rideIn('ended'), agreeing: rideIn('agreeing'), panel: rideIn('panel'), seating: panelIn('seating'), voting: panelIn('voting') };
+const startIn = fc.constantFrom<keyof typeof START>('searching', 'searching', 'in_trip', 'ended', 'agreeing', 'panel', 'seating', 'voting');
 
-function play(start: RideState, moves: { wait: number; tries: RideEvent[] }[], each: (before: Ride, after: Ride, now: EpochMs) => void): { ride: Ride; now: EpochMs } {
-  let ride = rideIn(start);
-  each(ride, ride, T0);
-  let now = T0;
+function play(start: keyof typeof START, moves: { wait: number; tries: RideEvent[] }[], each: (before: Ride, after: Ride, now: EpochMs) => void): { ride: Ride; now: EpochMs } {
+  let ride = START[start];
+  let now = start === 'seating' ? T0 + AT.draw * HOUR : start === 'voting' ? T0 + AT.votes * HOUR : T0;
+  each(ride, ride, now);
   for (const { wait: ms, tries } of moves) {
-    now += ms;
+    now = ms === TO_DEADLINE ? nextDeadline(ride) ?? now : now + ms;
     for (const event of tries) {
       const result = step(ride, event, now);
       if (!result.ok) continue;

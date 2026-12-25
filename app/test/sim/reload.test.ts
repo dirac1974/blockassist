@@ -5,7 +5,7 @@ import { STORAGE_KEY } from '../../src/adapters/sim/engine';
 import { readWorld } from '../../src/adapters/sim/readWorld';
 import { SavedDataUnreadable, backupKey } from '../../src/adapters/sim/storage';
 import { createOpener } from '../../src/state/opener';
-import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, stateOf, until, useFakeTime } from './helpers';
+import { HOUR, MINUTE, PLACE, SECOND, START, book, driveTo, memoryStorage, onboarded, open, pass, reach, reload, rideTo, savedWorld, seeded, skipToPanel, stateOf, until, useFakeTime } from './helpers';
 
 useFakeTime();
 
@@ -21,10 +21,15 @@ const riderStates: Record<string, (s: SimServices) => Promise<Ride>> = {
     const { id } = await rideTo(s, 'ended');
     return s.network.act(id, { type: 'report', by: 'rider', kind: 'wrong_route', askedCents: 300, statement: null });
   },
-  'panel, being seated': async (s) => s.network.act((await riderStates.agreeing!(s)).id, { type: 'ask_panel', by: 'rider' }),
+  'panel, before the draw': async (s) => s.network.act((await riderStates.agreeing!(s)).id, { type: 'ask_panel', by: 'rider' }),
+  'panel, being seated': async (s) => {
+    const { id } = await riderStates['panel, before the draw']!(s);
+    skipToPanel(s, id, 'seating');
+    return s.network.ride(id)!;
+  },
   'panel, voting': async (s) => {
     const { id } = await riderStates['panel, being seated']!(s);
-    await until(() => s.network.ride(id)!.problem!.panel!.phase === 'voting');
+    skipToPanel(s, id, 'voting');
     return s.network.ride(id)!;
   },
 };

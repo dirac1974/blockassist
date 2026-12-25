@@ -1,48 +1,62 @@
-import { RULES, drawPanel, refundFor, seatPanel } from '@blockassist/core';
+import { RULES, canDraw, drawPanel, keyOf, listsOf, reasonsToMiss, refundFor, seatPanel } from '@blockassist/core';
 import type { Bps, PoolMember, Ride, VoteChoice } from '@blockassist/core';
 import { NEIGHBORS } from './cast';
 import type { Sim } from './sim';
 import { STORIES } from './cases.data';
-import { myId, type Entry } from './world';
+import type { Claim, Entry } from './world';
 
-const DAY = 86_400_000;
-const SEATS = RULES.panel.seats;
+const pool = (sim: Sim): readonly PoolMember[] => sim.script.pool ?? NEIGHBORS;
 
-/** The neighbors as they are now: how many open cases they have, and how many they took in the last 30 days. */
+/** False if there are too few people on the lists. Then no problem can go to neighbors. */
+export const neighborsCanDecide = (sim: Sim): boolean => canDraw(listsOf(pool(sim)));
+
+/** The round whose panel is or was at work until just now, or null when no other one will come. */
+function roundAtWork({ problem }: Ride): number | null {
+  const { phase, round } = problem!.panel!;
+  return phase === 'failed' ? null : phase === 'waiting' ? round - 1 : round;
+}
+
+/** The neighbors as they are now. As on-chain, a yes counts only while its problem is not settled. */
 function poolNow(sim: Sim): PoolMember[] {
-  const world = sim.world();
-  const open = world.entries.flatMap((e) => (e.ride.state === 'panel' ? e.ride.problem?.panel?.seats ?? [] : []));
-  return (sim.script.pool ?? NEIGHBORS).map((member) => ({
+  const unsettled = sim.world().entries.filter((e) => e.ride.state === 'panel');
+  const count = (id: string, counts: (claim: Claim, ride: Ride) => boolean) =>
+    unsettled.reduce((n, e) => n + (e.claims ?? []).filter((c) => c.id === id && counts(c, e.ride)).length, 0);
+  return pool(sim).map((member) => ({
     ...member,
-    openSeats: member.openSeats + open.filter((s) => s.reviewerId === member.id).length,
-    seatsLast30Days: member.seatsLast30Days + (world.seatLog[member.id] ?? []).filter((at) => at > sim.time() - 30 * DAY).length,
+    openSeats: member.openSeats + count(member.id, (c, ride) => c.round === roundAtWork(ride)),
+    seatsLast30Days: member.seatsLast30Days + count(member.id, () => true),
   }));
 }
 
-/** Asks neighbors for this round. False if the rules say there are too few of them. */
-export function invite(sim: Sim, entry: Entry, round: number): boolean {
-  const { ride } = entry;
+/**
+ * Draws ten neighbors and finds out who of them says yes. False if the lists are too short.
+ * The random numbers are this phone's own. That is enough for practice, where nobody gains from choosing.
+ */
+export function drawNeighbors(sim: Sim, entry: Entry): boolean {
+  const { id, rider, driver, problem } = entry.ride;
+  const { round } = problem!.panel!;
+  const now = poolNow(sim);
   const draw = drawPanel({
-    caseId: ride.id, riderId: ride.rider.id, driverId: ride.driver!.id, round,
-    earlier: entry.invited, seed: sim.chance.code(), pool: poolNow(sim),
+    randomness: sim.chance.bytes(), ride: keyOf(id), disputedAt: problem!.reportedAt, round, lists: listsOf(now),
+    barred: [rider.id, driver!.id, ...entry.invited], // the rider is also the one who pays
   });
-  if (!draw.ok) {
-    entry.accepted = [];
-    return false;
-  }
-  const yes = draw.invites.filter(() => sim.script.neighborSaysYes ?? sim.chance.happens(0.85)).map((i) => i.reviewerId);
-  entry.accepted = seatPanel(draw.invites, yes);
-  entry.invited = [...entry.invited, ...draw.invites.map((i) => i.reviewerId)];
+  if (!draw.ok) return false;
+  const able = new Set(now.filter((m) => reasonsToMiss(m).length === 0).map((m) => m.id));
+  const asked = draw.invites.map((i) => i.reviewerId);
+  const yes = asked.filter((who) => able.has(who) && (sim.script.neighborSaysYes ?? sim.chance.happens(0.85)));
+  entry.accepted = seatPanel(draw, yes);
+  entry.invited = [...entry.invited, ...asked];
+  entry.claims = [...(entry.claims ?? []), ...yes.map((who) => ({ id: who, round, seated: false }))];
   return true;
 }
 
-/** Seats the neighbors who said yes. With `withMe`, one of the seats is for the person holding the phone. */
-export function seat(sim: Sim, entry: Entry, withMe: boolean): void {
-  const neighbors = entry.accepted.slice(0, withMe ? SEATS - 1 : SEATS);
-  const log = sim.world().seatLog;
-  for (const id of neighbors) log[id] = [...(log[id] ?? []).filter((at) => at > sim.time() - 30 * DAY), sim.time()];
-  const seats = neighbors.map((reviewerId) => ({ reviewerId, simulated: true }));
-  sim.perform(entry, { type: 'panel_seated', seats: withMe ? [{ reviewerId: myId(sim.world()), simulated: false }, ...seats] : seats });
+/** Once the seats are given out, a yes without a seat no longer counts for anything. */
+export function releaseClaims(entry: Entry): void {
+  const { phase, round, seats } = entry.ride.problem!.panel!;
+  if (phase === 'seating') return;
+  entry.claims = (entry.claims ?? [])
+    .map((c) => (phase === 'voting' && c.round === round ? { ...c, seated: seats.some((s) => s.reviewerId === c.id) } : c))
+    .filter((c) => c.seated);
 }
 
 /** The answer closest to what the facts of this ride support. */

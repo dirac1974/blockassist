@@ -10,6 +10,7 @@ import { nameOf, otherSide } from './sides';
 import { reasonFor } from './suggestion';
 import { TroubleNotice } from './TroubleNotice';
 import { useAct } from './useAct';
+import { useThen } from './useThen';
 import { useWhen } from './when';
 
 const RIDER_KINDS = ['wrong_place', 'very_late', 'wrong_route', 'car_condition', 'behaviour', 'wrong_charge', 'lost_item', 'something_else'] as const satisfies readonly ProblemKind[];
@@ -46,6 +47,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
   const router = useRouter();
   const t = useT('problem');
   const whenText = useWhen();
+  const then = useThen();
   const { act, busy, trouble } = useAct(ride.id);
   const hasNote = ride.problem !== null; // a second note is not possible, only an amount
   const step = stepOf(draft, hasNote);
@@ -150,7 +152,7 @@ export function ReportFlow({ ride, role, draft, change, clear, onLeave }: Props)
   }
 
   const paidAt = whenText(ride.stateDeadlineAt ?? 0);
-  const next = !isNote ? t('flow.check.nextMoney', { name }) : role === 'rider' ? t('flow.check.nextNoteRider', { name, when: paidAt }) : t('flow.check.nextNoteDriver', { name, when: paidAt });
+  const next = !isNote ? t('flow.check.nextMoney', { name, then }) : role === 'rider' ? t('flow.check.nextNoteRider', { name, when: paidAt }) : t('flow.check.nextNoteDriver', { name, when: paidAt });
   const fair = isNote ? t('flow.fair.note')
     : role === 'rider' ? t('flow.check.backAmount', { amount: formatUsd(refundOf(back!)) }) : t('flow.check.toRider', { amount: formatUsd(refundOf(back!)), name });
   return (

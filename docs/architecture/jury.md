@@ -230,11 +230,11 @@ There is no pause: a dispute that is already open must go on.
 
 | Rule | On-chain |
 |---|---|
-| Who may be a reviewer; no known relation to either side | Not checked. Operator and approver vouch for the first (§1). `ride-rules.json` still had 14 days and 3 rides when this was written |
+| Who may be a reviewer; no known relation to either side | Not checked. Operator and approver vouch for the first (§1). `ride-rules.json` has the same limits, 30 days and 5 rides |
 | At least two drivers and two riders on a panel | Preferred. If too few of one side claim, the other side fills the seats |
 | A panel is seated within 12 hours | 12 hours after the draw, which is a day or more after the dispute |
 | At most four seats in 30 days | Only claims that nobody has released count, and a claim can be released once its dispute has ended (§2). Somebody can decide more than four disputes in a month |
-| After a failed redraw the fallback applies at once | The ride waits until 7 days have passed since the dispute |
+| In the table of states, a failed redraw settles the ride at once | The ride waits until 7 days have passed since the dispute. `panelRules` in the same file and the app say so too |
 | A safety report stops everything | Unknown to both programs (`rides.md` §3) |
 
 ## 7. Attacks considered
@@ -329,6 +329,6 @@ None of these is decided. Each has a place where it would go.
 - An approver that is a shared address (multisig) instead of a single key.
 - Whether an approver really checks people. The tests show that lists need the signature, not that it means anything.
 - The figures of §1 come from a simulation, with assumptions about how many honest people answer.
-- The app: it simulates the panel on the device and does not call this program.
+- The app: it follows the same draw, limits and times (`core/src/draw.ts`, `panel.ts`), but simulates the panel on the device and does not call this program.
 - Collusion among reviewers, and whether real people claim and answer in time.
 - No external review.

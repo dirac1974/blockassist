@@ -1,11 +1,11 @@
 import { isCents } from './money';
 import { RULES, clockMs } from './rules';
-import { closePanel, closePanelIfDecided, openSeating, openVoting, pay, panelFellShort, payConceded, payFallback } from './settle';
+import { awaitDraw, closePanelIfDecided, giveUp, movePanelOn, pay, payConceded } from './settle';
 import { suggestRefund } from './suggest';
 import type { EpochMs, ErrorCode, Offer, Problem, Ride, RideEvent, RideState, Role, StepResult } from './types';
 
-/** Things the rider or the driver does. The rest is sent by the network: ticks, seats and reviewers' answers. */
-export type PersonAction = Exclude<RideEvent['type'], 'tick' | 'panel_seated' | 'vote' | 'recuse'>;
+/** Things the rider or the driver does. The rest is sent by the network: ticks, draws, seats and reviewers' answers. */
+export type PersonAction = Exclude<RideEvent['type'], 'tick' | 'no_draw' | 'panel_seated' | 'vote' | 'recuse'>;
 type PersonEvent = Extract<RideEvent, { type: PersonAction }>;
 
 const RIDER: readonly Role[] = ['rider'];
@@ -57,6 +57,7 @@ export function step(ride: Ride, event: RideEvent, now: EpochMs): StepResult {
   const current = applyDeadlines(ride, now);
   switch (event.type) {
     case 'tick': return done(current);
+    case 'no_draw': return noDraw(current);
     case 'panel_seated': return seat(current, event.seats, now);
     case 'vote': return vote(current, event, now);
     case 'recuse': return recuse(current, event.reviewerId, now);
@@ -86,8 +87,8 @@ function applyDeadline(ride: Ride, at: EpochMs): Ride {
   switch (ride.state) {
     case 'in_trip': case 'safety_hold': return endTrip(ride, 'timeout', null, at);
     case 'ended': return pay(ride, 'auto', at, { bps: 0 });
-    case 'agreeing': return openSeating(ride, 0, at);
-    case 'panel': return closePanel(ride, at);
+    case 'agreeing': return awaitDraw(ride, 0);
+    case 'panel': return movePanelOn(ride, at);
     default: return cancel(ride, 'clock', at);
   }
 }
@@ -163,7 +164,7 @@ function act(ride: Ride, event: PersonEvent, now: EpochMs): StepResult {
       return event.refundCents === refundCents ? done(pay(ride, 'agreed', now, { cents: refundCents })) : refuse('offer_changed');
     }
     case 'concede': return done(payConceded(ride, event.by, now));
-    case 'ask_panel': return done(openSeating(ride, 0, now));
+    case 'ask_panel': return done(awaitDraw(ride, 0));
     case 'safety_report': return done(holdForSafety(ride, event.by, now));
   }
 }
@@ -253,14 +254,19 @@ export function viewFor(ride: Ride, role: Role): Ride {
 
 type Seats = Extract<RideEvent, { type: 'panel_seated' }>['seats'];
 
+/** The lists are too short. They cannot change for this ride any more, so a second draw would not help. */
+function noDraw(ride: Ride): StepResult {
+  const phase = ride.state === 'panel' ? ride.problem!.panel!.phase : null;
+  return phase === 'waiting' || phase === 'seating' ? done(giveUp(ride)) : refuse('not_allowed_now');
+}
+
+/** Who will sit. Voting starts only when the time to say yes is over, and only with enough people. */
 function seat(ride: Ride, seats: Seats, now: EpochMs): StepResult {
-  if (ride.state !== 'panel' || ride.problem!.panel!.phase !== 'seating') return refuse('not_allowed_now');
+  const panel = ride.state === 'panel' ? ride.problem!.panel! : null;
+  if (panel?.phase !== 'seating' || panel.seats.length > 0 || seats.length > RULES.panel.seats) return refuse('not_allowed_now');
   const ids = new Set(seats.map((s) => s.reviewerId));
-  if (seats.length > RULES.panel.seats) return refuse('not_allowed_now');
   if (ids.size !== seats.length || ids.has(ride.rider.id) || ids.has(ride.driver!.id)) return refuse('wrong_person');
-  if (seats.length === 0) return done(payFallback(ride, now));
-  if (seats.length < RULES.panel.quorum) return done(panelFellShort(ride, now));
-  return done(openVoting(ride, seats.map(({ reviewerId, simulated }) => ({ reviewerId, simulated, acceptedAt: now, vote: null, reason: null })), now));
+  return done(withSeats(ride, () => seats.map(({ reviewerId, simulated }) => ({ reviewerId, simulated, acceptedAt: now, vote: null, reason: null }))));
 }
 
 /** The seat this reviewer can still use, or why there is none. */

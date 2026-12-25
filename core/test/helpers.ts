@@ -1,4 +1,4 @@
-import { newRide, step } from '../src';
+import { newRide, nextDeadline, step } from '../src';
 import type { Driver, EpochMs, Place, PoolMember, Ride, RideEvent, RideState, Role } from '../src';
 
 export const T0: EpochMs = 1_000_000_000;
@@ -42,6 +42,17 @@ export const seats = (n: number, from = 0): RideEvent =>
 export const votes = (i: number, choice: 0 | 2500 | 5000 | 7500 | 10000 | 'cannot_tell'): RideEvent =>
   ({ type: 'vote', reviewerId: `n${i}`, choice, reason: null });
 
+/** From `panel` as rideIn gives it (reported at T0) to the moment a phase begins, with `n` people in the seats. */
+export function panelIn(phase: 'seating' | 'voting', n = 5, ride: Ride = rideIn('panel')): Ride {
+  const seating = must(ride, { type: 'tick' }, nextDeadline(ride)!);
+  if (phase === 'seating') return seating;
+  const chosen = must(seating, seats(n, 5 * seating.problem!.panel!.round), seating.stateDeadlineAt! - 1);
+  return must(chosen, { type: 'tick' }, nextDeadline(chosen)!);
+}
+
+/** When the first panel is drawn, when its votes start and end, and the same for the second one, in hours after the report. */
+export const AT = { draw: 25, votes: 37, votesEnd: 85, redraw: 92, votesAgain: 104, votesAgainEnd: 152, last: 7 * 24 };
+
 export const STATES: RideState[] = ['searching', 'on_the_way', 'arrived', 'in_trip', 'ended', 'agreeing', 'panel', 'safety_hold', 'settled', 'cancelled'];
 
 /** A ride that entered `state` at exactly `at`. */
@@ -68,12 +79,12 @@ export function rideIn(state: RideState, at: EpochMs = T0, fareCents = 1420): Ri
 }
 
 export const member = (id: string, more: Partial<PoolMember> = {}): PoolMember => ({
-  id, role: 'rider', accountAgeDays: 100, completedRides: 10, distinctPartners: 5,
-  openSeats: 0, seatsLast30Days: 0, resting: false, staff: false, linkedTo: [], ...more,
+  id, roles: ['rider'], identityChecked: true, accountAgeDays: 100, completedRides: 10,
+  openSeats: 0, seatsLast30Days: 0, resting: false, staff: false, ...more,
 });
 
 /** `riders` riders and `drivers` drivers, ids r0.. and d0.. */
 export const poolOf = (riders: number, drivers: number): PoolMember[] => [
   ...Array.from({ length: riders }, (_, i) => member(`r${i}`)),
-  ...Array.from({ length: drivers }, (_, i) => member(`d${i}`, { role: 'driver' })),
+  ...Array.from({ length: drivers }, (_, i) => member(`d${i}`, { roles: ['driver'] })),
 ];

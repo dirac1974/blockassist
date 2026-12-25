@@ -4,7 +4,7 @@ export const DAY = 86_400_000;
 export const ON_THE_WAY = /minutes? away$|is almost here$/;
 export const HERE = /is here$/;
 /** How a panel's decision is titled. With $0 back there is no "decided", only what it means. */
-export const DECIDED = /^Your neighbors decided$|^No money goes back$|^Too few neighbors answered$/;
+export const DECIDED = /^Your neighbors decided$|^No money goes back$|^A fixed rule settled it$/;
 
 /** First visit, without looking around. Ends on the first page of a rider or a driver. */
 export async function moveIn(p, { name = 'Ana', drives = false } = {}) {

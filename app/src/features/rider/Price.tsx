@@ -1,12 +1,12 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import type { Needs, Place } from '@blockassist/core';
+import { RULES, type Needs, type Place } from '@blockassist/core';
 import { minutes, useT } from '@/i18n';
 import { RideMap } from '@/map/RideMap';
 import { RideError } from '@/ports';
 import { SaveFailedNotice, useSave } from '@/features/account/saving';
-import { useMe, useServices } from '@/state';
+import { useMe, useNeighborsCanDecide, useServices } from '@/state';
 import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text, useTheme } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
 import { Failure } from './Failure';
@@ -38,6 +38,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const router = useRouter();
   const { network, account } = useServices();
   const needs = useMe()?.needs ?? NONE;
+  const neighbors = useNeighborsCanDecide();
   const saving = useSave();
   const words = usePlaceWords();
   const needsWords = useNeedsWords();
@@ -133,18 +134,21 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       <Screen key="price" back title={title} map={tripMap} footer={(
           <>
             {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
+            {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}
             <Button label={t('price.book')} loading={booking} onPress={() => void book()} />
           </>
         )}
       >
         {notBooked === 'gone' ? <Notice live kind="warn" title={t('price.again')}>{t('price.againHelp')}</Notice> : null}
         {notBooked === 'later' ? <Notice live kind="warn" title={t('price.otherTime', { time: common('time.minutes', { count: pickupMinutes }) })}>{t('price.otherTimeHelp')}</Notice> : null}
-        {ends}
+        {neighbors ? ends : null}
         <View>
           <Amount variant="hero" cents={quote.totalCents} />
           <Text variant="bodyBold">{t('price.fixed')}</Text>
           <Text>{t('price.held')}</Text>
         </View>
+        {neighbors ? null : ends /* the line above the button takes room, and the price must stay in sight */}
+        {neighbors ? null : <Notice title={t('price.noNeighbors')}>{t('price.noNeighborsHelp', { days: RULES.clocks.disputeDeadline / (24 * 3600) })}</Notice>}
         <View>
           <FactRow label={t('price.reach')} value={about(pickupMinutes)} />
           <FactRow label={t('price.takes')} value={about(minutes(quote.seconds))} />

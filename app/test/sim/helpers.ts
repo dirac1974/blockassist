@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { Needs, Place, Ride, RideState, Role } from '@blockassist/core';
+import type { Needs, Panel, Place, Ride, RideState, Role } from '@blockassist/core';
 import { createPlaces } from '../../src/adapters/geo/places';
 import { createRouter } from '../../src/adapters/geo/router';
 import { PRACTICE_HOME } from '../../src/adapters/geo/places.data';
@@ -149,3 +149,10 @@ export async function reload(s: SimServices, options: Options & { storage: KeyVa
 }
 
 export const savedWorld = (storage: ReturnType<typeof memoryStorage>): World => JSON.parse(storage.data.get(STORAGE_KEY)!) as World;
+
+/** Skips ahead until the panel of this ride is in `phase`. */
+export function skipToPanel(s: SimServices, id: string, phase: Panel['phase'], round = 0): void {
+  const there = () => { const panel = s.network.ride(id)?.problem?.panel; return panel?.phase === phase && panel.round === round; };
+  for (let i = 0; i < 9 && !there(); i++) s.practice!.skipToNextDeadline(id);
+  if (!there()) throw new Error(`The panel was never ${phase}`);
+}

@@ -1,4 +1,4 @@
-import type { Car, Driver, Needs, Person, PoolMember, Role } from '@blockassist/core';
+import type { Car, Driver, Needs, Person, PoolMember } from '@blockassist/core';
 import type { Lang } from '../../i18n/dictionary';
 import type { Chance } from './chance';
 
@@ -72,18 +72,15 @@ export const CAST_RIDERS: readonly CastRider[] = ([
 const POOL_SIZE = 60;
 
 /**
- * The neighbors who may be asked to decide. A few of them may not: too new, staff, resting, or linked to a driver.
- * That is on purpose, so practice panels go through the same checks as real ones.
+ * The neighbors around. A few are not on the lists, because they are new, rode too little or never had their identity
+ * checked, and a few on them cannot say yes. That is on purpose: practice panels follow the same rules as real ones.
  */
-export const NEIGHBORS: readonly PoolMember[] = Array.from({ length: POOL_SIZE }, (_, i) => {
-  const role: Role = i % 2 === 0 ? 'rider' : 'driver';
-  return {
-    id: `neighbor-${i + 1}`, role,
-    accountAgeDays: i % 17 === 5 ? 6 : 30 + ((i * 47) % 600),
-    completedRides: i % 23 === 7 ? 1 : 4 + ((i * 31) % 180),
-    distinctPartners: 3 + ((i * 13) % 40),
-    openSeats: 0, seatsLast30Days: 0,
-    resting: i % 19 === 11, staff: i === 40,
-    linkedTo: i % 9 === 4 ? [`driver-${1 + (i % DRIVERS.length)}`] : [],
-  };
-});
+export const NEIGHBORS: readonly PoolMember[] = Array.from({ length: POOL_SIZE }, (_, i) => ({
+  id: `neighbor-${i + 1}`,
+  roles: i % 10 === 3 ? ['rider', 'driver'] : i % 2 === 0 ? ['rider'] : ['driver'],
+  identityChecked: i % 29 !== 8,
+  accountAgeDays: i % 17 === 5 ? 6 : 30 + ((i * 47) % 600),
+  completedRides: i % 23 === 7 ? 1 : 5 + ((i * 31) % 180),
+  openSeats: 0, seatsLast30Days: 0,
+  resting: i % 19 === 11, staff: i === 40,
+}));

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { RULES, formatUsd, type Ride, type Role } from '@blockassist/core';
+import { formatUsd, panelTimes, type Ride, type Role } from '@blockassist/core';
 import { useT } from '@/i18n';
+import { useNeighborsCanDecide } from '@/state';
 import { Button, ConfirmDialog, Notice, Screen, SplitBar, Text } from '@/ui';
 import { BothSides, Said } from './BothSides';
 import { DangerRow } from './DangerRow';
@@ -15,15 +16,15 @@ import { reasonFor } from './suggestion';
 import { TroubleNotice } from './TroubleNotice';
 import { useAct } from './useAct';
 import { useRideBackground } from './useRideBackground';
+import { useThen } from './useThen';
 import { useWhen } from './when';
-
-/** The longest one group of neighbors can take. */
-const PANEL_HOURS = (RULES.clocks.panelSeating + RULES.clocks.panelVoting) / 3600;
 
 /** The first day: the two people try to settle it themselves. */
 export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const t = useT('problem');
   const when = useWhen();
+  const then = useThen();
+  const neighbors = useNeighborsCanDecide();
   const { act, busy, trouble } = useAct(ride.id);
   const [offering, setOffering] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -36,6 +37,8 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const myTurn = turnOf(problem) === role;
   const cents = wants(problem, myTurn ? other : role) ?? 0;
   const amount = formatUsd(cents);
+  const times = panelTimes(problem.reportedAt);
+  const settledBy = { when: when(times.settledBy) };
   const until = when(ride.stateDeadlineAt ?? 0);
   const yes = role === 'rider' ? t('turn.accept', { amount }) : t('turn.give', { amount });
 
@@ -51,9 +54,9 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
   const deal = { amount: formatUsd(seen), rest: formatUsd(fare - seen), name };
 
   const title = no ? t('turn.no', { name }) : !myTurn ? t('turn.waiting', { name }) : role === 'rider' ? t('turn.offers', { name, amount }) : t('turn.asks', { name, amount });
-  const lead = myTurn ? t('turn.by', { when: until })
-    : no ? (role === 'rider' ? t('turn.noAsked', { amount, when: until }) : t('turn.noOffered', { amount, when: until }))
-    : role === 'rider' ? t('turn.youAsked', { amount, name, when: until }) : t('turn.youOffered', { amount, name, when: until });
+  const lead = myTurn ? t('turn.by', { when: until, then })
+    : no ? (role === 'rider' ? t('turn.noAsked', { amount, when: until, then }) : t('turn.noOffered', { amount, when: until, then }))
+    : role === 'rider' ? t('turn.youAsked', { amount, name, when: until, then }) : t('turn.youOffered', { amount, name, when: until, then });
   // Said before anything else: asking the neighbors ends every offer.
   const closes = !myTurn || cents === fare ? t('ask.closes', { name }) : role === 'rider' ? t('ask.closesOffer', { name, amount }) : t('ask.closesAsk', { name, amount });
   const otherAmount = myTurn ? (role === 'rider' ? t('turn.askOther') : t('turn.other')) : role === 'rider' ? t('turn.changeAsk') : t('turn.changeOffer');
@@ -69,9 +72,9 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
         footer={(
           <>
             {myTurn ? <Button label={yes} onPress={() => setAccepting(cents)} /> : null}
-            {no ? <Button label={t('turn.neighbors')} onPress={() => setAsking(true)} /> : null}
+            {no && neighbors ? <Button label={t('turn.neighbors')} onPress={() => setAsking(true)} /> : null}
             <Button kind="secondary" label={otherAmount} onPress={() => setOffering(true)} />
-            {no ? null : <Button kind="secondary" label={t('turn.neighbors')} onPress={() => setAsking(true)} />}
+            {no || !neighbors ? null : <Button kind="secondary" label={t('turn.neighbors')} onPress={() => setAsking(true)} />}
           </>
         )}
       >
@@ -82,7 +85,10 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
             <SplitBar fareCents={fare} refundCents={cents} viewer={role} />
           </View>
         )}
-        {myTurn || no ? null : <SkipWait rideId={ride.id} />}
+        {(myTurn || no) && neighbors ? null : <SkipWait rideId={ride.id} />}
+        {neighbors ? null : (
+          <Notice title={t('short.title')}>{`${t('short.why')} ${ride.startedAt === null ? t('short.ruleNotStarted', settledBy) : t('short.rule', settledBy)}`}</Notice>
+        )}
         {problem.suggestion ? (
           <Notice title={t('suggest.title', { amount: formatUsd(problem.suggestion.refundCents) })}>{`${reasonFor(ride, problem.suggestion.ruleId, t)} ${t('suggest.only')}`}</Notice>
         ) : null}
@@ -108,7 +114,7 @@ export function Agreeing({ ride, role }: { ride: Ride; role: Role }) {
       <ConfirmDialog
         open={asking}
         title={t('ask.title')}
-        body={`${closes} ${t('ask.body', { hours: PANEL_HOURS })} ${t('ask.final')}`}
+        body={`${closes} ${t('ask.body', { draw: when(times.firstDraw), when: when(times.firstDecision), last: when(times.settledBy) })} ${t('ask.final')}`}
         confirmLabel={t('ask.yes')}
         cancelLabel={t('ask.no')}
         loading={busy}

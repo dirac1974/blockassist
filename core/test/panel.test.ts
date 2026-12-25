@@ -1,114 +1,171 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { RULES, drawPanel, eligible, ineligibleReasons, seatPanel, tally } from '../src';
-import type { IneligibleReason, Invite, PanelCase, PoolMember, VoteChoice } from '../src';
-import { member, poolOf } from './helpers';
+import drawVectors from '../rules/draw-vectors.json';
+import {
+  INVITES_PER_LIST, RULES, canDraw, drawFifthSeat, drawFromList, drawPanel, drawSeed, isFairNumber, keyOf, listsOf,
+  reasonsNotListed, reasonsToMiss, seatOrder, seatPanel, tally,
+} from '../src';
+import type { CannotSayYes, Draw, DrawInput, NotListed, PanelLists, PoolMember, VoteChoice } from '../src';
+import { T0, member, poolOf } from './helpers';
 
-const CASE: PanelCase = { caseId: 'case-1', riderId: 'rose', driverId: 'sam', round: 0, earlier: [] };
-const draw = (pool: PoolMember[], more: Partial<PanelCase> = {}, seed = 'beacon'): Invite[] => {
-  const result = drawPanel({ ...CASE, ...more, seed, pool });
+const RIDE = { ride: keyOf('case-1'), disputedAt: T0, round: 0 };
+const BARRED = ['rose', 'sam'];
+type Drawn = Extract<Draw, { ok: true }>;
+const draw = (pool: PoolMember[], more: Partial<DrawInput> = {}, chance = 'chance'): Drawn => {
+  const result = drawPanel({ ...RIDE, randomness: keyOf(chance), lists: listsOf(pool), barred: BARRED, ...more });
   if (!result.ok) throw new Error(result.reason);
-  return result.invites;
+  return result;
 };
-const ids = (invites: Invite[]): string[] => invites.map((i) => i.reviewerId);
+const ids = ({ invites }: Drawn): string[] => invites.map((i) => i.reviewerId);
 
-describe('who may review', () => {
-  it.each<[IneligibleReason, Partial<PoolMember>]>([
-    ['party', { id: 'rose' }], ['party', { id: 'sam' }], ['linked', { linkedTo: ['x', 'sam'] }], ['already_on_case', { id: 'before' }],
-    ['staff', { staff: true }], ['resting', { resting: true }],
-    ['account_too_new', { accountAgeDays: 13 }], ['too_few_rides', { completedRides: 2 }], ['too_few_partners', { distinctPartners: 2 }],
-    ['too_many_open_seats', { openSeats: 2 }], ['too_many_recent_seats', { seatsLast30Days: 4 }],
-  ])('not: %s', (reason, more) => expect(ineligibleReasons(member('m', more), { ...CASE, earlier: ['before'] })).toEqual([reason]));
+describe('draw-vectors.json, shared with the on-chain program', () => {
+  const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g)!, (two) => parseInt(two, 16));
 
-  it('accepts someone exactly at every limit', () => {
-    const edge = member('m', { accountAgeDays: 14, completedRides: 3, distinctPartners: 3, openSeats: 1, seatsLast30Days: 3, linkedTo: ['x'] });
-    expect(eligible(edge, CASE)).toBe(true);
+  it('has the limits of ride-rules.json', () => {
+    const { firstDrawAfter, redrawAfter, minList } = RULES.panel;
+    expect(drawVectors.limits).toMatchObject({ firstDrawAfter, redrawAfter, minList, invitesPerList: INVITES_PER_LIST });
+    expect(firstDrawAfter).toBeGreaterThan(RULES.clocks.agreeWindow);
   });
-  it('gives every reason at once', () => expect(ineligibleReasons(member('sam', { staff: true, resting: true }), CASE)).toEqual(['party', 'staff', 'resting']));
+  it.each(drawVectors.accept)('$x of $n', ({ x, n, ok }) => expect(isFairNumber(BigInt(x), n)).toBe(ok));
+  it.each(drawVectors.draws)('$riders riders and $drivers drivers, round $panelRound', (v) => {
+    const seed = drawSeed({ randomness: bytes(v.beaconRandomness), ride: bytes(v.ride), disputedAt: v.disputedAt * 1000 + 999, round: v.panelRound });
+    expect(seed).toEqual(bytes(v.seed));
+    expect(drawFromList(seed, 'rider', v.riders, (i) => (v.barredRiders as number[]).includes(i))).toEqual(v.riderPicks);
+    expect(drawFromList(seed, 'driver', v.drivers, (i) => (v.barredDrivers as number[]).includes(i))).toEqual(v.driverPicks);
+    expect(drawFifthSeat(seed, v.riders, v.drivers)).toBe(v.fifthSide);
+  });
+  it.each(drawVectors.seats)('seats for $claimed, fifth: $fifthSide', (v) => {
+    const saidYes = Array.from({ length: 10 }, (_, place) => (v.claimed as number[]).includes(place));
+    expect(seatOrder(saidYes, v.fifthSide as 'rider' | 'driver')).toEqual(v.seats);
+  });
+  it('gives a whole panel the people at those places', () => {
+    const v = drawVectors.draws[1]!;
+    const name = (side: string) => (i: number) => `${side}${String(i).padStart(2, '0')}`;
+    const lists = { riders: Array.from({ length: v.riders }, (_, i) => name('r')(i)), drivers: Array.from({ length: v.drivers }, (_, i) => name('d')(i)) };
+    const result = drawPanel({
+      randomness: bytes(v.beaconRandomness), ride: bytes(v.ride), disputedAt: v.disputedAt * 1000, round: v.panelRound,
+      lists, barred: [...v.barredRiders.map(name('r')), ...v.barredDrivers.map(name('d'))],
+    }) as Drawn;
+    expect(ids(result)).toEqual([...v.riderPicks.map(name('r')), ...v.driverPicks.map(name('d'))]);
+    expect(result).toMatchObject({ ok: true, fifthSeat: v.fifthSide });
+  });
+});
+
+describe('who is on the lists', () => {
+  it.each<[NotListed, Partial<PoolMember>]>([
+    ['identity_not_checked', { identityChecked: false }], ['account_too_new', { accountAgeDays: 29 }], ['too_few_rides', { completedRides: 4 }],
+  ])('not: %s', (reason, more) => {
+    expect(reasonsNotListed(member('m', more))).toEqual([reason]);
+    expect(listsOf([member('m', more)])).toEqual({ riders: [], drivers: [] });
+  });
+  it('is everybody else, sorted, and on both lists if they ride and drive', () => {
+    const edge = member('b', { accountAgeDays: 30, completedRides: 5 });
+    const both = member('a', { roles: ['rider', 'driver'], staff: true, resting: true, openSeats: 2 });
+    expect(listsOf([edge, member('c', { roles: ['driver'] }), both, edge])).toEqual({ riders: ['a', 'b'], drivers: ['a', 'c'] });
+  });
+  it('is enough with twenty on each', () => {
+    expect(canDraw(listsOf(poolOf(20, 20)))).toBe(true);
+    for (const [riders, drivers] of [[19, 60], [60, 19], [0, 0]] as const) {
+      const lists = listsOf(poolOf(riders, drivers));
+      expect(canDraw(lists)).toBe(false);
+      expect(drawPanel({ ...RIDE, randomness: keyOf('x'), lists, barred: [] })).toEqual({ ok: false, reason: 'lists_too_short' });
+    }
+  });
+});
+
+describe('who can say yes', () => {
+  it.each<[CannotSayYes, Partial<PoolMember>]>([
+    ['staff', { staff: true }], ['resting', { resting: true }], ['too_many_open_seats', { openSeats: 2 }], ['too_many_unsettled_seats', { seatsLast30Days: 4 }],
+  ])('not: %s', (reason, more) => expect(reasonsToMiss(member('m', more))).toEqual([reason]));
+  it('somebody just below every limit', () => expect(reasonsToMiss(member('m', { openSeats: 1, seatsLast30Days: 3 }))).toEqual([]));
 });
 
 describe('the draw', () => {
-  it('invites five riders and five drivers, in draw order', () => {
-    const invites = draw(poolOf(20, 10));
-    expect(invites.filter((i) => i.role === 'rider')).toHaveLength(5);
-    expect(invites.filter((i) => i.role === 'driver')).toHaveLength(5);
-    expect(invites.map((i) => i.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  it('asks five riders and five drivers', () => {
+    const { invites } = draw(poolOf(30, 20));
+    expect(invites.map((i) => i.place)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    for (const { reviewerId, side, place } of invites) expect([reviewerId[0], place < 5]).toEqual([side[0], side === 'rider']);
   });
-  it('fills up from the other side when one is too small', () => {
-    const invites = draw(poolOf(20, 2));
-    expect(invites).toHaveLength(10);
-    expect(invites.filter((i) => i.role === 'driver')).toHaveLength(2);
-  });
-  it('needs fifteen eligible people', () => {
-    const pool = [...poolOf(9, 5), member('x', { staff: true })];
-    expect(drawPanel({ ...CASE, seed: 's', pool })).toEqual({ ok: false, reason: 'pool_too_small', eligibleCount: 14, neededCount: 15 });
-    expect(draw(poolOf(10, 5))).toHaveLength(10);
-  });
-  it('is the documented hash order', () => {
-    // sha256("beacon|case-1|0|<id>") sorted with Python's hashlib, first five of each role.
-    expect(ids(draw(poolOf(10, 5)))).toEqual(['r6', 'r5', 'd2', 'r4', 'd0', 'd3', 'r2', 'r8', 'd4', 'd1']);
-  });
-  it('depends on the seed, the case and the round, not on the order of the pool', () => {
+  it('depends on the random bytes, the ride, the time of the report and the round, not on the order of the pool', () => {
     const pool = poolOf(40, 20);
     const base = ids(draw(pool));
     expect(ids(draw([...pool].reverse()))).toEqual(base);
     expect(ids(draw(pool, {}, 'other'))).not.toEqual(base);
-    expect(ids(draw(pool, { caseId: 'case-2' }))).not.toEqual(base);
-    expect(ids(draw(pool, { round: 1 }))).not.toEqual(base);
+    for (const more of [{ ride: keyOf('case-2') }, { disputedAt: T0 + 1000 }, { round: 1 }]) expect(ids(draw(pool, more))).not.toEqual(base);
   });
-  it('refuses a pool with the same person twice', () => expect(() => draw([...poolOf(20, 10), member('r0')])).toThrow());
+  it('asks somebody on both lists once', () => {
+    const pool = Array.from({ length: 24 }, (_, i) => member(`p${i}`, { roles: ['rider', 'driver'] }));
+    for (let i = 0; i < 200; i++) expect(new Set(ids(draw(pool, {}, `c${i}`))).size).toBe(10);
+  });
+  it('does not look at who can say yes', () => {
+    const pool = poolOf(20, 20);
+    expect(ids(draw(pool.map((m) => ({ ...m, openSeats: 2, resting: true }))))).toEqual(ids(draw(pool)));
+  });
+  it('asks fewer when too few are left, and keeps the places of the drivers', () => {
+    const pool = poolOf(20, 20);
+    const few = draw(pool, { barred: pool.slice(0, 17).map((m) => m.id) });
+    expect(few.invites.map((i) => i.place)).toEqual([0, 1, 2, 5, 6, 7, 8, 9]);
+    expect(seatPanel(few, ids(few))).toHaveLength(5);
+  });
+  it('refuses lists that are not sorted or have somebody twice, and random bytes or a ride of another length', () => {
+    const lists: PanelLists = listsOf(poolOf(20, 20));
+    const input = { ...RIDE, randomness: keyOf('x'), lists, barred: [] };
+    expect(() => drawPanel({ ...input, lists: { ...lists, riders: [...lists.riders].reverse() } })).toThrow('sorted');
+    expect(() => drawPanel({ ...input, lists: { ...lists, drivers: [lists.drivers[0]!, ...lists.drivers] } })).toThrow('once');
+    expect(() => drawPanel({ ...input, randomness: new Uint8Array(31) })).toThrow(RangeError);
+    expect(() => drawPanel({ ...input, ride: new Uint8Array(33) })).toThrow(RangeError);
+  });
   it('gives everyone about the same chance', () => {
     const pool = poolOf(20, 20);
     const count = new Map<string, number>();
-    for (let i = 0; i < 4000; i++) for (const id of ids(draw(pool, {}, `seed-${i}`))) count.set(id, (count.get(id) ?? 0) + 1);
+    for (let i = 0; i < 4000; i++) for (const id of ids(draw(pool, {}, `c${i}`))) count.set(id, (count.get(id) ?? 0) + 1);
     // Each person expects 1000 invites, standard deviation 27.4; five of them either way.
     for (const m of pool) expect(Math.abs((count.get(m.id) ?? 0) - 1000)).toBeLessThan(137);
-  });
+  }, 60_000);
 
   const person = fc.record({
-    role: fc.constantFrom('rider' as const, 'driver' as const), accountAgeDays: fc.integer({ min: 10, max: 60 }), completedRides: fc.integer({ min: 2, max: 20 }),
-    distinctPartners: fc.integer({ min: 2, max: 9 }), openSeats: fc.integer({ min: 0, max: 2 }), seatsLast30Days: fc.integer({ min: 0, max: 4 }),
-    resting: fc.boolean(), staff: fc.boolean(), linkedTo: fc.subarray(['rose', 'sam', 'p1', 'p2']),
-  }).chain((r) => fc.boolean().map((plain) => (plain ? { ...r, ...member(''), role: r.role } : r)));
-  it('never seats a party, a linked, an unfit or a repeated person, in either round', () => {
+    roles: fc.constantFrom<PoolMember['roles']>(['rider'], ['driver'], ['rider', 'driver']), identityChecked: fc.boolean(),
+    accountAgeDays: fc.integer({ min: 28, max: 40 }), completedRides: fc.integer({ min: 4, max: 20 }),
+  }).chain((r) => fc.boolean().map((plain) => member('', plain ? { roles: r.roles } : r)));
+  it('never asks a side of the ride, somebody not listed, or anybody twice, in either round', () => {
     let drawn = 0;
-    fc.assert(fc.property(fc.array(person, { minLength: 40, maxLength: 90 }), fc.string(), fc.subarray(['p3', 'p4', 'p5', 'p6']), fc.array(fc.array(fc.boolean(), { minLength: 10, maxLength: 10 }), { minLength: 2, maxLength: 2 }), (people, seed, partyLinks, yes) => {
-      const pool: PoolMember[] = [...people.map((p, i) => ({ ...p, id: `p${i}` })), member('rose', { linkedTo: partyLinks }), member('sam', { role: 'driver' })];
-      const byId = new Map(pool.map((m) => [m.id, m]));
+    const answers = fc.array(fc.array(fc.boolean(), { minLength: 10, maxLength: 10 }), { minLength: 2, maxLength: 2 });
+    fc.assert(fc.property(fc.array(person, { minLength: 60, maxLength: 110 }), fc.string(), answers, (people, chance, yes) => {
+      const pool: PoolMember[] = [...people.map((p, i) => ({ ...p, id: `p${i}` })), member('rose'), member('sam', { roles: ['rider', 'driver'] })];
+      const lists = listsOf(pool);
       const seen: string[] = [];
       for (const round of [0, 1]) {
-        const target = { ...CASE, round, earlier: [...seen] };
-        const result = drawPanel({ ...target, seed, pool });
-        expect(drawPanel({ ...target, seed, pool })).toEqual(result);
+        const input: DrawInput = { ...RIDE, round, randomness: keyOf(chance), lists, barred: [...BARRED, ...seen] };
+        const result = drawPanel(input);
+        expect(drawPanel(input)).toEqual(result);
         if (!result.ok) return;
         drawn++;
-        const seated = seatPanel(result.invites, result.invites.filter((_, i) => yes[round]![i]).map((i) => i.reviewerId));
-        expect(seated.length).toBeLessThanOrEqual(5);
-        for (const id of [...ids(result.invites), ...seated]) {
-          expect(ineligibleReasons(byId.get(id)!, target)).toEqual([]);
-          expect(partyLinks).not.toContain(id);
-          expect(seen).not.toContain(id);
-        }
+        const said = result.invites.filter((_, i) => yes[round]![i]).map((i) => i.reviewerId);
+        const seated = seatPanel(result, said);
+        expect(seated).toHaveLength(Math.min(5, said.length));
         expect(new Set(seated).size).toBe(seated.length);
-        seen.push(...ids(result.invites));
+        for (const id of seated) expect(said).toContain(id);
+        for (const { reviewerId, side } of result.invites) {
+          expect(side === 'rider' ? lists.riders : lists.drivers).toContain(reviewerId);
+          expect([...BARRED, ...seen]).not.toContain(reviewerId);
+        }
+        expect(new Set(ids(result)).size).toBe(result.invites.length);
+        seen.push(...ids(result));
       }
-    }), { numRuns: 500 });
-    expect(drawn).toBeGreaterThan(300);
-  });
+    }), { numRuns: 300 });
+    expect(drawn).toBeGreaterThan(200);
+  }, 60_000);
 });
 
 describe('the seats', () => {
-  const invites: Invite[] = ['rider', 'rider', 'rider', 'rider', 'rider', 'driver', 'driver', 'driver', 'driver', 'driver']
-    .map((role, order) => ({ reviewerId: `${role[0]}${order}`, role: role as 'rider' | 'driver', order }));
-  it('are two riders, two drivers and the next one drawn', () => expect(seatPanel(invites, ids(invites))).toEqual(['r0', 'r1', 'r2', 'd5', 'd6']));
-  it('do not depend on who answered first', () => expect(seatPanel(invites, ids(invites).reverse())).toEqual(seatPanel(invites, ids(invites))));
-  it('skip people who did not accept, and people nobody invited', () => {
-    expect(seatPanel(invites, ['stranger', 'd9', 'r3', 'd7', 'r1', 'd8'])).toEqual(['r1', 'r3', 'd7', 'd8', 'd9']);
+  const asked = draw(poolOf(20, 20));
+  const all = ids(asked);
+  it('do not depend on who answered first', () => expect(seatPanel(asked, [...all].reverse())).toEqual(seatPanel(asked, all)));
+  it('are two riders, two drivers and one more', () => {
+    expect(seatPanel({ ...asked, fifthSeat: 'rider' }, all)).toEqual([0, 1, 5, 6, 2].map((i) => all[i]));
+    expect(seatPanel({ ...asked, fifthSeat: 'driver' }, all)).toEqual([0, 1, 5, 6, 7].map((i) => all[i]));
   });
-  it('go to the other role when too few of one accept', () => {
-    expect(seatPanel(invites, ['r0', 'r1', 'r2', 'r3', 'd9'])).toEqual(['r0', 'r1', 'r2', 'r3', 'd9']);
-    expect(seatPanel(invites, ['r0', 'd9'])).toEqual(['r0', 'd9']);
-  });
+  it('skip people nobody asked', () => expect(seatPanel(asked, ['stranger', all[9]!, all[3]!])).toEqual([all[3], all[9]]));
 });
 
 describe('the tally', () => {

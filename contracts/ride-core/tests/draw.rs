@@ -50,6 +50,9 @@ fn limits() {
 
     let rules: Value = serde_json::from_str(include_str!("../../../core/rules/ride-rules.json")).unwrap();
     let panel = |name: &str| rules["panel"][name].as_u64().unwrap() as usize;
+    assert_eq!(panel("firstDrawAfter") as i64, FIRST_DRAW_AFTER);
+    assert_eq!(panel("redrawAfter") as i64, REDRAW_AFTER);
+    assert_eq!(panel("minList") as u32, MIN_LIST);
     assert_eq!(panel("invitesPerSeat") * SEATS, INVITES);
     assert_eq!(panel("maxOpenSeats"), MAX_OPEN_SEATS);
     assert_eq!(panel("maxSeatsPer30Days"), MAX_SEATS_PER_30_DAYS);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import vectors from '../rules/vectors.json';
-import { RULES, availableActions, nextDeadline, refundFor, splitFare, step, tally, toBaseUnits, viewFor } from '../src';
+import { RULES, availableActions, nextDeadline, panelTimes, refundFor, splitFare, step, tally, toBaseUnits, viewFor } from '../src';
 import type { ProblemKind, Ride, RideEvent, RideState, Role, VoteChoice } from '../src';
-import { SECOND, accepts, errorOf, must, reports, rideIn, seats } from './helpers';
+import { SECOND, accepts, errorOf, must, panelIn, reports, rideIn, seats } from './helpers';
 
 const T = 1_000_000;
 const PEOPLE: Role[] = ['rider', 'driver'];
@@ -24,26 +24,39 @@ describe('vectors: money', () => {
       for (const refundCents of list) ride = must(ride, { type: 'offer', by, refundCents }, T * SECOND);
     }
     if (!v.trip_started) ride = { ...ride, startedAt: null }; // no event can lead here today, but the rule exists
-    ride = must(must(ride, { type: 'ask_panel', by: 'rider' }, T * SECOND), seats(0), T * SECOND);
+    ride = must(must(ride, { type: 'ask_panel', by: 'rider' }, T * SECOND), { type: 'no_draw' }, T * SECOND);
+    ride = must(ride, { type: 'tick' }, nextDeadline(ride)!);
     expect(ride.settlement).toMatchObject({ how: 'fallback', refundCents: v.refund_cents, driverCents: v.driver_cents });
   });
 });
 
 describe('vectors: clocks', () => {
-  it.each(vectors.clocks)('$name', (v) => {
+  const [alone, inPanel] = [vectors.clocks.filter((v) => v.panel_phase === null), vectors.clocks.filter((v) => v.panel_phase !== null)];
+  it.each(alone)('$name', (v) => {
     const at = v.entered_at * SECOND;
     let ride = rideIn(v.from as RideState, at);
     if (v.ended_by === 'timeout') ride = must(rideIn('in_trip', at - RULES.clocks.tripTimeout * SECOND), { type: 'tick' }, at);
-    if (v.panel_round === 1) ride = must(ride, seats(1), at); // one person is not enough: redraw
-    if (v.panel_phase === 'voting') ride = must(ride, seats(5), at);
-    expect(ride.problem?.panel?.round ?? null).toBe(v.panel_round);
-
     expect(nextDeadline(ride)).toBe(v.deadline_at * SECOND);
     expect(must(ride, { type: 'tick' }, v.deadline_at * SECOND - 1)).toBe(ride);
     const after = must(ride, { type: 'tick' }, v.deadline_at * SECOND);
     expect(after).not.toBe(ride);
     expect(after.state).toBe(v.to);
     expect(after.settlement?.refundBps ?? null).toBe(v.refund_bps);
+  });
+
+  // `to` is the outcome of the round. The app then waits like the program: for the second draw, or for the 7 days to end.
+  it.each(inPanel)('$name', (v) => {
+    const phase = v.panel_phase as 'seating' | 'voting';
+    const first = panelIn(phase, 5, v.panel_round === 1 ? must(panelIn('seating'), { type: 'tick' }, nextDeadline(panelIn('seating'))!) : undefined);
+    expect(first.problem!.panel).toMatchObject({ round: v.panel_round, phase });
+    const entered = nextDeadline(first)! - (v.deadline_at - v.entered_at) * SECOND;
+    expect(must(first, { type: 'tick' }, nextDeadline(first)! - 1)).toBe(first);
+    expect(entered).toBe(nextDeadline(first)! - RULES.clocks[phase === 'seating' ? 'panelSeating' : 'panelVoting'] * SECOND);
+    const after = must(first, { type: 'tick' }, nextDeadline(first)!);
+    expect(after).toMatchObject({ state: 'panel', settlement: null, problem: { panel: v.to === 'panel' ? { round: 1, phase: 'waiting' } : { round: 1, phase: 'failed' } } });
+    if (v.to === 'panel') return;
+    expect(nextDeadline(after)).toBe(first.problem!.deadlineAt);
+    expect(must(after, { type: 'tick' }, nextDeadline(after)!).settlement).toMatchObject({ how: 'fallback', refundBps: v.refund_bps });
   });
 
   it.each(vectors.trip_nobody_ended)('$name', (v) => {
@@ -75,25 +88,29 @@ describe('vectors: clocks', () => {
     expect(ride.settlement).toBeNull();
   });
 
-  it('worst case ends inside the dispute deadline', () => {
+  it('worst case: two panels that decide nothing, then the fallback', () => {
     const w = vectors.worst_case;
     const at = (s: number) => (T + s) * SECOND;
     let ride = rideIn('agreeing', at(0));
-    expect(ride.problem!.deadlineAt).toBe(at(w.dispute_deadline));
-    expect(nextDeadline(ride)).toBe(at(w.agree_closed));
-    for (const round of [0, 1]) {
-      const [seating, voting] = round === 0
-        ? [w.round_0_seating_closed, w.round_0_voting_closed] : [w.round_1_seating_closed, w.round_1_voting_closed];
+    const times: [string, number][] = [];
+    while (nextDeadline(ride) !== null) {
+      const { state, problem } = ride;
+      times.push([state === 'agreeing' ? state : `${problem!.panel!.round} ${problem!.panel!.phase}`, nextDeadline(ride)!]);
+      if (problem?.panel?.phase === 'seating') ride = must(ride, seats(5, 5 * problem.panel.round), nextDeadline(ride)! - 1);
       ride = must(ride, { type: 'tick' }, nextDeadline(ride)!);
-      expect(ride.problem!.panel).toMatchObject({ round, phase: 'seating', phaseEndsAt: at(seating) });
-      ride = must(ride, seats(5, round * 5), at(seating) - 1);
-      expect(nextDeadline(ride)).toBe(at(voting) - 1);
-      ride = { ...ride, stateDeadlineAt: at(voting) }; // drop the one millisecond, to compare whole seconds
     }
-    ride = must(ride, { type: 'tick' }, nextDeadline(ride)!);
-    expect(ride.settlement).toMatchObject({ how: 'fallback', at: at(w.round_1_voting_closed) });
-    expect(w.round_1_closed_with_opening).toBe(w.round_1_voting_closed + 2 * RULES.clocks.panelOpening);
-    expect(w.round_1_closed_with_opening).toBeLessThan(w.dispute_deadline);
+    expect(times).toEqual([
+      ['agreeing', at(w.agree_closed)],
+      ['0 waiting', at(w.round_0_drawn)], ['0 seating', at(w.round_0_seating_closed)], ['0 voting', at(w.round_0_voting_closed)],
+      ['1 waiting', at(w.round_1_drawn)], ['1 seating', at(w.round_1_seating_closed)], ['1 voting', at(w.round_1_voting_closed)],
+      ['1 failed', at(w.dispute_deadline)],
+    ]);
+    expect(ride.settlement).toMatchObject({ how: 'fallback', at: at(w.dispute_deadline) });
+    const { clocks, panel } = RULES;
+    expect(w.round_1_drawn - w.round_0_opening_closed).toBe(panel.redrawAfter);
+    expect(w.round_1_opening_closed - w.round_1_voting_closed).toBe(clocks.panelOpening);
+    expect(w.round_1_opening_closed).toBeLessThan(w.dispute_deadline);
+    expect(panelTimes(at(0))).toEqual({ firstDraw: at(w.round_0_drawn), firstDecision: at(w.round_0_voting_closed), secondDraw: at(w.round_1_drawn), settledBy: at(w.dispute_deadline) });
   });
 });
 

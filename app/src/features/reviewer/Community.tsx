@@ -2,18 +2,20 @@ import { Redirect, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { RULES, formatUsd } from '@blockassist/core';
 import { useT } from '@/i18n';
-import { useCommunity, useMe } from '@/state';
+import { useCommunity, useMe, useServices } from '@/state';
 import { Button, FactRow, List, Notice, Screen, Section, Text, radius, space, useTheme } from '@/ui';
 
 const { clocks, panel } = RULES;
 const HOUR = 3600;
 const DAY = 24 * HOUR;
+const ASKED = panel.seats * panel.invitesPerSeat;
 
 /** Read-only: how neighbors decide, the real rules, results so far, and what this version cannot do yet. */
 export default function Community() {
   const router = useRouter();
   const t = useT('reviewer');
   const me = useMe();
+  const { practice } = useServices();
   if (!me?.onboarded) return <Redirect href="/welcome" />;
   const hours = (seconds: number) => t('community.rule.hours', { count: seconds / HOUR });
   const limits = (['group', 'final', 'safety', 'prices'] as const).map((id) => ({ id, title: t(`community.limit.${id}`), body: t(`community.limit.${id}Body`) }));
@@ -23,7 +25,8 @@ export default function Community() {
         <Steps
           label={t('community.steps')}
           steps={[
-            t('community.step1'), t('community.step2', { hours: clocks.agreeWindow / HOUR }), t('community.step3', { seats: panel.seats }), t('community.step4'), t('community.step5'),
+            t('community.step1'), t('community.step2', { hours: clocks.agreeWindow / HOUR }), t('community.step3', { asked: ASKED, side: ASKED / 2 }),
+            t('community.step4', { seats: panel.seats }), t('community.step5'),
           ]}
         />
         <Notice title={t('community.safety')} />
@@ -34,20 +37,25 @@ export default function Community() {
       <Section title={t('community.rules')} gap={space.lg}>
         <View>
           <FactRow label={t('community.rule.agree')} value={hours(clocks.agreeWindow)} />
+          <FactRow label={t('community.rule.draw')} value={hours(panel.firstDrawAfter)} />
           <FactRow label={t('community.rule.seating')} value={hours(clocks.panelSeating)} />
           <FactRow label={t('community.rule.voting')} value={hours(clocks.panelVoting)} />
           <FactRow label={t('community.rule.longest')} value={t('community.rule.days', { count: clocks.disputeDeadline / DAY })} />
+          <FactRow label={t('community.rule.lists')} value={t('community.rule.sides', { riders: panel.minList, drivers: panel.minList })} />
+          <FactRow label={t('community.rule.asked')} value={t('community.rule.sides', { riders: ASKED / 2, drivers: ASKED / 2 })} />
           <FactRow label={t('community.rule.seats')} value={String(panel.seats)} />
-          <FactRow label={t('community.rule.mix')} value={t('community.rule.mixValue', { riders: panel.riderSeats, drivers: panel.driverSeats })} />
+          <FactRow label={t('community.rule.mix')} value={t('community.rule.mixValue', { riders: panel.riderSeats, drivers: panel.driverSeats, lot: panel.seats - panel.riderSeats - panel.driverSeats })} />
           <FactRow label={t('community.rule.quorum')} value={t('community.rule.quorumValue', { count: panel.quorum })} />
           <FactRow label={t('community.rule.credit')} value={formatUsd(panel.reviewerCreditCents)} money />
         </View>
-        <Text>{t('community.fallback')}</Text>
+        <Text>{t('community.fallback', { asked: ASKED, days: clocks.disputeDeadline / DAY })}</Text>
         <View style={{ gap: space.sm }}>
           <Text variant="bodyBold">{t('community.who')}</Text>
-          <Text>{t('community.whoBody', { days: panel.minAccountAgeDays, rides: panel.minCompletedRides, partners: panel.minDistinctPartners, lookback: panel.conflictLookbackDays })}</Text>
+          <Text>{t('community.whoBody', { days: panel.minAccountAgeDays, rides: panel.minCompletedRides })}</Text>
+          <Text>{t('community.know')}</Text>
           <Text>{t('community.most', { open: panel.maxOpenSeats, month: panel.maxSeatsPer30Days })}</Text>
         </View>
+        {practice ? <Notice title={t('community.practice')} /> : null}
       </Section>
 
       <Section title={t('community.limits')}>

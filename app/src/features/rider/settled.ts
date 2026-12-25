@@ -13,7 +13,9 @@ export function useSettled(): (ride: Ride, now: number) => { title: string; why:
     if (!settlement) {
       switch (ride.state) {
         case 'agreeing': return { title: t('settled.agreeing', { name }), why: t('settled.held') };
-        case 'panel': return { title: t('settled.panelOpen'), why: t('settled.held') };
+        case 'panel': return ride.problem?.panel?.phase === 'failed'
+          ? { title: t('settled.fallback'), why: oneStop(t('settled.ruleOpen', { time: when(ride.stateDeadlineAt ?? now, now) })) }
+          : { title: t('settled.panelOpen'), why: t('settled.held') };
         case 'safety_hold': return { title: t('settled.safety'), why: t('settled.safetyHelp') };
         default: return { title: t('settled.ended'), why: t('settled.endedHelp', { name, time: when(ride.stateDeadlineAt ?? now, now) }) };
       }
