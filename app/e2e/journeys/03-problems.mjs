@@ -6,6 +6,7 @@ const WAITING = /^Waiting for/;
 const OFFERS = /offers \$[\d.]+ back$/;
 const AGREED = /^You and \w+ agreed$/;
 const SAID_NO = / does not agree$/;
+const ANSWERED = /offers \$[\d.]+ back$|^You and \w+ agreed$| does not agree$/; // with the town that also comes by itself
 
 /** Reports a ride that ended too early and asks for what the app suggests. `closely`: looks at every page. */
 async function reportShortRide(p, { closely, words = 'The driver stopped too early.' }) {
@@ -65,7 +66,7 @@ async function agree(p) {
     await nextRide(p, 'Dropped off too early');
     await rideHome(p, 'Your ride has ended.');
     const fare = await reportShortRide(p, { closely: ride === 1 });
-    await p.changes(() => p.tap('Skip ahead'));
+    await p.changes(() => p.skipUnless(ANSWERED));
     if (p.run.town) await p.page.waitForTimeout(700); // a driver may say something and agree in the same moment
     if (await p.heading(WAITING).or(p.heading(SAID_NO)).count()) { // words, but no amount yet: ask for the least there is
       if (await p.heading(SAID_NO).count()) await p.see('problem-said-no', SAID_NO);
@@ -74,7 +75,7 @@ async function agree(p) {
       await p.page.getByRole('radio', { name: /\$/ }).filter({ hasNotText: '$0.00' }).first().click();
       await p.tap(/^Send to/);
       await p.heading('How much back would be fair?').waitFor({ state: 'hidden' });
-      await p.changes(() => p.tap('Skip ahead'));
+      await p.changes(() => p.skipUnless(ANSWERED));
     }
     if (await p.heading(OFFERS).count()) {
       await p.see('problem-their-offer', OFFERS);

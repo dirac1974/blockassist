@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASK, cleansTheOther, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, PAID_AFTER, type, whoRides } from '../lib/ways.mjs';
+import { ASK, cleansTheOther, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, PAID_AFTER, skipTo, type, whoRides } from '../lib/ways.mjs';
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
@@ -131,7 +131,7 @@ export default [
       await p.see('drive-locked', 'This ride cannot start');
       await p.reloadsTheSame('locked');
       const locked = await whoRides(p);
-      await p.changes(() => p.tap('Skip ahead'));
+      await p.changes(() => p.skipUnless('Your rider cancelled the ride'));
       await p.see('drive-rider-cancelled', 'Your rider cancelled the ride');
       await forgot(p, locked);
       await p.open('/drive');
@@ -234,7 +234,7 @@ export default [
       await p.tap('Enviar a su pasajero');
       await p.see('driver-lost-sent', 'Su pasajero tiene su mensaje');
       await p.reads('Su pasajero todavía no ha contestado');
-      await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
+      if (!(run.town && await p.text('Su pasajero contestó').count())) await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
       const answered = (await p.text('Su pasajero contestó').count()) > 0;
       if (answered) await p.see('driver-lost-answer', 'Su pasajero tiene su mensaje');
       await p.reloadsTheSame('what was said about something lost');
@@ -257,7 +257,7 @@ export default [
       const p = await run.person({ way: 'small' });
       await moveIn(p, { name: 'Omar', drives: true });
       const rider = await driveOne(p, { early: true });
-      for (let i = 0; i < 5 && !(await p.heading('Your rider reported a problem').count()); i += 1) await p.changes(() => p.tap('Skip ahead'));
+      await skipTo(p, 'Your rider reported a problem');
       await p.see('drive-problem', 'Your rider reported a problem');
       await forgot(p, rider);
       await p.open('/drive');
