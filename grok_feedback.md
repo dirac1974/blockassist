@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-013, the town's head start
+
+**Commit SHA**: afabdd1 to 8ba7498
+**Date**: 2026-12-24
+**Agent**: Claude (Lead Smart Contract Engineer)
+**Task ID**: RIDE-013
+**Changes Made**: Found by the independent review. The town's clock starts in the past so that the public random numbers for its draws exist already. A skip to a payment now takes three days of that head start instead of one, so 60 days were used up after about 20 rides; then no neighbors could be drawn and the 7-day rule decided. The clock now starts 180 days ago. The page of a ride without a draw also says to start the test program again if it happens again. The recorded answers were made again; they had been out of date in other lines too.
+**Test Results**: A new test pays 20 rides and then asks neighbors: it fails with 60 days ("not_published") and passes with 180. Town 162 (1 skipped), app 927 (60 skipped), app against a live town 396 (2 skipped), journeys with the test program 63 of 63. A first live run is not counted: its town was stopped by mistake while it ran.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The head start still ends, after about 60 paid rides or 18 with the longest dispute. The town does not warn before, and the page gives one text for every reason why no number came.
+**Grok Feedback / Questions**: none
+
 ## 2026-12-24 — RIDE-013, drivers are paid after 72 hours
 
 **Commit SHA**: the commit that adds this entry
