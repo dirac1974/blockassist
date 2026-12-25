@@ -637,7 +637,7 @@ pub enum JuryError {
     AlreadyClaimed,
     #[msg("The panel is already seated")]
     AlreadySeated,
-    #[msg("At most two seats at once and four in 30 days")]
+    #[msg("Too many seats at once, or in 30 days")]
     TooManySeats,
     #[msg("No claim here to release")]
     NothingToRelease,

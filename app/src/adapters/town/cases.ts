@@ -94,6 +94,9 @@ export function isOpen(one: Case, me: Address, now: number): boolean {
   return seatsIn(panel) === 0 ? now < panel.claimBy || (panel.claimed[panel.invited.indexOf(me)] === true && roundOf(panel, now) === 'seating') : seat >= 0 && !panel.sealed[seat] && now < panel.sealBy;
 }
 
+/** Does an answer still take one of the places a person has? Not without a seat, nor after the panel's last deadline, as in the program. */
+export const takesPlace = (one: Case, me: Address, now: number): boolean => seatOf(one, me, now) !== 'not_needed' && now < myPanel(one)!.openBy;
+
 /** Null while there is nothing that can be shown. */
 export function reviewCase(one: Case, { offset, lang, now }: Eyes, me: Address): ReviewCase | null {
   const [panel, ride] = [myPanel(one), chainRide(one)];

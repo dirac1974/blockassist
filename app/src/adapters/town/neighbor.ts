@@ -4,7 +4,8 @@ import type { Lang } from '../../i18n/dictionary';
 import { RideError, type ReviewDesk } from '../../ports';
 import { communityTotals } from '../sim/community';
 import type { Alone, Ballots } from './ballots';
-import { MOST, isOpen, myPanel, nextMove, nextTime, reviewCase, type Move } from './cases';
+import { UNANSWERED } from '../sim/cases';
+import { MOST, isOpen, myPanel, nextMove, nextTime, reviewCase, takesPlace, type Move } from './cases';
 import { fromBase64, type Address } from './chain/bytes';
 import { VOTES, claimSeat, commitVote, openVote, panelAddress, sealOf, type ChainPanel } from './chain/jury';
 import type { Instruction } from './chain/message';
@@ -112,7 +113,7 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
       if (find(id)?.ballot) await goOn(id).catch(ignoreRefusals);
     }
     tidy();
-    await seek();
+    if (roomFor() !== null) await alone('case', seek);
   });
 
   /** Lets go of what was never answered and of what was decided long ago. There may still be news of a case for a while. */
@@ -128,18 +129,25 @@ export function createNeighbor(engine: TownEngine, link: Link, ballots: Ballots,
     });
   }
 
-  /** The person has something to decide whenever the program allows it, as in practice without a chain. */
-  async function seek(): Promise<void> {
-    const { me, town } = world();
-    const open = world().cases.filter((c) => !c.left && c.announced.settled === null);
+  /** The cases that are open, in one line, if there is room for one more and something is new since the last time. */
+  function roomFor(): string | null {
+    const { me, town, cases } = world();
+    const open = cases.filter((c) => !c.left && c.announced.settled === null && (!c.ballot || takesPlace(c, engine.me(), now())));
+    if (!me?.onboarded || !town?.neighborsCanDecide || open.length >= MOST || open.filter((c) => !c.ballot).length >= UNANSWERED) return null;
     const state = open.map((c) => `${c.id}${c.ballot !== null}`).join();
-    if (!me?.onboarded || !town?.neighborsCanDecide || open.length >= MOST) return;
-    if (state === asked && (engine.realNow() < askNotBefore || engine.chainNow() < askAt)) return; // nothing new since the last time
-    asked = state;
+    return state === asked && (engine.realNow() < askNotBefore || engine.chainNow() < askAt) ? null : state;
+  }
+
+  /** The person has something to decide whenever the program allows it, but only a few at a time, as in practice without a chain. */
+  async function seek(): Promise<void> {
+    await engine.hearNow(); // of a case that was found just before: in another tab, or by this one before it was closed
+    const open = roomFor();
+    if (open === null) return;
+    asked = open;
     askNotBefore = engine.realNow() + ASK_AGAIN;
     askAt = 0;
     try {
-      const { ride, nextAt } = await link.ask('findCase', { town: town.number });
+      const { ride, nextAt } = await link.ask('findCase', { town: engine.townOf().number });
       if (ride) asked = ''; // the invitation comes with the news; then there may be room for one more
       else if (nextAt !== null) {
         askAt = nextAt;

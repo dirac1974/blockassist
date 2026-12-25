@@ -62,6 +62,8 @@ Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry
 
 **Times of a panel.** Drawn 25 hours after the report, also when somebody asks for it early. 12 hours to say yes, then 48 hours to decide. A second group is drawn 92 hours after the report. A neighbor who steps aside is not replaced. Never call the panel independent: the project team writes the lists, and one other person approves them.
 
+**How many cases a neighbor has.** At most six open at once, and at most twelve from the last 30 days that are not settled (`core/rules/ride-rules.json`, `panel`). The app asks for another case only while fewer than two wait for an answer, so that no pile builds up. Two is what it asks for, not the most it shows: a second draw can bring one more without being asked. Cases that are answered and wait for the others count towards the six, except those in which the person got no seat. If the program refuses a "yes" because of these limits, the page says that this case can be answered when another one is done, if it is still open then.
+
 **When the other side says no.** If the other side sends words and no amount after your last amount, the page says "Marisol does not agree", shows their words first and makes "Ask the neighbors to decide" the main button. Before somebody sends words like that, the page tells them how it will be read.
 
 **Giving in.** Until a problem is settled, either side can let the other have everything ("Drop this problem", "Pay the whole fare", "Give the whole fare back"). It is final, always possible, and never suggested.

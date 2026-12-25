@@ -30,16 +30,16 @@ Counts are lines of Rust excluding blank and comment-only lines (`contracts/prog
 |---|---|---|---|---|
 | escrow | `contracts/programs/escrow/src/lib.rs` | 1,017 (1,235) | 17 | Holds customer USDC per order; state machine; payouts. |
 | rides | `contracts/programs/rides/src/lib.rs` | 836 (1,035) | 22 | Holds one fixed fare per ride; accounts, signers, payouts (`docs/architecture/rides.md`). |
-| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,447 (1,807) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
+| jury | `contracts/programs/jury/src/*.rs` (unit tests included) | 1,451 (1,814) | 21 | Lists of reviewers with two signatures and slow changes. Draws ten people from them by a public beacon, seats five; their sealed votes divide a disputed fare through `rides::resolve_dispute`. Holds no money (`docs/architecture/jury.md`). Draft. |
 | dispute | `contracts/programs/dispute/src/lib.rs` | 650 (792) | 9 | Cases keyed by escrow; bond; mediator ruling; signs escrow settlement via resolver PDA; locks collateral. Not used by rides. |
 | marketplace | `contracts/programs/marketplace/src/lib.rs` | 520 (636) | 9 | Assistant listings with an anti-spam fee; accepted only by the escrow program. |
 | collateral | `contracts/programs/collateral/src/lib.rs` | 468 (582) | 10 | Assistant USDC collateral; dispute locks; `slash` halted. |
 | registry | `contracts/programs/registry/src/lib.rs` | 75 (102) | 2 | Assistant profile (metadata hash, `active`). Not yet read by any other program. |
-| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 465 (600) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) and `draw.rs` (the draw, checked against `core/rules/draw-vectors.json`) are used by jury. |
+| `ride-core` (library) | `contracts/ride-core/src/*.rs` | 465 (601) | none | States, clocks and split of a ride. No Solana dependency; checked against `core/rules/vectors.json`. `panel.rs` (vote median) and `draw.rs` (the draw, checked against `core/rules/draw-vectors.json`) are used by jury. |
 | `drand` (library) | `contracts/drand/src/lib.rs` | 171 (224) | none | **Checks a drand beacon: BLS signature on BN254, hash to curve (RFC 9380), one accepted encoding.** Own code based on alea-verifier (Apache-2.0, see `NOTICE`). Needs a reviewer who knows pairing cryptography. |
-| **Total** | | **5,649 (7,013)** | **90** | |
+| **Total** | | **5,653 (7,021)** | **90** | |
 
-Test code: `contracts/tests/*.ts`, 4,733 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
+Test code: `contracts/tests/*.ts`, 4,783 lines, and `contracts/ride-core/tests/*.rs` (in scope for review of test quality, not for findings).
 
 ### 1.3 Out of scope
 
@@ -188,10 +188,10 @@ Auditors should not spend time re-reporting these; they may comment on severity 
 | ADV-D-002 | `AFFIRMATIVE_ACCEPT_THRESHOLD_USDC_BASE` = $50 placeholder. | Open. |
 | B3 / ruling 5 | Expo SDK 51 npm advisories allowlisted in `mobile/audit-ci.jsonc` (mobile only, out of scope). | Accepted until the Expo upgrade. |
 | B3 | `contracts/.cargo/audit.toml` ignores 19 RUSTSEC advisories, all transitive via Solana 1.18 / Anchor 0.30.1 (curve25519-dalek 3.x timing and AVX-512 issues, ed25519-dalek 1.x signing oracle, unmaintained/unsound notices). None is reachable from on-chain code by the rationale in that file. | Accepted until the Solana 2.x / Anchor 0.31+ upgrade; auditors are asked to confirm reachability. |
-| RIDE-R6 | **The jury operator and approver together fill the lists that reviewers are drawn from; with half of the keys in them they decide about 74% of disputes.** The first lists have no limit; after that a take-over is slowed to weeks (from honest lists they decide most disputes of rides booked from day 24 on, and with 16 staged disputes on lists of 20 + 20 from day 10, when they hold a fifth). The program cannot check who may be a reviewer or whether two keys belong to one person. No pay. | Open; accepted by the owner for an undeployed draft only. Tooling refuses rides and jury outside localnet until the owner decides (`jury.md` §8). |
+| RIDE-R6 | **The jury operator and approver together fill the lists that reviewers are drawn from; with half of the keys in them they decide about 74% of disputes.** The first lists have no limit; after that a take-over is slowed to weeks (from honest lists they decide most disputes of rides booked from day 24 on, and with about 40 staged disputes on lists of 20 + 20 from day 10, when they hold a fifth: 55%; 16 give 18%). The program cannot check who may be a reviewer or whether two keys belong to one person. No pay. | Open; accepted by the owner for an undeployed draft only. Tooling refuses rides and jury outside localnet until the owner decides (`jury.md` §8). |
 | RIDE-R9 | If the approver's key is lost, the lists are frozen for good. No override exists, on purpose: admin and operator could use it to get round the second signature. | Accepted for the draft. An approver of several people behind one address lowers the risk; not tested yet. |
 | RIDE-R7 | The drand signature check (`contracts/drand`) is our own code. It agrees with two independent implementations on the hash to curve and with recorded beacons, and refuses the altered signatures tried. That is no proof. | Open: outside review before real money. |
-| RIDE-R8 | Staged disputes can keep every listed reviewer busy, so that a real dispute gets no panel and the fallback favours the driver (`jury.md` §7). | Partly fixed: claims can be released once a dispute has ended. Open while staged disputes are open, and worse with accomplices in the lists, who stay free (`jury.md` §1). Remedies are compared in `docs/architecture/staged-disputes.md`; the owner has not decided. |
+| RIDE-R8 | Staged disputes can keep every listed reviewer busy, so that a real dispute gets no panel and the fallback favours the driver (`jury.md` §7). | Partly fixed: claims can be released once a dispute has ended. Open while staged disputes are open, and worse with accomplices in the lists, who stay free (`jury.md` §1). Six claims at once instead of two, approved for this draft, make it about three times as expensive and do not stop it (`docs/architecture/staged-disputes.md`). |
 | RIDE-R1 | `rides::JURY_PROGRAM_ID` is the jury's placeholder ID. We hold no key for it; somebody else might, and could deploy there. | Open with ADV-F-014: real IDs before any deployment. |
 | RIDE-R2 | Without a verdict, a driver who ends a started trip at once and offers nothing is owed the whole fare after 7 days. A verdict needs lists that were public in time, three claims and a submitted draw. | Open; no real money. |
 | RIDE-R3 | `resolve_dispute` had never succeeded on a validator. | Fixed: `jury.spec.ts` and the SDK integration test settle rides by verdict. |
@@ -225,7 +225,7 @@ Proposed severities; auditors confirm. Fixes are contract changes (CONTRACT-005)
 
 ## 8. Test coverage summary
 
-- **226 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`). The jury and list tests use the same keys in every run; awkward orders of keys are cases of their own.
+- **227 Anchor tests** in `contracts/tests/` (TypeScript, local validator plus bankrun for time travel), among them the draw with recorded drand beacons (`draw.spec.ts`). The jury and list tests use the same keys in every run; awkward orders of keys are cases of their own.
 - **85 Rust tests**: cross-program IDs, resolver PDA, payee follows ruling, the ride verdict with made-up signatures, the jury's vote median and voting windows, and for `ride-core` the shared vectors, the rule table, random sequences of events and how fast lists can be taken over, and for `drand` the comparison with two other implementations and every flipped bit of a signature.
 - **12 SDK integration tests** against a local validator, and 4 that take a panel from beacon to verdict on a validator whose clock runs at a recorded beacon.
 - `contracts/check-frames.py` looks in every built program for functions whose calls would overwrite their own stack variables. It is a heuristic; `contracts/test_check_frames.py` holds the case that crashed.

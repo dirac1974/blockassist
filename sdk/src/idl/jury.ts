@@ -2094,7 +2094,7 @@ export type Jury = {
     {
       "code": 6019,
       "name": "tooManySeats",
-      "msg": "At most two seats at once and four in 30 days"
+      "msg": "Too many seats at once, or in 30 days"
     },
     {
       "code": 6020,
@@ -2234,7 +2234,7 @@ export type Jury = {
                     "name": "claim"
                   }
                 },
-                4
+                12
               ]
             }
           },

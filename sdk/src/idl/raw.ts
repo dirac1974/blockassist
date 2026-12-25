@@ -14156,7 +14156,7 @@ export const juryIdl = {
     {
       "code": 6019,
       "name": "TooManySeats",
-      "msg": "At most two seats at once and four in 30 days"
+      "msg": "Too many seats at once, or in 30 days"
     },
     {
       "code": 6020,
@@ -14296,7 +14296,7 @@ export const juryIdl = {
                     "name": "Claim"
                   }
                 },
-                4
+                12
               ]
             }
           },

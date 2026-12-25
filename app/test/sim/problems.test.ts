@@ -188,7 +188,10 @@ describe('a problem with a ride', () => {
 
   it('leaves out people who already help with enough open problems, until those are settled', async () => {
     const storage = memoryStorage();
-    const s = await onboarded({ storage, script: { answers: 'silent', neighborSaysYes: true, neighborVotes: () => null } });
+    // Everybody helps with four already and has eight that are not settled, so that nine rides reach both limits.
+    const { maxOpenSeats, maxSeatsPer30Days } = RULES.panel;
+    const pool = NEIGHBORS.map((n) => ({ ...n, openSeats: maxOpenSeats - 2, seatsLast30Days: maxSeatsPer30Days - 4 }));
+    const s = await onboarded({ storage, script: { pool, answers: 'silent', neighborSaysYes: true, neighborVotes: () => null } });
     let most = { atOnce: 0, unsettled: 0 };
     for (let i = 0; i < 9; i++) {
       const ride = await rideTo(s, 'ended');
@@ -205,9 +208,9 @@ describe('a problem with a ride', () => {
         unsettled: Math.max(most.unsettled, busiest(() => true)),
       };
     }
-    expect(most.atOnce).toBe(RULES.panel.maxOpenSeats);
-    expect(most.unsettled).toBeGreaterThan(RULES.panel.maxOpenSeats);
-    expect(most.unsettled).toBeLessThanOrEqual(RULES.panel.maxSeatsPer30Days);
+    expect(most.atOnce).toBe(2);
+    expect(most.unsettled).toBeGreaterThan(2);
+    expect(most.unsettled).toBeLessThanOrEqual(4);
   });
 
   it('goes to neighbors by itself after a day', async () => {

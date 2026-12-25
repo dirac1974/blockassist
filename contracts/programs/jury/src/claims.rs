@@ -1,5 +1,5 @@
-// What a reviewer has claimed lately: at most two seats at once and four in 30 days. The limits
-// count keys, so somebody with several keys in the lists gets round them.
+// What a reviewer has claimed lately, and two limits: seats at once and in 30 days. They count keys,
+// so somebody with several keys in the lists gets round them.
 //
 // Anyone can release a claim as soon as the panel no longer needs that person: they got no seat, or
 // the dispute has ended. That includes those who sat on the panel and voted. If a finished dispute
@@ -154,38 +154,45 @@ pub struct SeatClaimed {
 mod tests {
     use super::*;
 
-    #[test]
-    fn two_at_once_and_four_in_thirty_days() {
-        let (day, start) = (24 * 60 * 60, 1_800_000_000);
-        let mut claims =
-            Claims { reviewer: Pubkey::new_unique(), payer: Pubkey::new_unique(), latest: Default::default(), bump: 0 };
-        let mut claim = |at: i64, days: i64| {
-            let panel = Pubkey::new_unique();
-            claims.add(panel, at + days * day, at).map(|()| panel)
-        };
-        claim(start, 3).unwrap();
-        claim(start + 1, 3).unwrap();
-        assert!(claim(start + 3 * day - 1, 3).is_err(), "a third at once");
-        claim(start + 3 * day, 1).unwrap();
-        claim(start + 5 * day, 1).unwrap();
-        assert!(claim(start + 30 * day - 1, 1).is_err(), "a fifth within 30 days");
-        claim(start + 30 * day, 1).unwrap();
-        assert!(claim(start + 30 * day, 1).is_err(), "only the first entry was old enough");
+    const NOW: i64 = 1_800_000_000;
+    const DAY: i64 = 24 * 60 * 60;
+
+    fn nothing_claimed() -> Claims {
+        Claims { reviewer: Pubkey::new_unique(), payer: Pubkey::new_unique(), latest: Default::default(), bump: 0 }
     }
 
     #[test]
-    fn a_released_claim_makes_room() {
-        let mut claims =
-            Claims { reviewer: Pubkey::new_unique(), payer: Pubkey::new_unique(), latest: Default::default(), bump: 0 };
-        let [a, b, c] = std::array::from_fn(|_| Pubkey::new_unique());
-        let now = 1_800_000_000;
-        claims.add(a, now + 10, now).unwrap();
-        claims.add(b, now + 10, now).unwrap();
-        assert!(claims.release(c).is_err());
-        claims.release(a).unwrap();
-        assert!(claims.release(a).is_err());
+    fn six_at_once_and_twelve_in_thirty_days() {
+        let mut claims = nothing_claimed();
+        let mut claim = |at: i64, days: i64| claims.add(Pubkey::new_unique(), at + days * DAY, at);
+        for i in 0..6 {
+            claim(NOW + i, 3).unwrap();
+        }
+        assert!(claim(NOW + 3 * DAY - 1, 3).is_err(), "a seventh at once");
+        for i in 0..6 {
+            claim(NOW + 3 * DAY + 5 + i, 1).unwrap();
+        }
+        assert!(claim(NOW + 30 * DAY - 1, 1).is_err(), "a thirteenth within 30 days");
+        // The oldest entries go first, one for each new claim.
+        claim(NOW + 30 * DAY, 1).unwrap();
+        assert!(claim(NOW + 30 * DAY, 1).is_err(), "only the first entry was old enough");
+        claim(NOW + 30 * DAY + 1, 1).unwrap();
+    }
+
+    #[test]
+    fn a_released_claim_makes_room_in_any_order() {
+        let mut claims = nothing_claimed();
+        let panels: [Pubkey; 6] = std::array::from_fn(|_| Pubkey::new_unique());
+        for panel in panels {
+            claims.add(panel, NOW + 10, NOW).unwrap();
+        }
+        assert!(claims.release(Pubkey::new_unique()).is_err());
         assert!(claims.release(Pubkey::default()).is_err(), "a free entry is not a claim");
-        claims.add(c, now + 10, now).unwrap();
-        assert!(claims.add(a, now + 10, now).is_err());
+        for i in [3, 0, 5, 1, 4, 2] {
+            assert!(claims.add(panels[i], NOW + 10, NOW).is_err());
+            claims.release(panels[i]).unwrap();
+            assert!(claims.release(panels[i]).is_err());
+            claims.add(Pubkey::new_unique(), NOW + 10, NOW).unwrap();
+        }
     }
 }

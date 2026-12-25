@@ -18,7 +18,7 @@ interface Script { saysYes(place: number, round: number): boolean; votes(seat: n
 interface Service { ask(question: unknown): Promise<unknown>; stop(): Promise<void> }
 
 /** Two others say yes in the first group, so with this person there are three. In the second group everybody does
- * who may: nobody holds more than two seats at once, and other problems wait here too. So it has three to five seats, or none. */
+ * who may: nobody holds more seats at once than the program allows, and other problems wait here too. So it has three to five seats, or none. */
 async function townWhere(votes: Script['votes'], saysYes: Script['saysYes'] = (place, round) => round === 1 || (place >= 5 && place < 7)): Promise<Service> {
   const from = (file: string): string => new URL(`../../../town/src/${file}.ts`, import.meta.url).href; // the types of the town are not those of a browser
   const [{ createService }, { readPrograms }] = await Promise.all([import(/* @vite-ignore */ from('service')), import(/* @vite-ignore */ from('programs'))]);

@@ -1,7 +1,8 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { choiceAmounts, formatUsd, type VoteChoice } from '@blockassist/core';
 import { useT } from '@/i18n';
-import type { ReviewCase } from '@/ports';
+import { RideError, type ReviewCase } from '@/ports';
 import { useServices } from '@/state';
 import { Button, ChoiceGroup, ConfirmDialog, Notice, Screen, Section, Text, type ChoiceOption } from '@/ui';
 
@@ -10,10 +11,11 @@ export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => v
   const t = useT('reviewer');
   const shares = useT('problem');
   const services = useServices();
+  const router = useRouter();
   const [choice, setChoice] = useState<VoteChoice | null>(null);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'full' | 'again' | null>(null);
 
   const amounts = choiceAmounts(item.fareCents);
   const nameOf = (bps: number) => shares(`share.${bps as 0 | 2500 | 5000 | 7500 | 10000}`);
@@ -29,11 +31,23 @@ export function CaseAnswer({ item, onBack }: { item: ReviewCase; onBack: () => v
     setBusy(true);
     try {
       await services.review.vote(item.id, choice!, null); // on success this page gives way to the next one
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof RideError && error.code === 'too_many_cases' ? 'full' : 'again');
       setSure(false);
       setBusy(false);
     }
+  }
+
+  if (failed === 'full') { // trying again cannot help before another case is done
+    return (
+      <Screen
+        key="full" back={{ onPress: onBack }} title={t('vote.full')}
+        footer={<Button label={t('vote.fullNext')} onPress={() => router.replace('/review')} />}
+      >
+        <Text>{t('vote.fullBody')}</Text>
+        <Text>{t('vote.fullLater')}</Text>
+      </Screen>
+    );
   }
 
   return (

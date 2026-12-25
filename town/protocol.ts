@@ -167,7 +167,7 @@ export interface Calls {
    * For a person who wants to decide: submits waiting draws of practice problems, one after another, until the person is
    * among the ten. No draw is bent: its number was fixed with the report. `draws` is how many it took.
    * ride null: the person was in none of them. New ones can be drawn at `nextAt`, or `why` says what is missing.
-   * 'not_now' while the person has two seats or yeses, the program's limit.
+   * 'not_now' while the person has as many seats or yeses as the program allows.
    */
   findCase: { ask: { town: number }; answer: { draws: number; ride: Key | null; nextAt: ChainMs | null; why: NoDraw | null } };
   /** Ends the town at once, whatever is still open in it. Only for tests, which found many: the app never asks for it, and the town refuses unless it was started for tests. */

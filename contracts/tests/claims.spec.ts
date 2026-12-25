@@ -3,7 +3,7 @@
 
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { expect } from 'chai';
-import { FARE, RideRef } from './ride-bench';
+import { DAY, FARE, RideRef } from './ride-bench';
 import { BOOKED_AT, DISPUTED_AT, FIRST, JuryBench, OPENING, SEATING, VOTING } from './jury-bench';
 
 const name = (kp: Keypair) => kp.publicKey.toBase58();
@@ -87,20 +87,75 @@ describe('claims', () => {
     await refused(b.release(panel, person.publicKey, r.key), 'NothingToRelease');
     expect(await counted(person)).to.deep.equal([panel.toBase58()]);
   });
+
+  it('six at once and twelve unsettled; the first entry that is 30 days old makes room', async () => {
+    const roles = [b.admin, b.operator, b.twice, rider, driver, b.payer].map(name);
+    const person = b.riders.find((kp) => !roles.includes(name(kp)))!;
+    const invites = (key: PublicKey) => b.reference(key).invited.some((k) => k.equals(person.publicKey));
+    const rides: RideRef[] = [];
+    for (let i = 0; i < 14; i++) rides.push(await b.disputed(FARE, b.rideRef(FARE, invites)));
+    const panels = rides.map((r) => b.panel(r));
+    const claimed: number[] = [];
+    const claim = async (i: number) => claimed.push((await b.claim(panels[i], person)).units);
+    const full = (i: number) => refused(b.claim(panels[i], person), 'TooManySeats');
+
+    await b.at(FIRST.time);
+    for (const r of [...rides.slice(0, 6), rides[12]]) await b.draw(r);
+    for (let i = 0; i < 6; i++) await claim(i);
+    await full(12);
+    // Their panels run out of time, but the rides still wait for neighbors.
+    const second = FIRST.time + SEATING + VOTING + OPENING;
+    await b.at(second - 1);
+    for (const r of [...rides.slice(6, 12), rides[13]]) await b.draw(r);
+    await full(6);
+    await b.at(second);
+    for (let i = 6; i < 12; i++) await claim(i);
+    await full(13);
+    expect(await counted(person)).to.deep.equal(panels.slice(0, 12).map(String));
+
+    // Every recorded beacon belongs to one second, so other times are written into the record.
+    const rewrite = async (entry: number, field: 'claimedAt' | 'busyUntil', time: number) => {
+      const address = b.claims(person.publicKey);
+      const account = (await b.context.banksClient.getAccount(address))!;
+      const data = Buffer.from(account.data);
+      data.writeBigInt64LE(BigInt(time), 8 + 64 + 48 * entry + (field === 'claimedAt' ? 32 : 40));
+      b.context.setAccount(address, { ...account, data });
+    };
+    for (let i = 6; i < 12; i++) await rewrite(i, 'busyUntil', second);
+    await full(13);
+    for (const i of [4, 9]) await rewrite(i, 'claimedAt', second - 30 * DAY + 1);
+    await full(13);
+    await b.wait(1);
+    await claim(13);
+    expect(await counted(person)).to.deep.equal(panels.slice(0, 12).map((key, i) => String(i === 4 ? panels[13] : key)));
+
+    // Each claim goes by itself, in any order: the first six because too few came, the others once their dispute ends.
+    const [held, released] = [[5, 0, 11, 13, 2, 7, 9, 1, 10, 3, 8, 6], [] as number[]];
+    for (const [i, n] of held.entries()) {
+      if (n >= 6) {
+        await refused(b.release(panels[n], person.publicKey, rides[n].key), 'NothingToRelease');
+        await b.act('concede', driver, rides[n]);
+      }
+      released.push((await b.release(panels[n], person.publicKey, rides[n].key)).units);
+      expect(await counted(person)).to.have.members(held.slice(i + 1).map((left) => String(panels[left])));
+    }
+    console.log(`      a claim takes up to ${Math.max(...claimed)} compute units, a release up to ${Math.max(...released)}`);
+    expect(Math.max(...claimed, ...released)).to.be.lessThan(100_000);
+  });
 });
 
 describe('claims under staged disputes', () => {
   // A rider and a driver who work together stage disputes, so that a real one finds nobody free.
-  const STAGED = 16;
+  const STAGED = 40;
   const b = new JuryBench();
   const { driver } = b;
 
   before(() => b.start({ riders: b.newPeople(20), drivers: b.newPeople(20) }));
 
-  it('16 of them block a real panel while they are open; once they end, everybody is free again', async () => {
+  it('40 of them block a real panel while they are open; once they end, everybody is free again', async () => {
     const staged: { r: RideRef; claimants: Keypair[] }[] = [];
     const open = new Map<string, number>();
-    const free = (kp: Keypair) => (open.get(name(kp)) ?? 0) < 2;
+    const free = (kp: Keypair) => (open.get(name(kp)) ?? 0) < 6;
     for (let i = 0; i < STAGED; i++) {
       const r = await b.drawn();
       const claimants = b.invited(r).filter(free);
@@ -112,7 +167,7 @@ describe('claims under staged disputes', () => {
     }
 
     // Almost no real panel would find the three people it needs.
-    const blocked = (key: PublicKey) => b.reference(key).invited.filter((k) => (open.get(k.toBase58()) ?? 0) < 2).length < 3;
+    const blocked = (key: PublicKey) => b.reference(key).invited.filter((k) => (open.get(k.toBase58()) ?? 0) < 6).length < 3;
     const hit = Array.from({ length: 60 }, () => b.rideRef()).filter(({ key }) => blocked(key)).length;
     console.log(`      while they are open, ${hit} of 60 real panels would be blocked`);
     expect(hit).to.be.greaterThan(45);
@@ -152,10 +207,10 @@ describe('claims under staged disputes', () => {
 
   it('disputes that end with a verdict do not use up the month either', async () => {
     await b.forgetClaims();
-    // Five panels in a row with the same person on them.
+    // Thirteen panels in a row with the same person on them.
     const [person] = b.riders;
     const invites = (key: PublicKey) => b.reference(key).invited.slice(0, 2).some((k) => k.equals(person.publicKey));
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 13; i++) {
       const r = await b.drawn(FARE, b.rideRef(FARE, invites));
       const [panel, five] = [b.panel(r), await b.seat(r)];
       expect(five.map(name)).to.include(name(person));

@@ -359,15 +359,16 @@ describe('a random draw of the reviewers', () => {
       await refused(b.seatPanel(two), 'BelowQuorum');
     });
 
-    it('a third open seat is refused; a claim that led to no seat can be given back', async () => {
+    it('a seventh open seat is refused; a claim that led to no seat can be given back', async () => {
       const person = b.riders.find((kp) => ![rider, driver, payer, operator, twice, b.admin].some((o) => o.publicKey.equals(kp.publicKey)))!;
-      // Three rides that invite this person third or later among the riders, and where the driver side gets the fifth seat.
+      // Rides that invite this person third or later among the riders, and where the driver side gets the fifth seat.
       const place = (key: PublicKey) => texts(b.reference(key).invited).indexOf(person.publicKey.toBase58());
       const ref = () => b.rideRef(FARE, (key) => place(key) >= 2 && place(key) < 5 && !b.reference(key).fifthIsRider);
-      const [one, two, three] = [await b.drawn(FARE, ref()), await b.drawn(FARE, ref()), await b.drawn(FARE, ref())];
-      await b.claim(b.panel(one), person);
-      await b.claim(b.panel(two), person);
-      await refused(b.claim(b.panel(three), person), 'TooManySeats');
+      const six: RideRef[] = [];
+      for (let i = 0; i < 6; i++) six.push(await b.drawn(FARE, ref()));
+      const [one, seventh] = [six[0], await b.drawn(FARE, ref())];
+      for (const r of six) await b.claim(b.panel(r), person);
+      await refused(b.claim(b.panel(seventh), person), 'TooManySeats');
 
       const release = (r: RideRef, who = person) => b.release(b.panel(r), who.publicKey, r.key);
       await refused(release(one), 'NothingToRelease');
@@ -376,16 +377,17 @@ describe('a random draw of the reviewers', () => {
       const others = [0, 1, 5, 6, 7].map((i) => invited[i]);
       for (const other of others) await b.claim(b.panel(one), other);
       await b.wait(SEATING - 1);
-      await refused(b.claim(b.panel(three), person), 'TooManySeats');
-      // A fourth ride is drawn a little later, so that its 12 hours are still running when ride one is seated.
-      const four = await b.disputed(FARE, ref());
+      await refused(b.claim(b.panel(seventh), person), 'TooManySeats');
+      // Two rides are drawn a little later, so that their 12 hours are still running when ride one is seated.
+      const later = [await b.disputed(FARE, ref()), await b.disputed(FARE, ref())];
       await b.at(FIRST.time + SEATING);
-      await b.draw(four);
+      for (const r of later) await b.draw(r);
       await b.seatPanel(one);
-      await refused(b.claim(b.panel(four), person), 'TooManySeats');
+      await refused(b.claim(b.panel(later[0]), person), 'TooManySeats');
       await release(one);
       await refused(release(one), 'NothingToRelease');
-      await b.claim(b.panel(four), person);
+      await b.claim(b.panel(later[0]), person);
+      await refused(b.claim(b.panel(later[1]), person), 'TooManySeats');
       // Somebody who did get a seat keeps the entry.
       await refused(release(one, others[0]), 'NothingToRelease');
     });

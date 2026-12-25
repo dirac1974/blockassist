@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { whyNoSecondGroup } from '../lib/chain.mjs';
 import { cents } from '../lib/person.mjs';
 import { ASKED, moveIn, untilAsked } from '../lib/ways.mjs';
@@ -40,7 +41,48 @@ async function oneOfTheFive(p) {
   return assert.fail('eight times not one of the five');
 }
 
+/** The program refuses this person's next "yes", as it does when they have six cases. That takes too long to reach here. */
+async function refuseTheSeventh(p) {
+  const { address, errors, instructions } = JSON.parse(readFileSync(new URL('../../../contracts/idl/jury.json', import.meta.url), 'utf8'));
+  const mark = Buffer.from(instructions.find((i) => i.name === 'claim_seat').discriminator);
+  const { code } = errors.find((e) => e.name === 'TooManySeats');
+  await p.context.route('**/town', (route) => {
+    const { call, ask } = JSON.parse(route.request().postData() ?? '{}');
+    return call === 'send' && Buffer.from(ask.message, 'base64').includes(mark) ? route.fulfill({ json: { ok: { sent: 'refused', program: address, error: code } } }) : route.fallback();
+  });
+}
+
 export default [
+  ...['en', 'es'].map((lang) => ({
+    name: `Neighbor with the test program: has all the cases one person can take, ${lang === 'en' ? 'in English' : 'in Spanish'}`,
+    town: true,
+    async go(run) {
+      const w = lang === 'en'
+        ? { choose: 'Choose my answer', half: 'Half back', send: 'Send my answer', yes: 'Yes, send it', full: 'You have all the cases you can take', later: /When one of the others is done, you can answer this one/, again: /Try again/, next: 'See my cases', desk: ASKED }
+        : { choose: 'Elegir mi respuesta', half: 'Devolver la mitad', send: 'Enviar mi respuesta', yes: 'Sí, enviarla', full: 'Ya tiene todos los casos que puede tomar', later: /Cuando termine uno de los otros, podrá contestar este/, again: /Intente de nuevo/, next: 'Ver mis casos', desk: 'Sus vecinos necesitan una decisión justa' };
+      const p = await run.person({ way: lang === 'en' ? 'phone' : 'small' });
+      await moveIn(p);
+      const path = await openCase(p);
+      if (lang === 'es') {
+        await p.open('/me');
+        await p.tap(/^Language/);
+        await p.tap('Español', 'radio');
+        Object.assign(p, { lang, names: ['Ana'] });
+        await p.open(path);
+      }
+      await refuseTheSeventh(p);
+      await p.tap(w.choose);
+      await p.tap(w.half, 'radio');
+      await p.tap(w.send);
+      await p.tap(w.yes);
+      await p.see('review-full', w.full);
+      await p.reads(w.later);
+      assert.ok(!w.again.test(await p.allText()), 'the page says to try again, which cannot help');
+      await p.tap(w.next);
+      await p.at('/review');
+      await p.heading(w.desk).waitFor(); // it is still there, to be answered later
+    },
+  })),
   {
     name: 'Neighbor with the test program: says yes, seals the answer, opens it, and sees the result',
     town: true,

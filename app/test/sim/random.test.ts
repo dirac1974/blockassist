@@ -66,7 +66,8 @@ function check(s: SimServices, last: Last): void {
   const { yoursNowCents, rides } = s.driver.earnings();
   expect(yoursNowCents).toBe(rides.reduce((sum, r) => sum + (r.settlement?.driverCents ?? 0), 0));
   const cases = s.review.cases();
-  expect(cases.filter((c) => !c.result).length).toBeLessThanOrEqual(2);
+  expect(cases.filter((c) => !c.result).length).toBeLessThanOrEqual(RULES.panel.maxOpenSeats);
+  expect(cases.filter((c) => !c.result && c.myVote === null).length).toBeLessThanOrEqual(2);
   expect(s.review.credits() % RULES.panel.reviewerCreditCents).toBe(0);
 }
 

@@ -22,7 +22,8 @@ This is the in-repo documentation root. Every doc lives under `docs/<topic>/`. T
 | `docs/rides/TOWN.md` | The app on the real programs on one computer: how it works, what it proves and what it does not. | PM |
 | `docs/architecture/rides.md` | The `rides` program: states, clocks, money, trust limits, tests. | Lead Smart Contract Engineer |
 | `docs/architecture/jury.md` | The `jury` program (draft): random draw from lists with two signatures, sealed votes on a disputed ride, trust limits, tests. | Lead Smart Contract Engineer |
-| `docs/architecture/staged-disputes.md` | A study, nothing decided: what could be done about disputes staged to keep reviewers busy. | Lead Smart Contract Engineer |
+| `docs/architecture/staged-disputes.md` | Disputes staged to keep reviewers busy: what could be done, why six claims at once were chosen, and what that does not solve. | Lead Smart Contract Engineer |
+| `docs/architecture/safety-hold.md` | A design, nothing decided: what happens to the fare after a safety report. | PM |
 | `docs/rides/debate/` | The five analysts' papers behind the ride direction. | PM |
 | `docs/ROADMAP.md` | Canonical roadmap: phases 0–9, exit criteria, open owner decisions. | PM |
 | `docs/status/PROJECT_STATUS.md` | Living status and milestone checklist. | PM |

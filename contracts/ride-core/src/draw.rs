@@ -36,9 +36,10 @@ pub const BETWEEN_POSTINGS: i64 = 7 * 24 * 60 * 60;
 /// At most one in this many may join a list per posting, and as many may leave it.
 const ONE_IN: u32 = 10;
 
-/// `ride-rules.json` `panel.maxOpenSeats` and `panel.maxSeatsPer30Days`.
-pub const MAX_OPEN_SEATS: usize = 2;
-pub const MAX_SEATS_PER_30_DAYS: usize = 4;
+/// `ride-rules.json` `panel.maxOpenSeats` and `panel.maxSeatsPer30Days`. Twice as many, because a
+/// dispute may be drawn twice: whoever was fully busy at the first draw can claim again at the second.
+pub const MAX_OPEN_SEATS: usize = 6;
+pub const MAX_SEATS_PER_30_DAYS: usize = 12;
 
 const MAX_TRIES: u32 = 256;
 
