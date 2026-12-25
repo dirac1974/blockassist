@@ -233,8 +233,10 @@ export default [
       await p.tap('Siguiente');
       await p.tap('Enviar a su pasajero');
       await p.see('driver-lost-sent', 'Su pasajero tiene su mensaje');
-      const waits = (await p.text('Su pasajero todavía no ha contestado').count()) > 0;
-      assert.ok(waits || run.town, 'the page does not say that there is no answer yet'); // with the town the rider may have been faster
+      const sent = await p.allText();
+      const waits = sent.includes('Su pasajero todavía no ha contestado');
+      const faster = run.town && /Su pasajero contestó|ya no se pueden enviar mensajes/.test(sent); // the rider has already answered, or paid
+      assert.ok(waits || faster, `the page does not say that there is no answer yet: ${sent}`);
       if (waits) await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
       const answered = (await p.text('Su pasajero contestó').count()) > 0;
       if (answered) await p.see('driver-lost-answer', 'Su pasajero tiene su mensaje');
