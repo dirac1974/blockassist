@@ -100,6 +100,25 @@ export function rideVault(usdcMint: PublicKey, ride: PublicKey): PublicKey {
   return getAssociatedTokenAddressSync(usdcMint, ride, true);
 }
 
+// One dispute: a ride address can be booked, and disputed, again.
+export interface DisputeRef {
+  ride: PublicKey;
+  // Ride.disputedAt
+  disputedAt: bigint;
+}
+
+// `[b"panel", ride, disputed_at as i64 little-endian]` (jury program).
+export function panelPda(ids: ProgramIds, p: DisputeRef): PublicKey {
+  const at = new Uint8Array(8);
+  new DataView(at.buffer).setBigInt64(0, p.disputedAt, true);
+  return find([s(SEEDS.panel), p.ride.toBytes(), at], ids.jury);
+}
+
+// `[b"resolver"]` (jury program): the only signer rides resolve_dispute accepts.
+export function juryResolverPda(ids: ProgramIds): PublicKey {
+  return find([s(SEEDS.resolver)], ids.jury);
+}
+
 // `[b"__event_authority"]` (any program): signs the emit_cpi! self-invocation that carries an event.
 export function eventAuthorityPda(programId: PublicKey): PublicKey {
   return find([s(EVENT_AUTHORITY_SEED)], programId);

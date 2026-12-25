@@ -12,6 +12,7 @@ collateral = "kCTNgAZvUwQ86jPqbo3sxf7xLrTB6ryZSthF2m4jgcH"
 dispute = "kCLGnAmRLzKuESNXy59dmA5ry3c2ZKwP7RSfv5bj5LZ"
 registry = "kC9z6fbEeRvdHpJQMGngBkBfrdYFbR3wqpkmKyx8RbR"
 rides = "kCG8Utmwj5MosjYfAB4BdDM8LkgxTz2PAWtmm1c5bQq"
+jury = "kCAUevGzgNKebLVZJHBbFZJHWZAh3r6BqU7HBo9cYcZ"
 
 [registry]
 url = "https://api.apr.dev"

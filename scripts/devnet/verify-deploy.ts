@@ -1,6 +1,6 @@
 // DEVNET-001: read-only post-deploy check. For each program prints the loader state, last deploy
 // slot, data length and upgrade authority; for each config PDA prints its contents. On any cluster but localnet
-// (loopback URL and no public genesis hash) it fails if rides is deployed (cluster-policy.ts). Never reads a key
+// (loopback URL and no public genesis hash) it fails if rides or jury is deployed (cluster-policy.ts). Never reads a key
 // file, never signs, never sends.
 //
 // Usage (from scripts/devnet, after `npm ci` here and in sdk/):

@@ -4,4 +4,5 @@ export type { Collateral as CollateralIdl } from './collateral.js';
 export type { Dispute as DisputeIdl } from './dispute.js';
 export type { Registry as RegistryIdl } from './registry.js';
 export type { Rides as RidesIdl } from './rides.js';
-export { escrowIdl, marketplaceIdl, collateralIdl, disputeIdl, registryIdl, ridesIdl } from './raw.js';
+export type { Jury as JuryIdl } from './jury.js';
+export { escrowIdl, marketplaceIdl, collateralIdl, disputeIdl, registryIdl, ridesIdl, juryIdl } from './raw.js';

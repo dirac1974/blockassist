@@ -8,7 +8,7 @@
 #   longer fits extends the programdata first. Each deploy writes through a fresh buffer keypair and
 #   retries up to 3 times on the same buffer (the CLI resumes it); a buffer left after the last
 #   failure is closed so its rent returns to the deployer.
-#   rides is refused, in plan and in deploy, on every cluster but a local validator (see below).
+#   rides and jury are refused, in plan and in deploy, on every cluster but a local validator (see below).
 set -euo pipefail
 
 mode=${1:?plan|deploy}
@@ -18,13 +18,24 @@ rpc=${4:?rpc_url}
 shift 4
 [ "$#" -gt 0 ] || { echo "::error::no programs given"; exit 2; }
 
+# Exact names only: "./jury" would find the same files and pass a check that looks for "jury".
+known_programs='escrow marketplace collateral dispute registry rides jury'
+is_in() { # <name> <list>
+  local name
+  for name in $2; do [ "$1" != "$name" ] || return 0; done
+  return 1
+}
+for p in "$@"; do
+  is_in "$p" "$known_programs" || { echo "::error::unknown program '$p' (known: $known_programs)"; exit 2; }
+done
+
 summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi; }
 
 # Keep equal to LOCALNET_ONLY and PUBLIC_GENESIS in cluster-policy.ts (a test compares them).
-localnet_only='rides'
+localnet_only='rides jury'
 
-warning="No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered."
-policy="rides is refused on every cluster but localnet until the owner decides on the jury (docs/architecture/rides.md)."
+warning="The jury operator picks the five reviewers, so a dishonest operator decides every ride dispute."
+policy="rides and jury are refused on every cluster but localnet until there is a random draw of the reviewers and a check of who may be one (docs/architecture/jury.md)."
 echo "::warning::$warning $policy"
 summary "> **WARNING** $warning $policy"
 summary ""
@@ -39,14 +50,10 @@ is_localnet() {
   esac
 }
 for p in "$@"; do
-  case " $localnet_only " in
-    *" $p "*)
-      is_localnet || {
-        echo "::error::$p refused: this is not a local validator. $policy"
-        exit 1
-      }
-      ;;
-  esac
+  if is_in "$p" "$localnet_only" && ! is_localnet; then
+    echo "::error::$p refused: this is not a local validator. $policy"
+    exit 1
+  fi
 done
 
 deployer="$keys/deployer.json"

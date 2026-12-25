@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,12 +11,13 @@ import {
   discoverPrograms,
   isPubkey,
   listFiles,
+  localnetErrors,
   main,
   readTomlPrograms,
   rewrite,
   type Ids,
 } from '../set-program-ids.js';
-import { RESERVED_IDS } from '../cluster-policy.js';
+import { LOCALNET_ONLY, RIDE_SAFEGUARDS } from '../cluster-policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
@@ -86,7 +87,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
 
   it('rewrites every location and then passes --check with the new IDs', () => {
     const old = discoverPrograms(root);
-    expect(Object.keys(old).sort()).toEqual(['collateral', 'dispute', 'escrow', 'marketplace', 'registry', 'rides']);
+    expect(Object.keys(old).sort()).toEqual(['collateral', 'dispute', 'escrow', 'jury', 'marketplace', 'registry', 'rides']);
     const next = freshIds(Object.keys(old));
     const r = rewrite(root, next);
     const files = r.changes.map((c) => c.file);
@@ -108,8 +109,8 @@ describe('set-program-ids on a temp copy of the repo', () => {
     expect(arrays).toContain(next.escrow);
     expect(check(root, next).errors).toEqual([]);
 
-    // The reserved jury ID is not one of our programs: the IDL seeds keep it.
-    expect(arrays.filter((id) => id === RESERVED_IDS.jury.id).length).toBeGreaterThanOrEqual(3);
+    // The rides constant, and the resolver's seeds in the rides IDL and its SDK copies.
+    expect(arrays.filter((id) => id === next.jury).length).toBeGreaterThanOrEqual(4);
 
     // IDL PDA seed `"program": {"kind": "const", "value": [..]}` (seeds::program = DISPUTE_PROGRAM_ID)
     const escrowIdl = readFileSync(join(root, 'contracts', 'idl', 'escrow.json'), 'utf8');
@@ -168,7 +169,7 @@ describe('set-program-ids on a temp copy of the repo', () => {
     const { registry: _registry, ...rest } = ids;
     expect(() => rewrite(root, rest)).toThrow(/missing ID for program 'registry'/);
     expect(() => rewrite(root, { ...ids, oracle: randomKey() })).toThrow(/unknown program 'oracle'/);
-    expect(() => rewrite(root, { ...ids, rides: RESERVED_IDS.jury.id })).toThrow(/rides: \w+ is reserved for 'jury'/);
+    expect(() => rewrite(root, { ...ids, jury: '1'.repeat(32) })).toThrow(/jury: 1+ is a well-known program/);
     expect(readAll(root)).toBe(before);
   });
 
@@ -209,17 +210,18 @@ describe('set-program-ids on a temp copy of the repo', () => {
     expect(check(root, next).errors.join('\n')).toContain(`collateral.json: PDA seed program ${old.dispute} is neither`);
   });
 
-  describe('reserved IDs', () => {
+  describe('the jury that rides trusts', () => {
     const ridesLib = (): string => join(root, 'contracts', 'programs', 'rides', 'src', 'lib.rs');
     const errors = (): string[] => check(root).errors.filter((e) => !e.includes('no [programs.devnet] section'));
-    const JURY_CONST = 'JURY_PROGRAM_ID: Pubkey = system_program::ID;';
+    const declared = (): string => discoverPrograms(root).jury;
+    const JURY_CONST = /JURY_PROGRAM_ID: Pubkey = Pubkey::new_from_array\(\[[^\]]+\]\);/;
 
-    it('fails when the jury constant holds any other value', () => {
+    it('fails when the constant is not the ID of the jury program', () => {
       const other = randomKey();
       const text = readFileSync(ridesLib(), 'utf8');
-      expect(text).toContain(JURY_CONST);
+      expect(text).toMatch(JURY_CONST);
       writeFileSync(ridesLib(), text.replace(JURY_CONST, `JURY_PROGRAM_ID: Pubkey = pubkey!("${other}");`));
-      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, RESERVED_IDS has ${RESERVED_IDS.jury.id}`]);
+      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, declare_id! of jury is ${declared()}`]);
     });
 
     it('fails when a build flag swaps in another jury, in any file and in any notation', () => {
@@ -227,41 +229,64 @@ describe('set-program-ids on a temp copy of the repo', () => {
       const text = readFileSync(ridesLib(), 'utf8');
       const constant = (value: string): string => `#[cfg(feature = "test-jury")]\npub const JURY_PROGRAM_ID: Pubkey = ${value};\n`;
       writeFileSync(ridesLib(), text + constant(`anchor_lang::solana_program::pubkey!("${other}")`));
-      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, RESERVED_IDS has ${RESERVED_IDS.jury.id}`]);
+      expect(errors()).toEqual([`contracts/programs/rides/src/lib.rs: JURY_PROGRAM_ID is ${other}, declare_id! of jury is ${declared()}`]);
       writeFileSync(ridesLib(), text);
       writeFileSync(join(root, 'contracts', 'programs', 'rides', 'src', 'jury.rs'), constant('test_jury::ID'));
       expect(errors()).toEqual(['contracts/programs/rides/src/jury.rs: cannot read JURY_PROGRAM_ID (test_jury::ID)']);
     });
 
-    it('fails on an unknown constant even if it reuses the reserved value', () => {
-      writeFileSync(ridesLib(), `${readFileSync(ridesLib(), 'utf8')}\npub const ORACLE_PROGRAM_ID: Pubkey = pubkey!("${RESERVED_IDS.jury.id}");\n`);
-      expect(errors()).toEqual(['contracts/programs/rides/src/lib.rs: ORACLE_PROGRAM_ID names no program in contracts/programs and is not in RESERVED_IDS']);
+    it('fails on a constant that names no program, even with the ID of a real one', () => {
+      writeFileSync(ridesLib(), `${readFileSync(ridesLib(), 'utf8')}\npub const ORACLE_PROGRAM_ID: Pubkey = pubkey!("${declared()}");\n`);
+      expect(errors()).toEqual(['contracts/programs/rides/src/lib.rs: ORACLE_PROGRAM_ID names no program in contracts/programs']);
     });
 
     it('fails on an unknown PDA seed program in the rides IDL', () => {
       const other = randomBytes(32);
       const idl = join(root, 'contracts', 'idl', 'rides.json');
-      const jury = Array.from(b58decode(RESERVED_IDS.jury.id));
+      const jury = Array.from(b58decode(declared()));
       const swap = (_k: string, v: unknown): unknown => (JSON.stringify(v) === JSON.stringify(jury) ? Array.from(other) : v);
       writeFileSync(idl, JSON.stringify(JSON.parse(readFileSync(idl, 'utf8')), swap, 2));
       const found = errors();
       expect(found.length).toBeGreaterThan(0);
       for (const e of found) expect(e).toContain(`contracts/idl/rides.json: PDA seed program ${b58encode(other)} is neither`);
     });
+  });
 
-    it('asks for the entry to be removed once a jury program exists', () => {
-      const dir = join(root, 'contracts', 'programs', 'jury', 'src');
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'lib.rs'), `declare_id!("${RESERVED_IDS.jury.id}");\n`);
-      expect(errors().join('\n')).toMatch(/programs\/jury now exists: remove 'jury' from RESERVED_IDS and review LOCALNET_ONLY/);
+  describe('rides and jury stay on localnet', () => {
+    const [draw, eligibility] = Object.keys(RIDE_SAFEGUARDS);
+    const proof = 'contracts/tests/safeguards.spec.ts';
+    const suites = (...lines: string[]): void => writeFileSync(join(root, proof), lines.join('\n'));
+    const suite = (name: string): string => `describe('${name}', () => {`;
+
+    it('today: both are localnet-only, and neither safeguard exists', () => {
+      expect(LOCALNET_ONLY).toEqual(['rides', 'jury']);
+      expect(RIDE_SAFEGUARDS).toEqual({ 'a random draw of the reviewers': null, 'a check of who may be a reviewer': null });
+      expect(localnetErrors(root)).toEqual([]);
+    });
+
+    it('asks for the draw and the eligibility check before either may leave', () => {
+      const asks = (p: string, missing: string): string => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${missing}`;
+      expect(localnetErrors(root, [])).toEqual([asks('rides', `${draw}, ${eligibility}`), asks('jury', `${draw}, ${eligibility}`)]);
+      suites(suite(draw), suite(eligibility));
+      expect(localnetErrors(root, ['rides'], { [draw]: proof, [eligibility]: null })).toEqual([asks('jury', eligibility)]);
+      expect(localnetErrors(root, [], { [draw]: proof, [eligibility]: proof })).toEqual([]);
+    });
+
+    it('is not satisfied by any file that happens to exist', () => {
+      const missing = (file: string): number => localnetErrors(root, [], { [draw]: file, [eligibility]: file }).length;
+      suites(suite(draw), suite(eligibility));
+      expect(missing(proof)).toBe(0);
+      for (const other of ['contracts/tests/rides.spec.ts', 'contracts/tests/no-such.spec.ts', 'contracts/tests', 'README.md', `./${proof}`]) expect(missing(other), other).toBe(2);
+      for (const bad of [suite(draw).replace('describe', 'describe.skip'), `// ${suite(draw)}`, suite(`${draw} and more`)]) {
+        suites(bad, suite(eligibility));
+        expect(missing(proof), bad).toBe(2);
+      }
     });
 
     it('prints the warning on every check', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       main(['--check', '--root', root], here);
-      const out = log.mock.calls.flat().join('\n');
-      expect(out).toContain(`WARN  reserved ID jury ${RESERVED_IDS.jury.id}`);
-      expect(out).toContain('no jury program exists');
+      expect(log.mock.calls.flat().join('\n')).toContain('WARN  the jury operator picks the five reviewers, so a dishonest operator decides every ride dispute');
     });
   });
 

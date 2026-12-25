@@ -8,13 +8,13 @@
 //   - 32-byte integer arrays: Pubkey::new_from_array([...]) constants in .rs (rustfmt-style layout) and
 //     IDL PDA seed constants ("program": {"kind": "const", "value": [...]}) in .json/.ts (layout kept)
 //   - contracts/Anchor.toml [programs.localnet] and [programs.devnet] (section added if missing)
-// Reserved IDs (RESERVED_IDS in cluster-policy.ts: referenced, but no program exists) are accepted by
-// name and exact value, never rewritten, and printed as a warning on every run.
+// --check also fails if rides or jury could leave localnet before the safeguards in cluster-policy.ts
+// exist, and every run prints why.
 // Lock files, node_modules, target, dist, .git and scripts/devnet itself are skipped.
 //
 // Usage (from scripts/devnet):
 //   npx tsx set-program-ids.ts --escrow <PK> --marketplace <PK> --collateral <PK> --dispute <PK> \
-//     --registry <PK> --rides <PK>
+//     --registry <PK> --rides <PK> --jury <PK>
 //   npx tsx set-program-ids.ts --ids program-ids.devnet.json
 //   npx tsx set-program-ids.ts --check [--ids program-ids.devnet.json]
 // Options: --root <repo> (default ../..), --dry-run (report, write nothing),
@@ -24,7 +24,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RESERVED_IDS, RESERVED_WARNING } from './cluster-policy.js';
+import { LOCALNET_ONLY, RIDE_SAFEGUARDS, RIDE_WARNING, type Safeguards } from './cluster-policy.js';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const B58_TOKEN = /(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])/g;
@@ -36,9 +36,8 @@ const SELF_DIR = join('scripts', 'devnet');
 export const IDS_FILE = 'program-ids.devnet.json';
 
 // Program IDs that legitimately appear in IDLs next to ours (nested account `address` fields).
-const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 export const WELL_KNOWN = new Set([
-  SYSTEM_PROGRAM,
+  '11111111111111111111111111111111',
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
   'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
@@ -213,8 +212,7 @@ export function validateIds(ids: Ids, programs: string[]): string[] {
     else if (!isPubkey(v)) errors.push(`${p}: not a base58 32-byte public key: ${v}`);
   }
   for (const k of Object.keys(ids)) if (!programs.includes(k)) errors.push(`unknown program '${k}' (programs: ${programs.join(', ')})`);
-  for (const [name, { id }] of Object.entries(RESERVED_IDS))
-    for (const [p, v] of Object.entries(ids)) if (v === id) errors.push(`${p}: ${v} is reserved for '${name}'`);
+  for (const [p, v] of Object.entries(ids)) if (WELL_KNOWN.has(v)) errors.push(`${p}: ${v} is a well-known program`);
   const values = Object.values(ids);
   if (new Set(values).size !== values.length) errors.push('program IDs must be distinct');
   return errors;
@@ -264,7 +262,6 @@ export interface CheckResult {
   checked: number;
 }
 
-const RESERVED_VALUES = new Set(Object.values(RESERVED_IDS).map((r) => r.id));
 const IDL_HEAD = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})",\s*"metadata":\s*\{\s*"name":\s*"([A-Za-z0-9_]+)"/g;
 const NESTED_ADDRESS = /"address":\s*"([1-9A-HJ-NP-Za-km-z]{32,44})"/g;
 const SEED_PROGRAM = /"program":\s*\{\s*"kind":\s*"const",\s*"value":\s*(\[[\d,\s]*\])/g;
@@ -276,8 +273,22 @@ function rustId(expr: string): string | undefined {
   const text = /^(?:[a-z_]+::)*pubkey!\(\s*"([^"]+)"\s*\)$|^Pubkey::from_str_const\(\s*"([^"]+)"\s*\)$/.exec(expr);
   if (text) return text[1] ?? text[2];
   const bytes = /^Pubkey::new_from_array\(\s*\[([\d,\s]+)\]\s*\)$/.exec(expr)?.[1].match(/\d+/g)?.map(Number);
-  if (bytes) return bytes.length === 32 && bytes.every((n) => n <= 255) ? b58encode(Uint8Array.from(bytes)) : undefined;
-  return /^(?:[a-z_]+::)*system_program::ID$/.test(expr) ? SYSTEM_PROGRAM : undefined;
+  return bytes?.length === 32 && bytes.every((n) => n <= 255) ? b58encode(Uint8Array.from(bytes)) : undefined;
+}
+
+// The limit of this is stated at RIDE_SAFEGUARDS.
+function hasSuite(root: string, name: string, file: string | null): boolean {
+  if (file === null || !/^contracts\/tests\/[\w-]+\.spec\.ts$/.test(file) || !existsSync(join(root, file))) return false;
+  return readFileSync(join(root, file), 'utf8').split(/\r?\n/).some((line) => line.trimStart().startsWith(`describe('${name}',`));
+}
+
+// Why rides and jury may not leave localnet yet, if the policy would let them.
+export function localnetErrors(root: string, localnetOnly = LOCALNET_ONLY, safeguards: Safeguards = RIDE_SAFEGUARDS): string[] {
+  const missing = Object.entries(safeguards).filter(([name, file]) => !hasSuite(root, name, file));
+  if (missing.length === 0) return [];
+  return ['rides', 'jury']
+    .filter((p) => !localnetOnly.includes(p))
+    .map((p) => `${p} must stay in LOCALNET_ONLY (cluster-policy.ts) until these exist: ${missing.map(([name]) => name).join(', ')}`);
 }
 
 export function check(root: string, expected?: Ids): CheckResult {
@@ -287,8 +298,7 @@ export function check(root: string, expected?: Ids): CheckResult {
   const errors: string[] = [];
   let checked = programs.length;
   if (new Set(Object.values(declared)).size !== programs.length) errors.push('declare_id! values are not distinct');
-  for (const name of Object.keys(RESERVED_IDS))
-    if (name in declared) errors.push(`contracts/programs/${name} now exists: remove '${name}' from RESERVED_IDS and review LOCALNET_ONLY (cluster-policy.ts)`);
+  errors.push(...localnetErrors(root));
   if (expected) {
     for (const e of validateIds(expected, programs)) errors.push(`expected IDs: ${e}`);
     for (const p of programs)
@@ -317,12 +327,9 @@ export function check(root: string, expected?: Ids): CheckResult {
         checked++;
         const target = m[1].toLowerCase();
         const value = rustId(m[2].trim());
-        const reserved = RESERVED_IDS[target];
         if (value === undefined) errors.push(`${rel}: cannot read ${m[1]}_PROGRAM_ID (${m[2].trim()})`);
-        else if (!(target in declared)) {
-          if (!reserved) errors.push(`${rel}: ${m[1]}_PROGRAM_ID names no program in contracts/programs and is not in RESERVED_IDS`);
-          else if (value !== reserved.id) errors.push(`${rel}: ${m[1]}_PROGRAM_ID is ${value}, RESERVED_IDS has ${reserved.id}`);
-        } else if (value !== declared[target]) errors.push(`${rel}: ${m[1]}_PROGRAM_ID is ${value}, declare_id! of ${target} is ${declared[target]}`);
+        else if (!(target in declared)) errors.push(`${rel}: ${m[1]}_PROGRAM_ID names no program in contracts/programs`);
+        else if (value !== declared[target]) errors.push(`${rel}: ${m[1]}_PROGRAM_ID is ${value}, declare_id! of ${target} is ${declared[target]}`);
       }
       continue;
     }
@@ -344,7 +351,7 @@ export function check(root: string, expected?: Ids): CheckResult {
       checked++;
       const nums = m[1].match(/\d+/g)?.map(Number) ?? [];
       const id = nums.length === 32 && nums.every((n) => n <= 255) ? b58encode(Uint8Array.from(nums)) : `[${nums.length} numbers]`;
-      if (known.has(id) || WELL_KNOWN.has(id) || RESERVED_VALUES.has(id)) continue;
+      if (known.has(id) || WELL_KNOWN.has(id)) continue;
       errors.push(`${rel}: PDA seed program ${id} is neither a declared program nor well-known (stale ID? if legitimate, add it to WELL_KNOWN)`);
     }
   }
@@ -400,11 +407,6 @@ const REMINDER = `Next steps (all required before the deploy workflow will pass)
   3. anchor test; cd sdk && npm test
   4. npx tsx scripts/devnet/set-program-ids.ts --check --ids scripts/devnet/${IDS_FILE}`;
 
-function printReserved(): void {
-  for (const [name, { id, reason }] of Object.entries(RESERVED_IDS)) console.log(`  WARN  reserved ID ${name} ${id}: ${reason}`);
-  console.log(`  WARN  ${RESERVED_WARNING}`);
-}
-
 export function main(argv: string[], here: string): number {
   let args: Args;
   try {
@@ -418,7 +420,7 @@ export function main(argv: string[], here: string): number {
       const expected = Object.keys(args.ids).length ? args.ids : undefined;
       const r = check(args.root, expected);
       for (const [p, id] of Object.entries(r.declared)) console.log(`  ${p.padEnd(12)} ${id}`);
-      printReserved();
+      console.log(`  WARN  ${RIDE_WARNING}`);
       if (r.errors.length) {
         for (const e of r.errors) console.log(`  FAIL  ${e}`);
         console.log(`FAIL: ${r.errors.length} problem(s) across ${r.checked} locations checked`);
@@ -431,7 +433,7 @@ export function main(argv: string[], here: string): number {
     const r = rewrite(args.root, args.ids, { dryRun: args.dryRun });
     console.log(`${args.dryRun ? '[dry run] ' : ''}Program IDs (localnet and devnet share one set):`);
     for (const p of Object.keys(r.old)) console.log(`  ${p.padEnd(12)} ${r.old[p]} -> ${r.next[p]}${r.old[p] === r.next[p] ? ' (unchanged)' : ''}`);
-    printReserved();
+    console.log(`  WARN  ${RIDE_WARNING}`);
     console.log('Files changed:');
     for (const c of r.changes) console.log(`  ${c.file}  (${c.base58} base58${c.byteArrays ? `, ${c.byteArrays} byte array${c.byteArrays > 1 ? 's' : ''}` : ''})`);
     if (r.anchorToml) console.log('  contracts/Anchor.toml  ([programs.localnet] and [programs.devnet])');

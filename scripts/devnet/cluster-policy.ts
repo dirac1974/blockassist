@@ -1,27 +1,22 @@
-// What may be deployed where, and which program ID is referenced without a program behind it.
-// deploy-programs.sh repeats LOCALNET_ONLY and PUBLIC_GENESIS; test/deploy-programs.spec.ts keeps them equal.
+// What may be deployed where. deploy-programs.sh and deploy-devnet.yml repeat LOCALNET_ONLY, and the
+// first one PUBLIC_GENESIS; test/deploy-programs.spec.ts keeps them equal.
 
-export interface ReservedId {
-  id: string;
-  reason: string;
-}
+export const LOCALNET_ONLY: readonly string[] = ['rides', 'jury'];
 
-// `<NAME>_PROGRAM_ID` constants that intentionally name no program in contracts/programs. Name and
-// value must both match, so any other unknown ID still fails the check.
-export const RESERVED_IDS: Readonly<Record<string, ReservedId>> = {
-  jury: {
-    id: '11111111111111111111111111111111',
-    reason:
-      'rides::JURY_PROGRAM_ID, the only program that could sign a ride verdict. It is the system program, which never signs for its own ' +
-      'addresses, so nobody can. The owner has not signed docs/dispute/jury-spec.md section 13',
-  },
+// What must exist before a ride program may leave localnet (docs/decisions/DECISIONS.md, 2026-12-23).
+// null: it does not exist. Otherwise the spec file in contracts/tests with a suite of exactly that
+// name. LIMIT: the check sees that such a suite is there and not skipped, not that it proves
+// anything. Whoever changes this list has to read the suite, and the owner decides.
+export type Safeguards = Readonly<Record<string, string | null>>;
+export const RIDE_SAFEGUARDS: Safeguards = {
+  'a random draw of the reviewers': null,
+  'a check of who may be a reviewer': null,
 };
 
-export const RESERVED_WARNING =
-  'no jury program exists: a ride dispute that the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered. ' +
-  'rides must not be deployed to any cluster but localnet until the owner decides on the jury';
-
-export const LOCALNET_ONLY: readonly string[] = ['rides'];
+export const RIDE_WARNING =
+  'the jury operator picks the five reviewers, so a dishonest operator decides every ride dispute. ' +
+  'rides and jury must not be deployed to any cluster but localnet until these exist: ' +
+  Object.keys(RIDE_SAFEGUARDS).join(', ');
 
 export const PUBLIC_GENESIS: readonly string[] = [
   '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', // mainnet-beta

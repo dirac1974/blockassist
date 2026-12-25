@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PUBLIC_GENESIS } from '../cluster-policy.js';
+import { LOCALNET_ONLY, PUBLIC_GENESIS } from '../cluster-policy.js';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ABSENT = 'must not be deployed here';
@@ -38,13 +38,14 @@ describe('verify-deploy.ts', () => {
     return new Promise((done) => child.on('close', (status) => done({ status, out })));
   }
 
-  it.each(PUBLIC_GENESIS)('looks for rides behind a loopback URL when the genesis hash is %s', async (genesis) => {
+  it.each(PUBLIC_GENESIS)('looks for rides and jury behind a loopback URL when the genesis hash is %s', async (genesis) => {
     const { status, out } = await verify(genesis);
     expect(status, out).not.toBe(0);
-    expect(out).toMatch(/rides program \w+ \(must not be deployed here\)\s+FAIL {2}an account exists at this ID/);
+    for (const p of LOCALNET_ONLY)
+      expect(out).toMatch(new RegExp(`${p} program \\w+ \\(must not be deployed here\\)\\s+FAIL {2}an account exists at this ID`));
   }, 60_000);
 
-  it('allows rides on a local validator', async () => {
+  it('allows both on a local validator', async () => {
     const { out } = await verify('LocalGenesis');
     expect(out).toContain('escrow program');
     expect(out).not.toContain(ABSENT);

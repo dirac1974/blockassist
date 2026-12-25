@@ -25,7 +25,7 @@
 
 The USDC mint in every config is pinned at initialisation; only a program upgrade can change it. The registry has no config and no admin.
 
-The rides program has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings, hand over the role), but it runs on localnet only. Its verdicts would come from a jury program. None exists, the seat belongs to the system program, and no key can give a verdict (`docs/architecture/rides.md` §7).
+The rides and jury programs run on localnet only. Each has an upgrade authority and an admin (`RidesConfig.admin`: pause bookings; `JuryConfig.admin`: propose the operator, who has to accept; both hand over the role in two steps). **`JuryConfig.operator` picks the five reviewers of every ride dispute, so whoever holds that key can decide every refund** (`docs/architecture/jury.md` §1). It has no place in the multisig layout below, because neither program may leave localnet yet.
 
 ---
 

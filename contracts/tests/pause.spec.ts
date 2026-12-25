@@ -15,7 +15,7 @@ import { randomBytes } from 'crypto';
 import {
   Programs,
   OrderRef,
-  CONFIG_PROGRAMS,
+  PAUSABLE_PROGRAMS,
   pda,
   airdrop,
   setupProtocol,
@@ -111,7 +111,7 @@ describe('pause', () => {
       .rpc();
 
   it('set_paused is admin-only and emits PauseChanged', async () => {
-    for (const program of CONFIG_PROGRAMS) {
+    for (const program of PAUSABLE_PROGRAMS) {
       await expectError(
         p[program].methods
           .setPaused(true)
@@ -237,7 +237,7 @@ describe('pause', () => {
       await expectError(openCase(blocked), 'Paused', PAUSED.dispute);
     });
 
-    await whilePaused(p, provider, CONFIG_PROGRAMS, async () => {
+    await whilePaused(p, provider, PAUSABLE_PROGRAMS, async () => {
       for (const party of [customer, assistant]) {
         await p.dispute.methods
           .submitEvidence([...randomBytes(32)])

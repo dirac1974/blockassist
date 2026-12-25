@@ -13,10 +13,11 @@ import { eventAuthorityPda } from './pda.js';
 import type { Collateral } from './idl/collateral.js';
 import type { Dispute } from './idl/dispute.js';
 import type { Escrow } from './idl/escrow.js';
+import type { Jury } from './idl/jury.js';
 import type { Marketplace } from './idl/marketplace.js';
 import type { Registry } from './idl/registry.js';
 import type { Rides } from './idl/rides.js';
-import { collateralIdl, disputeIdl, escrowIdl, marketplaceIdl, registryIdl, ridesIdl } from './idl/raw.js';
+import { collateralIdl, disputeIdl, escrowIdl, juryIdl, marketplaceIdl, registryIdl, ridesIdl } from './idl/raw.js';
 
 export interface IdlByProgram {
   escrow: Escrow;
@@ -25,6 +26,7 @@ export interface IdlByProgram {
   dispute: Dispute;
   registry: Registry;
   rides: Rides;
+  jury: Jury;
 }
 export type ProgramName = keyof IdlByProgram;
 
@@ -35,6 +37,7 @@ const RAW_IDLS: { [K in ProgramName]: IdlByProgram[K] } = {
   dispute: disputeIdl,
   registry: registryIdl,
   rides: ridesIdl,
+  jury: juryIdl,
 };
 
 export type BlockAssistPrograms = { [K in ProgramName]: Program<IdlByProgram[K]> };
@@ -52,6 +55,7 @@ export function createPrograms(ids: ProgramIds, providerOrConnection: Provider |
     dispute: make('dispute'),
     registry: make('registry'),
     rides: make('rides'),
+    jury: make('jury'),
   };
 }
 
