@@ -31,7 +31,7 @@ export default [
       await p.open('/safety/nope'); // help does not depend on a ride
       await p.see('safety-without-a-ride', 'Are you in danger right now?');
       assert.equal(await p.control('Call 911', 'link').getAttribute('href'), 'tel:911');
-      assert.equal(await p.has('Report this as a safety problem'), false);
+      assert.equal(await p.has('Keep a note on this phone'), false);
       for (const path of ['/ride/pickup', '/ride/price', '/ui-gallery']) { // nothing chosen yet, and a page for developers only
         await p.open(path);
         await p.at('/ride');

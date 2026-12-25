@@ -72,10 +72,10 @@ const HOW = { cancel: 'cancelled', rider: 'all_good', clock: 'auto', agreement: 
 export function savedFromTown(world) {
   if (!world) return null;
   return {
-    entries: world.entries.filter((e) => e.account).map(({ id, side, account, unsafeAt, driver, announced: { settled } }) => ({
+    entries: world.entries.filter((e) => e.account).map(({ id, side, account, driver, announced: { settled } }) => ({
       side,
       ride: {
-        id, driver, state: unsafeAt === null ? STATES[Buffer.from(account, 'base64')[STATE_AT]] : 'safety_hold',
+        id, driver, state: STATES[Buffer.from(account, 'base64')[STATE_AT]],
         settlement: settled && { how: HOW[settled.how], ...(settled.how === 'concession' ? { concededBy: settled.by } : {}), refundCents: settled.riderCents, driverCents: settled.driverCents },
       },
     })),

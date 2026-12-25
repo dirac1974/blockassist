@@ -7,7 +7,7 @@ import { useT } from '@/i18n';
 import type { SafetyNote } from '@/ports';
 import { useMe, useNotes, useServices } from '@/state';
 import { announce, Button, ConfirmDialog, EmptyState, FactRow, Screen, Section, Text } from '@/ui';
-import { useStamp } from './when';
+import { useStamp, useWhen } from './when';
 
 /** The only page that shows what somebody noted. The way here looks the same whether there is a note or not. */
 export default function Notes() {
@@ -39,14 +39,14 @@ function Note({ note, onDelete }: { note: SafetyNote; onDelete: () => void }) {
   const account = useT('account');
   const common = useT('common');
   const stamp = useStamp();
+  const when = useWhen();
   const { at, startedAt, endedAt, car, pickup, dropoff, side } = note;
-  const ride = startedAt === null ? t('notes.rideNotYet')
-    : endedAt === null ? t('notes.rideFrom', { start: stamp(startedAt) }) : t('notes.rideFromTo', { start: stamp(startedAt), end: stamp(endedAt) });
   const mine = side === 'driver';
   return (
-    <Section title={t('notes.at', { when: stamp(at) })}>
+    <Section title={t('notes.at', { when: when(at) })}>
       <View>
-        <FactRow label={t('notes.ride')} value={ride} />
+        {startedAt === null ? <FactRow label={t('notes.ride')} value={t('notes.notYet')} /> : <FactRow label={t('notes.began')} value={stamp(startedAt)} />}
+        {endedAt === null ? null : <FactRow label={t('notes.ended')} value={stamp(endedAt)} />}
         <FactRow label={t(mine ? 'notes.myCar' : 'notes.car')} value={common('car.name', { color: car.colorName, make: car.make, model: car.model })} />
         <FactRow label={t('notes.plate')} value={car.plate} strong />
         {note.driver ? <FactRow label={t('notes.driver')} value={note.driver} /> : null}
