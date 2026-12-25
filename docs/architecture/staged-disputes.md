@@ -2,7 +2,7 @@
 
 **Owner**: Lead Smart Contract Engineer
 **Date**: 2026-12-24
-**Status**: the owner approved **six claims at once** for a draft pull request on 2026-12-24 (`docs/decisions/DECISIONS.md`). It is built in the draft programs, not merged, and tested on a local validator in CI. Nothing else here is decided or built.
+**Status**: the owner approved **six claims at once** for a draft pull request on 2026-12-24 (`docs/decisions/DECISIONS.md`). It is built in the programs on `main`, not deployed, and tested on a local validator in CI. Nothing else here is decided or built.
 
 **It raises the price of the attack about three times. It does not stop it.**
 

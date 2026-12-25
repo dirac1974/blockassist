@@ -81,3 +81,51 @@ export function savedFromTown(world) {
     })),
   };
 }
+
+/** A ride's steps and offers. After the state: five times, whether the clock ended it, two times, and three amounts that may be missing. */
+function readRide(account) {
+  const data = Buffer.from(account, 'base64');
+  let at = STATE_AT + 1;
+  const time = () => { at += 8; return data.readBigInt64LE(at - 8); };
+  const maybe = () => { at += 1; if (data[at - 1] === 0) return null; at += 8; return data.readBigUInt64LE(at - 8); };
+  const times = [time(), time(), time(), time(), time()];
+  at += 1;
+  times.push(time(), time());
+  return { state: data[STATE_AT], times, offers: [maybe(), maybe(), maybe()] };
+}
+
+/** The rule the app has for the chain, in goesOnFrom: what has happened stays, at the same time, and a ride that is over stays so. */
+function rideGoesOn(before, now) {
+  if (before === null || before === now) return true;
+  if (!now) return false;
+  const [a, b] = [readRide(before), readRide(now)];
+  return b.state >= a.state && (STATES[a.state] !== 'settled' || b.state === a.state)
+    && a.times.every((t, i) => t === 0n || t === b.times[i]) && a.offers.every((o, i) => o === null || b.offers[i] !== null) && (b.offers[2] ?? 0n) >= (a.offers[2] ?? 0n);
+}
+
+/** A panel is only filled in: a place that is taken, sealed or opened stays as it is. An empty one holds 0, a vote that is not opened 255. */
+const VOTES_AT = 756;
+function panelGoesOn(before, now) {
+  const [a, b] = [before, now].map((account) => Buffer.from(account, 'base64'));
+  return a.every((byte, i) => byte === b[i] || byte === (i >= VOTES_AT && i < VOTES_AT + 5 ? 255 : 0));
+}
+
+const stays = (before, now) => !before || JSON.stringify(before) === JSON.stringify(now);
+
+/** One ride of this person, or one case: nothing that was known of it is gone or has gone back. */
+const oneGoesOn = (before, now) => now !== undefined && before.side === now.side && rideGoesOn(before.account, now.account)
+  && (before.panels ?? []).every((panel, i) => now.panels?.[i] !== undefined && panelGoesOn(panel, now.panels[i]))
+  && stays(before.announced?.disputed, now.announced?.disputed) && stays(before.announced?.settled, now.announced?.settled)
+  && (now.announced?.offers.length ?? 0) >= (before.announced?.offers.length ?? 0) && (now.said?.length ?? 0) >= (before.said?.length ?? 0)
+  && stays(before.noDraw, now.noDraw) && stays(before.ballot, now.ballot)
+  && (!before.file || !!now.file) && (!before.left || now.left || !!now.ballot) && (!before.closed || !!now.closed);
+
+const known = ({ account, panels, announced, said, noDraw, ballot, file, left, closed }) => JSON.stringify([account, panels, announced, said, noDraw, ballot, file, left, closed]);
+
+/** Whether a ride or a case has gone on between two looks at what the phone keeps, or a new one has come, and everything from before is still there. */
+export function wentOn(before, now) {
+  const [a, b] = [before, now].map((world) => [world?.entries ?? [], world?.cases ?? []]);
+  const pairs = a.flatMap((before, i) => before.map((one) => [one, b[i].find((other) => other.id === one.id)]));
+  const more = b.some((all, i) => all.length > a[i].length);
+  return pairs.every(([one, other]) => oneGoesOn(one, other)) && (more || pairs.some(([one, other]) => known(one) !== known(other)));
+}

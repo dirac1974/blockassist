@@ -1,10 +1,10 @@
 # BlockAssist project status
 
-## Update 2026-12-24: ride app
+## Update 2026-12-25: ride app
 
-**Paused on 2026-12-24.** To go on, read `docs/status/HANDOFF.md`.
+Whoever goes on reads `docs/status/HANDOFF.md` first.
 
-**Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`. Everything below is in draft pull requests, each based on the one before. None is merged.
+**Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`. Everything below is merged into `main` since 2026-12-25. The numbers are the pull requests.
 
 | Part | State |
 |---|---|
@@ -17,8 +17,8 @@
 | Invite a friend | #57. Shows no link until the app has a public address |
 | Six open cases for a neighbor instead of two | #59. Makes staged disputes about three times dearer and does not stop them (`docs/architecture/staged-disputes.md`) |
 | After a ride the driver's phone forgets the rider's name and exact places | #60. What a driver can still find out is listed in `docs/rides/SPEC.md` |
-| Drivers are paid 72 hours after the ride instead of 24, unless the rider says sooner that all is good | #61. Approved by the owner for a draft (`docs/decisions/DECISIONS.md`) |
-| What happens to a fare after a safety report | Decided: nothing. The hold is gone, a safety report is a note on the person's own phone, and every rider has 72 hours (`docs/architecture/safety-hold.md`). Draft: #61 (program), #62 (app) |
+| Drivers are paid 72 hours after the ride instead of 24, unless the rider says sooner that all is good | #61. Decided by the owner (`docs/decisions/DECISIONS.md`) |
+| What happens to a fare after a safety report | Decided: nothing. The hold is gone, a safety report is a note on the person's own phone, and every rider has 72 hours (`docs/architecture/safety-hold.md`). #61 (program), #62 (app) |
 | Backend for the ride app, a public test network, real phones | Not started |
 
 **Known limit in practice mode**: if somebody's clock is set back and then corrected while the app is open, the difference counts as time passed, and a ride can settle early. Found by reading the code, not tried. The programs use the chain's clock.

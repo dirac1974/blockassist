@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, PAID_AFTER, readCode, rideHome, skipTo, type } from '../lib/ways.mjs';
+import { booked, bookHome, cancelRide, DAY, hearNumber, moveIn, myMoney, nextOffer, PAID_AFTER, readCode, rideHome, skipTo, type } from '../lib/ways.mjs';
 
 const notEnough = (way) => ({
   name: `Not enough money: adding it on the price page keeps the price${way === 'phone' ? '' : `, ${way}`}`,
@@ -17,7 +17,7 @@ const notEnough = (way) => ({
       await toPrice();
       if (await p.has('Add practice money')) break;
       await p.tap('Book this ride');
-      await p.heading('Looking for a driver').waitFor();
+      await booked(p);
       await skipTo(p, 'You have arrived.');
       await p.tap('All good, pay the driver');
       await p.heading('Thank you, Ana').waitFor();
@@ -39,7 +39,7 @@ const notEnough = (way) => ({
     await p.page.waitForTimeout(1300);
     await p.hold();
     await p.tap('Book this ride');
-    await p.heading('Looking for a driver').waitFor();
+    await booked(p);
     assert.equal((await myMoney(p)).held, cents(price));
   },
 });
@@ -67,8 +67,7 @@ export default [
       assert.deepEqual([booked.free, booked.held], [15_000 - fare, fare]);
       await p.tap(/^Set aside for a ride/); // the line leads to the ride
       await p.at(/^\/ride\/live\//);
-      await p.tap('Cancel this ride');
-      await p.tap('Yes, cancel the ride');
+      await cancelRide(p);
       await p.heading('You cancelled this ride').waitFor();
       const cancelled = await myMoney(p);
       assert.deepEqual([cancelled.free, cancelled.held], [15_000, 0]);

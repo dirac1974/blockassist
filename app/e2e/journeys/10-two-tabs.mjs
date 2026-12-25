@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { moveIn, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { cancelRide, moveIn, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
 
 export default [
   {
@@ -15,8 +15,7 @@ export default [
       await a.tap('Book this ride');
       await a.at(/^\/ride\/live\//);
       await b.at(a.path()); // the other tab follows without being touched
-      await b.tap('Cancel this ride');
-      await b.tap('Yes, cancel the ride');
+      await cancelRide(b);
       await a.heading('You cancelled this ride').waitFor();
 
       // The next ride runs at sixty times the speed, and nobody touches either tab until it is over.

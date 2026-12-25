@@ -228,9 +228,11 @@ describe('two tabs that both hear that the town was started again', () => {
 
 it('a town that only one of two tabs took for a new one does not take the rides away later, without asking', async () => {
   let lost = false;
+  let heard: () => void = () => {};
+  let first = Promise.resolve();
   const a = await begun({ link: createLink('http://localhost:8230/town', async (url, options) => (lost && JSON.parse(options.body).call !== 'hello'
     ? { json: async () => ({ error: { code: 'no_town' } }) } : town.fetch(url, options)) as never), ...shared.tab() });
-  const b = await openPhone({ link: createLink('http://localhost:8230/town', (url, options) => town.fetch(url, options)), ...shared.tab() });
+  const b = await openPhone({ link: createLink('http://localhost:8230/town', async (url, options) => { await first; return town.fetch(url, options) as never; }), ...shared.tab() });
   open.push(a, b);
   await until(() => b.money.free() > 0);
   const { id } = await book(a);
@@ -238,9 +240,11 @@ it('a town that only one of two tabs took for a new one does not take the rides 
   lost = true;
   town.pass(1);
   await until(() => a.town.trouble() === 'restarted');
+  first = new Promise((done) => { heard = done; }); // the other tab finds out only when this one is closed
   a.town.startAgain();
   await until(() => b.town.startingAgain());
   a.stop();
+  heard();
   await until(() => !b.town.startingAgain() && !saved().leaving, 2000);
   await quiet();
   town = createFakeTown(78);

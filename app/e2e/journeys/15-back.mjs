@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { sameToTheMinute } from '../lib/person.mjs';
 import { bookHome, moveIn, nextOffer } from '../lib/ways.mjs';
 
-/** With the town another problem may come for this person at any moment; that is not what Back did. */
-const textOf = async (p) => (await p.allText()).replace(/\d+ rides? (is|are) waiting\. About 4 minutes( each)?\./, '');
-
 /** Something open over the page: the browser's Back closes it, and the page under it stays. */
 async function backCloses(p, what, open, isOpen) {
-  const [path, under] = [p.path(), await textOf(p)];
+  const path = p.path();
+  await p.unlessItGoesOn(async () => {
+    if (p.path() !== path) await p.open(path); // the question had closed by itself, so Back left the page
+    await backClosesOnce(p, what, open, isOpen);
+  });
+}
+
+async function backClosesOnce(p, what, open, isOpen) {
+  const [path, under] = [p.path(), await p.allText()];
   await open();
   await isOpen().waitFor();
   await p.still();
@@ -15,7 +20,7 @@ async function backCloses(p, what, open, isOpen) {
   await isOpen().waitFor({ state: 'hidden' });
   await p.still();
   assert.equal(p.path(), path, `Back left the page under ${what}`);
-  const after = await textOf(p);
+  const after = await p.allText();
   if (!sameToTheMinute(after, under)) assert.equal(after, under, `Back changed the page under ${what}`);
 }
 
@@ -38,7 +43,8 @@ export default [
       await p.open('/ride');
       const id = await bookHome(p);
       await backCloses(p, 'the question about cancelling', () => p.tap('Cancel this ride'), dialog);
-      assert.equal((await p.saved()).entries.find((e) => e.ride.id === id).ride.state, 'searching', 'Back cancelled the ride');
+      const { state } = (await p.saved()).entries.find((e) => e.ride.id === id).ride;
+      assert.ok(state === 'searching' || (run.town && ['on_the_way', 'arrived'].includes(state)), `after Back the ride is ${state}`);
       await p.open('/me');
       await p.heading('Ana').waitFor();
       await backCloses(p, 'the question about starting over', () => p.tap('Start over'), dialog);

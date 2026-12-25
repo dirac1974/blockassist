@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DECIDED, HERE, moveIn, nextRide, ON_THE_WAY, readCode, rideHome, skipTo, typeCode } from '../lib/ways.mjs';
+import { booked, DECIDED, HERE, moveIn, nextRide, ON_THE_WAY, readCode, rideHome, skipTo, typeCode } from '../lib/ways.mjs';
 
 export default [
   {
@@ -30,7 +30,7 @@ export default [
       await p.reads('This price will not change.');
       await p.reloadsTheSame('price');
       await p.tap('Book this ride');
-      await p.heading('Looking for a driver').waitFor();
+      await booked(p);
       await p.reloadsTheSame('searching');
       const live = p.path();
       await skipTo(p, ON_THE_WAY);

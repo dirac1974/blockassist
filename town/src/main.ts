@@ -1,9 +1,6 @@
 // npm run town [port]
 import { fileURLToPath } from 'node:url';
-import { noBeacons } from './beacons';
-import { readPrograms } from './programs';
-import { serve } from './server';
-import { createService, LIMIT, MOST_TOWNS } from './service';
+import { LIMIT, MOST_TOWNS } from './limits';
 
 const port = Number(process.argv[2] ?? 8230);
 const { TOWN_MOST = String(MOST_TOWNS) } = process.env;
@@ -13,6 +10,7 @@ try {
   const most = Number(TOWN_MOST);
   if (!Number.isInteger(most) || most < 1) throw new Error(`TOWN_MOST must be a whole number, 1 or more, not "${TOWN_MOST}"`);
   if (most > LIMIT) throw new Error(`TOWN_MOST can be ${LIMIT} at most, not ${TOWN_MOST}: every town runs a chain program of its own`);
+  const [{ noBeacons }, { readPrograms }, { serve }, { createService }] = await Promise.all([import('./beacons'), import('./programs'), import('./server'), import('./service')]);
   const offline = !!process.env.TOWN_OFFLINE; // to see what happens without neighbors
   const service = createService(readPrograms(), { most, forTests: !!process.env.TOWN_FOR_TESTS, ...(offline ? { beacons: noBeacons } : {}) });
   await serve(service, port, app);

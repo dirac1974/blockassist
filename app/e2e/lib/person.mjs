@@ -1,7 +1,7 @@
 // Somebody using the app in one tab: finds things by what they say, as a person does, and looks at every screen.
 import assert from 'node:assert/strict';
 import { look, outOfSight, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
-import { savedFromTown } from './town.mjs';
+import { savedFromTown, wentOn } from './town.mjs';
 import { bannedWords, englishLeftovers } from './words.mjs';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -14,7 +14,7 @@ export const cents = (text) => Math.round(Number(text.replace(/[$,]/g, '')) * 10
 /** The headings that count down while a car is on its way: way.title, trip.title, live.away and live.minutesLeft. */
 const COUNTDOWNS = [/^()(\d+) minutes?( to .+)$/, /^(.+ is )(\d+) minutes?( away)$/, /^(A )(\d+) minutos?( de .+)$/, /^(.+ llega en )(\d+) minutos?()$/, /^(Falta)n? (\d+) minutos?()$/];
 
-/** A page without its times, and its times in minutes. */
+/** A page with a mark in the place of each time, and its times in minutes. */
 function timesOf(text) {
   const minutes = [];
   const rest = text.split(' | ').map((part) => {
@@ -22,7 +22,7 @@ function timesOf(text) {
     if (down) minutes.push(Number(down[2]));
     return (down ? `${down[1]}~${down[3]}` : part).replace(/(\d{1,2}):(\d\d)/g, (_, h, m) => {
       minutes.push((Number(h) % 12) * 60 + Number(m));
-      return '';
+      return '~'; // so that a time that is gone, or in another place, is noticed
     });
   }).join(' | ');
   return { rest, minutes };
@@ -117,8 +117,27 @@ export class Person {
     assert.fail(`nothing changed on ${this.path()}: ${before.slice(0, 200)}`);
   }
 
+  /**
+   * For a check that looks or taps more than once. With the town a ride goes on by itself, however slow this computer is, and
+   * somebody may ask this person for help. Then the first look says nothing about the second, and the check is done again.
+   * Only if that has really happened, and everything the phone knew before is still there: otherwise it is the app that is wrong.
+   */
+  async unlessItGoesOn(check) {
+    const { town } = this.run;
+    for (let again = 2; ; again -= 1) {
+      const before = town && await this.kept();
+      try {
+        return await check();
+      } catch (error) {
+        if (!town || again === 0 || !wentOn(before, await this.kept())) throw error;
+      }
+    }
+  }
+
   /** Reloads and checks that the page says exactly the same as before. The clock must be held. */
-  async reloadsTheSame(what) {
+  reloadsTheSame(what) { return this.unlessItGoesOn(() => this.reloadsOnce(what)); }
+
+  async reloadsOnce(what) {
     this.run.step(`reload: ${what}`);
     await this.still();
     const [before, path] = [await this.allText(), this.path()];
@@ -175,8 +194,11 @@ export class Person {
   /** What the app keeps on this phone. Only to check facts that no screen shows. */
   async saved() {
     if (!this.run.town) return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice')));
-    return savedFromTown(await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))));
+    return savedFromTown(await this.kept());
   }
+
+  /** The same as the app with the town saves it. `wentOn` compares two of these. */
+  kept() { return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))); }
 
   // --- Looking ---
 

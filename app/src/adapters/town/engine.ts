@@ -512,7 +512,7 @@ export async function openTownEngine(input: EngineInput) {
         entry.tells = [...tells];
         entry.intent = { call, stateBefore: chain?.state ?? 'none', message: null, signature: null, decidedAt: realNow(), sentAt: realNow() };
       });
-      return await deliver(id);
+      return await deliver(id, find(id)!.intent!);
     } finally {
       busy.delete(id);
     }
@@ -544,15 +544,18 @@ export async function openTownEngine(input: EngineInput) {
    * counts as "it has not happened", only the chain does. The rides of this person are read there anyway; a booking that
    * is not there may still arrive, so it stays "not known" until it cannot any more, and nothing else is booked meanwhile.
    */
-  async function deliver(id: string): Promise<Entry> {
+  async function deliver(id: string, { call, stateBefore }: Intent): Promise<Entry> {
     const mine = turn;
+    const out = new Set<Base64>(); // what has left this phone and may still arrive. Another tab's decision can take the place of this one
     for (let round = 0; ; round += 1) {
       const entry = find(id);
       if (mine !== turn || !entry) throw new RideError('not_found');
       const { intent } = entry;
-      if (!intent) { // seen on the chain, perhaps by another tab
-        if (entry.account === null) throw new RideError('not_known_yet');
-        return entry;
+      if (!intent) { // it is over: seen on the chain, or another tab has let go of it
+        const chain = chainRide(entry);
+        if (isDone(chain, call, entry.side)) return entry;
+        if (chain && chain.state !== stateBefore) throw new RideError('not_allowed_now');
+        throw new RideError(out.size > 0 || !chain ? 'not_known_yet' : 'no_answer');
       }
       let sent = intent.message !== null;
       let no: RideError | null = null;
@@ -562,16 +565,20 @@ export async function openTownEngine(input: EngineInput) {
         const made = await sign(id, intent.call);
         if (!made) continue; // another tab was first
         sent = true;
+        out.add(made.message);
         const { number } = townOf(); // it may have become wrong while the signature was being saved
         const answer = await link.ask('send', { town: number, ...made });
         if (answer.sent === 'refused') no = new RideError(refusal(answer));
-        if (answer.sent === 'sign_again') change(() => {
-          const now = find(id)?.intent;
-          if (now?.message === made.message) Object.assign(now, { message: null, signature: null });
-        });
+        if (answer.sent === 'sign_again') {
+          out.delete(made.message); // too old for the chain, for good
+          change(() => {
+            const now = find(id)?.intent;
+            if (now?.message === made.message) Object.assign(now, { message: null, signature: null });
+          });
+        }
       } catch (error) {
         const silent = error instanceof TownError && (error.code === 'silent' || error.code === 'broken');
-        if (!sent && !find(id)?.sent) {
+        if (!sent && out.size === 0 && !find(id)?.sent) {
           letGo(id);
           throw error instanceof TownError ? new RideError(error.code === 'no_town' ? 'town_restarted' : 'no_answer') : error;
         }
@@ -583,7 +590,7 @@ export async function openTownEngine(input: EngineInput) {
         return false;
       });
       const after = find(id);
-      if (after?.account && !after.intent) return after;
+      if (after?.account && !after.intent && isDone(chainRide(after), call, after.side)) return after;
       const chain = after && chainRide(after);
       if (looked && chain && (no || chain.state !== intent.stateBefore)) { // it has not happened, or something else happened first
         letGo(id);
@@ -657,7 +664,7 @@ export async function openTownEngine(input: EngineInput) {
         const chain = chainRide(entry);
         const over = chain !== null && (chain.state !== intent.stateBefore || intent.refused === true);
         if (over || time - entry.intent.sentAt > TOO_OLD) letGo(id);
-        else if (!intent.refused) await deliver(id);
+        else if (!intent.refused) await deliver(id, intent);
       } catch (error) {
         if (!(error instanceof RideError || error instanceof TownError)) throw error;
       } finally {

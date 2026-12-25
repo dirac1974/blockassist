@@ -10,9 +10,9 @@ The product is now a ride app whose users settle fare disputes themselves (`docs
 
 | Step | Scope | Exit | Waits on |
 |---|---|---|---|
-| R1 | Practice app: rider, driver, problem, neighbor panel, account | Reviewed, CI green, merged | Owner's merge |
-| R2 | `rides` program, one fare with a split payout | Reviewed, CI green, merged | Owner's merge |
-| R3 | On-chain neighbor panel in the seat `rides` reserves for it | A local-validator test settles a dispute by panel vote | Draft program with a random draw exists (`docs/architecture/jury.md`); lists need two signatures and change by a tenth a week at most, but the two signers together still decide. Needs an independent approver and an outside review of the drand check |
+| R1 | Practice app: rider, driver, problem, neighbor panel, account | Reviewed, CI green, merged | **Done** 2026-12-25 |
+| R2 | `rides` program, one fare with a split payout | Reviewed, CI green, merged | **Done** 2026-12-25. Not deployed, not audited |
+| R3 | On-chain neighbor panel in the seat `rides` reserves for it | A local-validator test settles a dispute by panel vote | The program with a random draw is merged, not deployed (`docs/architecture/jury.md`); lists need two signatures and change by a tenth a week at most, but the two signers together still decide. Needs an independent approver and an outside review of the drand check |
 | R4 | Retire `mobile/` in its own pull request | App stores and CI use `app/` only | R1 |
 | R5 | Connect `app/` to accounts, backend and devnet | Two phones finish a ride on devnet. So far the app runs on both programs on one computer (`docs/rides/TOWN.md`) | R2, R3 |
 | R6 | Usability tests with people over 70; real phones and screen readers | At least 5 people book without help | R1 |

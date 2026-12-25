@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { bookHome, HERE, moveIn, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
+import { booked, bookHome, HERE, moveIn, nextRide, ON_THE_WAY, skipTo } from '../lib/ways.mjs';
 
 async function cancel(p, shot) {
-  await p.tap('Cancel this ride');
-  await p.see(`${shot}-question`, 'Cancel this ride?');
-  await p.reads(/^It costs nothing/);
-  await p.tap('Yes, cancel the ride');
+  await p.unlessItGoesOn(async () => { // like cancelRide, with a closer look at the question
+    await p.tap('Cancel this ride');
+    await p.see(`${shot}-question`, 'Cancel this ride?');
+    await p.reads(/^It costs nothing/);
+    await p.tap('Yes, cancel the ride');
+  });
   await p.see(shot, 'You cancelled this ride');
   await p.reads('Nothing was charged.');
   await p.reads(/^The \$[\d.]+ we set aside is back in your money\.$/);
@@ -18,9 +20,11 @@ export default [
       const p = await run.person();
       await moveIn(p);
       await bookHome(p);
-      await p.tap('Cancel this ride');
-      await p.tap('Keep my ride');
-      await p.heading('Looking for a driver').waitFor();
+      await p.unlessItGoesOn(async () => {
+        await p.tap('Cancel this ride');
+        await p.tap('Keep my ride');
+      });
+      await booked(p);
       await cancel(p, 'cancelled');
       await p.reloadsTheSame('cancelled');
       await p.tap('Book this ride again');

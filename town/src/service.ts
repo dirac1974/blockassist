@@ -2,13 +2,11 @@ import { randomInt } from 'node:crypto';
 import type { Calls, Hello, Reply } from '../protocol';
 import type { Question } from './asks';
 import { openChain } from './chain';
+import { MOST_TOWNS } from './limits';
 import { READY } from './problems';
 import type { Programs } from './programs';
 import { ids } from './solana';
 import { openTown, TownError, type Town, type TownInput } from './town';
-
-export const MOST_TOWNS = 12; // each has a chain program of its own
-export const LIMIT = 100; // with more, a normal computer runs out of memory
 
 export type Service = ReturnType<typeof createService>;
 interface Place { town: Promise<Town>; open: Town | null; asked: number; used: number } // `asked`: questions without an answer yet

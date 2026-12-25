@@ -16,12 +16,12 @@ describe('a tap that comes too late', () => {
   let s: TownServices;
   let asked: Calls['skip']['ask'][];
   let answer: (n: number) => Skipped['skipped']; // to the first skip, the second, ...
-  let slow: number;
+  let onTheWay: (() => Promise<void>) | null; // once: what happens when the town has answered for the accounts, and before the app hears it
   const fetch: Fetch = async (url, init) => {
     const { call, ask } = JSON.parse(init.body) as { call: Call; ask: unknown };
     if (call !== 'skip') {
       const reply = await town.fetch(url, init);
-      if (call === 'accounts') await wait(slow);
+      if (call === 'accounts') await onTheWay?.();
       return reply;
     }
     asked.push(ask as Calls['skip']['ask']);
@@ -31,7 +31,7 @@ describe('a tap that comes too late', () => {
   beforeEach(async () => {
     town = createFakeTown();
     asked = [];
-    slow = 0;
+    onTheWay = null;
     answer = () => 'done';
     s = await begun({ link: createLink('http://localhost:8230/town', fetch), storage: memoryStorage() });
   });
@@ -56,9 +56,12 @@ describe('a tap that comes too late', () => {
     const { id } = await book(s);
     await wait(50);
     const { n } = await news();
-    slow = 200;
+    onTheWay = async () => {
+      onTheWay = () => until(() => asked.length === 1).then(() => {}); // nobody reads the new accounts before the skip
+      accept(id);
+      await wait(50); // the news is heard first
+    };
     s.practice!.skipToNextDeadline(id);
-    setTimeout(() => accept(id), 160); // when they have been answered, and are on their way
     await until(() => asked.length === 1);
     expect(asked[0]!.tapped!.after).toBe(n);
   });

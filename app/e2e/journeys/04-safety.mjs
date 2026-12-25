@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { wentOn } from '../lib/town.mjs';
 import { bookHome, DAY, everyPage, forgot, hearNumber, HERE, moveIn, myMoney, nextOffer, PAID_AFTER, skipTo, type, whoRides } from '../lib/ways.mjs';
 
 const KEEP = 'Keep a note on this phone';
@@ -293,11 +294,16 @@ export default [
         await p.open(`/safety/${id}`);
         await p.heading('Are you in danger right now?').waitFor();
         await quiet(p);
-        const told = await toldDuring(p, async () => {
+        const before = town && await p.kept();
+        let told = await toldDuring(p, async () => {
           await p.tap(KEEP);
           await p.reads(KEPT);
           await p.page.waitForTimeout(town ? 1500 : 0);
         });
+        if (moves && told.length > 0) { // the driver may have gone on just now: then the app reads the ride again, and nothing else
+          await quiet(p);
+          if (wentOn(before, await p.kept())) told = told.filter((call) => call !== 'accounts');
+        }
         assert.deepEqual(told, [], `${state}: keeping a note told the town something`);
         const withNote = await world();
         assert.equal(withNote.notes.length, 1, 'there is no note to compare with');

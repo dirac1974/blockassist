@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ASK, cleansTheOther, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, PAID_AFTER, type, whoRides } from '../lib/ways.mjs';
+import { ASK, cleansTheOther, driveOne, forgot, hearNumber, moveIn, nextOffer, OFFER, PAID_AFTER, skipTo, type, whoRides } from '../lib/ways.mjs';
 
 const noTabs = async (p, where) => assert.equal(await p.page.getByRole('navigation').filter({ visible: true }).count(), 0, `the tabs are there ${where}`);
 
@@ -24,6 +24,16 @@ const eraseSaved = (mine) => {
   entry.approach.points = [];
   localStorage.setItem(key, JSON.stringify(world));
 };
+
+/**
+ * What a page says while the fare is on its way. With the town the rider may say "All good" 8 to 20 seconds after the end;
+ * then it has arrived, and the chain says so too. Until then the words have to be there.
+ */
+async function untilPaid(p, check) {
+  const text = await p.allText();
+  const paid = p.run.town && (await p.saved()).entries.find((e) => e.side === 'driver').ride.state === 'settled';
+  if (!paid) check(text);
+}
 
 const wrongNumber = (right, n) => String((Number(right) + n) % 10_000).padStart(4, '0');
 
@@ -75,8 +85,10 @@ export default [
       await p.tap('We have arrived');
       await p.see('drive-earned', 'You earned');
       assert.equal((await p.amounts())[0], fare, 'the driver earns something else than was offered');
-      await p.reads(/^Yours on [A-Z][a-z]+day at \d+:\d\d [AP]M, or sooner if your rider says all is good\.$/);
-      await p.reads('You do not have to wait 3 real days here.');
+      await untilPaid(p, (text) => {
+        assert.match(text, /\| Yours on [A-Z][a-z]+day at \d+:\d\d [AP]M, or sooner if your rider says all is good\. \|/);
+        assert.match(text, /You do not have to wait 3 real days here\./);
+      });
       await p.reloadsTheSame('earned');
       await forgot(p, rider);
       await p.open('/drive');
@@ -86,7 +98,7 @@ export default [
 
       await p.tab('Earnings');
       await p.see('earnings-later', 'Earnings');
-      assert.match(await p.allText(), new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`));
+      await untilPaid(p, (text) => assert.match(text, new RegExp(`Arriving later \\| \\$${(fare / 100).toFixed(2).replace('.', '\\.')}`)));
       await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.see('earnings-now', 'Earnings');
       const earned = await p.allText();
@@ -119,7 +131,7 @@ export default [
       await p.see('drive-locked', 'This ride cannot start');
       await p.reloadsTheSame('locked');
       const locked = await whoRides(p);
-      await p.changes(() => p.tap('Skip ahead'));
+      await p.changes(() => p.skipUnless('Your rider cancelled the ride'));
       await p.see('drive-rider-cancelled', 'Your rider cancelled the ride');
       await forgot(p, locked);
       await p.open('/drive');
@@ -221,13 +233,18 @@ export default [
       await p.tap('Siguiente');
       await p.tap('Enviar a su pasajero');
       await p.see('driver-lost-sent', 'Su pasajero tiene su mensaje');
-      await p.reads('Su pasajero todavía no ha contestado');
-      await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
+      const sent = await p.allText();
+      const waits = sent.includes('Su pasajero todavía no ha contestado');
+      const faster = run.town && /Su pasajero contestó|ya no se pueden enviar mensajes/.test(sent); // the rider has already answered, or paid
+      assert.ok(waits || faster, `the page does not say that there is no answer yet: ${sent}`);
+      if (waits) await p.changes(() => p.tap('Adelantar')); // an answer, or the rider says first that all is good, and then the messages are closed
       const answered = (await p.text('Su pasajero contestó').count()) > 0;
       if (answered) await p.see('driver-lost-answer', 'Su pasajero tiene su mensaje');
       await p.reloadsTheSame('what was said about something lost');
-      const answer = (await p.allText()).match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
-      assert.equal(answer !== 'Nada todavía.', answered, `the page shows as the answer: ${answer}`);
+      const now = await p.allText();
+      const answer = now.match(/\| Su pasajero \| ([^|]+)/)?.[1].trim();
+      const paid = run.town && now.includes('ya no se pueden enviar mensajes'); // since the look above: the answer stays, and only the notice about it goes
+      if (!paid) assert.equal(answer !== 'Nada todavía.', now.includes('Su pasajero contestó'), `the page shows as the answer: ${answer}`);
       await forgot(p, rider);
       await p.comeBackAfter(PAID_AFTER + 60_000);
       await p.open('/drive/earnings');
@@ -245,7 +262,7 @@ export default [
       const p = await run.person({ way: 'small' });
       await moveIn(p, { name: 'Omar', drives: true });
       const rider = await driveOne(p, { early: true });
-      for (let i = 0; i < 5 && !(await p.heading('Your rider reported a problem').count()); i += 1) await p.changes(() => p.tap('Skip ahead'));
+      await skipTo(p, 'Your rider reported a problem');
       await p.see('drive-problem', 'Your rider reported a problem');
       await forgot(p, rider);
       await p.open('/drive');

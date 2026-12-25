@@ -1,4 +1,4 @@
-import { ON_THE_WAY, HERE, readCode } from '../lib/ways.mjs';
+import { booked, ON_THE_WAY, HERE, readCode } from '../lib/ways.mjs';
 
 export default [
   {
@@ -26,7 +26,7 @@ export default [
       await p.pressOn(/^Home/);
       await p.pressOn('Yes, pick me up here');
       await p.pressOn('Book this ride');
-      await p.heading('Looking for a driver').waitFor();
+      await booked(p);
       for (const heading of [ON_THE_WAY, HERE, 'On the way home', 'You have arrived.']) {
         if (!(await p.heading(heading).count())) await p.pressOn('Skip ahead'); // with the town the ride also goes on by itself
         await p.heading(heading).waitFor();
