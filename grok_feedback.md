@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-014, a driver's two tabs with the test program
+
+**Commit SHA**: e2a3e2d and the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-014
+**Changes Made**: The recheck found that an offer the driver had already accepted came back, with the rider's first name and places, if the other tab saved in the same moment. That came from the entry below. A declined offer did the same, and that is older. Now the address of every request that is over is remembered (accepted, declined, taken back, too late, or the driver has stopped), in the list that already held dropped bookings. No tab brings one back, nor do the news. `app/src/adapters/town/join.ts` has one table with every field of the saved data, which tab wins and why. The app runs that table, and a new field does not compile without a rule. Closed on the way: online or offline, name and next trip count where they were set last; what one tab erased of a rider is erased in both; a ride stands where it is further on the chain; a problem that was told, the driver's own words, "seen", stepping aside from a case and the thanks for an answer are kept; money is read again if two tabs differ. An offer that arrived while the driver was stopping was saved; it is not any more.
+**Test Results**: Core 475, app 998 (57 more need a running town), app against a live town 443 of 443, town 160, 1 skipped. Journeys: 61 of 61 in practice, 66 of 66 with the test program, and the journey with two tabs 5 more times with it. New: a driver with two tabs who does what fixed dice say, 24 runs side by side in about 17 seconds. It passes, also with 240 other dice, and fails with the old code. Four of the new tests in `tabs.test.ts` fail with the old code too; `join.test.ts` tests the new table and cannot run with it.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Not done, because work was paused: taking the new rules out one at a time to see that a test notices. A yes that was sent but is not on the chain yet does not remove the offer, because it can still fail. The list of addresses only grows, by 44 letters for each request. If both tabs close in the same moment, the last one to save wins. In practice mode two tabs that save at once can still lose a change.
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-014, two tabs with the test program
 
 **Commit SHA**: 353c483 to the commit that adds this entry
