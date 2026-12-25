@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-012, after the second look
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (driver side)
+**Task ID**: RIDE-012
+**Changes Made**: The recheck closed the eight findings and found three new ones. (1) A regression in practice: if the phone's clock was set back for a moment while somebody was signed out, the difference counted as time passed, also for a rider's own ride, which was then paid before the rider could report anything. Erasing now keeps a time of its own and never touches the clock of the rides. With the test program the same moment could cost a driver the pickup; it uses the same rule now. (2) In practice, the distance of an ended ride was rounded while the rider still had a complaint to make. It stays exact. (3) Ending a ride whose drop-off was erased asks first.
+**Test Results**: App 922 passed without a town, and the town folder 394 passed, 2 skipped with a live one. Core 546, town 160 passed, 1 skipped. Journeys: 61 of 61 in practice, 63 of 63 with the test program. Four new tests fail with the old code. 10 rules were removed one at a time and a test or a journey notices each; four of them only after a better test was written.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: Not changed, and older than this task: for somebody who is signed in to practice, a clock that is set back and corrected still counts the difference as time passed (`wallClock` in `app/src/adapters/sim/engine.ts`; read in the code, not tried).
+**Grok Feedback / Questions**: None new.
+
 ## 2026-12-24 — RIDE-012, after the independent review
 
 **Commit SHA**: the commit that adds this entry
