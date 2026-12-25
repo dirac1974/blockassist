@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-012, a journey that failed by chance
+
+**Commit SHA**: 643237e
+**Date**: 2026-12-24
+**Agent**: Claude (lead)
+**Task ID**: RIDE-012
+**Changes Made**: The journey about a pickup that was erased too early changed the saved data while the app was still open. If an answer from the town came late, the app saved its own copy over the change, and the journey waited for a page that could not come (run 51691905508). The journey now closes the app first. The app itself is unchanged.
+**Test Results**: Reproduced with answers slowed by 1.5 s: the old way fails, the new one keeps the change. Driving journeys 5 of 5 in practice and 5 of 5 with the town.
+**Deployment Status Update**: none
+**Issues / Blockers**: Other journeys also change saved data by hand while the app is open (04, 06, 07, 14, 16, 17). None of them is known to have failed for this reason.
+**Grok Feedback / Questions**: none
+
 ## 2026-12-24 — RIDE-012, after the second look
 
 **Commit SHA**: the commit that adds this entry
