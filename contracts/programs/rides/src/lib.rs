@@ -219,7 +219,7 @@ pub mod rides {
     }
 
     // Either side; from 12 hours after the start, anyone. The trip then counts as ended at that
-    // deadline, whoever reports it and however late, and leaves 72 instead of 24 hours to object.
+    // deadline, whoever reports it and however late, and leaves 72 hours to object.
     // To object to a trip nobody ended, send end_trip and open_dispute in one transaction.
     pub fn end_trip(ctx: Context<RideAction>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
@@ -788,9 +788,7 @@ impl From<rules::State> for RideState {
             rules::State::InTrip => RideState::InTrip,
             rules::State::Ended => RideState::Ended,
             rules::State::Agreeing => RideState::Agreeing,
-            // No instruction sends SafetyReport, so SafetyHold cannot occur here; if it ever did,
-            // Panel is the state with a deadline.
-            rules::State::Panel | rules::State::SafetyHold => RideState::Panel,
+            rules::State::Panel => RideState::Panel,
             rules::State::Settled => RideState::Settled,
             rules::State::Cancelled => RideState::Cancelled,
         }
