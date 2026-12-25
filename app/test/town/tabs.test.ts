@@ -60,7 +60,7 @@ describe('what another tab has saved before it was closed', () => {
 
   it('does not take a booking out of the saved data, also if it is from a version that knew less', async () => {
     const s = await oneTab();
-    const { givenUp: _unknown, ...before } = saved();
+    const { givenUp: _unknown, chosen: _neither, ...before } = saved();
     const { id } = await book(s);
     await wait(100);
     town.lose = () => 'question'; // nothing the town says makes this tab save again
@@ -69,6 +69,21 @@ describe('what another tab has saved before it was closed', () => {
     await wait(50);
     expect(saved().entries.map((e) => e.id)).toEqual([id]);
     expect(s.network.activeRide('rider')?.id).toBe(id);
+  });
+
+  it('is saved again if the town has something new to say about itself, and only then', async () => {
+    const s = await oneTab();
+    const joins = () => town.asked.filter((x) => x.call === 'join').length;
+    let judges = false;
+    town.lie = (call, _ask, answer) => (call === 'news' ? { ...answer, items: null } : call === 'join' ? { ...answer, neighborsCanDecide: judges } : answer) as never; // it cannot be believed, so it is joined again and again
+    await until(() => s.town.trouble() === 'wrong' && joins() > 3);
+    const [{ revision }, before] = [saved().stamp, joins()];
+    await until(() => joins() > before + 3);
+    expect(saved().stamp.revision).toBe(revision);
+    judges = true;
+    await until(() => s.network.neighborsCanDecide());
+    await wait(30);
+    expect(saved().town!.neighborsCanDecide).toBe(true);
   });
 
   it('does not take a ride back to an earlier state for longer than a look at the town', async () => {
@@ -202,6 +217,16 @@ describe('an offer that is over', () => {
     expect((await until(() => s.driver.currentOffer())).ride.id).toBe(two.ride);
   });
 
+  it('is remembered as over also if its time just runs out', async () => {
+    const s = await online();
+    const one = offer();
+    one.say();
+    await until(() => s.driver.currentOffer());
+    town.pass(3600);
+    await until(() => saved().request === null);
+    expect(saved().givenUp).toEqual([one.ride]);
+  });
+
   it('is not even saved if the person has stopped while it was looked at', async () => {
     let [id, stopped] = ['', false];
     const s = await online(async (url, init) => {
@@ -307,6 +332,45 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
       town = createFakeTown();
       shared = sharedStorage();
     }
+  });
+
+  it('keep what the person has chosen for the next ride, and that it is over after one', async () => {
+    const { a, b } = await twoTabs();
+    const next = () => [a, b].map((s) => s.practice!.nextTrip());
+    a.practice!.setNextTrip('short');
+    busy(b, 3); // it knows nothing of that yet
+    await wait(50);
+    expect(next()).toEqual(['short', 'short']);
+    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 3));
+    const { id } = await book(a);
+    await wait(50);
+    expect(next()).toEqual(['smooth', 'smooth']);
+    await a.network.act(id, { type: 'cancel', by: 'rider' });
+    a.practice!.setNextTrip('late');
+    await a.driver.setOnline(true);
+    await until(() => next().join() === 'late,late' && b.driver.online());
+    const { ride, told } = town.request();
+    town.say(ride, { what: 'request', request: told });
+    await until(() => a.driver.currentOffer());
+    when(a, () => a.practice!.nextTrip() === 'smooth', () => busy(b, 3));
+    await a.driver.acceptOffer(ride);
+    await wait(50);
+    expect(next()).toEqual(['smooth', 'smooth']);
+  });
+
+  it('keep what a problem is about, from the moment it is sent', async () => {
+    const { a, b } = await twoTabs();
+    const { id } = await book(a);
+    const { bookedAt } = town.rides.get(id)!;
+    town.move(id, 'ended', town.driver, { acceptedAt: bookedAt, arrivedAt: bookedAt, startedAt: bookedAt, endedAt: bookedAt });
+    await until(() => [a, b].every((s) => s.network.ride(id)?.state === 'ended'));
+    const off = a.network.subscribe(() => busy(b, 1));
+    await a.network.act(id, { type: 'report', by: 'rider', kind: 'behaviour', askedCents: 300, statement: 'He shouted' });
+    off();
+    await until(() => [a, b].every((s) => s.network.ride(id)?.state === 'agreeing'));
+    await wait(50);
+    for (const s of [a, b]) expect(s.network.ride(id)!.problem).toMatchObject({ kind: 'behaviour', askedCents: 300, statement: { rider: 'He shouted' } });
+    expect(saved().entries[0]!.said).toHaveLength(1);
   });
 
   it('may both sign the same yes. The program takes one, and nobody hears of trouble', async () => {

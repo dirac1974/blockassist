@@ -49,10 +49,7 @@ export function createDriverDesk(engine: TownEngine, link: DeskLink, language: (
       const entry = await engine.carry(rideId, { call: 'accept_ride' }, (ride) => {
         if (ride.state !== 'searching') throw new RideError('offer_gone');
       });
-      engine.change(() => {
-        endRequest(world(), rideId);
-        choose(world(), 'nextTrip', 'smooth', engine.realNow());
-      });
+      engine.change(() => choose(world(), 'nextTrip', 'smooth', engine.realNow())); // the offer goes by itself now that the chain has the yes: see forgetRiders
       return engine.view(entry)!;
     },
     async declineOffer(rideId) {

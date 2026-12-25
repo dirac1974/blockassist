@@ -168,8 +168,8 @@ function joinPart<T extends Part>(mine: T, older: Part): T {
 
 // --- Everything ---
 
-/** Nobody who is signed out is online, whatever they had chosen in the other tab. */
-const away = (part: Part): Part => (part.desk.online ? { ...part, desk: { ...part.desk, online: false }, request: null } : part);
+/** Nobody who is signed out is online, whatever they had chosen in the other tab. An offer goes with the next save: see forgetAway. */
+const away = (part: Part): Part => (part.desk.online ? { ...part, desk: { ...part.desk, online: false } } : part);
 
 const WORLD: Table<Omit<World, keyof Part>> = {
   version: newer, stamp: newer,

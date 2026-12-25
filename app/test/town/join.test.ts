@@ -47,6 +47,16 @@ describe('an offer', () => {
   it('is over once the chain has the yes, and not before: until then it can fail', () => {
     expect(both(world({ request: offer }), world({ entries: [ride()] })).request).toBeNull();
     expect(both(world({ request: offer }), world({ entries: [ride({ account: asked, saidYes: true, ended: 5 })] })).request).toBe(offer);
+    expect(both(world({ request: offer }), world({ entries: [ride({ account: account({ state: 'cancelled', settledAt: t + 1 }) })] })).request).toBeNull();
+  });
+  it('is remembered once, however often it is over', () => {
+    const one = world({ request: offer });
+    endRequest(one, 'another');
+    expect(one.request).toBe(offer);
+    one.givenUp = [];
+    endRequest(one);
+    endRequest(one, 'ride');
+    expect([one.request, one.givenUp]).toEqual([null, ['ride']]);
   });
   it('that only the older tab has heard of is kept, but for nobody who has stopped', () => {
     expect(both(world(), world({ request: offer })).request).toBe(offer);
@@ -103,6 +113,9 @@ describe('a ride that both tabs know', () => {
     const [one, other] = [account({ state: 'on_the_way', acceptedAt: t + 1 }), account({ state: 'in_trip', acceptedAt: t + 2, arrivedAt: t + 3, startedAt: t + 4 })];
     expect(theRide({ account: one }, { account: other }).account).toBe(one);
     expect(theRide({ account: other }, { account: one }).account).toBe(other);
+    const [five, seven] = [5, 7].map((riderOfferCents) => account({ state: 'agreeing', acceptedAt: t + 1, arrivedAt: t + 2, startedAt: t + 3, endedAt: t + 4, disputedAt: t + 5, riderOfferCents }));
+    expect(theRide({ account: five! }, { account: seven! }).account).toBe(five); // the times do not say which offer was the last
+    expect(theRide({ account: seven! }, { account: five! }).account).toBe(seven);
   });
   it('was seen, and its end was measured, in whichever tab', () => {
     expect(theRide({}, { seen: true, stoppedAt: 0 })).toMatchObject({ seen: true, stoppedAt: 0 });
@@ -151,6 +164,9 @@ describe('a case of others', () => {
   });
   it('gives the thanks also if only the older tab had the answer and it is over by now', () => {
     expect(cases({}, { ballot, closed: true }).creditCents).toBe(cases({}, { ballot }).creditCents);
+  });
+  it('keeps what is known of its draw', () => {
+    expect(cases({ numbers: { 0: 'a' } }, { numbers: { 1: 'b' }, noDraw: 'few' as Case['noDraw'] }).cases).toMatchObject([{ numbers: { 0: 'a', 1: 'b' }, noDraw: 'few' }]);
   });
   it('is closed for both, and stands where it is further', () => {
     expect(cases({}, { closed: true, tooEarly: true, account: disputed })).toMatchObject({ cases: [{ closed: true, tooEarly: true, account: disputed }] });

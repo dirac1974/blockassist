@@ -19,7 +19,7 @@ import { JURY_CONFIG, decodePanel, decodePool, decodePoolsPosted, panelAddress, 
 import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
-import { forgetAway, forgetRiders, isAnswered, isUnderWay, willForget } from './forget';
+import { forgetAway, forgetRiders, isUnderWay, willForget } from './forget';
 import { merged } from './join';
 import { linesOf } from './lines';
 import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw, type Lists } from './panels';
@@ -690,9 +690,8 @@ export async function openTownEngine(input: EngineInput) {
     if (fresh.length > 0 || news.n > world.after) {
       change(() => {
         for (const item of fresh) hear(item);
-        for (const entry of asked) { // the person may have answered in another tab, or stopped, while this was looked at
-          if (!world.desk.online || isAnswered(world, entry.id)) continue;
-          if (world.request?.id !== entry.id) endRequest(world);
+        for (const entry of asked) { // forgetRiders drops it again if it was answered in another tab
+          if (!world.desk.online) continue; // the person has stopped while this was looked at
           world.request = entry;
         }
         world.after = Math.max(world.after, news.n);
@@ -827,7 +826,7 @@ export async function openTownEngine(input: EngineInput) {
     }
     const joined = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
     // A town that does not fit is asked again and again. Only the first time is there anything to save, for the other tabs too.
-    const first = clock === null || world.leaving || JSON.stringify(world.town) !== JSON.stringify(joined);
+    const first = clock === null || JSON.stringify(world.town) !== JSON.stringify(joined);
     setClock(town.clock);
     if (first) change(() => {
       if (another) {

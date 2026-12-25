@@ -214,7 +214,7 @@ describe('without a town to ask, or signed out', () => {
     const signedIn = Object.assign(structuredClone(world), { signedIn: world.accounts[0]!.id, request });
     putAway(signedIn);
     expect([signedIn.request, signedIn.accounts[0]!.part!.request]).toEqual([null, null]);
-    world.accounts[0]!.part!.request = request;
+    Object.assign(world.accounts[0]!.part!, { request, givenUp: [] });
     storage.data.set(TOWN_KEY, JSON.stringify(world));
     const again = keep(await openPhone(phone()));
     await again.saved();
