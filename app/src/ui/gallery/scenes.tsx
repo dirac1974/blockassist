@@ -88,7 +88,7 @@ const Done = () => (
       <Text>Your fare</Text>
       <Price variant="hero" cents={1420} />
     </View>
-    <Text>If you do nothing, we pay Marisol tomorrow at 2:14 PM.</Text>
+    <Text>If you do nothing, we pay Marisol on Sunday at 2:14 PM.</Text>
     <MatchSign size="inline" word="Heron" />
   </Screen>
 );
@@ -146,7 +146,7 @@ const Receipt = () => (
       <FactRow label="Rounding" value="$1.30" money />
       <FactRow label="Total" value="$14.20" money strong />
     </View>
-    <Notice title="Paid automatically">Nobody reported a problem within 24 hours.</Notice>
+    <Notice title="Paid automatically">Nobody reported a problem within 3 days.</Notice>
   </Screen>
 );
 
