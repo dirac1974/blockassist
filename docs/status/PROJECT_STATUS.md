@@ -1,17 +1,19 @@
 # BlockAssist project status
 
-## Update 2026-12-23: ride app
+## Update 2026-12-24: ride app
 
-**Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`.
+**Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`. Everything below is in draft pull requests, each based on the one before. None is merged.
 
 | Part | State |
 |---|---|
-| `core/` ride rules | Built and tested; used by the app |
-| `app/` ride app | Built in practice mode for web. Not run on a real phone or with a real screen reader |
-| Combined branch and backend repairs | Draft pull request #48. Covers #40 to #47, which broke when combined |
-| `rides` program | Draft pull request #49. Tested on a local validator only |
-| On-chain neighbor panel | Draft, not merged. Tested on a local validator only. Reviewers are drawn at random, from lists that two people sign and that change slowly; those two together still decide (`docs/architecture/jury.md`) |
-| Connecting the app to backend and program | Not started |
+| Combined branch and backend repairs | #48. Covers #40 to #47, which broke when combined |
+| `rides` program | #49. Tested on a local validator only |
+| `core/` ride rules and `app/`, practice mode, English and Spanish | #50, #54. Built for web. Not run on a real phone or with a real screen reader |
+| `jury` program: sealed votes, random draw, lists that change slowly and need two signatures | #51, #52, #53. Tested on a local validator only. The two people who sign the lists together still decide (`docs/architecture/jury.md`) |
+| Signing in, a stand-in wallet, practice money | #55. No account with a wallet service exists |
+| The app on the real programs, on one computer | #56 (rides and money), #58 (neighbors). One service plays everybody else (`docs/rides/TOWN.md`) |
+| Invite a friend | #57. Shows no link until the app has a public address |
+| Backend for the ride app, a public test network, real phones | Not started |
 
 Nothing is deployed and no real money is held. The sections below describe the state on 2026-12-13, before this work.
 

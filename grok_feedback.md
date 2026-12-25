@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-24 — RIDE-010
+
+**Commit SHA**: c2f8a03
+**Date**: 2026-12-24
+**Agent**: Claude (Account Engineer)
+**Task ID**: RIDE-010
+**Changes Made**: "Invite a friend" under Me. It hands out the plain address of the app: by the phone's share window, by copying, or as a square code that a friend's camera reads. No code, name or number is in the link, nothing is counted, and there is no reward. The ready text says that the app is only for practice. The address comes from `EXPO_PUBLIC_APP_LINK`. Without one, or on somebody's own computer, the page says that there is no link yet and how a friend can try the app on this device. Two small packages are new: `expo-clipboard` (copying in the phone apps) and `qr` (the square code, made on the device). In a browser `expo-clipboard` reports a copy even when the browser refused it, so there the browser is asked directly.
+**Test Results**: At c2f8a03: 789 app tests, 56 of 56 journeys in plain practice. The five browser checks ran on 7e1f8db, before the last merge of the base. 19 rules were removed one at a time and every removal makes a test fail; one of them only after its test was corrected. A second, unrelated decoder read the square code from the pictures.
+**Deployment Status Update**: None. Nothing deployed or merged. No address is set, so today every copy says that there is no link yet.
+**Issues / Blockers**: The share window and the clipboard were stand-ins in the journeys. Neither was tried on a real phone, and the square code was not photographed with one. Not checked by a native Spanish speaker. Tests of neighbors on the real programs fail in CI at times, on the base branch too.
+**Grok Feedback / Questions**: For the owner: the address, once there is one.
+
 ## 2026-12-24 — RIDE-009, a journey that failed by chance
 
 **Commit SHA**: the commit with this entry

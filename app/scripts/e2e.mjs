@@ -1,5 +1,5 @@
 // Browser journeys through an exported web build. Usage: npm run e2e [words from a journey's name]
-// Build first, with offline maps: EXPO_PUBLIC_GEO=bundled npm run build:web
+// Build first, with offline maps and an address to hand out: EXPO_PUBLIC_GEO=bundled EXPO_PUBLIC_APP_LINK=https://blockassist.example npm run build:web
 //   E2E_DIST=folder     another build            E2E_GEO=live   the build may ask map services (they are blocked here)
 //   --town              the app connected to the real programs, each journey with a town of its own (folder town/)
 //   E2E_SEED=number     the same dice again      E2E_AT_ONCE=1  one journey at a time
@@ -19,7 +19,7 @@ const withTown = process.argv.includes('--town');
 const only = process.argv.slice(2).filter((a) => a !== '--town').join(' ').toLowerCase();
 
 if (!existsSync(join(dist, 'index.html'))) {
-  console.error(`There is no build in ${dist}. Run: EXPO_PUBLIC_GEO=bundled npm run build:web`);
+  console.error(`There is no build in ${dist}. Run: EXPO_PUBLIC_GEO=bundled EXPO_PUBLIC_APP_LINK=https://blockassist.example npm run build:web`);
   process.exit(1);
 }
 const files = readdirSync(join(app, 'e2e/journeys')).sort();

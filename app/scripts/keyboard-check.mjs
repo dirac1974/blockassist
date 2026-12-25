@@ -148,13 +148,18 @@ async function pressIt(job, index, control, key) {
   try {
     await page.evaluate(controlsHere, CONTROLS);
     if (!(await walk(page, index)).has(index)) { problems.push(`${where} is not reached with Tab`); return; }
-    await page.evaluate(() => { window.sameDocument = true; });
+    await page.evaluate(() => {
+      window.sameDocument = true;
+      const had = document.activeElement;
+      window.keys = []; // what the key met, for a press that does nothing
+      for (const what of ['keydown', 'keyup', 'click']) document.addEventListener(what, (e) => window.keys.push(`${what} on ${e.target === had ? 'it' : e.target.tagName}${had.isConnected ? '' : ', which was gone'}`), true);
+    });
     const before = await page.evaluate(pageState);
     await page.keyboard.press(key);
     pressed += 1;
     const acted = async () => elsewhere || (await page.evaluate(pageState)) !== before;
     for (let i = 0; i < 60 && !(await acted()); i++) await page.waitForTimeout(100);
-    if (!(await acted())) problems.push(`${where}: ${key} does nothing`);
+    if (!(await acted())) problems.push(`${where}: ${key} does nothing (${(await page.evaluate(() => window.keys)).join(', ') || 'no key arrived'})`);
     else if (control.role === 'link' && !control.outside && !(await page.evaluate(() => window.sameDocument === true))) problems.push(`${where}: ${key} loads the whole app again`);
   } catch (e) {
     problems.push(`${where}, ${key}: ${e.message.split('\n')[0]}`);

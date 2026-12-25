@@ -22,8 +22,8 @@ function sameToTheMinute(a, b) {
 export class Person {
   taps = 0;
 
-  constructor(page, { run, lang = 'en', names = [], look: way, motion }) {
-    Object.assign(this, { page, run, lang, names, way, motion });
+  constructor(page, { run, home, lang = 'en', names = [], look: way, motion }) {
+    Object.assign(this, { page, run, home, lang, names, way, motion });
   }
 
   // --- Finding and doing ---
@@ -118,7 +118,7 @@ export class Person {
 
   async amounts() { return ((await this.allText()).match(MONEY) ?? []).map(cents); }
 
-  open(path) { return this.page.goto(this.run.url + path); }
+  open(path) { return this.page.goto(this.home + path); }
 
   path() { return new URL(this.page.url()).pathname; }
 
