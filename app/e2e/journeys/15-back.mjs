@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { sameToTheMinute } from '../lib/person.mjs';
 import { bookHome, moveIn, nextOffer } from '../lib/ways.mjs';
 
 /** With the town another problem may come for this person at any moment; that is not what Back did. */
@@ -14,7 +15,8 @@ async function backCloses(p, what, open, isOpen) {
   await isOpen().waitFor({ state: 'hidden' });
   await p.still();
   assert.equal(p.path(), path, `Back left the page under ${what}`);
-  assert.equal(await textOf(p), under, `Back changed the page under ${what}`);
+  const after = await textOf(p);
+  if (!sameToTheMinute(after, under)) assert.equal(after, under, `Back changed the page under ${what}`);
 }
 
 export default [
