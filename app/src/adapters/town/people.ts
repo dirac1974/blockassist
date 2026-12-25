@@ -13,7 +13,7 @@ import { linesOf } from './lines';
 import { TownError, type Link } from './link';
 import type { Neighbor } from './neighbor';
 import { meAsPerson } from './network';
-import { bringBack, putAway, type Entry } from './world';
+import { bringBack, choose, putAway, type Entry } from './world';
 
 const MOST_AT_ONCE = 1000_00;
 
@@ -57,7 +57,7 @@ export function createAccount(engine: TownEngine, language: () => Lang, eraseAll
       if (!world().signedIn) throw new RideError('signed_out');
       engine.change(() => {
         const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-        world().me = { ...(world().me ?? freshProfile(`person-${engine.chance.code()}`)), ...given };
+        choose(world(), 'me', { ...(world().me ?? freshProfile(`person-${engine.chance.code()}`)), ...given }, engine.realNow());
       });
     },
     reset: () => engine.reset(eraseAll),
@@ -232,9 +232,9 @@ export function createPractice(engine: TownEngine, link: Link, neighbor: Neighbo
     nextTrip: () => world().nextTrip,
     setNextTrip(x) {
       const before = world().nextTrip;
-      const choose = (trip: PracticeTrip) => engine.change(() => { world().nextTrip = trip; });
-      choose(x);
-      quietly(wish({ nextTrip: x }).catch(() => { if (world().nextTrip === x) choose(before); }));
+      const set = (trip: PracticeTrip) => engine.change(() => choose(world(), 'nextTrip', trip, engine.realNow()));
+      set(x);
+      quietly(wish({ nextTrip: x }).catch(() => { if (world().nextTrip === x) set(before); }));
     },
     riderSays(rideId) {
       const entry = engine.find(rideId);

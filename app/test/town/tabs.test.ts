@@ -99,6 +99,63 @@ describe('what another tab has saved before it was closed', () => {
     await until(() => s.network.ride(id)!.state === 'cancelled', 1000);
     expect(s.money.free()).toBe(10_000);
   });
+
+  it('makes this one read the neighbors of a ride again if the other one has seen more of them', async () => {
+    const s = await oneTab();
+    await book(s);
+    await wait(50);
+    const looks = () => town.asked.filter((x) => x.call === 'accounts').length;
+    const [before, world] = [looks(), saved()];
+    await saveElsewhere(world, 1); // it knows nothing else
+    await wait(30);
+    expect(looks()).toBe(before);
+    await saveElsewhere({ ...world, entries: [{ ...world.entries[0]!, panels: ['more'] }] }, 1);
+    await until(() => looks() > before, 300);
+  });
+});
+
+describe('an offer that is over', () => {
+  const offer = () => { const { ride, told } = town.request(); return { ride, say: () => town.say(ride, { what: 'request', request: told }) }; };
+  async function online(fetch: FakeTown['fetch'] = town.fetch): Promise<TownServices> {
+    const s = await begun({ link: createLink('http://localhost:8230/town', fetch), ...shared.tab() }, 'driver');
+    open.push(s);
+    await s.driver.setOnline(true);
+    return s;
+  }
+
+  it('does not return with the news, if the other tab has answered it and this one has not heard of it yet', async () => {
+    const s = await online();
+    await wait(30);
+    const before = saved();
+    const one = offer();
+    await saveElsewhere({ ...before, givenUp: [one.ride] }, before.stamp.revision + 100);
+    await wait(30);
+    one.say();
+    await until(() => saved().after >= town.items.at(-1)!.n);
+    await wait(30);
+    expect([s.driver.currentOffer(), saved().request]).toEqual([null, null]);
+    const two = offer();
+    two.say();
+    expect((await until(() => s.driver.currentOffer())).ride.id).toBe(two.ride);
+  });
+
+  it('is not even saved if the person has stopped while it was looked at', async () => {
+    let [id, stopped] = ['', false];
+    const s = await online(async (url, init) => {
+      const answer = await town.fetch(url, init);
+      if (id && !stopped && init.body.includes(id)) { // the look at this offer
+        stopped = true;
+        await s.driver.setOnline(false);
+      }
+      return answer;
+    });
+    const one = offer();
+    id = one.ride;
+    one.say();
+    await until(() => stopped);
+    await wait(50);
+    expect([s.driver.currentOffer(), saved().request]).toEqual([null, null]);
+  });
 });
 
 describe('two tabs with the town that save at the same moment', { timeout: 60_000 }, () => {
@@ -187,6 +244,19 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
       town = createFakeTown();
       shared = sharedStorage();
     }
+  });
+
+  it('show the same money, also if it came in the moment in which the other one saved', async () => {
+    const { a, b } = await twoTabs();
+    for (const [n, times] of [0, 1, 3, 10].entries()) {
+      when(a, () => a.money.free() > 10_000 + n * 500, () => busy(b, times));
+      await a.money.add(500);
+      const all = 10_000 + (n + 1) * 500;
+      await until(() => a.money.free() === all && b.money.free() === all, 1000);
+      await wait(30);
+      expect([a, b].map((s) => [s.money.free(), s.money.lines().length])).toEqual([[all, n + 2], [all, n + 2]]);
+    }
+    await quiet();
   });
 
   it('keep the price that a person has just been shown, whatever the other tab does', async () => {

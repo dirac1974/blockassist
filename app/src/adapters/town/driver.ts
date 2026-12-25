@@ -5,7 +5,7 @@ import { isRiding } from '../sim/world';
 import type { TownEngine } from './engine';
 import { meAsPerson, ridesOf } from './network';
 import { chainRide, triesLeft } from './view';
-import type { Entry, World } from './world';
+import { choose, endRequest, type Entry, type World } from './world';
 
 /** How long to wait for the rider's phone after the digits were typed. */
 const DIGITS_TRIES = 60;
@@ -34,8 +34,8 @@ export function createDriverDesk(engine: TownEngine, link: DeskLink, language: (
       if (on && !world().me) throw new RideError('no_account');
       await engine.before(() => link.online(engine.townOf().number, on, world().desk.at));
       engine.change(() => {
-        world().desk.online = on;
-        if (!on) world().request = null;
+        choose(world(), 'desk', { ...world().desk, online: on }, engine.realNow());
+        if (!on) endRequest(world());
       });
     },
     currentOffer: offer,
@@ -50,15 +50,15 @@ export function createDriverDesk(engine: TownEngine, link: DeskLink, language: (
         if (ride.state !== 'searching') throw new RideError('offer_gone');
       });
       engine.change(() => {
-        world().request = null;
-        world().nextTrip = 'smooth';
+        endRequest(world(), rideId);
+        choose(world(), 'nextTrip', 'smooth', engine.realNow());
       });
       return engine.view(entry)!;
     },
     async declineOffer(rideId) {
       asked(rideId);
       await engine.before(() => link.decline(engine.townOf().number, rideId));
-      engine.change(() => { world().request = null; });
+      engine.change(() => endRequest(world(), rideId));
     },
     async tryPin(rideId, pin) {
       const entry = engine.find(rideId);

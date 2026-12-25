@@ -107,6 +107,9 @@ export interface SavedQuote {
   pickupMinutes: number;
 }
 
+/** What the person sets. Of two tabs, the one where that was done last is right, not the one that has saved more often. */
+export type Choice = 'me' | 'desk' | 'nextTrip';
+
 /** Everything that belongs to one person. */
 export interface Part extends Noted {
   me: Profile | null;
@@ -124,7 +127,9 @@ export interface Part extends Noted {
   nextTrip: PracticeTrip;
   cases: Case[]; // oldest first
   creditCents: Cents; // practice thanks for answering
-  givenUp: Key[]; // bookings that were dropped before anything of them had left this phone, so that no other tab brings one back
+  /** Bookings that were dropped before anything of them had left this phone, and requests that are over for this person. Only their addresses, so that no other tab brings one back. */
+  givenUp: Key[];
+  chosen: Partial<Record<Choice, EpochMs>>; // when the person last set these, by the clock on the wall
 }
 
 export interface SavedAccount { id: string; contact: string; known: string; address: Key; newKey?: true; part: Part | null }
@@ -146,7 +151,7 @@ export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settle
 export const NOTHING_DRAWN = (): Drawn => ({ panels: [], numbers: {}, noDraw: null });
 
 export const freshPart = (): Part => ({
-  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0, givenUp: [], notes: [], notesGone: [],
+  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0, givenUp: [], chosen: {}, notes: [], notesGone: [],
 });
 export const freshWorld = (stamp: Stamp): World => ({ version: 1, stamp, accounts: [], signedIn: null, code: null, ...freshPart() });
 
@@ -157,7 +162,7 @@ export function putAway(world: World): void {
   const account = world.accounts.find((a) => a.id === world.signedIn);
   if (account) {
     world.desk.online = false;
-    world.request = null; // the rider who asked goes with it
+    endRequest(world); // the rider who asked goes with it
     account.part = takeOut(world);
     world.last = account.id;
   }
@@ -185,7 +190,7 @@ export function bringBack(world: World, account: Omit<SavedAccount, 'part' | 'ne
 }
 
 /** Nothing of it has left this phone, as far as this copy knows. */
-const isUnsent = (entry: Entry): boolean => entry.account === null && !entry.sent;
+export const isUnsent = (entry: Entry): boolean => entry.account === null && !entry.sent;
 
 export function giveUp(part: Part, id: Key): void {
   if (!part.entries.some((e) => e.id === id && isUnsent(e))) return;
@@ -193,59 +198,16 @@ export function giveUp(part: Part, id: Key): void {
   part.givenUp = [...part.givenUp, id];
 }
 
-/**
- * Two tabs know the same people. The newer state wins, but no ride, no case and no decision under way that only the other
- * one knows of may get lost, also if one of them has just signed out. That is only so for the same key in the same town:
- * what belonged to a town that is gone stays gone. Returns `newer` itself if there was nothing to add. What was added is
- * never taken out again without a trace that stops it from being added once more, so two tabs come to an end.
- */
-export function merged(newer: World, older: World): World {
-  if (newer.stamp.life !== older.stamp.life) return newer;
-  const of = (world: World, id: string) => { const account = world.accounts.find((a) => a.id === id); return account && { address: account.address, part: world.signedIn === id ? world : account.part }; };
-  let world = newer;
-  for (const { id } of newer.accounts) {
-    const [mine, theirs] = [of(newer, id)!, of(older, id)];
-    if (!mine.part || !theirs?.part || mine.address !== theirs.address) continue;
-    const more = whatIsMissing(mine.part, theirs.part);
-    if (!more) continue;
-    if (id === newer.signedIn) world = { ...world, ...more };
-    else world = { ...world, accounts: world.accounts.map((a) => (a.id === id ? { ...a, part: { ...a.part!, ...more } } : a)) };
-  }
-  return world;
+/** A request is over for this person: answered, taken back, too late, or they have stopped driving. */
+export function endRequest(part: Part, id: Key | undefined = part.request?.id): void {
+  if (id === undefined) return;
+  if (!part.givenUp.includes(id)) part.givenUp = [...part.givenUp, id];
+  if (part.request?.id === id) part.request = null;
 }
 
-function whatIsMissing(newer: Part, older: Part): Pick<Part, 'town' | 'entries' | 'cases' | 'givenUp'> | null {
-  if (newer.town && older.town && newer.town.number !== older.town.number) return null;
-  const missing = <T extends { id: string }>(from: T[], into: T[]): T[] => from.filter((x) => !into.some((n) => n.id === x.id));
-  const gone = older.givenUp.filter((id) => !newer.givenUp.includes(id));
-  const entries = missing(older.entries, newer.entries).filter((e) => !(isUnsent(e) && newer.givenUp.includes(e.id)));
-  const cases = missing(older.cases, newer.cases).filter((c) => c.ballot !== null && !c.closed); // the closed ones are taken out when there are many
-  const left = newer.entries.filter((e) => !(isUnsent(e) && gone.includes(e.id)));
-  const known = left.map((entry) => withDecision(entry, older.entries.find((e) => e.id === entry.id)));
-  const theirs = newer.cases.map((c) => (!c.tooEarly && older.cases.some((o) => o.id === c.id && o.tooEarly) ? { ...c, tooEarly: true as const } : c));
-  if (entries.length + cases.length + gone.length === 0 && known.every((e, i) => e === newer.entries[i]) && theirs.every((c, i) => c === newer.cases[i])) return null;
-  return { town: newer.town ?? older.town, entries: [...known, ...entries], cases: [...theirs, ...cases], givenUp: [...newer.givenUp, ...gone] };
-}
-
-/**
- * A tab that has read a ride just before something was decided, sent or found out knows the ride without it, and may still
- * save more often. That something was sent is never forgotten, and a decision that is over does not begin again.
- */
-function withDecision(entry: Entry, older: Entry | undefined): Entry {
-  if (!older) return entry;
-  const more: Partial<Entry> = {};
-  const [ended, its] = [entry, older].map((e) => e.ended ?? -Infinity) as [number, number];
-  if (its > ended) more.ended = its;
-  let intent = entry.intent && its > ended && entry.intent.decidedAt <= its ? null : entry.intent;
-  if (!intent && older.intent && older.intent.decidedAt > Math.max(ended, its)) {
-    intent = older.intent;
-    more.tells = older.tells;
-  }
-  if (intent !== entry.intent) more.intent = intent;
-  if (older.sent && !entry.sent) more.sent = true;
-  if (older.saidYes && !entry.saidYes) more.saidYes = true;
-  if (entry.account === null && older.account !== null) Object.assign(more, { account: older.account, heldCents: older.heldCents, announced: older.announced });
-  return Object.keys(more).length > 0 ? { ...entry, ...more } : entry;
+export function choose<K extends Choice>(part: Part, key: K, value: Part[K], wall: EpochMs): void {
+  part[key] = value;
+  part.chosen = { ...part.chosen, [key]: Math.max(wall, (part.chosen[key] ?? 0) + 1) }; // also if that clock was set back
 }
 
 export const driverIn = (lang: 'en' | 'es', driver: TownDriver): Driver => ({ ...driver, car: { ...driver.car, colorName: driver.car.colorName[lang] } });

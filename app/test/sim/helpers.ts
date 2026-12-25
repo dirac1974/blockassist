@@ -41,7 +41,7 @@ export function sharedStorage() {
       watch(key, changed) {
         const t = (mine = { key, changed });
         tabs.push(t);
-        return () => { tabs.splice(tabs.indexOf(t), 1); };
+        return () => { if (tabs.includes(t)) tabs.splice(tabs.indexOf(t), 1); };
       },
     };
   };

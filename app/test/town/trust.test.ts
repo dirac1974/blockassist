@@ -10,7 +10,8 @@ import recorded from '../../../town/examples/panels.json';
 import { JURY, RIDES } from '../../src/adapters/town/chain/programs';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink, type Fetch } from '../../src/adapters/town/link';
-import { freshPart, freshWorld, merged, type World } from '../../src/adapters/town/world';
+import { merged } from '../../src/adapters/town/join';
+import { freshPart, freshWorld, type World } from '../../src/adapters/town/world';
 import { ANA, NEEDS, memoryStorage, sharedStorage, signIn } from '../sim/helpers';
 import { createFakeTown, dollarsData, eventData, rideData, someone, type FakeTown } from './fakeTown';
 import { TRIP, begun, book, openPhone, until, type Phone } from './phone';
@@ -709,8 +710,6 @@ describe('"Begin again" after the town was started again', () => {
     expect(all.entries).toEqual([{ id: 'ride', intent: null, tells: [{ id: 'trip' }], ...booked }]);
     expect(merged(all, world(booked))).toBe(all);
     expect(merged(all, world(asked))).toBe(all);
-    const newest = world({ ...booked, account: 'later bytes', heldCents: 0 });
-    expect(merged(newest, world(booked))).toBe(newest);
   });
 
   it('what one tab knows of the cases of others is kept by the other one: an answer, and that a vote was asked for too early', () => {

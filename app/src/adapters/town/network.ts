@@ -11,7 +11,7 @@ import { rideAddress } from './chain/programs';
 import type { RideCall } from './chain/rides';
 import { checkFound } from './genuine';
 import type { TownEngine } from './engine';
-import { NOTHING_ANNOUNCED, NOTHING_DRAWN, QUOTES_KEPT, giveUp, type Entry, type SavedCall, type SavedQuote, type World } from './world';
+import { NOTHING_ANNOUNCED, NOTHING_DRAWN, QUOTES_KEPT, choose, giveUp, type Entry, type SavedCall, type SavedQuote, type World } from './world';
 
 const TOO_CLOSE = 200; // meters
 
@@ -142,7 +142,7 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         }, [{ id: 'trip', tell: { what: 'trip', trip: { ride: id, terms, salt, route, approach } } }]);
         engine.change(() => {
           world().quotes = [];
-          world().nextTrip = 'smooth';
+          choose(world(), 'nextTrip', 'smooth', engine.realNow());
         });
         return viewOf(entry);
       } catch (error) {
@@ -178,19 +178,18 @@ export function createNetwork(engine: TownEngine, roads: Roads, link: Finder, ra
         if (askedCents === 0) throw new RideError('invalid_amount'); // the program takes no dispute about nothing
         const words = statement?.trim() || null;
         const problem = { id: `problem-${chance.code()}`, tell: { what: 'problem' as const, kind, askedCents, words } };
-        const keep = (): void => note((e) => {
+        const keep = (e: Entry): void => {
           e.report = { kind, by: e.side, askedCents, at: engine.chainNow() };
           e.said = [...e.said, { by: e.side, at: engine.chainNow(), words: words === null ? null : said(words) }];
-        });
+        };
         if (isNote) {
           await engine.before(() => engine.tell(entry, problem.id, problem.tell));
-          keep();
+          note(keep);
           return viewOf(engine.find(rideId) ?? entry);
         }
         const { report, said: saidBefore } = entry;
-        keep(); // before it is sent, so that the kind of problem is known whenever the dispute shows up
-        try {
-          return viewOf(await engine.carry(rideId, { call: 'open_dispute', cents: askedCents }, engine.may(action), [problem]));
+        try { // kept before it is sent, so that the kind of problem is known whenever the dispute shows up
+          return viewOf(await engine.carry(rideId, { call: 'open_dispute', cents: askedCents }, engine.may(action), [problem], keep));
         } catch (error) {
           if (!(error instanceof RideError && error.code === 'not_known_yet')) note((e) => { Object.assign(e, { report, said: saidBefore }); });
           throw error;
