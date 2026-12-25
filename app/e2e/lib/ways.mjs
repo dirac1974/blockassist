@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { cents } from './person.mjs';
 
 export const DAY = 86_400_000;
+/** So long after a ride the driver is paid if nobody says anything. */
+export const PAID_AFTER = 3 * DAY;
 
 export const ON_THE_WAY = /minutes? away$|is almost here$/;
 export const HERE = /is here$/;
