@@ -84,6 +84,7 @@ export interface Problem {
   reportedAt: EpochMs;
   askedCents: Cents | null; // what the reporter thinks is fair, null = "just want it known": a note, the ride stays `ended`
   statement: { rider: string | null; driver: string | null };
+  statementAt: { rider: EpochMs | null; driver: EpochMs | null }; // when those words were written, null without words
   suggestion: { ruleId: string; refundCents: Cents } | null;
   offers: Offer[];
   panel: Panel | null;
@@ -98,6 +99,14 @@ export interface Settlement {
   at: EpochMs;
   votes?: VoteChoice[]; // totals only, order removed
   concededBy?: Role; // only with 'conceded': this person gave the other one everything
+}
+
+/** Why a ride is in `safety_hold`. Screens get it through viewFor, which leaves out what a side may not know. */
+export interface Held {
+  from: RideState; // if 'in_trip', the trip itself goes on until `endedAt` is set
+  at: EpochMs;
+  by?: Role; // always set in the engine; missing in the view of the side that did not report
+  alsoAt?: EpochMs; // engine only: when the other side reported too
 }
 
 export interface Ride {
@@ -121,6 +130,7 @@ export interface Ride {
   endedMetersFromDropoff: number | null; // record only, never settles money
   pinAttempts: number;
   problem: Problem | null;
+  held: Held | null; // set exactly while the state is `safety_hold`
   settlement: Settlement | null;
   stateDeadlineAt: EpochMs | null; // when the clock moves this ride on
   cancelledBy: Role | 'clock' | null;

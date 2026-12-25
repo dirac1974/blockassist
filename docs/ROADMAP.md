@@ -4,6 +4,21 @@
 
 Phases gate in order: a phase starts only when the previous phase's exit criteria are met, unless a row says it can run in parallel. Current position: `docs/status/PROJECT_STATUS.md`.
 
+## Direction since 2026-12-23: rides first
+
+The product is now a ride app whose users settle fare disputes themselves (`docs/rides/SPEC.md`). Phases 0 to 9 below were written for the delivery marketplace. Phases 0 to 3, 5, 7 and 8 still apply. For rides, the steps below replace phases 4, 6 and 9.
+
+| Step | Scope | Exit | Waits on |
+|---|---|---|---|
+| R1 | Practice app: rider, driver, problem, neighbor panel, account | Reviewed, CI green, merged | Owner's merge |
+| R2 | `rides` program, one fare with a split payout | Reviewed, CI green, merged | Owner's merge |
+| R3 | On-chain neighbor panel in the seat `rides` reserves for it | A local-validator test settles a dispute by panel vote | Owner's sign-off on the jury (`docs/dispute/jury-spec.md` §13) |
+| R4 | Retire `mobile/` in its own pull request | App stores and CI use `app/` only | R1 |
+| R5 | Connect `app/` to accounts, backend and devnet | Two phones finish a ride on devnet | R2, R3 |
+| R6 | Usability tests with people over 70; real phones and screen readers | At least 5 people book without help | R1 |
+| R7 | Permit, insurance, driver checks, staffed safety line, audit, key control | Phases 7 and 8 closed for rides | Owner, counsel |
+| R8 | Capped, invite-only pilot | Set by the owner | R3, R5, R6, R7 |
+
 ## Ground rules
 
 - CI must be green before any merge to `main`.

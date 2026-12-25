@@ -12,7 +12,8 @@
     "serve": "node scripts/serve.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "check:browser": "node scripts/browser-checks.mjs"
   },
   "dependencies": {
     "@blockassist/core": "file:../core",
@@ -49,5 +50,13 @@
     "playwright-core": "^1.66.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.0",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.8"
+    }
   }
 }

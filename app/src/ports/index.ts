@@ -1,6 +1,6 @@
 // Boundaries between screens and the outside world. Frozen: changes go through the lead.
 // Screens import @blockassist/core and these ports only. src/state/services.ts picks the adapters.
-import type { FareQuote, LngLat, Needs, Person, Place, Ride, RideEvent, Role, RouteInfo, VoteChoice } from '@blockassist/core';
+import type { Car, FareQuote, LngLat, Needs, Person, Place, Ride, RideEvent, Role, RouteInfo, VoteChoice } from '@blockassist/core';
 
 export type Unsubscribe = () => void;
 
@@ -17,11 +17,16 @@ export type RideAction = Exclude<RideEvent,
 export interface RideNetwork {
   capabilities(): Capabilities;
   quote(pickup: Place, dropoff: Place, needs: Needs): Promise<{ quote: FareQuote; route: RouteInfo; pickupMinutes: number }>;
-  book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string }): Promise<Ride>;
+  /** The same price for other needs: how soon a driver who can take them gets there. */
+  pickupFor(quoteId: string, needs: Needs): Promise<{ pickupMinutes: number }>;
+  /** `pickupMinutes` is what the person was shown, and becomes the promise. If it no longer holds: 'pickup_changed', and `pickupFor` has the new one. */
+  book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string; pickupMinutes: number }): Promise<Ride>;
   act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
+  concede(rideId: string): Promise<Ride>; // gives the other person the whole fare, for whichever side this phone is on
+  /** Like every ride here: what this side may see of it (`viewFor`), and without who the reviewers are. */
   ride(rideId: string): Ride | null;
   myRides(role: Role): Ride[]; // newest first
-  activeRide(role: Role): Ride | null;
+  activeRide(role: Role): Ride | null; // until the trip has ended, also if it is on hold for safety since somebody was in the car
   riderPin(rideId: string): string | null; // the rider's phone only
   driverPosition(rideId: string): { at: LngLat; bearing: number; etaSeconds: number } | null;
   subscribe(cb: () => void): Unsubscribe; // any change; read through the getters above
@@ -31,9 +36,13 @@ export interface DriverDesk {
   online(): boolean;
   setOnline(on: boolean): Promise<void>;
   currentOffer(): { ride: Ride; pickupMeters: number; pickupMinutes: number; expiresAt: number } | null;
-  acceptOffer(): Promise<Ride>;
-  declineOffer(): Promise<void>;
+  acceptOffer(rideId: string): Promise<Ride>; // the ride the person has read; 'offer_gone' if another one is offered now
+  declineOffer(rideId: string): Promise<void>;
   tryPin(rideId: string, pin: string): Promise<{ ok: boolean; attemptsLeft: number }>;
+  lastRide(): Ride | null; // the driver's last ride once it is over, until markSeen
+  markSeen(rideId: string): Promise<void>;
+  car(): Car | null; // the one this person drives
+  wayToPickup(rideId: string): RouteInfo | null; // the road the car takes to the rider, only while on the way
   earnings(): { yoursNowCents: number; arrivingCents: number; rides: Ride[] };
 }
 
@@ -45,7 +54,9 @@ export interface ReviewCase {
   when: string; // "Tuesday evening"
   planned: { miles: number; minutes: number };
   actual: { miles: number; minutes: number };
-  sketch: { x: number; y: number }[]; // 0..1, street-free, both ends trimmed
+  pickupLateMinutes: number | null; // after the time shown at booking; 0 = on time, null = not known
+  sketch: { x: number; y: number }[]; // the way the car went: 0..1, street-free, both ends trimmed
+  plannedSketch: { x: number; y: number }[]; // the way that was planned, in the same frame; [] if it is too short to draw
   statements: { rider: string | null; driver: string | null };
   askedCents: number | null;
   offeredCents: number | null;
@@ -66,6 +77,7 @@ export interface Places {
   suggestions(): Place[]; // bundled, familiar places
   search(text: string, near: LngLat): Promise<{ places: Place[]; source: 'live' | 'bundled' }>;
   describe(at: LngLat): Promise<Place>; // reverse lookup
+  inServiceArea(at: LngLat): boolean; // false: rides cannot start or end here
 }
 
 export interface Router { route(from: LngLat, to: LngLat): Promise<RouteInfo> }
@@ -77,8 +89,12 @@ export interface Account {
   me(): (Person & { savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role; car: { summary: string } | null }) | null;
   update(patch: Partial<{ firstName: string; savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role }>): Promise<void>;
   reset(): Promise<void>;
+  notSaved(): boolean; // true while this phone fails to keep the latest changes
   subscribe(cb: () => void): Unsubscribe;
 }
+
+// What happens on the next practice ride. It goes back to 'smooth' once a ride has used it.
+export type PracticeTrip = 'smooth' | 'short' | 'late' | 'no_driver';
 
 // Practice only: lets one person see every side. Never present when capabilities().practice is false.
 export interface PracticeControls {
@@ -86,6 +102,9 @@ export interface PracticeControls {
   setSpeed(x: 1 | 10 | 60): void;
   skipToNextDeadline(rideId: string): void;
   now(): number;
+  nextTrip(): PracticeTrip;
+  setNextTrip(x: PracticeTrip): void;
+  riderSays(rideId: string): string | null; // the digits the simulated rider reads out to you, the driver; the screen adds the words
 }
 
 export interface Services {

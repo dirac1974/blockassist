@@ -1,0 +1,2 @@
+# A byte-for-byte copy from the maplibre-gl package; a test compares them.
+app/public/maplibre-gl-worker.mjs -text

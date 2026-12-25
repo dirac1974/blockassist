@@ -1,0 +1,86 @@
+name: CI - App
+
+on:
+  push:
+    paths: ['app/**', 'core/**', '.github/workflows/ci-app.yml']
+  pull_request:
+    paths: ['app/**', 'core/**', '.github/workflows/ci-app.yml']
+
+permissions:
+  contents: read
+
+env: { EXPO_NO_TYPESCRIPT_SETUP: '1', EXPO_NO_TELEMETRY: '1' }
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: core } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm, cache-dependency-path: core/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run coverage
+      - run: npm audit --audit-level=high
+
+  app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
+      - run: npm ci --prefix ../core
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+  journeys:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
+      - run: npm ci --prefix ../core
+      - run: npm ci
+      - name: Build the web app with offline maps
+        env: { EXPO_PUBLIC_GEO: bundled }
+        run: npm run build:web
+      - name: Browser journeys and accessibility
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-screenshots, path: app/e2e/shots, if-no-files-found: ignore }
+
+  browser-checks:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            app/package-lock.json
+      - run: npm ci --prefix ../core
+      - run: npm ci
+      - name: Build with the component gallery and offline maps
+        env: { EXPO_PUBLIC_GEO: bundled, EXPO_PUBLIC_UI_GALLERY: '1' }
+        run: npx expo export --platform web --output-dir dist-gallery
+      - name: Keyboard, focus, number pad, footer and gallery
+        run: npm run check:browser

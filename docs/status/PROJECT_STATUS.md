@@ -1,5 +1,22 @@
 # BlockAssist project status
 
+## Update 2026-12-23: ride app
+
+**Direction**: rides at one fixed price, with fare disputes decided by users (`docs/rides/SPEC.md`). Steps R1 to R8 are in `docs/ROADMAP.md`.
+
+| Part | State |
+|---|---|
+| `core/` ride rules | Built and tested; used by the app |
+| `app/` ride app | Built in practice mode for web. Not run on a real phone or with a real screen reader |
+| Combined branch and backend repairs | Draft pull request #48. Covers #40 to #47, which broke when combined |
+| `rides` program | Draft pull request #49. Tested on a local validator only |
+| On-chain neighbor panel | Not in the repository. Waits for the owner's sign-off |
+| Connecting the app to backend and program | Not started |
+
+Nothing is deployed and no real money is held. The sections below describe the state on 2026-12-13, before this work.
+
+---
+
 **Last update**: 2026-12-13 (DOCS-005, after the 2026-12-13 review).
 **Current phase**: Phase 0 (CI) / Phase 2 (contract fixes) in flight. Phases are defined in `docs/ROADMAP.md`.
 **Review**: `docs/review/2026-12-13-review.md`. **Decisions**: `docs/decisions/DECISIONS.md` (2026-12-13 entries).

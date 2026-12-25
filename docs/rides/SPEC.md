@@ -33,7 +33,7 @@ Route files in `app/src/app/` only re-export a screen from `app/src/features/`. 
 | `/rides`, `/receipt/[id]` | rider/MyRides, rider/Receipt | plain list; receipt with sign word, times, price lines, how it was settled |
 | `/problem/[id]` | problem/Problem | first question is safety. Then what went wrong -> what would be fair (dollar choices) -> your words (optional) -> timeline with offers, neighbor panel, result. Same screen serves the driver's side by mode |
 | `/safety/[id]` | problem/Safety | exact copy below |
-| `/review`, `/review/[id]` | reviewer/Desk, reviewer/Case | "Your neighbors need a fair decision. About 4 minutes." facts, sketch, both sides in equal space, five dollar choices + "I can't tell", one optional line, submit; "I know these people" and "Not today" without penalty; result after closing |
+| `/review`, `/review/[id]` | reviewer/Desk, reviewer/Case | "Your neighbors need a fair decision. About 4 minutes." facts, sketch, both sides in equal space, five dollar choices + "I can't tell", submit; "I know these people" and "Not today" without penalty; result after closing |
 | `/community` | reviewer/Community | read-only: how it works, the rules in plain words, totals. Marked simulated |
 | `/drive` | driver/Drive | online switch; offer (what you earn, distance to pickup, destination, needs; Accept / No thanks, no penalty); on the way; "I'm here"; type the 4 digits; in trip; "We have arrived"; done |
 | `/drive/earnings` | driver/Earnings | "Yours now" and "Arriving later", with the date; rides |
@@ -46,16 +46,30 @@ Rider tabs: Ride, My rides, Me. Driver tabs: Drive, Earnings, Me. Reviewer entry
 
 **Start of a ride.** Driver taps "I'm here". Both phones show the word (HERON) and the rider checks car and plate. Only the rider's phone shows four digits; the rider reads them out; the driver types them; the rider's phone checks and starts the ride with no tap. Five wrong tries lock it (rider cancels free).
 
-**Safety screen (exact, practice mode).** Title "Are you in danger right now?" Button "Call 911" (opens the phone's dialer; "BlockAssist does not contact 911 for you."). Button "Text my people" (opens a message you can edit). Panel: "This is a practice app. Nobody at BlockAssist will see this or answer you. In a real service, a trained person would contact you and the driver would be paused." Button "I'm safe. Go back." It is the first choice in the problem flow. No text box. The ride goes to `safety_hold` only when the person confirms "Report this as a safety problem"; its fare stays on hold and the app says so.
+**Safety screen (exact, practice mode).** Title "Are you in danger right now?" Button "Call 911" (opens the phone's dialer; "BlockAssist does not contact 911 for you."). Button "Text family or a friend" (opens a message you can edit). Panel: "This is a practice app. Nobody at BlockAssist will see this or answer you. In a real service, a trained person would contact you and the driver would be paused." Button "I'm safe. Go back." It is the first choice in the problem flow. No text box. The ride goes to `safety_hold` only when the person confirms "Report this as a safety problem"; its fare stays on hold and the app says so. Once a ride is on hold, both sides read the same sentence ("a trained person would contact you both and could pause an account"), so the words never hint at who reported.
+
+**A safety report during the trip.** The trip goes on: the app cannot stop a car, and somebody who is still in it must not be given away. Until the trip ends the other side sees an ordinary ride. Afterwards they see that the fare is on hold, never who reported it, but they may guess. The page tells the person who reports exactly that, before and after: "Denise is not told during the ride. Afterwards the app shows that the fare is on hold, and Denise may guess why." Its last button is then "Go back to the ride". While the car is coming or driving, the page also says under Call 911 what to tell them (car, plate, driver, destination), and to a rider in the car: "You can ask your driver to stop and let you out." Call 911 is whole and in sight without scrolling, also at 200% text.
 
 **Auto-payment.** Receipt says "Paid automatically", never "You approved". 24 h after a person ended the ride, 72 h if the clock did.
 
 **If neighbors cannot decide** (too few available after one redraw): the driver is paid minus any refund the driver offered; a ride that never started is refunded. Say so in plain words.
 
+**When the other side says no.** If the other side sends words and no amount after your last amount, the page says "Marisol does not agree", shows their words first and makes "Ask the neighbors to decide" the main button. Before somebody sends words like that, the page tells them how it will be read.
+
+**Giving in.** Until a problem is settled, either side can let the other have everything ("Drop this problem", "Pay the whole fare", "Give the whole fare back"). It is final, always possible, and never suggested.
+
 **Votes.** "The rider, the driver and other neighbors cannot see your choice until voting ends. BlockAssist's computer can." In practice mode: "The other neighbors are simulated."
 
 ## Accessibility (tested, not aspirational)
 Body 20, never below 18; buttons 22; titles 32+; targets at least 56x56 with 12 between; main button 64 high. Text contrast 7:1, icons and borders 3:1. Colour never alone. Works at 200% text on a 360-wide screen with nothing cut off. Every control has a role and a name; state changes are announced (live regions). Full keyboard use on web with a visible focus ring. Reduced motion respected. axe: 0 violations on every screen and state.
+
+Exceptions to "12 between", with the reason. All of these are at least 56 high (WCAG 2.2 target size asks for 24):
+- Rows of a list touch, with a 1 pixel rule between them. Each row is as wide as the page, so a tap beside the middle still hits the right one, and a gap would be a strip where a tap does nothing.
+- The tabs at the bottom touch each other and the page edge, for the same reason.
+- The keys of the number pad are 8 apart on windows under 800 high, so that the whole pad fits without scrolling.
+- The map credit is a small text link (24 high). The map licence asks for it, nobody needs it to ride, and a larger one would cover the map.
+
+Below 560 of height (a phone on its side, or a page zoomed to 400%) only the tabs keep their place. The practice ribbon and the row with Back and Help scroll with the page.
 
 ## Look: "street signs"
 Road signs: few words, huge type, one meaning per colour.

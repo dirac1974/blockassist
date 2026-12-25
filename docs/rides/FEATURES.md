@@ -1,0 +1,70 @@
+# Ride app: what was kept, added, removed and left out
+
+**Owner**: PM. **Date**: 2026-12-23. The rules in numbers are in `core/rules/ride-rules.json`. The full arguments are in `docs/rides/debate/`.
+
+Everything here runs in practice mode: drivers, riders, neighbors and money are simulated on the person's own device.
+
+## Added
+
+| Feature | Why |
+|---|---|
+| One fixed price from a published formula | A price that can move is the first thing people distrust. The formula ($3.00 to start, $1.60 a mile, $0.30 a minute, $7.00 minimum) is shown in the app. |
+| Three taps from "Where to?" to booked | Saved places come first, so most trips need no typing. |
+| Match sign: one word on both phones | A word such as HERON can be read across a parking lot. It helps people avoid getting into the wrong car. |
+| Four-digit number the driver must type | Only the rider's phone shows it, so a driver cannot start (and later be paid for) a ride without the rider there. Five wrong tries lock the start. |
+| "All good" pays the driver; silence pays after 24 hours | The driver is not left waiting on someone who forgot. It is 72 hours if the clock ended the trip, because nobody confirmed it. |
+| Free problem reports, with a dollar amount | A fee would stop the people who most need it. Choosing an amount gives both sides something concrete to agree on. |
+| 24 hours to agree, then five neighbors decide | Most problems need no vote. The panel is there when the two sides are stuck. |
+| The middle answer wins | One very high or very low answer cannot decide the result alone. |
+| Two driver seats and two rider seats on every panel | Neither side can fill the panel with its own kind. |
+| A stated outcome when a panel fails | Money can never be stuck. A started trip pays the driver minus the highest refund the driver offered; a trip that never started is refunded. |
+| Either side can give in at any time before the decision | People change their minds. The rider can drop the problem, or the driver can give the whole fare back, even while neighbors are deciding. |
+| Separate safety path | Neighbors are not trained for it and must never see it. The app offers 911 and says plainly that nobody at BlockAssist will answer. If someone reports during a ride, the ride stays on their screen and the other person is told nothing until it has ended. |
+| Reviewer desk and community page | People can see how decisions are made, what was decided, and the limits of the method. |
+| Driver side: offers, pickup, trip, earnings | "No thanks" has no penalty. The exact address appears only after accepting. |
+| English and Spanish, dark mode, 200% text, keyboard use | The goal is that someone aged 75 can use it without help. |
+| `rides` program for Solana (draft pull request) | Holds one fare and can split it between rider and driver. The old escrow could only pay all of it to one side. |
+
+## Kept
+
+| Feature | Change |
+|---|---|
+| Fare held by a program, not by a company account | Now one ride and one fare, with a split payout. |
+| Escrow, dispute, marketplace, collateral and registry programs | Not used by the ride app. Two dispute faults were fixed. |
+| Backend: accounts, row security, event indexer | Nine privacy and security faults fixed. Not connected to the ride app yet. |
+| Saved contacts | The app opens a text message the person can edit. It never claims that anyone was alerted. |
+
+## Removed from the product
+
+The old code is still in `mobile/` until its own pull request retires it.
+
+| Feature | Why |
+|---|---|
+| Delivery marketplace and listings | A different product. Riders should not have to browse offers. |
+| Company mediator for rides | The goal is that users settle disputes themselves. |
+| Surge pricing and hot zones | They break the promise that the price will not change. |
+| Events, tourist mode, tipping calculator, tier badges | They add screens without helping anyone get a ride. |
+| SOS button that notified nobody | A false promise of help is worse than none. |
+| Wallet and crypto words | Only the page "How your money is held" uses them, because there they are the honest answer. |
+
+## Missing on purpose
+
+| Not in this version | Why |
+|---|---|
+| A second panel or appeal | It doubles the time and cost before we know how the first panel performs. |
+| User votes on the rules | Voting needs real, distinct people. Without identity checks, one person can be many. |
+| Cancellation and no-show fees | They would need trustworthy location facts, and phone locations can be faked. |
+| Scheduled rides, booking for a relative, tips, chat | Useful, but not needed to get one ride right. Booking for a relative is the first candidate to add next. |
+
+## Missing, and needed before real rides
+
+1. **An on-chain neighbor panel.** The panel works in the app's simulation only. The `rides` program has a seat for it, but no jury program exists. Until it does, a driver could start and end a trip, offer nothing, and be owed the full fare after seven days. The program must not hold real money.
+2. **The app connected to real accounts, drivers and the program.** Today each device simulates its own world.
+3. **Permission and protection.** A Nevada permit, insurance, driver and vehicle checks, and legal advice on holding other people's money.
+4. **A staffed safety line**, and a hold on the fare that the program itself enforces. In the app a safety report holds the fare. The program has no such hold yet.
+5. **An outside security audit**, and control of the program's upgrade key given up or shared.
+6. **Tests with older people, on real phones, with real screen readers**, and a native speaker's review of the Spanish.
+
+## Known limit of the panel
+
+In our simulation, a group that works together and makes up 10% of reviewers controls up to about 4% of panels. At 20% of reviewers it controls up to about 21%. The panel is harder to bend than one mediator, but it is not tamper-proof. The server also chooses the reviewers and can see their votes.

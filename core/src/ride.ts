@@ -17,7 +17,7 @@ const MAY: Record<PersonAction, Partial<Record<RideState, readonly Role[]>>> = {
   driver_accepts: { searching: DRIVER },
   driver_arrives: { on_the_way: DRIVER },
   pin_tried: { arrived: DRIVER },
-  end: { in_trip: EITHER },
+  end: { in_trip: EITHER, safety_hold: EITHER },
   cancel: { searching: RIDER, on_the_way: EITHER, arrived: EITHER },
   all_good: { ended: RIDER },
   report: { ended: EITHER },
@@ -26,7 +26,7 @@ const MAY: Record<PersonAction, Partial<Record<RideState, readonly Role[]>>> = {
   accept_offer: { agreeing: EITHER },
   concede: { agreeing: EITHER, panel: EITHER },
   ask_panel: { agreeing: EITHER },
-  safety_report: { on_the_way: EITHER, arrived: EITHER, in_trip: EITHER, ended: EITHER, agreeing: EITHER, panel: EITHER },
+  safety_report: { on_the_way: EITHER, arrived: EITHER, in_trip: EITHER, ended: EITHER, agreeing: EITHER, panel: EITHER, safety_hold: EITHER },
 };
 const PERSON_ACTIONS = Object.keys(MAY) as PersonAction[];
 
@@ -42,7 +42,7 @@ export function newRide(input: NewRide, now: EpochMs): Ride {
     driver: null, signWord: null, promisedPickupAt: null,
     bookedAt: now, acceptedAt: null, arrivedAt: null, startedAt: null, endedAt: null,
     endedBy: null, endedMetersFromDropoff: null, pinAttempts: 0,
-    problem: null, settlement: null, stateDeadlineAt: now + clockMs('offerTimeout'), cancelledBy: null,
+    problem: null, held: null, settlement: null, stateDeadlineAt: now + clockMs('offerTimeout'), cancelledBy: null,
   };
 }
 
@@ -84,7 +84,7 @@ function applyDeadlines(ride: Ride, now: EpochMs): Ride {
 
 function applyDeadline(ride: Ride, at: EpochMs): Ride {
   switch (ride.state) {
-    case 'in_trip': return endTrip(ride, 'timeout', null, at);
+    case 'in_trip': case 'safety_hold': return endTrip(ride, 'timeout', null, at);
     case 'ended': return pay(ride, 'auto', at, { bps: 0 });
     case 'agreeing': return openSeating(ride, 0, at);
     case 'panel': return closePanel(ride, at);
@@ -95,10 +95,15 @@ function applyDeadline(ride: Ride, at: EpochMs): Ride {
 const cancel = (ride: Ride, by: Role | 'clock', at: EpochMs): Ride =>
   ({ ...pay(ride, 'cancelled', at, { bps: 10_000 }), cancelledBy: by });
 
-const endTrip = (ride: Ride, endedBy: 'person' | 'timeout', meters: number | null, at: EpochMs): Ride => ({
-  ...ride, state: 'ended', endedAt: at, endedBy, endedMetersFromDropoff: meters,
-  stateDeadlineAt: at + clockMs(endedBy === 'person' ? 'payoutAfterEndedByPerson' : 'payoutAfterEndedByTimeout'),
-});
+/** On a safety hold only the trip ends: the fare stays on hold and no payment clock starts. */
+function endTrip(ride: Ride, endedBy: 'person' | 'timeout', meters: number | null, at: EpochMs): Ride {
+  const ended = { ...ride, endedAt: at, endedBy, endedMetersFromDropoff: meters };
+  if (ride.held) return { ...ended, stateDeadlineAt: null };
+  const wait = clockMs(endedBy === 'person' ? 'payoutAfterEndedByPerson' : 'payoutAfterEndedByTimeout');
+  return { ...ended, state: 'ended', stateDeadlineAt: at + wait };
+}
+
+const heldTripGoesOn = (ride: Ride): boolean => ride.held?.from === 'in_trip' && ride.endedAt === null;
 
 const latestOfferFromOther = (ride: Ride, role: Role): Offer | undefined =>
   ride.problem?.offers.filter((o) => o.by !== role).at(-1);
@@ -109,6 +114,8 @@ function whyNot(ride: Ride, action: PersonAction, role: Role, now: EpochMs): Err
   if (!roles) return 'not_allowed_now';
   if (!roles.includes(role)) return 'wrong_person';
   switch (action) {
+    case 'end':
+      return ride.state === 'in_trip' || heldTripGoesOn(ride) ? null : 'not_allowed_now';
     case 'cancel':
       return ride.state === 'arrived' && role === 'driver' && now < ride.arrivedAt! + clockMs('driverMayLeaveAfter') ? 'too_early' : null;
     case 'pin_tried':
@@ -143,7 +150,7 @@ function act(ride: Ride, event: PersonEvent, now: EpochMs): StepResult {
     case 'report': return report(ride, event, now);
     case 'statement': {
       const problem = ride.problem!;
-      return done({ ...ride, problem: { ...problem, statement: { ...problem.statement, [event.by]: words(event.text) } } });
+      return done({ ...ride, problem: { ...problem, ...said(problem, event.by, event.text, now) } });
     }
     case 'offer': {
       if (!isCents(event.refundCents, ride.quote.totalCents)) return refuse('invalid_amount');
@@ -162,6 +169,18 @@ function act(ride: Ride, event: PersonEvent, now: EpochMs): StepResult {
 }
 
 const words = (text: string | null): string | null => text?.trim() || null;
+
+type Said = Pick<Problem, 'statement' | 'statementAt'>;
+const NOTHING_SAID: Said = { statement: { rider: null, driver: null }, statementAt: { rider: null, driver: null } };
+
+function said(before: Said, by: Role, text: string | null, now: EpochMs): Said {
+  const own = words(text);
+  return {
+    statement: { ...before.statement, [by]: own },
+    // Rides saved before this field existed do not have it.
+    statementAt: { ...NOTHING_SAID.statementAt, ...before.statementAt, [by]: own === null ? null : now },
+  };
+}
 const knownDistance = (meters: number | null): number | null =>
   (meters !== null && Number.isFinite(meters) && meters >= 0 ? meters : null);
 
@@ -180,7 +199,7 @@ function report(ride: Ride, event: Report, now: EpochMs): StepResult {
 
   const problem: Problem = {
     kind: event.kind, reportedBy: event.by, reportedAt: now, askedCents: event.askedCents,
-    statement: { rider: null, driver: null, [event.by]: words(event.statement) },
+    ...said(NOTHING_SAID, event.by, event.statement, now),
     suggestion: isNote ? null : suggestRefund(ride),
     offers: [], panel: null,
     deadlineAt: isNote ? ride.stateDeadlineAt! : now + clockMs('disputeDeadline'),
@@ -191,19 +210,45 @@ function report(ride: Ride, event: Report, now: EpochMs): StepResult {
 
 /**
  * The fare stays on hold with no deadline. What was already said is kept, but a running panel is dropped so that no
- * neighbor sees the case and its half-finished votes are never shown.
+ * neighbor sees the case and its half-finished votes are never shown. A trip under way goes on, with its own clock.
+ * Reporting again is never an error; only the first report of each side is kept.
  */
 function holdForSafety(ride: Ride, by: Role, now: EpochMs): Ride {
+  if (ride.held) {
+    const known = ride.held.by === by || ride.held.alsoAt !== undefined;
+    return known ? ride : { ...ride, held: { ...ride.held, alsoAt: now } };
+  }
   const before = ride.problem;
   const problem: Problem = {
     askedCents: before?.askedCents ?? null,
-    statement: before?.statement ?? { rider: null, driver: null },
+    statement: before?.statement ?? NOTHING_SAID.statement,
+    statementAt: before?.statementAt ?? NOTHING_SAID.statementAt,
     suggestion: before?.suggestion ?? null,
     offers: before?.offers ?? [],
     deadlineAt: before?.deadlineAt ?? now + clockMs('disputeDeadline'),
     kind: 'unsafe', reportedBy: by, reportedAt: now, panel: null,
   };
-  return { ...ride, state: 'safety_hold', problem, stateDeadlineAt: null };
+  return {
+    ...ride, state: 'safety_hold', problem, held: { from: ride.state, at: now, by },
+    stateDeadlineAt: ride.state === 'in_trip' ? ride.stateDeadlineAt : null,
+  };
+}
+
+/**
+ * What one side may see of a safety report. Somebody still in the car with the person they reported must not be given
+ * away, so until the trip ends the other side sees an ordinary trip. Afterwards they see that the ride is on hold,
+ * since the moment they could first know, but not who reported it. Never pass a view to `step`.
+ */
+export function viewFor(ride: Ride, role: Role): Ride {
+  const { held } = ride;
+  if (!held) return ride;
+  const { from } = held;
+  const reportedAt = held.by === role ? held.at : held.alsoAt;
+  if (reportedAt !== undefined) {
+    return { ...ride, held: { from, at: reportedAt, by: role }, problem: { ...ride.problem!, reportedBy: role, reportedAt } };
+  }
+  if (heldTripGoesOn(ride)) return { ...ride, state: 'in_trip', held: null, problem: null };
+  return { ...ride, held: { from, at: from === 'in_trip' ? ride.endedAt! : held.at }, problem: null };
 }
 
 type Seats = Extract<RideEvent, { type: 'panel_seated' }>['seats'];
