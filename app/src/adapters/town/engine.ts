@@ -7,6 +7,7 @@ import { createChance } from '../sim/chance';
 import { cleanCopies, createSaver, eraseDrafts, readSaved, setAside, type KeyValueStorage, type WatchStorage } from '../sim/storage';
 import { STORAGE_KEY as PRACTICE_KEY } from '../sim/engine';
 import { forgetOld, forgetsAt } from '../sim/codes';
+import { joinNotes } from '../sim/notes';
 import { isNewer } from '../sim/world';
 import type { Wallet, WalletService } from '../wallet/types';
 import { announcedIn, isOver } from './announced';
@@ -161,15 +162,17 @@ export async function openTownEngine(input: EngineInput) {
     const read = readWorld(text, realNow());
     if (stopped || !read || read.damaged.length > 0) return;
     const other = read.world;
-    if (isNewer(world.stamp, other.stamp)) return saver.save(JSON.stringify(world));
+    if (isNewer(world.stamp, other.stamp)) return joinNotes(world, other) ? publish() : saver.save(JSON.stringify(world));
     if (!isNewer(other.stamp, world.stamp)) return;
+    const joined = joinNotes(other, world);
     const left = other.signedIn !== world.signedIn || other.stamp.life !== world.stamp.life || (world.town !== null && other.town !== null && other.town.number !== world.town.number);
     world = merged(other, world);
-    tellAll();
+    if (!joined) tellAll();
     if (left) {
       input.forget?.();
       begin();
     }
+    if (joined) publish();
   }
 
   // --- Reading the chain ---

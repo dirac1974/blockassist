@@ -71,7 +71,7 @@ export async function createSimServices(options: SimOptions): Promise<SimService
     signIn: createSignIn({ engine, wallets, realNow, randomBytes, forgetKey: (key) => storage.removeItem(key) }),
     money: createMoney(engine, practice),
     notes: createNotes({
-      notes: () => engine.sim.world().notes, change: engine.change, now: engine.now, newId: () => `note-${engine.sim.chance.code()}`, subscribe: engine.subscribe,
+      noted: engine.sim.world, change: engine.change, now: engine.now, newId: () => `note-${engine.sim.chance.code()}`, subscribe: engine.subscribe,
       ride: (id) => {
         const entry = engine.sim.world().entries.find((e) => !e.file && e.ride.id === id);
         return entry ? { ride: entry.ride, side: entry.side as Role } : null;

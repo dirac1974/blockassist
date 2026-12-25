@@ -6,7 +6,7 @@ import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink } from '../../src/adapters/town/link';
 import { chainRide } from '../../src/adapters/town/view';
 import type { World } from '../../src/adapters/town/world';
-import { memoryStorage } from '../sim/helpers';
+import { memoryStorage, sharedStorage } from '../sim/helpers';
 import { createFakeTown, type FakeTown } from './fakeTown';
 import { begun, book, openPhone, until, type Phone } from './phone';
 
@@ -49,6 +49,8 @@ describe('a note with the town', () => {
   it('stays when there is another town, with the rides gone', async () => {
     const { s, id } = await riding();
     await s.notes.keep(id);
+    const gone = await s.notes.keep(id);
+    await s.notes.remove(gone);
     await s.saved();
     s.stop();
     town = createFakeTown(78);
@@ -57,6 +59,56 @@ describe('a note with the town', () => {
     again.town.startAgain();
     await until(() => again.network.myRides('rider').length === 0);
     expect(again.notes.list()).toHaveLength(1);
+    await again.saved();
+    expect(saved().notesGone).toEqual([gone]);
+  });
+});
+
+describe('notes in two tabs with the town', () => {
+  it('are there also when one of the two tabs is closed at that moment', async () => {
+    for (const closes of ['the one with the note', 'the other one'] as const) for (const more of [0, 5]) {
+      const shared = sharedStorage();
+      storage = shared.memory;
+      const link = () => createLink('http://localhost:8230/town', town.fetch);
+      const a = keep(await begun({ link: link(), ...shared.tab() }));
+      const { id } = await book(a);
+      town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_010 });
+      await until(() => a.network.ride(id)!.state === 'on_the_way');
+      const b = keep(await openPhone({ link: link(), ...shared.tab() }));
+      await until(() => b.network.ride(id)?.state === 'on_the_way');
+      void a.notes.keep(id);
+      for (let i = 0; i < more; i += 1) void b.account.update({ firstName: `Ana${i}` });
+      await new Promise((done) => { setTimeout(done, 0); });
+      const [closed, stays] = closes === 'the other one' ? [b, a] : [a, b];
+      closed.stop();
+      await new Promise((done) => { setTimeout(done, 60); });
+      expect([stays.notes.list().length, saved().notes.length], `${closes} closes, the other tab saved ${more} times`).toEqual([1, 1]);
+      stays.stop();
+    }
+  });
+
+  it('are neither lost nor back again when both save at the same moment', async () => {
+    const shared = sharedStorage();
+    storage = shared.memory;
+    const link = () => createLink('http://localhost:8230/town', town.fetch);
+    const a = keep(await begun({ link: link(), ...shared.tab() }));
+    const { id } = await book(a);
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: 1_800_000_010 });
+    await until(() => a.network.ride(id)!.state === 'on_the_way');
+    const b = keep(await openPhone({ link: link(), ...shared.tab() }));
+    await until(() => b.network.ride(id)?.state === 'on_the_way');
+    const everywhere = async () => {
+      await new Promise((done) => { setTimeout(done, 60); });
+      return [a.notes.list(), b.notes.list(), saved().notes].map((notes) => notes.length);
+    };
+    const busy = async (s: TownServices, times: number) => { for (let i = 0; i < times; i += 1) void s.account.update({ firstName: `Ana${i}` }); };
+    for (const [one, other] of [[a, b], [b, a]] as const) for (const more of [0, 1, 2, 5]) {
+      const kept = one.notes.keep(id);
+      await Promise.all([kept, busy(other, more)]);
+      expect(await everywhere(), `kept, the other tab saved ${more} times`).toEqual([1, 1, 1]);
+      await Promise.all([one.notes.remove(await kept), busy(other, more)]);
+      expect(await everywhere(), `deleted, the other tab saved ${more} times`).toEqual([0, 0, 0]);
+    }
   });
 });
 

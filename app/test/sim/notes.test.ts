@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STORAGE_KEY } from '../../src/adapters/sim/engine';
-import { ANA, BEA, HOUR, PLACE, book, driveTo, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, signIn, until, useFakeTime } from './helpers';
+import { ANA, BEA, HOUR, PLACE, book, driveTo, memoryStorage, onboarded, open, pass, reload, rideTo, savedWorld, sharedStorage, signIn, until, useFakeTime } from './helpers';
 
 // Whoever felt in danger may keep the facts for the police. The person beside them must have nothing to notice, and this
 // phone may be looked at by others, so a note is in one place only.
@@ -89,6 +89,93 @@ describe('a note on this phone', () => {
     await s.notes.remove('note-none'); // no error: it is not there, as asked
     await s.saved();
     expect(savedWorld(storage).notes).toEqual([]);
+  });
+
+  it('is neither lost nor back again when two tabs save at the same moment', async () => {
+    const { memory, tab } = sharedStorage();
+    const a = await onboarded(tab());
+    const { id } = await rideTo(a, 'ended');
+    const b = await open({ ...tab(), seed: 2 });
+    const everywhere = async () => {
+      await pass(50);
+      return [a.notes.list(), b.notes.list(), savedWorld(memory).notes].map((notes) => notes.length);
+    };
+    const busy = (s: typeof a, times: number) => { for (let i = 0; i < times; i += 1) s.practice!.setSpeed(i % 2 ? 1 : 10); }; // the one that has saved more often wins
+    for (const [one, other] of [[a, b], [b, a]] as const) for (const more of [0, 1, 2, 5]) {
+      const kept = one.notes.keep(id);
+      busy(other, more);
+      expect(await everywhere(), `kept, the other tab saved ${more} times`).toEqual([1, 1, 1]);
+      const gone = one.notes.remove(await kept);
+      busy(other, more);
+      expect(await everywhere(), `deleted, the other tab saved ${more} times`).toEqual([0, 0, 0]);
+      await gone;
+    }
+    void a.notes.keep(id);
+    void b.notes.keep(id);
+    expect(await everywhere()).toEqual([2, 2, 2]);
+    void a.notes.remove(a.notes.list()[0]!.id);
+    void b.notes.remove(b.notes.list()[1]!.id);
+    expect(await everywhere()).toEqual([0, 0, 0]);
+    const { notesGone } = savedWorld(memory);
+    expect(notesGone.length).toBeGreaterThan(0);
+    expect(notesGone.join()).toMatch(/^[\w,-]+$/); // ids, and nothing about a ride
+    expect(notesGone.join()).not.toContain(id);
+  });
+
+  it('is there also when one of the two tabs is closed at that moment', async () => {
+    for (const closes of ['the one with the note', 'the other one'] as const) for (const more of [0, 1, 5]) {
+      const { memory, tab } = sharedStorage();
+      const a = await onboarded(tab());
+      const { id } = await rideTo(a, 'ended');
+      const b = await open({ ...tab(), seed: 2 });
+      const before = b.practice!.speed();
+      void a.notes.keep(id);
+      for (let i = 0; i < more; i += 1) b.practice!.setSpeed(before);
+      await pass(0); // both have written
+      const [closed, stays] = closes === 'the other one' ? [b, a] : [a, b];
+      closed.stop();
+      await pass(50);
+      expect([stays.notes.list().length, savedWorld(memory).notes.length], `${closes} closes, the other tab saved ${more} times`).toEqual([1, 1]);
+      stays.stop();
+    }
+  });
+
+  it('that was deleted is remembered by its id also after signing out', async () => {
+    const storage = memoryStorage();
+    const s = await onboarded({ storage });
+    const note = await s.notes.keep((await rideTo(s, 'on_the_way')).id);
+    await s.notes.remove(note);
+    await s.signIn.signOut();
+    await signIn(s, ANA);
+    await s.saved();
+    expect(savedWorld(storage)).toMatchObject({ notes: [], notesGone: [note] });
+  });
+
+  it('is there for its person also when another tab signs out at that moment', async () => {
+    const { tab } = sharedStorage();
+    const a = await onboarded(tab());
+    const { id } = await rideTo(a, 'ended');
+    const b = await open({ ...tab(), seed: 2 });
+    void a.notes.keep(id);
+    await b.signIn.signOut();
+    await pass(50);
+    expect([a.signIn.session(), a.notes.list()]).toEqual([null, []]);
+    await signIn(b, BEA);
+    expect(b.notes.list()).toEqual([]);
+    await b.signIn.signOut();
+    await signIn(b, ANA);
+    expect(b.notes.list()).toHaveLength(1);
+  });
+
+  it('does not come back into an app where everything was erased', async () => {
+    const { memory, tab } = sharedStorage();
+    const a = await onboarded(tab());
+    const { id } = await rideTo(a, 'ended');
+    const b = await open({ ...tab(), seed: 2 });
+    void a.notes.keep(id);
+    await b.account.reset();
+    await pass(50);
+    expect([a.notes.list(), b.notes.list(), savedWorld(memory).notes]).toEqual([[], [], []]);
   });
 
   it('that is damaged is left out, and the rest of the data stays', async () => {

@@ -1,3 +1,4 @@
+import { onlyNotes } from '../sim/notes';
 import { isNote } from '../sim/readWorld';
 import { rideView } from './view';
 import { forgetAway, forgetRiders } from './forget';
@@ -63,7 +64,7 @@ function isUsable(part: Part, forget: (part: Part) => void): boolean {
     const entries = [...part.entries, ...(part.request ? [part.request] : [])];
     for (const entry of entries) Object.assign(entry, { ...NOTHING_DRAWN(), ...entry }); // saved before there were neighbors here
     for (const entry of entries) withoutHold(entry);
-    part.notes = Array.isArray(part.notes) ? part.notes.filter(isNote) : [];
+    Object.assign(part, onlyNotes(part, isNote));
     part.cases ??= [];
     part.creditCents ??= 0;
     for (const entry of entries) rideView(entry, { offset: 0, lang: 'en', now: 0 });

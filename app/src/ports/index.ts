@@ -175,7 +175,7 @@ export interface SafetyNote {
  */
 export interface SafetyNotes {
   list(): SafetyNote[]; // newest first
-  keep(rideId: string): Promise<void>; // 'not_found' while the ride has no driver
+  keep(rideId: string): Promise<string>; // the id of the note. 'not_found' while the ride has no driver
   remove(id: string): Promise<void>;
   subscribe(cb: () => void): Unsubscribe;
 }

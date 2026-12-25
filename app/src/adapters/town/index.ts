@@ -83,7 +83,7 @@ export async function createTownServices(options: TownOptions): Promise<TownServ
       async (me) => { await link.ask('join', { me }, { patience: TO_FOUND_A_TOWN }); }), // the first one founds the town, which takes a moment; what it says is checked when connecting
     money: createMoney(engine, link),
     notes: createNotes({
-      notes: () => engine.world().notes, change: engine.change, now: engine.now, newId: () => `note-${engine.chance.code()}`, subscribe: engine.subscribe,
+      noted: engine.world, change: engine.change, now: engine.now, newId: () => `note-${engine.chance.code()}`, subscribe: engine.subscribe,
       ride: (id) => { const ride = network.ride(id); return ride && { ride, side: engine.find(id)!.side }; },
     }),
     practice: createPractice(engine, link, neighbor),

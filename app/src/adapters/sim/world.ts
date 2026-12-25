@@ -1,6 +1,7 @@
 import type { Bps, Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Place, Ride, Role, RouteInfo } from '@blockassist/core';
-import type { Contact, MoneyLine, PracticeTrip, SafetyNote } from '../../ports';
+import type { Contact, MoneyLine, PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
+import type { Noted } from './notes';
 
 /** Something a simulated person will do. Dropped as soon as the ride moves on to another stage. */
 export interface Task {
@@ -90,7 +91,7 @@ export function isNewer(a: Stamp, b: Stamp): boolean {
 /** The clock on the wall was behind `from`. `to` is the earliest it has shown since. See forget.ts. */
 export interface SetBack { from: number; to: number }
 
-export interface Part {
+export interface Part extends Noted {
   clock: { at: number; realAt: number; speed: 1 | 10 | 60 };
   serial: number;
   nextTrip: PracticeTrip;
@@ -101,7 +102,6 @@ export interface Part {
   cases: { nextAt: EpochMs | null; told: string[]; creditCents: Cents };
   resolved: Resolved[];
   money: MoneyLine[]; // oldest first, never shortened: the balance is their sum
-  notes: SafetyNote[]; // oldest first. No ride, and nobody else, knows of them
   setBack?: SetBack;
 }
 
@@ -151,6 +151,7 @@ export const freshPart = (realNow: number): Part => ({
   resolved: [],
   money: [],
   notes: [],
+  notesGone: [],
 });
 
 /** What the practice clock of a part says at this moment, while nobody plays it on. */

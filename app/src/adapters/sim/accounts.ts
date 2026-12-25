@@ -3,8 +3,8 @@ import { START_CENTS, writeLine } from './ledger';
 import { takeOffHolds } from './oldHolds';
 import { freshPart, practiceTime, type Part, type SavedAccount, type World } from './world';
 
-export const takeOut = ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes }: World): Part =>
-  ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes });
+export const takeOut = ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes, notesGone }: World): Part =>
+  ({ clock, serial, nextTrip, me, quotes, entries, desk, cases, resolved, money, notes, notesGone });
 
 /** Puts away what belongs to whoever is signed in. For them it is as if the app were closed until they come back. */
 export function putAway(world: World, realNow: number): void {

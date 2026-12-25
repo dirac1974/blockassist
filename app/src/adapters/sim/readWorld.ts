@@ -4,6 +4,7 @@ import type { MoneyLine } from '../../ports';
 import { leaveUnclaimed, takeOut } from './accounts';
 import { forgetRiders } from './forget';
 import { freeCents, heldCents, linesFor } from './ledger';
+import { onlyNotes } from './notes';
 import { takeOffHolds } from './oldHolds';
 import { freshPart, practiceTime, type Entry, type Part, type SavedAccount, type Task, type World } from './world';
 
@@ -96,7 +97,7 @@ function addNewFields(part: Part): void {
     const { problem } = entry.ride;
     if (problem) problem.statementAt ??= { rider: null, driver: null };
   }
-  part.notes = Array.isArray(part.notes) ? part.notes.filter(isNote) : [];
+  Object.assign(part, onlyNotes(part, isNote));
 }
 
 type Loose = Record<string, unknown>;

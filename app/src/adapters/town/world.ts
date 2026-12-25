@@ -1,7 +1,8 @@
 import type { Cents, Driver, EpochMs, FareQuote, LngLat, Needs, Person, Place, ProblemKind, Role, RouteInfo } from '@blockassist/core';
 import type { Base64, CaseFile, Drive, Key, NoDraw, Tell, Terms, Town, TownDriver, Words } from '../../../../town/protocol';
-import type { PracticeTrip, SafetyNote } from '../../ports';
+import type { PracticeTrip } from '../../ports';
 import { PRACTICE_HOME } from '../geo/places.data';
+import type { Noted } from '../sim/notes';
 import type { OpenCode, Profile, SetBack, Stamp, Wait } from '../sim/world';
 import type { RideCall } from './chain/rides';
 
@@ -107,7 +108,7 @@ export interface SavedQuote {
 }
 
 /** Everything that belongs to one person. */
-export interface Part {
+export interface Part extends Noted {
   me: Profile | null;
   town: Pick<Town, 'number' | 'genesis' | 'mint' | 'payer' | 'screenOffset' | 'neighborsCanDecide'> | null;
   /** The person wants to begin again in a new town. Nothing is forgotten before another town has really answered. */
@@ -123,7 +124,6 @@ export interface Part {
   nextTrip: PracticeTrip;
   cases: Case[]; // oldest first
   creditCents: Cents; // practice thanks for answering
-  notes: SafetyNote[]; // oldest first. The town never hears of them
 }
 
 export interface SavedAccount { id: string; contact: string; known: string; address: Key; newKey?: true; part: Part | null }
@@ -143,7 +143,7 @@ export const NOTHING_ANNOUNCED: Announced = { disputed: null, offers: [], settle
 export const NOTHING_DRAWN = (): Drawn => ({ panels: [], numbers: {}, noDraw: null });
 
 export const freshPart = (): Part => ({
-  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0, notes: [],
+  me: null, town: null, leaving: false, time: 0, after: 0, entries: [], request: null, quotes: [], desk: { online: false, at: PRACTICE_HOME.at }, freeCents: 0, added: [], nextTrip: 'smooth', cases: [], creditCents: 0, notes: [], notesGone: [],
 });
 export const freshWorld = (stamp: Stamp): World => ({ version: 1, stamp, accounts: [], signedIn: null, code: null, ...freshPart() });
 
@@ -162,7 +162,7 @@ export function putAway(world: World): void {
 }
 
 /** Without the rides and the money, which belong to one key in one town. Who the person is and what they noted stay. */
-export const startAnew = (world: World): void => { Object.assign(world, freshPart(), { me: world.me, notes: world.notes }); };
+export const startAnew = (world: World): void => { Object.assign(world, freshPart(), { me: world.me, notes: world.notes, notesGone: world.notesGone }); };
 
 /** The key was damaged or gone, and this is a new one. The rides and dollars of the old one are out of reach; the person is the same. */
 export function otherKey(world: World, address: Key): void {
