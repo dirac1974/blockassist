@@ -243,11 +243,25 @@ describe('dispute', () => {
       await expectError(openCaseIx(customer, fakeUsdc, caseRefs(order, assistant), MIN_BOND, fakeMint), 'WrongMint', 6009);
     });
 
-    it('rejects a mediator who is a party to the escrow', async () => {
-      const order = await disputedOrder();
+    // Refusing the case meant that no ruling was possible at all, and a dispute without a ruling
+    // refunds the customer: a mediator who shopped on the platform won every dispute.
+    it('a mediator who is a party cannot block the case; a replacement mediator can rule against them', async () => {
+      const amount = 20_000_000;
+      const order = await disputedOrder(assistant, amount);
+      const c = caseRefs(order, assistant);
+      const replacement = Keypair.generate();
+      await airdrop(provider, replacement.publicKey);
       await setMediator(p, provider, customer.publicKey);
       try {
-        await expectError(openCaseIx(assistant, assistantUsdc, caseRefs(order, assistant)), 'MediatorIsParty', 6005);
+        await openCaseIx(assistant, assistantUsdc, c);
+        await evidence(customer, c);
+        await evidence(assistant, c);
+        await expectError(ruleIx(customer, c, assistant.publicKey, true, customerUsdc), 'MediatorIsParty', 6005);
+
+        await setMediator(p, provider, replacement.publicKey);
+        const before = await tokenBalance(provider, assistantUsdc);
+        await ruleIx(replacement, c, assistant.publicKey, false, assistantUsdc);
+        expect((await tokenBalance(provider, assistantUsdc)) - before).to.equal(amount + MIN_BOND);
       } finally {
         await setMediator(p, provider, mediator.publicKey);
       }

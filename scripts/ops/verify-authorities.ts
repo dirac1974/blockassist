@@ -1,7 +1,7 @@
 // BlockAssist ops: read-only authority verifier (SEC-002).
 //
 // Prints, for each program, its upgrade authority, and for each Config PDA the
-// admin / mediator / mint / fee treasury it holds. Exits 1 if any authority is
+// admin / pending admin / mediator / mint / fee treasury it holds and whether it is paused. Exits 1 if any authority is
 // missing, differs from the expected value, or is a single-key wallet (an
 // on-curve key) where a multisig vault (an off-curve PDA) is expected.
 //
@@ -16,9 +16,9 @@
 //     --escrow <ESCROW_PROGRAM_ID> --marketplace <MARKETPLACE_PROGRAM_ID> \
 //     --collateral <COLLATERAL_PROGRAM_ID> --dispute <DISPUTE_PROGRAM_ID> \
 //     --registry <REGISTRY_PROGRAM_ID> \
+//     [--rides <RIDES_PROGRAM_ID>]                      (localnet only, docs/architecture/rides.md)
 //     --expect-upgrade <UPGRADE_VAULT> \
-//     --expect-dispute-admin <ADMIN_VAULT> \
-//     --expect-marketplace-admin <ADMIN_VAULT> \
+//     --expect-admin <ADMIN_VAULT> \
 //     --expect-mediator <MEDIATOR_VAULT_OR_KEY> \
 //     --expect-treasury <TREASURY_VAULT> \
 //     --expect-mint <USDC_MINT> \
@@ -30,6 +30,10 @@
 //   --cluster accepts devnet | testnet | mainnet-beta | localnet | an http(s) RPC URL.
 //   --expect-upgrade applies to every program; override per program with
 //     --expect-upgrade-escrow, --expect-upgrade-marketplace, ... .
+//   --expect-admin applies to every config; override per program with
+//     --expect-escrow-admin, --expect-dispute-admin, ... .
+//   A pending admin (propose_admin without accept_admin) fails unless it equals
+//     --expect-pending-admin.
 //   --squads: each listed Squads v4 multisig is decoded (threshold, time lock,
 //     config authority, members) and its vault PDA derived. Every expected
 //     authority that is not --allow-wallet must then equal one of those vaults.
@@ -38,16 +42,17 @@
 //
 // Exit codes: 0 all checks pass; 1 at least one check failed; 2 bad arguments.
 
-import { createHash } from "node:crypto";
 import { clusterApiUrl, Connection, PublicKey } from "@solana/web3.js";
+import { configLayout, discriminator, PROGRAMS, readKey, type ProgramName } from "./config-layout";
 
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 // Squads v4 program ID. Verify against https://docs.squads.so before mainnet use.
 const SQUADS_V4_PROGRAM = new PublicKey("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
-const PROGRAMS = ["escrow", "marketplace", "collateral", "dispute", "registry"] as const;
-type ProgramName = (typeof PROGRAMS)[number];
-type Role = "upgrade" | "dispute-admin" | "marketplace-admin" | "mediator" | "treasury";
-const ROLES: readonly Role[] = ["upgrade", "dispute-admin", "marketplace-admin", "mediator", "treasury"];
+type ConfigProgram = Exclude<ProgramName, "registry">;
+type AdminRole = `${ConfigProgram}-admin`;
+type Role = "upgrade" | AdminRole | "mediator" | "treasury";
+const ADMIN_ROLES: readonly AdminRole[] = ["escrow-admin", "marketplace-admin", "collateral-admin", "dispute-admin", "rides-admin"];
+const ROLES: readonly Role[] = ["upgrade", ...ADMIN_ROLES, "mediator", "treasury"];
 
 interface Args {
   cluster: string;
@@ -55,6 +60,7 @@ interface Args {
   expectUpgrade: Partial<Record<ProgramName, PublicKey>>;
   expect: Partial<Record<Exclude<Role, "upgrade">, PublicKey>>;
   expectMint?: PublicKey;
+  expectPendingAdmin?: PublicKey;
   squads: { multisig: PublicKey; vaultIndex: number }[];
   minThreshold: number;
   minTimelockSecs: number;
@@ -107,6 +113,7 @@ function parseArgs(argv: string[]): Args {
     allowImmutable: false,
   };
   let defaultUpgrade: PublicKey | undefined;
+  let defaultAdmin: PublicKey | undefined;
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const next = (): string | undefined => argv[++i];
@@ -114,6 +121,8 @@ function parseArgs(argv: string[]): Args {
     if (flag === "--cluster") args.cluster = next() ?? usage("--cluster needs a value");
     else if ((PROGRAMS as readonly string[]).includes(name)) args.programs[name as ProgramName] = pubkey(next(), flag);
     else if (flag === "--expect-upgrade") defaultUpgrade = pubkey(next(), flag);
+    else if (flag === "--expect-admin") defaultAdmin = pubkey(next(), flag);
+    else if (flag === "--expect-pending-admin") args.expectPendingAdmin = pubkey(next(), flag);
     else if (name.startsWith("expect-upgrade-")) {
       const p = name.slice("expect-upgrade-".length);
       if (!(PROGRAMS as readonly string[]).includes(p)) usage(`unknown program in ${flag}`);
@@ -139,6 +148,7 @@ function parseArgs(argv: string[]): Args {
   if (Object.keys(args.programs).length === 0 && args.squads.length === 0) usage("pass at least one program ID or --squads");
   if (!Number.isFinite(args.minThreshold) || !Number.isFinite(args.minTimelockSecs)) usage("bad number");
   for (const p of PROGRAMS) if (defaultUpgrade && !args.expectUpgrade[p]) args.expectUpgrade[p] = defaultUpgrade;
+  for (const role of ADMIN_ROLES) if (defaultAdmin && !args.expect[role]) args.expect[role] = defaultAdmin;
   return args;
 }
 
@@ -148,10 +158,6 @@ function rpcUrl(cluster: string): string {
   if (cluster === "devnet" || cluster === "testnet" || cluster === "mainnet-beta") return clusterApiUrl(cluster);
   usage(`unknown cluster ${cluster}`);
 }
-
-const discriminator = (name: string): Buffer => createHash("sha256").update(name).digest().subarray(0, 8);
-
-const readKey = (data: Buffer, offset: number): PublicKey => new PublicKey(data.subarray(offset, offset + 32));
 
 // A key on the ed25519 curve can have a private key (a wallet). Squads vaults
 // and other PDAs are off-curve and can only sign through their program.
@@ -259,12 +265,10 @@ async function checkProgram(conn: Connection, name: ProgramName, id: PublicKey, 
 }
 
 async function checkConfig(conn: Connection, name: ProgramName, id: PublicKey, args: Args, squads: SquadsInfo[]): Promise<PublicKey | undefined> {
-  const accountName = { escrow: "EscrowConfig", collateral: "CollateralConfig", dispute: "DisputeConfig", marketplace: "MarketplaceConfig" }[
-    name as Exclude<ProgramName, "registry">
-  ];
-  if (!accountName) return undefined;
+  const layout = configLayout(name);
+  if (!layout) return undefined;
   const [config] = PublicKey.findProgramAddressSync([Buffer.from("config")], id);
-  console.log(`\n${name} ${accountName} ${config.toBase58()}`);
+  console.log(`\n${name} ${layout.accountName} ${config.toBase58()}`);
   const acc = await conn.getAccountInfo(config);
   if (!acc) {
     fail("config not initialised (initialize_config not yet run)");
@@ -275,23 +279,21 @@ async function checkConfig(conn: Connection, name: ProgramName, id: PublicKey, a
     return undefined;
   }
   const d = acc.data;
-  if (!d.subarray(0, 8).equals(discriminator(`account:${accountName}`))) {
+  if (!d.subarray(0, 8).equals(layout.discriminator)) {
     fail("account discriminator mismatch");
     return undefined;
   }
-  let mint: PublicKey;
-  if (name === "dispute") {
-    checkAuthority("admin", "dispute-admin", readKey(d, 8), args.expect["dispute-admin"], args, squads);
-    checkAuthority("mediator", "mediator", readKey(d, 40), args.expect.mediator, args, squads);
-    mint = readKey(d, 72);
-  } else if (name === "marketplace") {
-    checkAuthority("admin", "marketplace-admin", readKey(d, 8), args.expect["marketplace-admin"], args, squads);
-    mint = readKey(d, 40);
-    checkAuthority("fee treasury", "treasury", readKey(d, 72), args.expect.treasury, args, squads);
-  } else {
-    mint = readKey(d, 8);
-    info("no admin field (mint set once by the upgrade authority; changeable only by upgrade)");
-  }
+  const { keys } = layout;
+  const adminRole = `${name as ConfigProgram}-admin` as const;
+  checkAuthority("admin", adminRole, readKey(d, keys.admin), args.expect[adminRole], args, squads);
+  const pending = readKey(d, keys.pending_admin);
+  if (pending.equals(PublicKey.default)) ok("no admin transfer pending");
+  else if (args.expectPendingAdmin?.equals(pending)) ok(`pending admin ${pending.toBase58()} matches expected`);
+  else fail(`admin transfer pending to ${pending.toBase58()}`);
+  if (keys.mediator) checkAuthority("mediator", "mediator", readKey(d, keys.mediator), args.expect.mediator, args, squads);
+  if (keys.fee_treasury) checkAuthority("fee treasury", "treasury", readKey(d, keys.fee_treasury), args.expect.treasury, args, squads);
+  info(`${"paused".padEnd(18)}${d[layout.pausedOffset] === 1 ? "yes" : "no"}`);
+  const mint = readKey(d, keys.usdc_mint);
   info(`${"usdc mint".padEnd(18)}${mint.toBase58()}`);
   if (args.expectMint) {
     if (mint.equals(args.expectMint)) ok("usdc mint matches expected");

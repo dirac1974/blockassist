@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+e2e/shots/
+*.log
+ios/
+android/

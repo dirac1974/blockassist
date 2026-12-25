@@ -6,17 +6,21 @@
 
 > Keys are created by the owner on the owner's machine, stored outside the repository, and handed to GitHub only as secrets of the `devnet` environment. Claude never creates, sees or handles a private key; Claude only needs the **public** keys (step 6). Nothing in this document or the scripts prints a private key.
 
+> **`rides` is not deployed.** No jury program exists, so nobody can decide a ride dispute: what the two sides do not end themselves goes to the driver after 7 days, less the highest refund the driver offered. The workflow and `deploy-programs.sh` refuse `rides` on every cluster but a local validator until the owner has decided on the jury (`docs/architecture/rides.md` §7). `all` means the other five.
+
 ---
 
 ## 1. How it works
 
 | Piece | What it does |
 |---|---|
-| `scripts/devnet/set-program-ids.ts` | Rewrites every place a program ID lives, found by the current value (not by line): `declare_id!`, the hard-coded cross-program constants (`escrow::DISPUTE_PROGRAM_ID`, `collateral::DISPUTE_PROGRAM_ID`, `marketplace::ESCROW_PROGRAM_ID`, in base58 or `Pubkey::new_from_array([..])` byte form), comments, `Anchor.toml` `[programs.localnet]` and `[programs.devnet]`, IDL `address` fields (including nested cross-program accounts) in `contracts/idl/*.json` and `sdk/src/idl/*.ts`. The SDK's `CLUSTERS` / `IDL_PROGRAM_IDS` read the IDL addresses, so the SDK follows. `--check` verifies all of these agree (and match `program-ids.devnet.json` when given). |
-| `scripts/devnet/program-ids.devnet.json` | The five public program IDs. Written by `set-program-ids.ts`; the workflow refuses to deploy if the repository disagrees with it. |
-| `scripts/devnet/deploy-programs.sh` | `plan`: .so sizes, SHA-256, SOL needed, deployer balance check. `deploy`: `solana program deploy --program-id <keypair> --upgrade-authority <deployer>`, first deploy with `--max-len` = 2 x .so size, buffer resume and retry, buffer closed (rent refunded) on final failure. |
-| `scripts/devnet/init-configs.ts` | Initialises the escrow, marketplace, collateral and dispute configs with the SDK builders (`escrowInitializeConfigIx` etc.), USDC mint = SDK `DEVNET_USDC_MINT`. Refuses mediator = admin, and the deployer as admin, mediator or treasury. Skips configs that already exist. |
-| `scripts/devnet/verify-deploy.ts` | Read-only: loader state, last deploy slot, allocated length, upgrade authority, config contents, explorer links. |
+| `scripts/devnet/set-program-ids.ts` | Rewrites every place a program ID lives, found by the current value (not by line): `declare_id!`, the hard-coded cross-program constants (`escrow::DISPUTE_PROGRAM_ID`, `collateral::DISPUTE_PROGRAM_ID`, `marketplace::ESCROW_PROGRAM_ID`, in base58 or `Pubkey::new_from_array([..])` byte form), comments, `Anchor.toml` `[programs.localnet]` and `[programs.devnet]`, IDL `address` fields (including nested cross-program accounts) in `contracts/idl/*.json` and `sdk/src/idl/*.ts`. The SDK's `CLUSTERS` / `IDL_PROGRAM_IDS` read the IDL addresses, so the SDK follows. `--check` verifies all of these agree (and match `program-ids.devnet.json` when given), and prints the reserved-ID warning. |
+| `scripts/devnet/cluster-policy.ts` | Which programs may only run on localnet, and which IDs are referenced without a program behind them, each with its reason. An unknown ID that is not listed, or a `*_PROGRAM_ID` constant that cannot be read, fails `--check`. |
+| `scripts/devnet/program-ids.devnet.json` | The six public program IDs (rides included, because the repository declares it). Written by `set-program-ids.ts`; the workflow refuses to deploy if the repository disagrees with it. |
+| `scripts/devnet/deploy-programs.sh` | `plan`: .so sizes, SHA-256, SOL needed, deployer balance check. `deploy`: `solana program deploy --program-id <keypair> --upgrade-authority <deployer>`, first deploy with `--max-len` = 2 x .so size, buffer resume and retry, buffer closed (rent refunded) on final failure. Both print the jury warning and refuse `rides` unless the RPC is a local validator. |
+| `scripts/devnet/init-configs.ts` | Initialises the escrow, marketplace, collateral and dispute configs with the SDK builders (`escrowInitializeConfigIx` etc.), USDC mint = SDK `DEVNET_USDC_MINT`. Refuses mediator = admin, and the deployer as admin, mediator or treasury. `--admin` becomes the admin of all four. Skips configs that already exist. |
+| `scripts/devnet/verify-deploy.ts` | Read-only: loader state, last deploy slot, allocated length, upgrade authority, config contents, explorer links. Fails if anything is deployed at the rides ID, unless the RPC is a local validator (loopback URL and no public genesis hash). |
+| `.github/workflows/ci-devnet-scripts.yml` | Runs the tests of these scripts and of `scripts/ops` on every pull request that touches them, the programs, the IDLs or the SDK. |
 
 **Decision: one set of program IDs for localnet and devnet.** The programs hard-code each other's IDs, so one build can only carry one set; separate sets would mean a separate build per cluster, and CI's localnet validator would then run different binaries from the ones deployed. `set-program-ids.ts` writes the same IDs to `[programs.localnet]` and `[programs.devnet]`. Localnet tests are unaffected (any ID works locally). Mainnet gets its own keypairs and its own ID-change PR later (SEC-002 runbook §4.1).
 
@@ -39,13 +43,15 @@ Close and reopen PowerShell, then check: `solana --version` (expect `solana-cli 
 $keys = "$env:USERPROFILE\blockassist-devnet-keys"
 New-Item -ItemType Directory -Force $keys | Out-Null
 icacls $keys /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F" | Out-Null
-foreach ($n in 'deployer','escrow','marketplace','collateral','dispute','registry') {
+foreach ($n in 'deployer','escrow','marketplace','collateral','dispute','registry','rides') {
   solana-keygen new --no-bip39-passphrase --silent --outfile "$keys\$n.json"
 }
-foreach ($n in 'deployer','escrow','marketplace','collateral','dispute','registry') {
+foreach ($n in 'deployer','escrow','marketplace','collateral','dispute','registry','rides') {
   "{0,-12} {1}" -f $n, (solana-keygen pubkey "$keys\$n.json")
 }
 ```
+
+The `rides` key only gives the program a real ID; it stays on your machine and has no GitHub secret. Do not create a key for a jury program.
 
 The last loop prints **public keys only**; those are what you paste to Claude in step 6. `solana-keygen new` refuses to overwrite an existing file, so re-running is safe. Back the folder up offline (e.g. an encrypted USB stick); the program keypairs are needed again only to recreate a program at the same address. Never commit these files, paste their contents anywhere, or put them in cloud notes.
 
@@ -96,11 +102,11 @@ gh secret list --env devnet --repo $repo
 
 ## 6. Program-ID PR (Claude can do this from the public keys)
 
-Give Claude the five **public** program keys from step 3 (not the deployer's, not any file). Claude then runs, on a branch:
+Give Claude the six **public** program keys from step 3 (not the deployer's, not any file). Claude then runs, on a branch:
 
 ```bash
 cd scripts/devnet && npm ci
-npx tsx set-program-ids.ts --escrow <PK> --marketplace <PK> --collateral <PK> --dispute <PK> --registry <PK>
+npx tsx set-program-ids.ts --escrow <PK> --marketplace <PK> --collateral <PK> --dispute <PK> --registry <PK> --rides <PK>
 ```
 
 which rewrites the IDs, writes `scripts/devnet/program-ids.devnet.json`, and prints the follow-ups: `anchor build`, copy IDLs and types, `npm run sync-idl` in `sdk/`, `cargo test` (the ID-consistency unit tests), `anchor test`, and `set-program-ids.ts --check --ids program-ids.devnet.json`. CI (`ci-contracts.yml`, IDL drift check) proves the rewritten IDLs equal a fresh build. Merge that PR before deploying.
@@ -111,9 +117,9 @@ Actions → **Deploy - Devnet** → Run workflow (https://github.com/dirac1974/b
 
 | Input | Value |
 |---|---|
-| `programs` | `all` (or e.g. `escrow,dispute` for an upgrade of two) |
+| `programs` | `all` (the five deployable programs; or e.g. `escrow,dispute` for an upgrade of two). `rides` is refused |
 | `initialize_configs` | `true` on the first run (configs are created once) |
-| `admin` | dispute + marketplace admin public key (devnet: a key of yours, or the MS-ADMIN vault) |
+| `admin` | admin public key of all four configs (devnet: a key of yours, or the MS-ADMIN vault) |
 | `mediator` | mediator public key, different from `admin` |
 | `fee_treasury` | fee treasury public key |
 

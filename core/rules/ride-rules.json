@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "note": "Frozen rules shared by core/ (TypeScript) and contracts/ride-core (Rust). Both must pass vectors.json, which is written from THIS table, not exported from either implementation. Money: integer cents in the app; on-chain base units = cents * 10000. Times in seconds.",
+  "clocks": {
+    "offerTimeout": 300,
+    "acceptTimeout": 180,
+    "driverMayLeaveAfter": 600,
+    "noProgressTimeout": 7200,
+    "tripTimeout": 43200,
+    "payoutAfterEndedByPerson": 86400,
+    "payoutAfterEndedByTimeout": 259200,
+    "agreeWindow": 86400,
+    "panelSeating": 43200,
+    "panelVoting": 172800,
+    "panelOpening": 21600,
+    "disputeDeadline": 604800
+  },
+  "fare": {
+    "formulaVersion": 1,
+    "baseCents": 300,
+    "perMileCents": 160,
+    "perMinuteCents": 30,
+    "minimumCents": 700,
+    "maximumCents": 25000,
+    "roundToCents": 10,
+    "platformFeeBps": 0
+  },
+  "start": { "pinDigits": 4, "maxPinAttempts": 5 },
+  "panel": {
+    "seats": 5,
+    "driverSeats": 2,
+    "riderSeats": 2,
+    "quorum": 3,
+    "maxRedraws": 1,
+    "invitesPerSeat": 2,
+    "minEligiblePerSeat": 3,
+    "choicesBps": [0, 2500, 5000, 7500, 10000],
+    "maxOpenSeats": 2,
+    "maxSeatsPer30Days": 4,
+    "minAccountAgeDays": 14,
+    "minCompletedRides": 3,
+    "minDistinctPartners": 3,
+    "conflictLookbackDays": 180,
+    "reviewerCreditCents": 100
+  },
+  "states": ["searching", "on_the_way", "arrived", "in_trip", "ended", "agreeing", "panel", "safety_hold", "settled", "cancelled"],
+  "transitions": [
+    { "from": "searching", "event": "driver_accepts", "by": "driver", "to": "on_the_way" },
+    { "from": "searching", "event": "cancel", "by": "rider", "to": "cancelled", "refundBps": 10000 },
+    { "from": "searching", "event": "timeout", "by": "clock", "clock": "offerTimeout", "to": "cancelled", "refundBps": 10000 },
+    { "from": "on_the_way", "event": "driver_arrives", "by": "driver", "to": "arrived" },
+    { "from": "on_the_way", "event": "cancel", "by": "rider|driver", "to": "cancelled", "refundBps": 10000 },
+    { "from": "on_the_way", "event": "timeout", "by": "clock", "clock": "noProgressTimeout", "to": "cancelled", "refundBps": 10000 },
+    { "from": "arrived", "event": "start", "by": "rider", "guard": "pin_matches", "to": "in_trip" },
+    { "from": "arrived", "event": "cancel", "by": "rider", "to": "cancelled", "refundBps": 10000 },
+    { "from": "arrived", "event": "cancel", "by": "driver", "guard": "waited driverMayLeaveAfter", "to": "cancelled", "refundBps": 10000 },
+    { "from": "arrived", "event": "timeout", "by": "clock", "clock": "noProgressTimeout", "to": "cancelled", "refundBps": 10000 },
+    { "from": "in_trip", "event": "end", "by": "driver|rider", "to": "ended", "endedBy": "person" },
+    { "from": "in_trip", "event": "timeout", "by": "clock", "clock": "tripTimeout", "to": "ended", "endedBy": "timeout" },
+    { "from": "ended", "event": "all_good", "by": "rider", "to": "settled", "refundBps": 0 },
+    { "from": "ended", "event": "timeout", "by": "clock", "clock": "payoutAfterEndedByPerson|payoutAfterEndedByTimeout", "to": "settled", "refundBps": 0 },
+    { "from": "ended", "event": "report", "by": "rider|driver", "guard": "an amount is asked for; a lost_item, or a report with no amount, is only a note: the ride stays ended and its payout clock keeps running", "to": "agreeing" },
+    { "from": "agreeing", "event": "offer", "by": "rider|driver", "to": "agreeing" },
+    { "from": "agreeing", "event": "accept_offer", "by": "other side", "guard": "the amount accepted is the other side's latest offer", "to": "settled", "refundBps": "offer" },
+    { "from": "agreeing|panel", "event": "concede", "by": "rider", "to": "settled", "refundBps": 0 },
+    { "from": "agreeing|panel", "event": "concede", "by": "driver", "to": "settled", "refundBps": 10000 },
+    { "from": "agreeing", "event": "ask_panel", "by": "rider|driver", "to": "panel" },
+    { "from": "agreeing", "event": "timeout", "by": "clock", "clock": "agreeWindow", "to": "panel" },
+    { "from": "panel", "event": "verdict", "by": "panel", "to": "settled", "refundBps": "median" },
+    { "from": "panel", "event": "redraw", "by": "clock", "guard": "below quorum and redraws < maxRedraws", "to": "panel" },
+    { "from": "panel", "event": "panel_fails", "by": "clock", "guard": "below quorum and redraws == maxRedraws, or pool too small, or disputeDeadline", "to": "settled", "refundBps": "fallback" },
+    { "from": "on_the_way|arrived|in_trip|ended|agreeing|panel", "event": "safety_report", "by": "rider|driver", "to": "safety_hold" }
+  ],
+  "money": {
+    "refund": "a verdict or a fixed refundBps: min(fare, ceilToCent(fare * refundBps / 10000)). An accepted offer: exactly the signed amount, in whole cents from 0 to the fare, never converted to bps. The driver gets fare - refund",
+    "fallback": "trip started: refund = the highest amount in cents the driver ever signed as an offer, else 0. Trip never started: refundBps = 10000",
+    "concede": "Either side may give up everything until the ride is settled, also while a panel is at work: the rider concedes = the driver gets the whole fare; the driver concedes = the rider gets the whole fare back. The votes of a stopped panel decide nothing",
+    "tripNobodyEnded": "A trip nobody ended counts as ended AT the tripTimeout deadline (start + 43200 s), also when the first event comes much later: payoutAfterEndedByTimeout runs from that deadline, and an end sent at or after it changes nothing",
+    "deadlines": "People act strictly before a deadline. From the deadline on, only the clock does",
+    "median": "sort the votes, dropping cannot_tell. Odd count: the middle. Even count: the mean of the two middle values (whole bps)"
+  },
+  "suggestions": {
+    "note": "Shown to both sides as a suggestion only. Never settles money: phone locations can be wrong or faked.",
+    "shortDropoffMeters": 500,
+    "veryLateSeconds": 900,
+    "rules": [
+      { "id": "never_started", "when": "no start and the ride was ended", "suggestBps": 10000 },
+      { "id": "ended_short", "when": "drop-off more than shortDropoffMeters from the destination without an agreed change", "suggest": "missing share of planned distance, rounded up to the next choice" },
+      { "id": "very_late", "when": "pickup more than veryLateSeconds after the time shown at booking", "suggestBps": 2500 }
+    ]
+  }
+}

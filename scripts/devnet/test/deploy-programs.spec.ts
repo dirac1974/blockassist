@@ -1,0 +1,107 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LOCALNET_ONLY, PUBLIC_GENESIS, isLocalnet } from '../cluster-policy.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, '..', '..', '..');
+const read = (...path: string[]): string => readFileSync(join(repo, ...path), 'utf8').replace(/\r\n/g, '\n');
+const script = read('scripts', 'devnet', 'deploy-programs.sh');
+
+const DEVNET_RPC = 'https://api.devnet.solana.com';
+const LOCAL_RPC = 'http://127.0.0.1:8899';
+const DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+
+// Stands in for the Solana CLI: logs every call and answers only what the script asks for.
+const STUB_SOLANA = `#!/usr/bin/env bash
+echo "solana $*" >> "$STUB_LOG"
+case "$1 \${2:-}" in
+  genesis-hash*) echo "$STUB_GENESIS" ;;
+  rent*) echo "Rent-exempt minimum: 1000000" ;;
+  balance*) echo "100000000000 lamports" ;;
+  'program show') exit 1 ;;
+  'program deploy') ;;
+  *) exit 1 ;;
+esac
+`;
+const STUB_KEYGEN = `#!/usr/bin/env bash
+echo "solana-keygen $*" >> "$STUB_LOG"
+if [ "$1" = pubkey ]; then echo "PUBKEY-OF-$(basename "$2" .json)"; fi
+`;
+
+// Each run starts a dozen processes, which is slow on Windows.
+describe('deploy-programs.sh', { timeout: 60_000 }, () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'ba-deploy-'));
+    for (const d of ['bin', 'so', 'keys']) mkdirSync(join(dir, d));
+    for (const [name, text] of [['solana', STUB_SOLANA], ['solana-keygen', STUB_KEYGEN]] as const) {
+      writeFileSync(join(dir, 'bin', name), text);
+      chmodSync(join(dir, 'bin', name), 0o755);
+    }
+    for (const p of ['escrow', 'rides']) writeFileSync(join(dir, 'so', `${p}.so`), 'x'.repeat(1000));
+    writeFileSync(join(dir, 'deploy.sh'), script);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function run(mode: 'plan' | 'deploy', rpc: string, programs: string[], genesis = 'LocalGenesis'): { status: number | null; out: string; summary: string; calls: string } {
+    const env = { ...process.env, PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH ?? ''}`, STUB_LOG: 'calls.log', STUB_GENESIS: genesis, GITHUB_STEP_SUMMARY: 'summary.md' };
+    const r = spawnSync('bash', ['deploy.sh', mode, 'so', 'keys', rpc, ...programs], { cwd: dir, env, encoding: 'utf8' });
+    const text = (name: string): string => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
+    return { status: r.status, out: r.stdout + r.stderr, summary: text('summary.md'), calls: text('calls.log') };
+  }
+
+  it('uses the same policy as cluster-policy.ts', () => {
+    expect(/^localnet_only='([^']*)'$/m.exec(script)?.[1].split(' ')).toEqual(LOCALNET_ONLY);
+    const refused = /^\s*'' \| (.+)\) return 1 ;;$/m.exec(script)?.[1].split(' | ');
+    expect(refused).toEqual(PUBLIC_GENESIS);
+  });
+
+  it('plans the deployable programs on devnet with a loud jury warning', () => {
+    const r = run('plan', DEVNET_RPC, ['escrow']);
+    expect(r.status, r.out).toBe(0);
+    for (const text of [r.out, r.summary]) expect(text).toContain('nobody can decide a ride dispute');
+    expect(r.out).toContain('::warning::');
+  });
+
+  it.each(['plan', 'deploy'] as const)('refuses rides on devnet in %s, before reading a key or sending anything', (mode) => {
+    const r = run(mode, DEVNET_RPC, ['escrow', 'rides']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('::error::rides refused');
+    expect(r.calls).toBe('');
+  });
+
+  it('refuses rides on a loopback tunnel to devnet', () => {
+    const r = run('deploy', LOCAL_RPC, ['rides'], DEVNET_GENESIS);
+    expect(r.status).toBe(1);
+    expect(r.calls.trim()).toBe(`solana genesis-hash --url ${LOCAL_RPC}`);
+  });
+
+  it.each(['http://127.0.0.1.example.com:8899', 'http://localhost@example.com', 'https://api.mainnet-beta.solana.com'])('does not take %s for localnet', (rpc) => {
+    expect(isLocalnet(rpc, 'LocalGenesis')).toBe(false);
+    expect(run('deploy', rpc, ['rides']).status).toBe(1);
+  });
+
+  it.each(['plan', 'deploy'] as const)('allows rides on a local validator in %s', (mode) => {
+    expect(isLocalnet(LOCAL_RPC, 'LocalGenesis')).toBe(true);
+    // The stub knows no deployed program, so deploy stops at its closing `program show`.
+    const r = run(mode, LOCAL_RPC, ['rides']);
+    if (mode === 'plan') expect(r.status, r.out).toBe(0);
+    else expect(r.calls).toContain('solana program deploy so/rides.so');
+    expect(r.out).not.toContain('::error::');
+  });
+});
+
+describe('deploy-devnet.yml', () => {
+  const workflow = read('.github', 'workflows', 'deploy-devnet.yml');
+  it('never offers a localnet-only program and names the reason', () => {
+    const all = /^\s*ALL_PROGRAMS: '([^']*)'$/m.exec(workflow)![1].split(' ');
+    for (const p of LOCALNET_ONLY) {
+      expect(all).not.toContain(p);
+      expect(workflow).toContain(`${p}) echo "::error::${p} is refused on devnet`);
+    }
+  });
+});

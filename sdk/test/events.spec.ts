@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EVENT_IX_TAG,
   EscrowStatus,
+  RideParty,
+  RideSettledBy,
+  RideStatus,
   IDL_PROGRAM_IDS as ids,
   eventAuthorityPda,
   innerInstructions,
@@ -128,6 +131,26 @@ describe('parseCpiEvents / parseTransactionEvents (emit_cpi!)', () => {
       },
     };
     expectRuling(parseTransactionEvents(ids, tx));
+  });
+});
+
+describe('rides events', () => {
+  it('decode states, settlement reasons and parties to their names', () => {
+    const ride = key();
+    const by = key();
+    const destination = key();
+    // RideState: InTrip = 3, Ended = 4; SettledBy: Agreement = 3, Concession = 6; Party: Driver = 1.
+    const moved = Buffer.concat([disc('RideMoved'), ride.toBuffer(), Buffer.from([3, 4]), by.toBuffer(), u64(99n)]);
+    const settled = Buffer.concat([disc('RideSettled'), ride.toBuffer(), Buffer.from([3]), u64(1n), u64(2n)]);
+    const conceded = Buffer.concat([disc('RideSettled'), ride.toBuffer(), Buffer.from([6]), u64(0n), u64(3n)]);
+    const paid = Buffer.concat([disc('RidePaid'), ride.toBuffer(), Buffer.from([1]), u64(2n), destination.toBuffer()]);
+    const inner = [moved, settled, conceded, paid].map((e) => ({ programId: ids.rides, accounts: [eventAuthorityPda(ids.rides)], data: cpiData(e) }));
+    expect(parseCpiEvents(ids, inner)).toEqual([
+      { program: 'rides', name: 'rideMoved', data: { ride, from: RideStatus.InTrip, to: RideStatus.Ended, by, at: 99n } },
+      { program: 'rides', name: 'rideSettled', data: { ride, by: RideSettledBy.Agreement, riderAmount: 1n, driverAmount: 2n } },
+      { program: 'rides', name: 'rideSettled', data: { ride, by: RideSettledBy.Concession, riderAmount: 0n, driverAmount: 3n } },
+      { program: 'rides', name: 'ridePaid', data: { ride, to: RideParty.Driver, amount: 2n, destination } },
+    ]);
   });
 });
 

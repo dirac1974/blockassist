@@ -1,5 +1,5 @@
 import { PublicKey } from '@solana/web3.js';
-import { collateralIdl, disputeIdl, escrowIdl, marketplaceIdl, registryIdl } from './idl/raw.js';
+import { collateralIdl, disputeIdl, escrowIdl, marketplaceIdl, registryIdl, ridesIdl } from './idl/raw.js';
 
 export type Cluster = 'localnet' | 'devnet';
 
@@ -9,6 +9,7 @@ export interface ProgramIds {
   collateral: PublicKey;
   dispute: PublicKey;
   registry: PublicKey;
+  rides: PublicKey;
 }
 
 export interface ClusterConfig {
@@ -27,6 +28,7 @@ export const IDL_PROGRAM_IDS: ProgramIds = {
   collateral: new PublicKey(collateralIdl.address),
   dispute: new PublicKey(disputeIdl.address),
   registry: new PublicKey(registryIdl.address),
+  rides: new PublicKey(ridesIdl.address),
 };
 
 // Circle's devnet USDC (6 decimals, SPL Token program).

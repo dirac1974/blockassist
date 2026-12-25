@@ -84,7 +84,7 @@ anchor keys sync          # rewrites declare_id! and Anchor.toml
 anchor keys list
 ```
 
-Then update the hard-coded cross-program IDs (`escrow::DISPUTE_PROGRAM_ID`, `collateral::DISPUTE_PROGRAM_ID`, `marketplace::ESCROW_PROGRAM_ID`), run `cargo test` (the ID-consistency unit tests must pass) and `anchor test`, and merge that change through a PR. **This commit is the audit freeze candidate** (`docs/security/audit-scope.md` §1.1). The program keypair files never leave `target/` (gitignored); after mainnet deploy, archive them offline.
+Then update the hard-coded cross-program IDs (`escrow::DISPUTE_PROGRAM_ID`, `collateral::DISPUTE_PROGRAM_ID`, `marketplace::ESCROW_PROGRAM_ID`; `scripts/devnet/set-program-ids.ts` does this for every program), run `cargo test` (the ID-consistency unit tests must pass) and `anchor test`, and merge that change through a PR. **This commit is the audit freeze candidate** (`docs/security/audit-scope.md` §1.1). The program keypair files never leave `target/` (gitignored); after mainnet deploy, archive them offline.
 
 ### 4.2 Verifiable build
 
@@ -106,7 +106,7 @@ solana program deploy target/deploy/escrow.so \
   --keypair <DEPLOYER_KEYPAIR_PATH> \
   --upgrade-authority <DEPLOYER_KEYPAIR_PATH> \
   --max-len <2 x CURRENT_SO_SIZE_BYTES>
-# repeat for marketplace, collateral, dispute, registry
+# repeat for marketplace, collateral, dispute, registry. Never rides: docs/architecture/rides.md §7
 solana program show <ESCROW_ID> --url <CLUSTER_URL>
 ```
 
@@ -118,12 +118,12 @@ solana program show <ESCROW_ID> --url <CLUSTER_URL>
 
 | Program | Arguments | Accounts |
 |---|---|---|
-| escrow | — | authority (deployer, signer, payer), config `[b"config"]`, usdc_mint `<USDC_MINT>`, program `<ESCROW_ID>`, program_data, system_program |
-| collateral | — | same shape |
+| escrow | `admin = <ADMIN_VAULT>` | authority (deployer, signer, payer), config `[b"config"]`, usdc_mint `<USDC_MINT>`, program `<ESCROW_ID>`, program_data, system_program |
+| collateral | `admin = <ADMIN_VAULT>` | same shape |
 | dispute | `admin = <ADMIN_VAULT>`, `mediator = <MEDIATOR>` | same shape |
 | marketplace | `admin = <ADMIN_VAULT>`, `fee_treasury = <TREASURY_VAULT>` | same shape |
 
-Use the deployment script (to be written with the deploy task; `contracts/tests/helpers.ts` shows the calls). The script is not in `scripts/ops/`, which holds no signing code.
+Use `scripts/devnet/init-configs.ts` (devnet). It is not in `scripts/ops/`, which holds no signing code.
 
 Before step 4.5, create the fee treasury's USDC token account (owner `<TREASURY_VAULT>`; Squads app: vault → add token → USDC), or `expire_listing` will fail for lack of a destination.
 
@@ -134,13 +134,13 @@ cd scripts/ops
 node dist/verify-authorities.js --cluster <CLUSTER> \
   --escrow <ESCROW_ID> --marketplace <MARKETPLACE_ID> --collateral <COLLATERAL_ID> \
   --dispute <DISPUTE_ID> --registry <REGISTRY_ID> \
-  --expect-dispute-admin <ADMIN_VAULT> --expect-marketplace-admin <ADMIN_VAULT> \
+  --expect-admin <ADMIN_VAULT> \
   --expect-mediator <MEDIATOR> --expect-treasury <TREASURY_VAULT> --expect-mint <USDC_MINT> \
   --squads <MS_ADMIN>:0 --squads <MS_TREASURY>:0
 # Expected now: config checks pass; upgrade authority FAILS (still the deployer wallet).
 ```
 
-If any config value is wrong, stop: a config is created once. Fix by upgrade (escrow/collateral mint) or by the admin setters (dispute/marketplace), never by re-deploying over it.
+If any config value is wrong, stop: a config is created once. Fix a wrong mint by upgrade, a wrong mediator or treasury by the admin setters and a wrong admin by the two-step transfer (if somebody holds that key), never by re-deploying over it.
 
 Transfer each program's upgrade authority to the MS-UPGRADE vault:
 
@@ -162,7 +162,7 @@ node dist/verify-authorities.js --cluster <CLUSTER> \
   --escrow <ESCROW_ID> --marketplace <MARKETPLACE_ID> --collateral <COLLATERAL_ID> \
   --dispute <DISPUTE_ID> --registry <REGISTRY_ID> \
   --expect-upgrade <UPGRADE_VAULT> \
-  --expect-dispute-admin <ADMIN_VAULT> --expect-marketplace-admin <ADMIN_VAULT> \
+  --expect-admin <ADMIN_VAULT> \
   --expect-mediator <MEDIATOR> --expect-treasury <TREASURY_VAULT> --expect-mint <USDC_MINT> \
   --squads <MS_UPGRADE>:0 --squads <MS_ADMIN>:0 --squads <MS_TREASURY>:0 [--squads <MS_MEDIATOR>:0] \
   --min-threshold 3 --min-timelock-secs 86400          # devnet: --min-threshold 2 --min-timelock-secs 0
@@ -181,7 +181,7 @@ solana-verify get-program-hash <ESCROW_ID> --url <CLUSTER_URL>     # must equal 
 
 ## 5. Squads program registration
 
-In the Squads app, Developers → Programs → add each of the five program IDs to MS-UPGRADE so upgrades and authority changes can be proposed from the UI. The app shows the current upgrade authority; it must be `<UPGRADE_VAULT>`.
+In the Squads app, Developers → Programs → add each of the five deployed program IDs to MS-UPGRADE so upgrades and authority changes can be proposed from the UI. The app shows the current upgrade authority; it must be `<UPGRADE_VAULT>`.
 
 ---
 
@@ -208,22 +208,24 @@ Upgrades ship only from a merged, audited (or diff-reviewed) commit; the PR numb
 
 Squads app: Developers → Programs → program → change upgrade authority → `<NEW_UPGRADE_VAULT>`. Prove control of the new vault first (a small SOL transfer out of it via its own multisig). Run the verifier with the new expected value.
 
-### 6.3 Admin calls (MS-ADMIN): `set_mediator`, `set_admin`, `set_fee_treasury`
+### 6.3 Admin calls (MS-ADMIN): `set_mediator`, `set_fee_treasury`, `set_paused`, admin transfer
 
 Generate the instruction yourself (no network, no signing):
 
 ```bash
 cd scripts/ops
 node dist/build-admin-ix.js --program <DISPUTE_ID> --admin <ADMIN_VAULT> --set-mediator <NEW_MEDIATOR>
-node dist/build-admin-ix.js --program <DISPUTE_ID> --admin <ADMIN_VAULT> --set-admin <NEW_ADMIN_VAULT>
+node dist/build-admin-ix.js --program <DISPUTE_ID> --admin <ADMIN_VAULT> --set-paused true
+node dist/build-admin-ix.js --program <DISPUTE_ID> --admin <ADMIN_VAULT> --propose-admin <NEW_ADMIN_VAULT>
+node dist/build-admin-ix.js --program <DISPUTE_ID> --admin <NEW_ADMIN_VAULT> --accept-admin      # signed by the new vault
 node dist/build-admin-ix.js --program <MARKETPLACE_ID> --admin <ADMIN_VAULT> --set-fee-treasury <NEW_TREASURY_VAULT>
 ```
 
-The output lists the program, the two accounts (vault as signer, config PDA writable) and the data (8-byte discriminator + 32-byte key). Discriminators: `set_admin` `fba300345bc2bb5c`, `set_mediator` `f47499596fca9b53`, `set_fee_treasury` `6ebb11cb83b7f027`.
+The output lists the program, the four accounts (vault as signer, config PDA writable, event authority, program) and the data (8-byte discriminator, then the key or flag). Discriminators: `propose_admin` `79d6c7d4572775ea`, `accept_admin` `702a2d5a74b50daa`, `set_paused` `5b3c7dc0b0e1a6da`, `set_mediator` `f47499596fca9b53`, `set_fee_treasury` `6ebb11cb83b7f027`. CI compares them with the IDLs.
 
 Squads app (MS-ADMIN): new transaction → transaction builder / custom instruction → enter program, accounts and data exactly as printed → propose. Signers check against their own `build-admin-ix.ts` output (§3) and approve; execute.
 
-For `set_admin` (single step, SEC-F-002): prove control of `<NEW_ADMIN_VAULT>` first, then propose; after execution run the verifier with `--expect-dispute-admin` / `--expect-marketplace-admin` set to the new vault.
+Admin transfer (once per program): MS-ADMIN executes `propose_admin`, then the new vault executes `accept_admin`, which proves that it is controlled. In between the verifier fails unless `--expect-pending-admin <NEW_ADMIN_VAULT>` is given. Afterwards run it with `--expect-admin` set to the new vault.
 
 ### 6.4 Treasury spend (MS-TREASURY)
 
@@ -239,12 +241,12 @@ CLI alternative (check `--help`): `squads-multisig-cli config-transaction-create
 
 ---
 
-## 8. Emergency procedure (no on-chain pause: SEC-F-001)
+## 8. Emergency procedure
 
-No program has a pause instruction. Until CONTRACT-005 adds a guardian-controlled inflow pause, an incident runs as follows:
+`set_paused` stops new money and new obligations on-chain; everybody already inside can still get out (`docs/architecture/escrow-state-machine.md` §11.1). It does not stop an exploit of a running escrow: that needs an upgrade.
 
 1. **Declare** (Security Lead or any signer): open the incident channel; name an incident lead.
-2. **Stop inflows off-chain** (minutes): the app and backend stop offering create-listing, fund and open-case (feature flag); the website posts a notice. On-chain calls from other clients still work.
+2. **Stop inflows** (minutes): the app and backend stop offering create-listing, fund and open-case (feature flag); the website posts a notice. MS-ADMIN executes `set_paused true` on escrow, marketplace and collateral (§6.3), which also stops other clients. Pause dispute only if the incident is there, and for less than 14 days: disputes that cannot get a case are refunded to the customer.
 3. **Contain with existing powers**:
    - Mediator compromised or misbehaving → MS-ADMIN `set_mediator` to the backup (§6.3).
    - Treasury compromised → MS-ADMIN `set_fee_treasury`.
@@ -279,7 +281,7 @@ The pilot's per-order and total-value caps bound the loss while the time lock ru
 
 ### 9.4 MS-ADMIN compromised
 
-The attacker can install a hostile mediator and win disputes for parties they control, and can lock the admin role away (`set_admin`).
+The attacker can install a hostile mediator and win disputes for parties they control, can pause entry actions, and can hand the admin role to a key of their own.
 1. Off-chain: stop routing disputes to the mediator console; tell parties not to open cases.
 2. If MS-ADMIN still has an honest threshold: `set_mediator` back to a clean key, rotate members.
 3. Otherwise: MS-UPGRADE ships a dispute-program upgrade that resets the config (time-locked); meanwhile open cases expire to customer refunds at 14 days (SEC-F-005).

@@ -1,0 +1,96 @@
+// Boundaries between screens and the outside world. Frozen: changes go through the lead.
+// Screens import @blockassist/core and these ports only. src/state/services.ts picks the adapters.
+import type { FareQuote, LngLat, Needs, Person, Place, Ride, RideEvent, Role, RouteInfo, VoteChoice } from '@blockassist/core';
+
+export type Unsubscribe = () => void;
+
+export interface Capabilities {
+  practice: boolean; // true: no real cars, people or money. Drives the permanent label.
+  safetyTeam: boolean; // false until a staffed line exists
+  onChain: boolean; // true only when fares are really held by the rides program
+}
+
+export type RideAction = Exclude<RideEvent,
+  { type: 'tick' } | { type: 'panel_seated' } | { type: 'pin_tried' } | { type: 'driver_accepts' } | { type: 'vote' } | { type: 'recuse' } | { type: 'end' }>
+  | { type: 'end'; by: Role };
+
+export interface RideNetwork {
+  capabilities(): Capabilities;
+  quote(pickup: Place, dropoff: Place, needs: Needs): Promise<{ quote: FareQuote; route: RouteInfo; pickupMinutes: number }>;
+  book(input: { pickup: Place; dropoff: Place; needs: Needs; quoteId: string }): Promise<Ride>;
+  act(rideId: string, action: RideAction): Promise<Ride>; // throws RideError
+  ride(rideId: string): Ride | null;
+  myRides(role: Role): Ride[]; // newest first
+  activeRide(role: Role): Ride | null;
+  riderPin(rideId: string): string | null; // the rider's phone only
+  driverPosition(rideId: string): { at: LngLat; bearing: number; etaSeconds: number } | null;
+  subscribe(cb: () => void): Unsubscribe; // any change; read through the getters above
+}
+
+export interface DriverDesk {
+  online(): boolean;
+  setOnline(on: boolean): Promise<void>;
+  currentOffer(): { ride: Ride; pickupMeters: number; pickupMinutes: number; expiresAt: number } | null;
+  acceptOffer(): Promise<Ride>;
+  declineOffer(): Promise<void>;
+  tryPin(rideId: string, pin: string): Promise<{ ok: boolean; attemptsLeft: number }>;
+  earnings(): { yoursNowCents: number; arrivingCents: number; rides: Ride[] };
+}
+
+// What a reviewer may see. No names, faces, addresses, exact times, ratings or history.
+export interface ReviewCase {
+  id: string;
+  kind: string;
+  fareCents: number;
+  when: string; // "Tuesday evening"
+  planned: { miles: number; minutes: number };
+  actual: { miles: number; minutes: number };
+  sketch: { x: number; y: number }[]; // 0..1, street-free, both ends trimmed
+  statements: { rider: string | null; driver: string | null };
+  askedCents: number | null;
+  offeredCents: number | null;
+  closesAt: number;
+  myVote: VoteChoice | null;
+  result: { refundCents: number; votes: VoteChoice[] } | null;
+}
+
+export interface ReviewDesk {
+  cases(): ReviewCase[];
+  vote(caseId: string, choice: VoteChoice, reason: string | null): Promise<void>;
+  recuse(caseId: string): Promise<void>;
+  credits(): number;
+  community(): { panels: number; medianHours: number; agreedShare: number; outcomes: { bps: number; count: number }[]; simulated: boolean };
+}
+
+export interface Places {
+  suggestions(): Place[]; // bundled, familiar places
+  search(text: string, near: LngLat): Promise<{ places: Place[]; source: 'live' | 'bundled' }>;
+  describe(at: LngLat): Promise<Place>; // reverse lookup
+}
+
+export interface Router { route(from: LngLat, to: LngLat): Promise<RouteInfo> }
+
+export type Located = { status: 'ok'; at: LngLat } | { status: 'denied' } | { status: 'unavailable' }; // never a made-up position
+export interface Locator { current(): Promise<Located> }
+
+export interface Account {
+  me(): (Person & { savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role; car: { summary: string } | null }) | null;
+  update(patch: Partial<{ firstName: string; savedPlaces: Place[]; people: { name: string; phone: string }[]; needs: Needs; onboarded: boolean; mode: Role }>): Promise<void>;
+  reset(): Promise<void>;
+  subscribe(cb: () => void): Unsubscribe;
+}
+
+// Practice only: lets one person see every side. Never present when capabilities().practice is false.
+export interface PracticeControls {
+  speed(): 1 | 10 | 60;
+  setSpeed(x: 1 | 10 | 60): void;
+  skipToNextDeadline(rideId: string): void;
+  now(): number;
+}
+
+export interface Services {
+  network: RideNetwork; driver: DriverDesk; review: ReviewDesk; places: Places; router: Router; locator: Locator; account: Account;
+  practice: PracticeControls | null;
+}
+
+export class RideError extends Error { constructor(public code: string) { super(code); } }
