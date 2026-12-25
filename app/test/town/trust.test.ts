@@ -719,7 +719,8 @@ describe('"Begin again" after the town was started again', () => {
     expect(merged(world(asked), world(answered)).cases).toEqual([asked, answered]);
     expect(merged(world(answered), world({ ...answered, tooEarly: true })).cases).toEqual([{ ...answered, tooEarly: true }]);
     expect(merged(world({ ...answered, tooEarly: true }), world(answered)).cases).toEqual([{ ...answered, tooEarly: true }]);
-    expect(merged(world(), world({ ...answered, closed: true })).cases).toEqual([]); // old ones are taken out, and that is no loss
+    expect(merged(world(), world({ ...answered, closed: true })).cases).toEqual([{ ...answered, closed: true }]);
+    expect(merged({ ...world(), givenUp: ['answered'] }, world({ ...answered, closed: true })).cases).toEqual([]); // old ones are taken out, and that is no loss
   });
 
   it('a booking that one tab has given up does not come back from the other, unless something of it was sent', () => {

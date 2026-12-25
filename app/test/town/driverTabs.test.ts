@@ -28,6 +28,7 @@ async function drive(seed: number): Promise<string[]> {
   const log: string[] = [];
   const over: string[] = []; // offers with an answer
   const secrets: string[] = []; // of riders whose ride is over
+  let twice = 0; // steps that both tabs were told to make at once
 
   /** What a person sees in one tab. */
   const page = (s: (typeof tabs)[number]): string => JSON.stringify([
@@ -45,7 +46,7 @@ async function drive(seed: number): Promise<string[]> {
     expect(secrets.filter((secret) => texts.includes(secret)), `${story}: still saved`).toEqual([]);
     const steps = town.sent().map(({ message }) => readMessage(fromBase64(message))).map(({ call, ride }) => `${call} ${ride}`);
     const bytes = new Set(town.sent().map(({ message }) => message));
-    expect(bytes.size, `${story}: a step was made twice`).toBe(new Set(steps).size);
+    expect(bytes.size - new Set(steps).size, `${story}: a step was made twice`).toBeLessThanOrEqual(twice);
   }
   /** One tab does something. The other one saves in the same moment, and the first may be closed right after, or in the middle. */
   async function act(what: string, work: (s: (typeof tabs)[number]) => Promise<unknown>): Promise<void> {
@@ -82,7 +83,10 @@ async function drive(seed: number): Promise<string[]> {
     const chain = () => town.rides.get(id)!.state;
     /** Until it has happened: a tab that was closed in the middle may have done nothing. */
     const step = async (what: string, from: string, work: (s: (typeof tabs)[number]) => Promise<unknown>) => {
-      await act(what, work);
+      const both = pick(true, false, false, false); // the person taps in both tabs, as fast as they can
+      if (both) twice += 1;
+      await act(what, (s) => (both ? Promise.any([work(s), ...tabs.filter((o) => o !== s).map(work)]) : work(s)));
+      log.push(both ? 'in both' : 'in one');
       await wait(chain() === from ? 60 : 0);
       if (chain() === from) await work(tabs[0]!).catch(() => {}); // or the other tab is at it already
       await until(() => chain() !== from && state() !== from && tabs.every((s) => s.network.ride(id)?.state === chain()), 5000)

@@ -127,7 +127,7 @@ export interface Part extends Noted {
   nextTrip: PracticeTrip;
   cases: Case[]; // oldest first
   creditCents: Cents; // practice thanks for answering
-  /** Bookings that were dropped before anything of them had left this phone, and requests that are over for this person. Only their addresses, so that no other tab brings one back. */
+  /** Bookings that were dropped before anything of them had left this phone, requests that are over for this person, and old cases that were taken out. Only their addresses, so that no other tab brings one back. */
   givenUp: Key[];
   chosen: Partial<Record<Choice, EpochMs>>; // when the person last set these, by the clock on the wall
 }

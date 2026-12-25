@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TownServices } from '../../src/adapters/town';
 import { TOWN_KEY } from '../../src/adapters/town/engine';
 import { createLink } from '../../src/adapters/town/link';
-import { toBase64 } from '../../src/adapters/town/chain/bytes';
-import type { World } from '../../src/adapters/town/world';
+import type { ChainRide } from '../../src/adapters/town/chain/accounts';
+import { fromBase64, toBase64 } from '../../src/adapters/town/chain/bytes';
+import { dollarsAddress } from '../../src/adapters/town/chain/programs';
+import type { Case, World } from '../../src/adapters/town/world';
 import { NEEDS, sharedStorage, signIn } from '../sim/helpers';
-import { createFakeTown, rideData, type FakeTown } from './fakeTown';
+import { createFakeTown, dollarsData, readMessage, rideData, type FakeTown } from './fakeTown';
 import { TRIP, begun, book, openPhone, until } from './phone';
 
 // Two tabs that save at the same moment: the one that has saved more often wins. Whatever the other one alone knows must
@@ -111,6 +113,67 @@ describe('what another tab has saved before it was closed', () => {
     expect(looks()).toBe(before);
     await saveElsewhere({ ...world, entries: [{ ...world.entries[0]!, panels: ['more'] }] }, 1);
     await until(() => looks() > before, 300);
+  });
+});
+
+describe('old cases of others', () => {
+  it('that one tab has taken out because there are many do not come back from a tab that has slept', async () => {
+    const phone = () => ({ link: createLink('http://localhost:8230/town', town.fetch), ...shared.tab() });
+    const first = await begun(phone());
+    await wait(30);
+    first.stop();
+    const settled = town.rides.get(town.book(town.rider, { rideId: new Uint8Array(32).fill(1), driver: town.driver, fareCents: 950, termsHash: new Uint8Array(32) }))!;
+    Object.assign(settled, { state: 'settled', acceptedAt: settled.bookedAt, arrivedAt: settled.bookedAt, startedAt: settled.bookedAt, endedAt: settled.bookedAt, settledAt: settled.bookedAt });
+    const over = { disputed: null, offers: [], settled: { how: 'rider' as const, by: 'rider' as const, riderCents: 0, driverCents: 950, at: 1 } };
+    const cases = Array.from({ length: 12 }, (_, n): Case => ({ id: `case ${n}`, round: 0, file: null, account: toBase64(rideData(settled)), announced: over, ballot: { vote: 1, salt: '' }, left: false, closed: true, panels: [], numbers: {}, noDraw: null }));
+    await shared.tab().storage.setItem(TOWN_KEY, JSON.stringify({ ...saved(), cases, creditCents: 1200 }));
+    const s = await openPhone(phone());
+    open.push(s);
+    await until(() => saved().cases.length === 10);
+    await saveElsewhere({ ...saved(), givenUp: [], cases: cases.map(({ closed: _over, ...open }) => open), creditCents: 1200 }, 1);
+    await wait(100);
+    expect([saved().cases.map((c) => c.id), saved().creditCents, s.review.credits()]).toEqual([cases.slice(2).map((c) => c.id), 1200, 1200]);
+  });
+});
+
+describe('a town that tells two tabs different things', () => {
+  /** What one tab is told of its ride and its money. */
+  const told = (change: (ride: ChainRide) => Partial<ChainRide>, cents: number, on: () => boolean): FakeTown['fetch'] => async (url, init) => {
+    const reply = await town.fetch(url, init);
+    const { call, ask } = JSON.parse(init.body) as { call: string; ask: { keys: string[] } };
+    if (call !== 'accounts' || !on()) return reply;
+    const body = await reply.json() as { ok: { accounts: ({ owner: string; data: string } | null)[] } };
+    ask.keys.forEach((key, i) => {
+      const say = (data: Uint8Array) => { body.ok.accounts[i] = { ...body.ok.accounts[i]!, data: toBase64(data) }; };
+      const ride = town.rides.get(key);
+      if (ride) say(rideData({ ...ride, ...change(ride) }));
+      for (const { rider } of town.rides.values()) if (key === dollarsAddress(town.mint, rider)) say(dollarsData(town.mint, rider, 9050 + cents));
+    });
+    return { json: async () => body };
+  };
+  const way = (later: number) => ({ bookedAt }: ChainRide): Partial<ChainRide> => ({ state: 'on_the_way', acceptedAt: bookedAt + later });
+  const trip = ({ bookedAt }: ChainRide): Partial<ChainRide> => ({ state: 'in_trip', acceptedAt: bookedAt + 1, arrivedAt: bookedAt + 2, startedAt: bookedAt + 3 });
+
+  it.each([['of when the driver said yes', way(1), way(2), 0], ['of how far the ride is', trip, way(2), 0], ['of the money', way(1), way(1), 500]] as const)('comes to rest, and one of them says so: %s', async (_name, one, other, cents) => {
+    let on = false;
+    const phone = (fetch: FakeTown['fetch']) => ({ link: createLink('http://localhost:8230/town', fetch), ...shared.tab() });
+    const a = await begun(phone(told(one, 0, () => on)));
+    open.push(a);
+    const b = await openPhone(phone(told(other, cents, () => on)));
+    open.push(b);
+    await until(() => b.money.free() > 0);
+    const { id } = await book(a);
+    await until(() => b.network.ride(id) && b.money.free() === 9050);
+    await wait(50);
+    on = true;
+    town.move(id, 'on_the_way', town.driver, { acceptedAt: town.rides.get(id)!.bookedAt + 1 });
+    await until(() => a.town.trouble() === 'wrong' || b.town.trouble() === 'wrong');
+    await wait(1000);
+    const before = saved().stamp.revision;
+    await wait(1000);
+    expect(saved().stamp.revision).toBe(before);
+    expect([a, b].map((s) => s.town.trouble())).toContain('wrong');
+    expect(a.network.ride(id)!.state).toBe(b.network.ride(id)!.state);
   });
 });
 
@@ -244,6 +307,35 @@ describe('two tabs with the town that save at the same moment', { timeout: 60_00
       town = createFakeTown();
       shared = sharedStorage();
     }
+  });
+
+  it('may both sign the same yes. The program takes one, and nobody hears of trouble', async () => {
+    let twice = 0;
+    for (const [early, late] of [[0, 0], [0, 0], [0, 0], [0, 1], [1, 0], [2, 0], [0, 4], [3, 3]] as const) {
+      const { a, b } = await twoTabs();
+      await a.driver.setOnline(true);
+      await until(() => b.driver.online());
+      const { ride: id, told } = town.request();
+      town.say(id, { what: 'request', request: told });
+      await until(() => a.driver.currentOffer() && b.driver.currentOffer());
+      const yes = (s: TownServices) => s.driver.acceptOffer(id).then(() => 'done', (error: { code: string }) => error.code);
+      const one = yes(a);
+      await wait(early);
+      town.say(id, { what: 'request_gone' });
+      const two = yes(b);
+      await wait(late);
+      expect(['done', 'not_known_yet', 'offer_gone']).toEqual(expect.arrayContaining(await Promise.all([one, two])));
+      await until(() => [a, b].every((s) => s.network.ride(id)?.state === 'on_the_way'));
+      const signed = new Set(town.sent().filter(({ message }) => readMessage(fromBase64(message)).ride === id).map((x) => x.signature)).size;
+      if (signed > 1) twice += 1;
+      expect([a.town.trouble(), b.town.trouble(), saved().entries.length, saved().entries[0]!.intent, saved().request]).toEqual([null, null, 1, null, null]);
+      await quiet();
+      a.stop();
+      b.stop();
+      town = createFakeTown();
+      shared = sharedStorage();
+    }
+    expect(twice).toBeLessThanOrEqual(8); // it happens or not: that is up to the moment
   });
 
   it('show the same money, also if it came in the moment in which the other one saved', async () => {

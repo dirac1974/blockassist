@@ -41,11 +41,12 @@ const all = <T>(mine: T[], theirs: T[], same: (a: T, b: T) => boolean): T[] => {
   return more.length > 0 ? [...mine, ...more] : mine;
 };
 
-/** Whether `one` knows a step of this ride that `other` does not know. */
+/** Whether `one` knows a step of this ride that `other` does not know. Not if they contradict each other: then neither is. */
 export function isFurther(one: Pick<Entry, 'account'>, other: Pick<Entry, 'account'> | undefined): boolean {
   if (!one.account || one.account === other?.account) return false;
   if (!other?.account) return true;
-  return !goesOnFrom(chainRide(one)!, chainRide(other)!);
+  const [its, before] = [chainRide(one)!, chainRide(other)!];
+  return goesOnFrom(before, its) && !goesOnFrom(its, before);
 }
 
 // --- One ride ---
@@ -128,10 +129,10 @@ const PART: Table<Part, { money: Part }> = {
   leaving: newer, // nothing is lost: the page asks again
   time: newer, // every tab reads the clock of the town by itself
   after: newer, // goes with what the newer one has heard
-  entries: (mine, older) => joinEach(mine.entries.filter((e) => !(isUnsent(e) && older.givenUp.includes(e.id))), older.entries, joinEntry,
-    (e) => !(isUnsent(e) && mine.givenUp.includes(e.id)), mine.entries), // no ride is ever lost
-  cases: (mine, older) => joinEach(mine.cases, older.cases, (a, b) => join(CASE, a, b, null),
-    (c) => c.ballot !== null && !c.closed, mine.cases), // the others come with the news again, or were taken out because there are many
+  // No ride is ever lost. A booking that was given up goes, but only if neither of the two has sent it: so they are joined first.
+  entries: (mine, older) => joinEach(mine.entries, older.entries, joinEntry, () => true, (e) => !(isUnsent(e) && isGivenUp(mine, older, e.id))),
+  // Those without an answer come with the news again. Old ones that were taken out stay out.
+  cases: (mine, older) => joinEach(mine.cases, older.cases, (a, b) => join(CASE, a, b, null), (c) => c.ballot !== null, (c) => !isGivenUp(mine, older, c.id)),
   // An offer that was answered, taken back or left does not return, and nobody has one who is not online.
   request: (mine, older) => {
     const both = { entries: [...mine.entries, ...older.entries], givenUp: [...mine.givenUp, ...older.givenUp] };
@@ -142,17 +143,19 @@ const PART: Table<Part, { money: Part }> = {
   // Go with the rides they were read with, and are read again wherever two tabs differ: see noteBehind.
   freeCents: (_mine, _older, key, { money }) => money[key], added: (_mine, _older, key, { money }) => money[key],
   creditCents: (mine, older) => { // for every answer that only the older one had counted
-    const more = older.cases.filter((c) => c.ballot && !(mine.cases.find((m) => m.id === c.id)?.ballot ?? c.closed)).length;
+    const more = older.cases.filter((c) => c.ballot && !mine.givenUp.includes(c.id) && !mine.cases.some((m) => m.id === c.id && m.ballot)).length;
     return more > 0 ? mine.creditCents + more * RULES.panel.reviewerCreditCents : mine.creditCents;
   },
   notes: newer, notesGone: newer, // joined already, in both modes alike: joinNotes in sim/notes.ts
 };
 
-/** `before`: given back as it is if nothing has changed. */
-function joinEach<T extends { id: string }>(mine: T[], older: T[], both: (mine: T, older: T) => T, mayReturn: (one: T) => boolean, before: T[]): T[] {
+const isGivenUp = (mine: Part, older: Part, id: string): boolean => mine.givenUp.includes(id) || older.givenUp.includes(id);
+
+/** `mayCome`: of those that only the older one has. `stays`: of all, once they are joined. Gives back `mine` itself if nothing has changed. */
+function joinEach<T extends { id: string }>(mine: T[], older: T[], both: (mine: T, older: T) => T, mayCome: (one: T) => boolean, stays: (one: T) => boolean): T[] {
   const joined = mine.map((one) => { const its = older.find((o) => o.id === one.id); return its ? both(one, its) : one; });
-  const found = [...joined, ...older.filter((o) => !before.some((m) => m.id === o.id) && mayReturn(o))];
-  return found.length === before.length && found.every((one, i) => one === before[i]) ? before : found;
+  const found = [...joined, ...older.filter((o) => !mine.some((m) => m.id === o.id) && mayCome(o))].filter(stays);
+  return found.length === mine.length && found.every((one, i) => one === mine[i]) ? mine : found;
 }
 
 /** What belonged to a town that is gone stays gone. */

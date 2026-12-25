@@ -20,7 +20,7 @@ import type { Instruction } from './chain/message';
 import { dollarsAddress } from './chain/programs';
 import { checkClock, checkHello, checkNews, checkRequest, checkRequestShape, checkRide, checkTown, goesOnFrom, isAddress } from './genuine';
 import { forgetAway, forgetRiders, isAnswered, isUnderWay, willForget } from './forget';
-import { isFurther, merged } from './join';
+import { merged } from './join';
 import { linesOf } from './lines';
 import { WrongDraw, checkDecision, checkLater, checkPanel, panelsOf, repeatDraw, type Lists } from './panels';
 import { TO_FOUND_A_TOWN, TownError, type Link } from './link';
@@ -199,7 +199,9 @@ export async function openTownEngine(input: EngineInput) {
     if (newer.freeCents !== older.freeCents) behind.add('money');
     for (const one of [...older.entries, ...older.cases]) {
       const same = [...newer.entries, ...newer.cases].find((n) => n.id === one.id);
-      if (isFurther(one, same) || (same && same.account === one.account && same.panels.join() !== one.panels.join())) behind.add(one.id);
+      const [known, now] = [chainRide(one), same ? chainRide(same) : null];
+      const goesOn = known === null || (now !== null && goesOnFrom(known, now)); // if not, it knew more, or the town has told the two of them different things
+      if (!goesOn || (same?.account === one.account && same.panels.join() !== one.panels.join())) behind.add(one.id);
     }
   }
   /** Tried again with the next news if the town does not answer. */
@@ -823,13 +825,16 @@ export async function openTownEngine(input: EngineInput) {
       shown = 0;
       input.left?.(world.cases, me);
     }
+    const joined = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
+    // A town that does not fit is asked again and again. Only the first time is there anything to save, for the other tabs too.
+    const first = clock === null || world.leaving || JSON.stringify(world.town) !== JSON.stringify(joined);
     setClock(town.clock);
-    change(() => {
+    if (first) change(() => {
       if (another) {
         startAnew(world);
         world.stamp = { ...world.stamp, revision: world.stamp.revision + 1000 }; // wins over what another tab still says of the old town
       }
-      world.town = { number, genesis, mint, payer, screenOffset, neighborsCanDecide: neighborsCanDecide === true };
+      world.town = joined;
       world.leaving = false;
     });
     if (trouble === 'restarted') setTrouble(null); // or nothing could be sent for the rides that are still under way
