@@ -8,6 +8,19 @@ const NOTES = 'Notes on this phone';
 const RIDER_PAGES = (id) => [`/ride/live/${id}`, `/ride/done/${id}`, '/ride', '/rides', '/me', '/me/balance', '/help', `/problem/${id}`, `/safety/${id}`, `/receipt/${id}`, '/review'];
 const DRIVER_PAGES = (id) => ['/drive', '/drive/earnings', '/me', '/me/balance', '/help', `/problem/${id}`, `/safety/${id}`, '/review'];
 
+/** Lets the app finish what it does by itself after it has been opened, so that what it sends next is about the next tap. */
+async function quiet(p) {
+  for (let calls = ['first']; calls.length > 0;) calls = await toldDuring(p, () => new Promise((done) => { setTimeout(done, 1500); }));
+}
+/** What the app says to the town meanwhile. Asking for news is not about anything. */
+async function toldDuring(p, act) {
+  const calls = [];
+  const listen = (request) => { if (request.url().endsWith('/town')) calls.push(JSON.parse(request.postData() ?? '{}').call); };
+  p.page.on('request', listen);
+  await act();
+  p.page.off('request', listen);
+  return calls.filter((call) => call !== 'news');
+}
 const rideIn = async (p, id) => (await p.saved()).entries.find((e) => e.ride.id === id).ride;
 /** The app is closed first, by opening a file that is not a page of it: while it runs, it may save its own copy over this one. */
 async function whileClosed(p, change, about) {
@@ -62,10 +75,12 @@ export default [
       assert.equal(sms.pathname, '7025550134', 'the text goes to another number');
       assert.equal(sms.searchParams.get('body'), 'Please call me. I may need help.');
       assert.equal(await p.page.getByRole('textbox').count(), 0, 'there is a text box on the safety page');
-      const { driver: { firstName, car } } = await rideIn(p, id);
+      const { driver: { firstName, car: saved } } = await rideIn(p, id);
+      const color = saved.colorName.en ?? saved.colorName; // the town says it in both languages
+      const car = `${color.toLowerCase()} ${saved.make} ${saved.model}, plate ${saved.plate}`;
       // Before the tap: what a note does not do, with the name and the time, and what does stop the payment and who sees that.
       const plain = [`A note does not stop the payment. ${firstName} is paid 3 days after the ride ends`, 'unless you ask for money back', `${firstName} will see that, and will probably know it was you.`];
-      for (const words of ['BlockAssist does not contact 911 for you.', 'Nobody at BlockAssist will see this or answer you.', `Tell them: ${car.colorName.toLowerCase()} ${car.make} ${car.model}, plate ${car.plate}`, 'Nobody reads it', ...plain]) await p.reads(words);
+      for (const words of ['BlockAssist does not contact 911 for you.', 'Nobody at BlockAssist will see this or answer you.', `Tell them: ${car}`, 'Nobody reads it', ...plain]) await p.reads(words);
 
       await p.tap(KEEP);
       await p.reads(KEPT);
@@ -78,14 +93,14 @@ export default [
       // "Ended" does not mean "out of the car": 911 and the car are one tap away, also after the payment.
       await p.open(`/ride/live/${id}`);
       await skipTo(p, 'You have arrived.');
-      const facts = `Tell them: ${car.colorName.toLowerCase()} ${car.make} ${car.model}, plate ${car.plate}, driver ${firstName}. The ride was to`;
+      const facts = `Tell them: ${car}, driver ${firstName}. The ride was to`;
       const helps = async (picture) => {
         await p.tap('Help');
         await p.see(picture, 'Help');
         await p.reads(facts);
         await p.reads('If you are still in the car, you can ask your driver to stop and let you out.');
         assert.ok(await p.has('Call 911'));
-        assert.match(await p.page.getByLabel('Your message', { exact: true }).inputValue(), new RegExp(`The app says that my ride to .* has ended\\..*${car.plate}`));
+        assert.match(await p.page.getByLabel('Your message', { exact: true }).inputValue(), new RegExp(`The app says that my ride to .* has ended\\..*${saved.plate}`));
       };
       await helps('help-after-ride');
       await p.tap(/^My ride to/);
@@ -105,7 +120,7 @@ export default [
       await p.tap(NOTES);
       await p.see('notes', NOTES);
       const note = await p.allText();
-      for (const fact of [`${car.make} ${car.model}`, car.plate, firstName, 'Whoever can open this app on this phone can read them.']) assert.ok(note.includes(fact), `the note does not say "${fact}": ${note}`);
+      for (const fact of [`${color} ${saved.make} ${saved.model}`, saved.plate, firstName, 'Whoever can open this app on this phone can read them.']) assert.ok(note.includes(fact), `the note does not say "${fact}": ${note}`);
       await p.reloadsTheSame('the note');
       await p.tap('Delete this note');
       await p.see('notes-delete', 'Delete this note?');
@@ -162,6 +177,7 @@ export default [
       await p.tap('Skip ahead');
       await p.heading('You are at the pickup').waitFor();
       await p.tap('I’m here');
+      await p.heading(/^Show \w+ this word$/).waitFor();
       const { id } = await whoRides(p);
       await p.open(`/safety/${id}`);
       await p.reads('You do not have to take this ride');
@@ -208,22 +224,22 @@ export default [
       for (const [state, heading] of [['arrived', HERE], ['in_trip', 'On the way home'], ['ended', 'You have arrived.']]) {
         await p.open(`/ride/live/${id}`);
         await skipTo(p, heading);
-        const mine = await everyPage(p, RIDER_PAGES(id));
+        const moves = town && state !== 'ended'; // there the driver goes on by himself, so two looks at a page can differ
+        const mine = moves ? null : await everyPage(p, RIDER_PAGES(id));
         const without = await world();
-        const sent = [];
-        const listen = (request) => { if (request.url().endsWith('/town')) sent.push(JSON.parse(request.postData() ?? '{}').call); };
         await p.open(`/safety/${id}`);
         await p.heading('Are you in danger right now?').waitFor();
-        p.page.on('request', listen);
-        await p.tap(KEEP);
-        await p.reads(KEPT);
-        await p.still();
-        p.page.off('request', listen);
-        assert.deepEqual(sent.filter((call) => call !== 'news'), [], `${state}: keeping a note told the town something`); // "news" is asked all the time
+        await quiet(p);
+        const told = await toldDuring(p, async () => {
+          await p.tap(KEEP);
+          await p.reads(KEPT);
+          await p.page.waitForTimeout(town ? 1500 : 0);
+        });
+        assert.deepEqual(told, [], `${state}: keeping a note told the town something`);
         const withNote = await world();
         assert.equal(withNote.notes.length, 1, 'there is no note to compare with');
         if (!town) assert.deepEqual(rest(withNote), rest(without), `${state}: a note changed the saved data`);
-        assert.deepEqual(await everyPage(p, RIDER_PAGES(id)), mine, `${state}: a page of the person who kept a note is different`);
+        if (!moves) assert.deepEqual(await everyPage(p, RIDER_PAGES(id)), mine, `${state}: a page of the person who kept a note is different`);
 
         // The same ride as the phone of the driver has it, from the same two worlds.
         if (!town) {

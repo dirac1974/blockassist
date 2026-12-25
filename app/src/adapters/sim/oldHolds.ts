@@ -29,13 +29,12 @@ const unknownKind = { kind: 'something_else', panel: null } as const;
 function goOnWith(ride: Ride, problem: Problem, heldAt: EpochMs, now: EpochMs): Ride {
   const reportedAt = problem.deadlineAt - clockMs('disputeDeadline');
   const gone = heldAt - reportedAt;
-  const agreeing = gone < clockMs('agreeWindow');
   // Neighbors who were drawn have been let go. If their draw is past, the next one is now.
   const from = now - Math.min(gone, RULES.panel.firstDrawAfter * 1000);
   const later = <T extends EpochMs | null>(at: T): T => (at === null ? at : Math.min(now, at + from - reportedAt)) as T;
   const spoke = (role: Role) => problem.statementAt[role] === reportedAt || problem.offers.some((o) => o.by === role && o.at === reportedAt);
   return {
-    ...ride, state: 'agreeing', stateDeadlineAt: agreeing ? from + clockMs('agreeWindow') : now,
+    ...ride, state: 'agreeing', stateDeadlineAt: from + clockMs('agreeWindow'),
     problem: {
       ...problem, ...unknownKind, reportedAt: from, reportedBy: spoke('driver') ? 'driver' : 'rider', deadlineAt: now + problem.deadlineAt - heldAt,
       statementAt: { rider: later(problem.statementAt.rider), driver: later(problem.statementAt.driver) },

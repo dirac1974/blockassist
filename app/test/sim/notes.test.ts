@@ -30,9 +30,11 @@ describe('a note on this phone', () => {
     await s.notes.keep(id);
     expect(s.network.ride(id)).toEqual(asked);
     const paid = await s.network.concede(id);
+    await pass(HOUR);
     await s.notes.keep(id);
     expect(s.network.ride(id)).toEqual(paid);
-    expect(s.notes.list()).toHaveLength(2);
+    const [newest, first] = s.notes.list();
+    expect(newest!.at - first!.at).toBeGreaterThanOrEqual(HOUR);
   });
 
   it('needs a car: while the app is still looking there is nothing to write down', async () => {
