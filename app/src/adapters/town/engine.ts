@@ -546,7 +546,7 @@ export async function openTownEngine(input: EngineInput) {
    */
   async function deliver(id: string, { call, stateBefore }: Intent): Promise<Entry> {
     const mine = turn;
-    let left = false; // whether anything of it has left this phone
+    const out = new Set<Base64>(); // what has left this phone and may still arrive. Another tab's decision can take the place of this one
     for (let round = 0; ; round += 1) {
       const entry = find(id);
       if (mine !== turn || !entry) throw new RideError('not_found');
@@ -555,7 +555,7 @@ export async function openTownEngine(input: EngineInput) {
         const chain = chainRide(entry);
         if (isDone(chain, call, entry.side)) return entry;
         if (chain && chain.state !== stateBefore) throw new RideError('not_allowed_now');
-        throw new RideError(left || !chain ? 'not_known_yet' : 'no_answer');
+        throw new RideError(out.size > 0 || !chain ? 'not_known_yet' : 'no_answer');
       }
       let sent = intent.message !== null;
       let no: RideError | null = null;
@@ -565,17 +565,20 @@ export async function openTownEngine(input: EngineInput) {
         const made = await sign(id, intent.call);
         if (!made) continue; // another tab was first
         sent = true;
-        left = true;
+        out.add(made.message);
         const { number } = townOf(); // it may have become wrong while the signature was being saved
         const answer = await link.ask('send', { town: number, ...made });
         if (answer.sent === 'refused') no = new RideError(refusal(answer));
-        if (answer.sent === 'sign_again') change(() => {
-          const now = find(id)?.intent;
-          if (now?.message === made.message) Object.assign(now, { message: null, signature: null });
-        });
+        if (answer.sent === 'sign_again') {
+          out.delete(made.message); // too old for the chain, for good
+          change(() => {
+            const now = find(id)?.intent;
+            if (now?.message === made.message) Object.assign(now, { message: null, signature: null });
+          });
+        }
       } catch (error) {
         const silent = error instanceof TownError && (error.code === 'silent' || error.code === 'broken');
-        if (!sent && !find(id)?.sent) {
+        if (!sent && out.size === 0 && !find(id)?.sent) {
           letGo(id);
           throw error instanceof TownError ? new RideError(error.code === 'no_town' ? 'town_restarted' : 'no_answer') : error;
         }

@@ -16,15 +16,18 @@ let shared: ReturnType<typeof sharedStorage>;
 let s: TownServices;
 let hold: Call | null;
 let held: (() => void) | null;
+let tooLate: boolean; // the block of what is sent is too old, so the town does nothing with it
+let late: number; // how often that was so
 const fetch: Fetch = async (url, init) => {
   const { call } = JSON.parse(init.body) as { call: Call };
   if (call === hold) {
     hold = null;
     await new Promise<void>((done) => { held = done; });
   }
+  if (call === 'send' && tooLate && ++late) return { json: async () => ({ ok: { sent: 'sign_again' } }) };
   return town.fetch(url, init);
 };
-beforeEach(() => { town = createFakeTown(); shared = sharedStorage(); hold = null; held = null; });
+beforeEach(() => { town = createFakeTown(); shared = sharedStorage(); hold = null; held = null; tooLate = false; late = 0; });
 afterEach(() => s.stop());
 
 const begin = async (mode: 'rider' | 'driver'): Promise<void> => { s = await begun({ link: createLink('http://localhost:8230/town', fetch), ...shared.tab() }, mode); };
@@ -39,6 +42,16 @@ async function endElsewhere(id: string, also: Partial<Entry> = {}): Promise<void
   await shared.tab().storage.setItem(TOWN_KEY, JSON.stringify({ ...world, stamp: { ...world.stamp, revision: world.stamp.revision + 100, by: 'elsewhere' } }));
   await new Promise((done) => { setTimeout(done, 40); }); // until this one has heard of it
   expect(mine(id).intent).toBeNull();
+}
+
+/** Another tab was told the same in the same moment, and its decision counts now. It has not signed anything yet. */
+async function replaceElsewhere(id: string): Promise<void> {
+  const world = saved();
+  const entry = world.entries.find((e) => e.id === id)!;
+  entry.intent = { ...entry.intent!, message: null, signature: null, decidedAt: entry.intent!.decidedAt + 1 };
+  await shared.tab().storage.setItem(TOWN_KEY, JSON.stringify({ ...world, stamp: { ...world.stamp, revision: world.stamp.revision + 100, by: 'elsewhere' } }));
+  await until(() => mine(id).intent?.message === null);
+  await new Promise((done) => { setTimeout(done, 40); });
 }
 
 const WAY = ['on_the_way', 'arrived', 'in_trip', 'ended'] as const;
@@ -121,6 +134,49 @@ describe.each(STEPS)('%s, when another tab ends the decision', (_name, ready, ac
     held!();
     expect(await done).toBe('it has worked');
   });
+});
+
+describe.each(STEPS)('%s, when it was sent and the decision of another tab takes its place', (_name, ready, act) => {
+  it('does not say that nothing was sent, if the town does not answer after that', async () => {
+    const id = await ready();
+    let silent = false;
+    town.lose = (call) => (!silent ? null : call === 'send' ? 'answer' : 'question');
+    hold = 'send';
+    const done = code(act(id));
+    await until(() => held);
+    silent = true;
+    await replaceElsewhere(id);
+    held!();
+    expect(await done).toBe('not_known_yet');
+  });
+});
+
+it('a message that came too late for its block has not been sent, if no new one can be signed', async () => {
+  const id = await asDriver('on_the_way');
+  tooLate = true;
+  hold = 'send';
+  const done = code(s.network.act(id, { type: 'driver_arrives', by: 'driver' }));
+  await until(() => held);
+  town.lose = (call) => (call === 'blockhash' ? 'question' : null);
+  held!();
+  expect(await done).toBe('no_answer');
+});
+
+it('and if an earlier message may still arrive, nobody says that nothing was sent', async () => {
+  const id = await asDriver('on_the_way');
+  hold = 'send';
+  const done = code(s.network.act(id, { type: 'driver_arrives', by: 'driver' }));
+  await until(() => held);
+  await replaceElsewhere(id);
+  town.lose = (call) => {
+    if (call === 'blockhash') return late > 0 ? 'question' : null;
+    if (call !== 'send') return 'question';
+    tooLate = true; // the next one: that of the other tab
+    return 'answer';
+  };
+  held!();
+  expect(await done).toBe('not_known_yet');
+  expect(late).toBe(1);
 });
 
 it('a yes to a ride that was cancelled meanwhile has not worked, also if another tab has seen that first', async () => {
