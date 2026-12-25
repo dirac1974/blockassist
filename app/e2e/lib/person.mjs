@@ -1,7 +1,7 @@
 // Somebody using the app in one tab: finds things by what they say, as a person does, and looks at every screen.
 import assert from 'node:assert/strict';
 import { look, outOfSight, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
-import { savedFromTown } from './town.mjs';
+import { savedFromTown, wentOn } from './town.mjs';
 import { bannedWords, englishLeftovers } from './words.mjs';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -120,20 +120,17 @@ export class Person {
   /**
    * For a check that looks or taps more than once. With the town a ride goes on by itself, however slow this computer is, and
    * somebody may ask this person for help. Then the first look says nothing about the second, and the check is done again.
-   * Only if the chain or the cases have really changed meanwhile: otherwise it is the app that is wrong.
+   * Only if that has really happened, and everything the phone knew before is still there: otherwise it is the app that is wrong.
    */
   async unlessItGoesOn(check) {
     const { town } = this.run;
-    const chain = () => this.page.evaluate(() => {
-      const { entries = [], cases = [] } = JSON.parse(localStorage.getItem('blockassist-town.world')) ?? {};
-      return JSON.stringify([entries.map(({ id, account }) => [id, account]), cases]);
-    });
+    const kept = () => this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world')));
     for (let again = 2; ; again -= 1) {
-      const before = town && await chain();
+      const before = town && await kept();
       try {
         return await check();
       } catch (error) {
-        if (!town || again === 0 || await chain() === before) throw error;
+        if (!town || again === 0 || !wentOn(before, await kept())) throw error;
       }
     }
   }
