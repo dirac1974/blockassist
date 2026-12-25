@@ -203,7 +203,7 @@ export default [
       assert.ok(!text.includes(notice), text);
       await signOut(p);
       await p.page.evaluate(() => {
-        for (const key of Object.keys(localStorage)) if (key.startsWith('blockassist.testkey.')) localStorage.setItem(key, 'damaged');
+        for (const key of Object.keys(localStorage)) if (key.includes('blockassist.testkey.')) localStorage.setItem(key, 'damaged');
       });
       await p.page.reload();
       await signIn(p);

@@ -7,7 +7,7 @@ import { RideMap } from '@/map/RideMap';
 import { RideError } from '@/ports';
 import { AddMoney } from '@/features/account/AddMoney';
 import { SaveFailedNotice, useSave } from '@/features/account/saving';
-import { useMe, useMoney, useNeighborsCanDecide, useServices } from '@/state';
+import { useExplain, useMe, useMoney, useNeighborsCanDecide, useServices, type Explained } from '@/state';
 import { Button, Busy, FactRow, List, ListRow, Notice, Price as Amount, Screen, Text, useTheme } from '@/ui';
 import { choosePickup, clearDraft, priced, useDraft, type Quoted } from './draft';
 import { Failure } from './Failure';
@@ -47,7 +47,9 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   const map = useMapProps();
   const { wide, height } = useTheme();
   const roomy = useMapRoom() && (wide || height >= LOW); // the price must be in sight without scrolling
+  const explain = useExplain();
   const [trouble, setTrouble] = useState<string | null>(null); // why there is no price
+  const [why, setWhy] = useState<Explained | null>(null); // the same, or why it was not booked, if the test program on this computer is the reason
   const [tries, setTries] = useState(0);
   const [notBooked, setNotBooked] = useState<'gone' | 'later' | 'failed' | null>(null);
   const [booking, setBooking] = useState(false);
@@ -58,7 +60,11 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
   useEffect(() => {
     if (!missing) return;
     let current = true;
-    network.quote(from, to, needs).then((q) => { if (current) priced(q); }, (error) => { if (current) setTrouble(codeOf(error)); });
+    network.quote(from, to, needs).then((q) => { if (current) priced(q); }, (error) => {
+      if (!current) return;
+      setWhy(explain(error));
+      setTrouble(codeOf(error));
+    });
     return () => { current = false; };
     // Needs never change the price, so changing them asks for no new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,6 +95,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
       clearDraft(); // the ride has started, and this page gives way to it
     } catch (error) {
       let code = codeOf(error);
+      setWhy(explain(error));
       if (code === 'pickup_changed') {
         await network.pickupFor(quoted.quote.id, needs).then((next) => priced({ ...quoted, ...next }), (e) => { code = codeOf(e); });
       }
@@ -120,7 +127,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
           </>
         ) : <Button label={common('action.tryAgain')} icon="refresh" onPress={ask} />}
       >
-        <Text>{known === 'close' ? t('price.closeHelp', { place }) : known === 'outside' ? t('price.outsideHelp') : t('price.failedHelp')}</Text>
+        <Text>{known === 'close' ? t('price.closeHelp', { place }) : known === 'outside' ? t('price.outsideHelp') : why?.body ?? t('price.failedHelp')}</Text>
       </Screen>
     );
   }
@@ -136,7 +143,7 @@ function PriceOf({ to, from, quoted }: { to: Place; from: Place; quoted: Quoted 
     <>
       <Screen key="price" back title={title} map={tripMap} footer={(
           <>
-            {notBooked === 'failed' ? <Failure title={t('price.notBooked')} help={t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
+            {notBooked === 'failed' ? <Failure title={why?.title ?? t('price.notBooked')} help={why?.body ?? t('price.notBookedHelp')} onClose={() => setNotBooked(null)} /> : null}
             {short > 0 && practice ? <Button label={t('price.addMoney')} icon="plus" onPress={() => setOpen('money')} /> : (
               <>
                 {neighbors ? null : <Text variant="smallBold">{t('price.ruleInstead')}</Text>}

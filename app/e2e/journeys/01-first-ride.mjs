@@ -81,7 +81,7 @@ async function firstRide(p, w) {
   await p.tap(w.skipWait);
   await p.see('live-driver-here', w.here);
   await p.heading(w.number).waitFor();
-  await p.tap(w.skipWait);
+  await p.skipUnless(w.riding, w.skipWait); // with the town the driver may have typed the number by now
   await p.see('live-in-trip', w.riding);
   await p.tap(w.skipWait);
   await p.see('done-arrived', w.arrived);

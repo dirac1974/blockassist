@@ -1,0 +1,67 @@
+name: CI - Town
+
+on:
+  push:
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/**', 'app/e2e/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
+  pull_request:
+    paths: ['town/**', 'core/**', 'sdk/src/**', 'app/src/**', 'app/e2e/**', 'app/test/town/**', '.github/workflows/ci-town.yml']
+
+permissions:
+  contents: read
+  actions: read # to fetch rides.so and jury.so from the test run named in town/programs/programs.json
+
+jobs:
+  town:
+    name: Real programs, one computer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash, working-directory: town } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            sdk/package-lock.json
+            app/package-lock.json
+            town/package-lock.json
+      - run: for folder in core sdk app town; do npm ci --ignore-scripts --prefix ../$folder; done
+      - uses: actions/cache@v4
+        with:
+          path: town/townchain/target/release
+          key: townchain-${{ matrix.os }}-${{ hashFiles('town/townchain/Cargo.toml', 'town/townchain/Cargo.lock', 'town/townchain/src/**', 'town/townchain/.cargo/config.toml') }}
+      - run: npm run build
+      - run: npm run programs
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: npm run typecheck
+      - run: npm test
+      - name: The app's side against a running town
+        run: |
+          TOWN_MOST=100 node --import tsx src/main.ts 8230 > town.log 2>&1 &
+          for second in $(seq 30); do grep -q 'The town is running' town.log && break; sleep 1; done
+          cd ../app
+          TOWN_URL=http://127.0.0.1:8230/town npx vitest run test/town --no-file-parallelism || { cat ../town/town.log; exit 1; }
+      - name: The app in Chrome, each journey with a town of its own
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: app
+        run: EXPO_PUBLIC_GEO=bundled npm run build:web && npm run e2e -- --town
+      - uses: actions/upload-artifact@v4
+        if: failure() && matrix.os == 'ubuntu-latest'
+        with: { name: pictures-of-failed-journeys, path: app/e2e/shots/town/failed-*, if-no-files-found: ignore }
+
+  audits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: town
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - run: cargo audit
+        working-directory: town/townchain

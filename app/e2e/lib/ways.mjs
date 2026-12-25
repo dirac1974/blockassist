@@ -46,14 +46,17 @@ export async function bookHome(p) {
   await p.tap(/^Home/);
   await p.tap('Yes, pick me up here');
   await p.tap('Book this ride');
-  await p.heading('Looking for a driver').waitFor();
+  await p.at(/^\/ride\/live\/[^/]+$/); // not its heading: when time goes faster, a driver may have said yes before anybody looks
   return p.path().split('/').at(-1);
 }
 
-/** Presses "Skip ahead" until the ride shows this heading. */
+/**
+ * Presses "Skip ahead" until the ride shows this heading. It looks and presses in one go: with the town a ride also goes on
+ * by itself, and one more skip would pass over the whole trip.
+ */
 export async function skipTo(p, heading) {
   for (let i = 0; i < 6; i++) {
-    await p.changes(() => p.tap('Skip ahead'));
+    await p.changes(() => p.skipUnless(heading));
     if (await p.heading(heading).count()) return;
   }
   throw new Error(`Skipping ahead never led to "${heading}"`);
@@ -103,7 +106,7 @@ export async function nextRide(p, kind) {
 
 /** Opens My money and checks that its lines add up to what can be spent. */
 export async function myMoney(p) {
-  await p.open('/me/balance');
+  await p.knowing(() => p.open('/me/balance'));
   await p.heading('My money').waitFor();
   while (await p.has('Show older ones')) await p.changes(() => p.tap('Show older ones'));
   const text = await p.allText();

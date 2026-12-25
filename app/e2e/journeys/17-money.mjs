@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cents } from '../lib/person.mjs';
-import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, readCode, rideHome, type } from '../lib/ways.mjs';
+import { bookHome, DAY, hearNumber, moveIn, myMoney, nextOffer, readCode, rideHome, skipTo, type } from '../lib/ways.mjs';
 
 const notEnough = (way) => ({
   name: `Not enough money: adding it on the price page keeps the price${way === 'phone' ? '' : `, ${way}`}`,
@@ -18,7 +18,7 @@ const notEnough = (way) => ({
       if (await p.has('Add practice money')) break;
       await p.tap('Book this ride');
       await p.heading('Looking for a driver').waitFor();
-      while (!(await p.heading('You have arrived.').count())) await p.changes(() => p.tap('Skip ahead'));
+      await skipTo(p, 'You have arrived.');
       await p.tap('All good, pay the driver');
       await p.heading('Thank you, Ana').waitFor();
     }
@@ -31,6 +31,7 @@ const notEnough = (way) => ({
     await p.tap('Add practice money');
     await p.see('price-add-money', 'Add practice money');
     await p.tap(/^Add \$/);
+    await p.page.getByRole('dialog').waitFor({ state: 'hidden' }); // the money can be there a moment before that
     await p.control('Book this ride').waitFor();
     assert.equal(p.path(), path);
     assert.ok((await p.amounts()).includes(cents(price)), 'the price changed');
@@ -168,9 +169,11 @@ export default [
       const fare = await nextOffer(p);
       await p.tap('Accept this ride');
       await p.tap('Skip ahead');
+      await p.heading('You are at the pickup').waitFor(); // before that, the app asks whether it is true
       await p.tap('I’m here');
       await type(p, await hearNumber(p));
       await p.tap('Skip ahead');
+      await p.heading('You are at the drop-off').waitFor();
       await p.tap('We have arrived');
       await p.heading('You earned').waitFor();
       const before = await myMoney(p);

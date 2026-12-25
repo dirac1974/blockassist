@@ -7,7 +7,7 @@ export type Unsubscribe = () => void;
 export interface Capabilities {
   practice: boolean; // true: no real cars, people or money. Drives the permanent label.
   safetyTeam: boolean; // false until a staffed line exists
-  onChain: boolean; // true only when fares are really held by the rides program
+  onChain: boolean; // true only when fares are really held by the rides program; also true for the test program on this computer, together with practice
 }
 
 export type RideAction = Exclude<RideEvent,
@@ -64,6 +64,8 @@ export interface ReviewCase {
   askedCents: number | null;
   offeredCents: number | null;
   closesAt: number;
+  /** 'waiting': you said yes and gave your answer, but the seats are not given out yet. 'not_needed': others got them. Practice without a chain seats at once. */
+  seat: 'seated' | 'waiting' | 'not_needed';
   myVote: VoteChoice | null;
   result: { refundCents: number; votes: VoteChoice[] } | null;
 }
@@ -164,4 +166,5 @@ export interface Services {
   practice: PracticeControls | null;
 }
 
+// Among the codes: 'no_answer' (the service did not answer and nothing was sent) and 'not_known_yet' (it was sent, and we are still finding out).
 export class RideError extends Error { constructor(public code: string) { super(code); } }

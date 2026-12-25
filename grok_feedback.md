@@ -4,6 +4,66 @@
 
 ---
 
+## 2026-12-24 — RIDE-008, order of waiting steps
+
+**Commit SHA**: the commit that adds this entry
+**Date**: 2026-12-24
+**Agent**: Claude (lead)
+**Task ID**: RIDE-008
+**Changes Made**: With the test program, two offers made in quick succession could go out in the wrong order, because each waiting step looked for itself whether it was its turn. The offer the person made last could then arrive first. Waiting steps now go in the order they were made (`myTurn` in `app/src/adapters/town/engine.ts`).
+**Test Results**: A CI run on Windows showed it (51649742029). A new test with uneven waits fails with the old code and passes with the new one. The pull request names the CI jobs.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: None new.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-008, two tabs and the speed
+
+**Commit SHA**: 9d9f6d7 and the commit with this entry
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: Two faults from the review of RIDE-009. (1) Low: a second tab opened at the moment of a booking had read the ride before the decision to book it was saved. It then saved more often, its state won, and the booking ended with "We do not know yet if this arrived". Now a decision that only the older of two states has is kept, and each ride notes when its last decision was over, so that a finished one does not come back. (2) Low: two quick choices of the speed could overtake each other on their way to the town, and the first one stayed. They now go one after the other.
+**Test Results**: App: 777 tests, and 24 more against the running town. The two tabs were opened at 60 different moments: before the fix 6 to 9 of 60 bookings failed, after it none of 180. Each of the new rules was taken out once, and a test failed each time.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-008, after the second check
+
+**Commit SHA**: e34ebbe
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: A second check at f6a77af found that the fixes below hold, and five more faults. All are fixed. (1) High: with two tabs, "Begin again" after the town was started again brought the old town's ride back, and nothing could be booked. (2) Medium: "Begin again" forgot everything at once; if the old town answered after all, a second fare could be paid. Nothing is forgotten now before a town with another number has answered. (3) Medium: a tap on "Skip ahead" could pass over the ten minutes at the pickup, so that the driver left. The tap now names what the page showed, the town refuses if that is over, and it waits for the rider's phone to read out the digits. (4) Low: a clock set back blocked bookings, and an old decision was still sent. After three minutes nothing more is signed or sent for a decision. (5) Low: missing money was not noticed with more than 9 rides under way, and empty answers gave a raw error or the wrong notice.
+**Test Results**: App: 773 tests, and 24 more against the running town. Town: 89. Journeys: 38 of 38 with the town in both CI runs, 46 of 46 in plain practice. CI green on push and pull request at e34ebbe. 87 rules of the app were removed one at a time (on aa535a4): 81 removals make a test fail; the other six have something behind them that catches the same, and the pull request names them. Several CI runs before e34ebbe failed: two tests asked the fake town by a wrong number, three waited for a step that the ride had already passed, and one was the fault in (3).
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: A clock on the wall that is set forward by more than three minutes while a booking is under way ends the wait for it early; the booking is still looked for on the chain. The entries below still hold.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-008, after review
+
+**Commit SHA**: f6a77af
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: An independent review found that the app never signed a wrong fare, driver, terms, program or network, and faults on both sides. The 8 on the app side (2 high, 4 medium, 2 low) are fixed: (1) A booking that was sent is not forgotten on the town's word. Until it is seen on the chain, or can no longer arrive, no second one goes out. Before that, two fares could be held with only one ride in sight. (2) Nothing is signed or sent while something the town said is known to be wrong. (3) An older answer cannot move a ride back. The first fix for this left a gap while an answer was being checked; our own tests with a lying town found it. (4) Every division of a fare must follow from how the ride ended, and missing money is reported. (5) Damage to one person's saved part stays there, and Start over removes every part. (6) What the town says about drivers and news is checked before it is saved. (7) A full town says so in plain words. Found on the way: a tap on "Skip ahead" could be lost while the app was still sending or finishing the skip before, and a quick next step was refused with "We do not know yet if this arrived" although nothing had been sent. It waits for the step before now.
+**Test Results**: App: 747 tests, and 22 more against the running town. Town: 78 on Windows, one more on Linux. Journeys with the town on f6a77af: 38 of 38 with dice 904230 and 42, and in CI; plain practice 46 of 46. Earlier CI runs of this branch failed. Some of these failures were journeys that tapped or read too early, others were the two faults of the app named under "found on the way". 59 rules of the app were removed one at a time: 56 removals make a test fail. The other three have a second lock behind them and are not tested alone: the check that the wallet's key is still this person's (a changed key also ends the session), the check that an answer belongs to who is signed in now (the comparison with what was known before stops it too), and the rule that of two tabs signing in the same instant the first one counts (both would book the same ride address, and the program takes it once). CI green on push and pull request at f6a77af.
+**Deployment Status Update**: None. Nothing deployed or merged.
+**Issues / Blockers**: If the town refuses a booking without saying so on the chain, the person can book again only after up to three minutes. The rest of the entry below still holds.
+**Grok Feedback / Questions**: None new.
+
+## 2026-12-24 — RIDE-008
+
+**Commit SHA**: 15badb5
+**Date**: 2026-12-24
+**Agent**: Claude (Core Engineer for the app, Simulator Engineer for the town)
+**Task ID**: RIDE-008
+**Changes Made**: On one computer the app can run a ride against the real `rides` and `jury` programs, with test dollars: paid in full, cancelled, problems, offers, giving in, and the 7-day rule. `town/` runs the programs in LiteSVM and plays the other people. The app builds and signs every message itself, checks the town's answers, and saves what it is about to send. Plain practice stays the default; a row under Me changes between the two, and nothing moves between them. Also in plain practice: an offer that arrives while somebody is asked "Drop this problem?" no longer makes the question vanish.
+**Test Results**: 613 app tests, 22 more against the running town, 64 town tests. Browser journeys: 38 of 38 with the town, 46 of 46 in plain practice, five browser checks. After each connected journey, My money is compared with the token accounts, without code of the app. 13 journeys cannot run with the town yet; `app/e2e/lib/notYet.mjs` names them with the reason.
+**Deployment Status Update**: None. Nothing deployed or merged. The town listens on this computer only.
+**Issues / Blockers**: No neighbors are drawn with the town yet. A safety report is held by the app only; the program does not know of it. LiteSVM is not a validator. Not tried on a real phone, with a screen reader or by a native Spanish speaker.
+**Grok Feedback / Questions**: For the owner (`docs/rides/TOWN.md` §7): should a safety report also stop the fare in the program?
+
 ## 2026-12-24 — RIDE-007
 
 **Commit SHA**: d36f352

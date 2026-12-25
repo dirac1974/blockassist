@@ -4,7 +4,7 @@ import { moveIn } from '../lib/ways.mjs';
 const PAGES = [
   ['/ride', 'ride-where-to', 'Where to?'], ['/me', 'me', 'Ana'], ['/me/places', 'places-list', 'My places'], ['/me/people', 'people-empty', 'My people'], ['/me/needs', 'needs', 'What I need'],
   ['/me/balance', 'balance', 'My money'], ['/me/money', 'money', 'How your money is held', { money: true }], ['/help', 'help', 'Help'], ['/community', 'community', 'Neighbors decide what is fair'], ['/drive-setup', 'drive-setup', 'Your car'],
-  ['/review', 'review-desk', 'Your neighbors need a fair decision'], ['/drive', 'drive-as-rider', 'You are set up to ride'],
+  ['/drive', 'drive-as-rider', 'You are set up to ride'],
 ];
 const tour = (way, wayName) => ({
   name: `Every other page, ${wayName}`,
@@ -29,6 +29,17 @@ export default [
   tour('phone', 'on a phone'),
   tour('dark', 'in the dark'),
   tour('wide', 'on a computer'),
+  {
+    name: 'The page where neighbors decide, on a phone, in the dark and on a computer',
+    async go(run) {
+      for (const way of ['phone', 'dark', 'wide']) {
+        const p = await run.person({ way });
+        await moveIn(p);
+        await p.open('/review');
+        await p.see('review-desk', 'Your neighbors need a fair decision');
+      }
+    },
+  },
   {
     name: 'Choosing the pickup place by hand, and saying what you need',
     async go(run) {

@@ -28,7 +28,7 @@ export default [
       await p.pressOn('Book this ride');
       await p.heading('Looking for a driver').waitFor();
       for (const heading of [ON_THE_WAY, HERE, 'On the way home', 'You have arrived.']) {
-        await p.pressOn('Skip ahead');
+        if (!(await p.heading(heading).count())) await p.pressOn('Skip ahead'); // with the town the ride also goes on by itself
         await p.heading(heading).waitFor();
       }
       await p.pressOn('All good, pay the driver');

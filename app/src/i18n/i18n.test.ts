@@ -7,8 +7,10 @@ import { clock, daysFrom } from './format';
 import { problem } from './problem';
 import { reviewer } from './reviewer';
 import { rider } from './rider';
+import { connected } from './connected';
+import { town } from './town';
 
-const areas = { common, rider, driver, problem, reviewer, account };
+const areas = { common, rider, driver, problem, reviewer, account, town };
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const words = (...list: string[]) => new RegExp(`(?<![\\p{L}])(${list.join('|')})(?![\\p{L}])`, 'iu');
 
@@ -24,6 +26,22 @@ const NEVER_CLAIM = {
 const SAFE = { en: words('safe'), es: words('(viajes?|conductor(es|a)?|autos?) segur[oa]s?', 'es segur[oa]', 'está a salvo') };
 const EMOJI = /\p{Extended_Pictographic}/u;
 const BRITISH = words('neighbours?', 'licence', 'colour', 'dialler', 'kerb');
+
+describe('the sentences for the test program on this computer', () => {
+  const pairs = (['en', 'es'] as const).flatMap((lang) => Object.entries(connected[lang]).flatMap(([area, texts]) =>
+    Object.entries(texts!).map(([key, text]) => ({ lang, key, text: text as string, instead: (areas[area as keyof typeof areas][lang] as Entries)[key] as string }))));
+  it('take the place of a sentence there is, with the same placeholders, in both languages', () => {
+    for (const { key, text, instead } of pairs) expect(placeholders(text), key).toEqual(placeholders(instead));
+    expect(pairs.filter((p) => p.lang === 'en').map((p) => p.key)).toEqual(pairs.filter((p) => p.lang === 'es').map((p) => p.key));
+  });
+  it('claim nothing that is not so: not public, not secure, not independent', () => {
+    const all = [...pairs, ...(['en', 'es'] as const).flatMap((lang) => Object.entries(town[lang]).map(([key, text]) => ({ lang, key, text })))];
+    const never = { en: words('public', 'secure', 'independent', 'nobody can take', 'blockchain'), es: words('públic[oa]s?', 'segur[oa]s?', 'independientes?', 'nadie puede', 'blockchain') };
+    expect(all.filter((l) => l.key !== 'money.now' && never[l.lang].test(l.text))).toEqual([]);
+    expect(pairs.filter((l) => never[l.lang].test(l.text.replace(l.instead, '')))).toEqual([]);
+    expect(all.filter((l) => NEVER[l.lang].test(l.text) || SAFE[l.lang].test(l.text) || NEVER_CLAIM[l.lang].test(l.text))).toEqual([]);
+  });
+});
 
 describe.each(Object.entries(areas) as [string, { en: Entries; es: Entries }][])('%s dictionary', (area, dict) => {
   it('has the same keys in both languages', () => {

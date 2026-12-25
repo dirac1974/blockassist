@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLanguage } from '../i18n';
+import { InsteadProvider, useLanguage } from '../i18n';
 import type { Services } from '../ports';
 import { CouldNotOpen } from './CouldNotOpen';
+import { townOf } from './town';
 import { opener, setServicesLanguage } from './services';
 
 const ServicesContext = createContext<Services | null>(null);
@@ -36,7 +37,11 @@ export function ServicesProvider({ children, fallback = null }: { children: Reac
     return () => { here.current = false; };
   }, [wait]);
 
-  if (services) return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
+  if (services) return (
+    <ServicesContext.Provider value={services}>
+      <InsteadProvider value={townOf(services)?.words ?? null}>{children}</InsteadProvider>
+    </ServicesContext.Provider>
+  );
   if (failures === 0) return fallback;
   return <CouldNotOpen working={working} failures={failures} onTryAgain={() => wait(opener.open())} onStartOver={() => wait(opener.startOver())} />;
 }

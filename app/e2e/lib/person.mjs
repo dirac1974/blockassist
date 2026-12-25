@@ -1,6 +1,7 @@
 // Somebody using the app in one tab: finds things by what they say, as a person does, and looks at every screen.
 import assert from 'node:assert/strict';
 import { look, outOfSight, SMALL_ON_PURPOSE, still, wordsOnScreen } from './look.mjs';
+import { savedFromTown } from './town.mjs';
 import { bannedWords, englishLeftovers } from './words.mjs';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -37,6 +38,21 @@ export class Person {
     this.run.step(`tap ${name} on ${this.path()}`);
     await this.control(name, role).click();
     this.taps += 1;
+  }
+
+  /** Presses "Skip ahead", unless this heading is already there: then false. */
+  async skipUnless(heading, skip = 'Skip ahead') {
+    await this.control(skip).or(this.heading(heading)).first().waitFor();
+    this.run.step(`skip ahead to ${heading} on ${this.path()}`);
+    const [source, flags] = heading instanceof RegExp ? [heading.source, heading.flags] : [`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, ''];
+    const pressed = await this.page.evaluate(([words, how, button]) => {
+      const seen = (selector, text) => [...document.querySelectorAll(selector)].findLast((el) => text.test(el.textContent.trim()) && el.checkVisibility());
+      if (seen('[role=heading], h1, h2', new RegExp(words, how))) return false;
+      seen('[role=button], button', new RegExp(`^${button}$`))?.click();
+      return true;
+    }, [source, flags, skip]);
+    if (pressed) this.taps += 1;
+    return pressed;
   }
 
   /** Taps a button that says it cannot be used yet, to see what it answers. */
@@ -76,7 +92,7 @@ export class Person {
   /** Does something and waits until the page says something else. */
   async changes(act) {
     const before = await this.allText();
-    await act();
+    if (await act() === false) return; // nothing had to be done
     for (const end = Date.now() + 10_000; Date.now() < end;) {
       await this.still();
       const after = await this.allText();
@@ -115,12 +131,36 @@ export class Person {
 
   /** Closes the app and opens it again after this long. */
   async comeBackAfter(ms) {
+    if (this.run.town) await this.townGoesOn(ms);
     await this.page.evaluate((x) => window.e2e.later(x), ms);
-    await this.page.reload();
+    await this.knowing(() => this.page.reload());
+  }
+
+  /** Opens a page and, with the town, waits until the app has read every ride and the money again: then it asks for news. */
+  async knowing(open) {
+    const { town } = this.run;
+    const knows = town && !town.away() && this.page.waitForRequest((r) => r.url().endsWith('/town') && (r.postData() ?? '').includes('"news"')).catch(() => null);
+    await open();
+    await knows;
+    if (knows) await this.still();
+  }
+
+  /** The town has a clock of its own. A skip ends whenever there is something to tell, so it can take a few. */
+  async townGoesOn(ms) {
+    const { town, entries } = await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))) ?? { entries: [] };
+    if (!town) return;
+    const now = async () => (await this.run.town.ask('news', { town: town.number, after: 0, wait: false })).clock.now;
+    const start = await now();
+    for (const { id: ride } of entries.filter((e) => e.account && !e.announced.settled)) {
+      for (let i = 0; i < 8 && await now() < start + ms - 120_000; i += 1) await this.run.town.ask('skip', { town: town.number, ride });
+    }
   }
 
   /** What the app keeps on this phone. Only to check facts that no screen shows. */
-  saved() { return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice'))); }
+  async saved() {
+    if (!this.run.town) return this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist.practice')));
+    return savedFromTown(await this.page.evaluate(() => JSON.parse(localStorage.getItem('blockassist-town.world'))));
+  }
 
   // --- Looking ---
 

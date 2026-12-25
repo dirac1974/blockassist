@@ -1,0 +1,30 @@
+{
+  "name": "@blockassist/town",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The rides and jury programs on this computer only, with a town of played people around them. Test keys and test dollars.",
+  "type": "module",
+  "scripts": {
+    "town": "node scripts/build.mjs && tsx src/main.ts",
+    "build": "node scripts/build.mjs",
+    "programs": "node scripts/programs.mjs",
+    "examples": "tsx scripts/examples.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@blockassist/core": "file:../core",
+    "@noble/hashes": "2.5.1",
+    "@scure/base": "2.5.1",
+    "@solana/web3.js": "1.99.0",
+    "tsx": "4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

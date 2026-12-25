@@ -9,6 +9,7 @@ import { Button, EmptyState, Screen, Text, announce } from '@/ui';
 import { Agreeing } from './Agreeing';
 import { Deciding } from './Deciding';
 import { useDraft } from './draft';
+import { GiveInQuestion, useGivingIn } from './GiveIn';
 import { newsOf } from './news';
 import { NotePage } from './NotePage';
 import { ReportFlow } from './ReportFlow';
@@ -29,12 +30,20 @@ export default function Problem() {
 function Page({ ride, role }: { ride: Ride; role: Role }) {
   const { draft, change, clear } = useDraft(ride.id);
   useNews(ride, role);
+  const givingIn = useGivingIn(ride, role);
   const { problem, state } = ride;
   const isNote = problem !== null && problem.askedCents === null;
 
   if (state === 'safety_hold') return <Redirect href={{ pathname: '/safety/[id]', params: { id: ride.id } }} />;
-  if (state === 'agreeing') return <Agreeing ride={ride} role={role} />;
-  if (state === 'panel') return <Deciding ride={ride} role={role} />;
+  if (state === 'agreeing' || state === 'panel') {
+    const At = state === 'agreeing' ? Agreeing : Deciding;
+    return (
+      <>
+        <At ride={ride} role={role} givingIn={givingIn} />
+        <GiveInQuestion ride={ride} role={role} givingIn={givingIn} />
+      </>
+    );
+  }
   if (state === 'ended' && (!problem || draft.step !== null)) {
     return <ReportFlow ride={ride} role={role} draft={draft} change={change} clear={clear} onLeave={problem ? () => change({ step: null }) : undefined} />;
   }
