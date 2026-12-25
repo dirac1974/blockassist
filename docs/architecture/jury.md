@@ -5,7 +5,7 @@
 **Code**: `contracts/programs/jury/src/` (`pools.rs` the lists, `panel.rs` the draw and the seats, `claims.rs` the limits per reviewer, `lib.rs` votes and roles), `contracts/ride-core/src/draw.rs` and `panel.rs` (pure rules), `contracts/drand/` (signature check). This page matches them; change them together.
 **Rules**: `core/rules/ride-rules.json`; worked cases of the draw in `core/rules/draw-vectors.json`, shared by Rust and TypeScript.
 **Tests**: `contracts/tests/lists.spec.ts`, `draw.spec.ts`, `claims.spec.ts`, `jury.spec.ts`, `admin.spec.ts`; `sdk/test/draw-validator.spec.ts` and `integration.spec.ts` (every jury event); unit tests next to the code.
-**Status**: draft in an unmerged pull request, approved by the owner within limits (`docs/decisions/DECISIONS.md`, 2026-12-23). Tested on a local validator in CI. Not audited, not deployed. **Not deployable to any cluster but localnet**, see §8.
+**Status**: draft, on `main` since 2026-12-25, approved by the owner within limits (`docs/decisions/DECISIONS.md`, 2026-12-23). Tested on a local validator in CI. Not audited, not deployed. **Not deployable to any cluster but localnet**, see §8.
 
 ## 1. The weakness, first
 

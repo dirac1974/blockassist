@@ -37,8 +37,8 @@ The app has two ways to try it, and both are practice. Nothing is published, and
 | A test key made on the phone | The person never sees crypto words. A real wallet service can take its place later without changing the pages. |
 | The app on the real programs, on one computer | It shows that app and programs fit together. The app builds and signs every message itself, reads the accounts itself, and repeats every draw. If something does not fit, it says so and sends nothing. |
 | English and Spanish, dark mode, 200% text, keyboard use | The goal is that someone aged 75 can use it without help. |
-| `rides` program for Solana (draft pull request) | Holds one fare and can split it between rider and driver. The old escrow could only pay all of it to one side. |
-| `jury` program for Solana (draft pull request) | Draws the neighbors with a public random number, keeps the votes sealed until voting ends, and gives the middle answer to `rides`. The lists of people change slowly and need two signatures. |
+| `rides` program for Solana (draft, not deployed) | Holds one fare and can split it between rider and driver. The old escrow could only pay all of it to one side. |
+| `jury` program for Solana (draft, not deployed) | Draws the neighbors with a public random number, keeps the votes sealed until voting ends, and gives the middle answer to `rides`. The lists of people change slowly and need two signatures. |
 
 ## Kept
 
@@ -76,7 +76,7 @@ The old code is still in `mobile/` until its own pull request retires it.
 
 ## Missing, and needed before real rides
 
-1. **A fair way to pick the reviewers on-chain.** A panel program (`jury`) exists as a draft, not merged, and runs on a local validator only. It draws the reviewers at random with a public beacon, from lists that an operator writes and a second person approves. The lists change by at most a tenth a week. The two together can still fill them with their own people within weeks. Fake disputes that keep honest neighbors busy make that faster (`docs/architecture/staged-disputes.md`). It needs an approver who is really independent and checks who gets on the lists, and an outside review of the draw. Until then neither program may hold real money. Nothing checks yet whether a neighbor knows one of the two people.
+1. **A fair way to pick the reviewers on-chain.** A panel program (`jury`) exists as a draft, not deployed, and runs on a local validator only. It draws the reviewers at random with a public beacon, from lists that an operator writes and a second person approves. The lists change by at most a tenth a week. The two together can still fill them with their own people within weeks. Fake disputes that keep honest neighbors busy make that faster (`docs/architecture/staged-disputes.md`). It needs an approver who is really independent and checks who gets on the lists, and an outside review of the draw. Until then neither program may hold real money. Nothing checks yet whether a neighbor knows one of the two people.
 2. **Real people on a shared network.** The app runs on the real programs only on one computer, where one service holds everybody else's keys and plays them. It needs real accounts with a wallet service, a public network, notifications (today the app must be open to send and open a neighbor's answer), and a check of who each person is.
 3. **Permission and protection.** A Nevada permit, insurance, driver and vehicle checks, and legal advice on holding other people's money.
 4. **A staffed safety line** with trained people who answer. Before that, people who work with victims have to be asked about all of this. Nobody has been asked yet.

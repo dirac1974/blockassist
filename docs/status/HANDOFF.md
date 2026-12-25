@@ -4,9 +4,11 @@
 
 ## Where things stand
 
-Fifteen draft pull requests, #48 to #62, each based on the one before. **Nothing is merged, deployed or marked ready, and no real money or key is involved.** All of them were mergeable, with green CI, when this page was written; look again before relying on it. The newest code is on the last branch, `feature/RIDE-014-safety-note`.
+**#48 to #62 were merged into `main` on 2026-12-25**, one after the other, each with a merge commit. After every one the checks of `main` were green. `main` then held exactly the reviewed code of #62. **Nothing is deployed, and no real money or key is involved.** The only deploy workflow is started by hand and refuses `rides`.
 
-Merge order (**#58 comes before #57**):
+Open: #63 (`feature/RIDE-015-low-points`), a draft with the small points left from #62. Start new work from `main`.
+
+What was merged, in this order (#58 came before #57):
 
 | # | Branch | What it adds |
 |---|---|---|
@@ -26,7 +28,7 @@ Merge order (**#58 comes before #57**):
 | 61 | `feature/RIDE-013-72-hours` | Drivers are paid 72 hours after the ride instead of 24 |
 | 62 | `feature/RIDE-014-safety-note` | No hold after a safety report; a note on the person's own phone |
 
-#48 covers #40 to #47, which are still open; close them once #48 is merged, if the owner agrees.
+#48 covers #40 to #47. #40 to #43 count as merged. #44 to #47 are still open, because they were based on another branch, but `main` holds all of their commits; close them if the owner agrees.
 
 ## The last fix: two open tabs (#62)
 
@@ -49,21 +51,20 @@ A second check of that fix found two new faults, both from lines that were taken
 
 Every rule of these fixes was taken out once, and a test fails for each. The random tests are `driverTabs.test.ts`, `tabs.test.ts` and `join.test.ts` in `app/test/town`; the last one has three tabs in any order.
 
-**On a very busy computer** journeys with the town can fail by chance, because the ride goes on by itself while the test is still looking: a driver says yes, the rider says "All good", an invitation to the neighbors comes. Three of 66 did on a fully loaded one; both runs in CI passed them all. The start tests in `town/test/skip.test.ts` can run into their limit of 30 seconds in the same way.
+**On a very busy computer** journeys with the town can fail by chance, because the ride goes on by itself while the test is still looking: a driver says yes, the rider says "All good", an invitation to the neighbors comes. Three of 66 did on a fully loaded one. #63 makes them sturdier.
 
 ## What to do next, in this order
 
-1. Done: the last code of #62 (4237584) was checked by somebody who did not write it, and nothing blocks the merge. The three low points that were left are fixed in a draft pull request of their own, `feature/RIDE-015-low-points`:
+1. #63: have it checked by somebody who did not write it, see that CI is green, and merge it when the owner agrees. It holds:
    - A step that another tab has ended is only reported as done if the chain shows it. Otherwise the person reads that nothing was sent, or that we do not know yet. The fault was in every step, not only in "Accept" (`deliver()` in `engine.ts`, `ended.test.ts`).
    - `sameToTheMinute` in `app/e2e/lib/person.mjs` notices a time that is gone or has moved.
    - "does not name news that is heard while the accounts are read" no longer depends on timers. The start tests of the town load only what they need, and the journeys with the town allow for a ride that goes on by itself.
-2. When every pull request is green, merge them in the order above, one after the other, with merge commits and never squashed; look at `main` after each and stop at the first red check. The owner left this strategy to the lead and said on 2026-12-25 to go on. `grok_feedback.md` conflicts on almost every merge upwards: keep both entries.
-3. Bring the owner the open questions below. Do not answer them yourself.
-4. Then: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
+2. Bring the owner the open questions below. Do not answer them yourself.
+3. Then, each when the owner agrees: retire `mobile/` in its own pull request (step R4 of `docs/ROADMAP.md`), real phones and people over 70 (R6), a public test network (R5).
 
 ## What the owner has decided, and what not
 
-Approved, for drafts only: no mediator first, no $50 minimum, split refunds; the draw with drand, 10 invited for 5 seats, at least 20 riders and 20 drivers; lists change by a tenth a week at most, with a second signature; sign-in, town and invite link without rewards; six open cases; no hold after a safety report; payment after 72 hours; push every commit.
+Approved (at first for drafts, merged since): no mediator first, no $50 minimum, split refunds; the draw with drand, 10 invited for 5 seats, at least 20 riders and 20 drivers; lists change by a tenth a week at most, with a second signature; sign-in, town and invite link without rewards; six open cases; no hold after a safety report; payment after 72 hours; push every commit.
 
 Answered at the pause (last entry of `docs/decisions/DECISIONS.md`): the merge strategy is the lead's; the owner is the second approver for now; neighbors are to be paid a small amount, and first lists are to have about 100 and 100, both without anything built; no "more time" button and no taking "All good" back.
 
