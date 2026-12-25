@@ -14,7 +14,7 @@ export const cents = (text) => Math.round(Number(text.replace(/[$,]/g, '')) * 10
 /** The headings that count down while a car is on its way: way.title, trip.title, live.away and live.minutesLeft. */
 const COUNTDOWNS = [/^()(\d+) minutes?( to .+)$/, /^(.+ is )(\d+) minutes?( away)$/, /^(A )(\d+) minutos?( de .+)$/, /^(.+ llega en )(\d+) minutos?()$/, /^(Falta)n? (\d+) minutos?()$/];
 
-/** A page without its times, and its times in minutes. */
+/** A page with a mark in the place of each time, and its times in minutes. */
 function timesOf(text) {
   const minutes = [];
   const rest = text.split(' | ').map((part) => {
@@ -22,7 +22,7 @@ function timesOf(text) {
     if (down) minutes.push(Number(down[2]));
     return (down ? `${down[1]}~${down[3]}` : part).replace(/(\d{1,2}):(\d\d)/g, (_, h, m) => {
       minutes.push((Number(h) % 12) * 60 + Number(m));
-      return '';
+      return '~'; // so that a time that is gone, or in another place, is noticed
     });
   }).join(' | ');
   return { rest, minutes };
@@ -117,8 +117,31 @@ export class Person {
     assert.fail(`nothing changed on ${this.path()}: ${before.slice(0, 200)}`);
   }
 
+  /**
+   * For a check that looks or taps more than once. With the town a ride goes on by itself, however slow this computer is, and
+   * somebody may ask this person for help. Then the first look says nothing about the second, and the check is done again.
+   * Only if the chain or the cases have really changed meanwhile: otherwise it is the app that is wrong.
+   */
+  async unlessItGoesOn(check) {
+    const { town } = this.run;
+    const chain = () => this.page.evaluate(() => {
+      const { entries = [], cases = [] } = JSON.parse(localStorage.getItem('blockassist-town.world')) ?? {};
+      return JSON.stringify([entries.map(({ id, account }) => [id, account]), cases]);
+    });
+    for (let again = 2; ; again -= 1) {
+      const before = town && await chain();
+      try {
+        return await check();
+      } catch (error) {
+        if (!town || again === 0 || await chain() === before) throw error;
+      }
+    }
+  }
+
   /** Reloads and checks that the page says exactly the same as before. The clock must be held. */
-  async reloadsTheSame(what) {
+  reloadsTheSame(what) { return this.unlessItGoesOn(() => this.reloadsOnce(what)); }
+
+  async reloadsOnce(what) {
     this.run.step(`reload: ${what}`);
     await this.still();
     const [before, path] = [await this.allText(), this.path()];
