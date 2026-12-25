@@ -167,3 +167,19 @@ Proceed-with-conditions items: see `docs/adversarial/v2.1-review.md` §1 and §2
 **Reviser path**: Remove the allowlist when the Expo SDK upgrade lands; re-open if an allowlisted advisory becomes exploitable in our usage.
 
 **Approved by**: Owner, 2026-12-13.
+
+## 2026-12-13 — PROPOSED: jury spec defaults (awaiting owner sign-off)
+
+**Status**: PROPOSED. Not approved. No jury code until the owner signs the checklist in `docs/dispute/jury-spec.md` §13.
+
+**Proposal**: Mediator rules first; the losing party may appeal escrows ≥ $50 to a jury of 5 drawn with Switchboard On-Demand randomness from a KYC-verified, stake-less pool (attester-posted merkle root per epoch). Commit–reveal, simple majority (≥ 3 of 5 overturns, otherwise the mediator's ruling stands); quadratic voting not used because with equal credits on one yes/no question it equals majority. Flat $6 juror fee, appeal bond max($30, 10%), penalties are withheld pay and cooldowns (no slashing, ADV-F-005). Fits escrow's 14-day window; escrow unchanged (settles through the resolver PDA).
+
+**Context**: Roadmap phase 6 step 2 blocking decisions (jury size, eligibility, randomness, vote curve); ADV-F-009 / CC-7 (Sybil), CC-9 (randomness), deep-dive §A.3 and §B.
+
+**Options considered**: see spec §1 (appeal vs jury-first vs jury-only), §2 (KYC vs phone vs reputation vs bond), §4 (Switchboard vs ORAO vs slot hash), §6 (QV vs majority), §8 (14 vs 21-day window).
+
+**Cross-references**: `docs/dispute/jury-spec.md`; `contracts/programs/dispute/PLANNED.md`; `docs/ROADMAP.md` phase 6.
+
+**Reviser path**: Owner signs, amends or rejects items D1–D12 in the spec; this entry is then replaced by an approved entry.
+
+**Approved by**: Not yet (awaiting owner).

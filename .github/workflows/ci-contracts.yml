@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'contracts/**'
+      - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
   pull_request:
     paths:
       - 'contracts/**'
+      - 'sdk/**'
       - '.github/workflows/ci-contracts.yml'
 
 permissions:
@@ -110,5 +112,94 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.IDL_TOOLCHAIN }}
         run: anchor build
 
+      # contracts/idl/*.json and sdk/src/idl/*.ts are the committed anchor build output (SDK-001);
+      # the SDK is generated from them, so they must match this build exactly.
+      - name: IDL drift check
+        run: |
+          status=0
+          fix="Regenerate: anchor build; cp target/idl/*.json contracts/idl/; cp target/types/*.ts sdk/src/idl/; cd sdk && npm run sync-idl"
+          for built in target/idl/*.json; do
+            name=$(basename "$built" .json)
+            committed="idl/$name.json"
+            if [ ! -f "$committed" ]; then
+              echo "::error file=contracts/$committed::IDL for $name is not committed. $fix"
+              status=1
+              continue
+            fi
+            if ! diff -u <(jq -S . "$committed") <(jq -S . "$built") > "/tmp/idl-$name.diff"; then
+              echo "::error file=contracts/$committed::IDL drift: contracts/$committed differs from the anchor build output target/idl/$name.json. $fix"
+              head -n 80 "/tmp/idl-$name.diff"
+              status=1
+            fi
+            if ! diff -u "../sdk/src/idl/$name.ts" "target/types/$name.ts" > "/tmp/types-$name.diff"; then
+              echo "::error file=sdk/src/idl/$name.ts::IDL type drift: sdk/src/idl/$name.ts differs from target/types/$name.ts. $fix"
+              head -n 40 "/tmp/types-$name.diff"
+              status=1
+            fi
+          done
+          for committed in idl/*.json; do
+            if [ ! -f "target/idl/$(basename "$committed")" ]; then
+              echo "::error file=contracts/$committed::committed IDL has no program in this build"
+              status=1
+            fi
+          done
+          if [ "$status" -eq 0 ]; then echo "IDLs match the build output."; fi
+          exit $status
+
+      - name: Upload build IDLs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anchor-idl
+          path: |
+            contracts/target/idl
+            contracts/target/types
+          if-no-files-found: ignore
+
       - name: Anchor test
         run: anchor test --skip-build
+
+      # Phase-3 exit: the SDK runs the full happy path and a mediator-ruled dispute against a
+      # fresh validator with the built programs deployed upgradeable (CI wallet = upgrade authority).
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci
+
+      - name: Start local validator with the built programs
+        run: |
+          pkill -f solana-test-validator || true
+          authority=$(solana address)
+          args=()
+          for p in escrow marketplace collateral dispute registry; do
+            id=$(awk -F'"' -v p="$p" '/^\[programs\.localnet\]/{f=1; next} /^\[/{f=0} f && $1 ~ "^"p" = " {print $2}' Anchor.toml)
+            if [ -z "$id" ]; then echo "::error::no [programs.localnet] id for $p in Anchor.toml"; exit 1; fi
+            args+=(--upgradeable-program "$id" "target/deploy/$p.so" "$authority")
+          done
+          nohup solana-test-validator --reset --quiet --ledger /tmp/sdk-ledger "${args[@]}" > /tmp/sdk-validator.out 2>&1 &
+          for i in $(seq 1 90); do
+            if solana cluster-version --url http://127.0.0.1:8899 > /dev/null 2>&1; then
+              echo "validator up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::local validator did not start"
+          cat /tmp/sdk-validator.out
+          exit 1
+
+      - name: SDK integration test
+        working-directory: sdk
+        run: |
+          export BLOCKASSIST_RPC_URL=http://127.0.0.1:8899
+          export ANCHOR_WALLET="$HOME/.config/solana/id.json"
+          npm run test:integration
+
+      - name: Upload validator log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-validator-log
+          path: |
+            /tmp/sdk-ledger/validator.log
+            /tmp/sdk-validator.out
+          if-no-files-found: ignore

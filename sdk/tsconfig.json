@@ -12,10 +12,10 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "lib": ["es2022"]
+    "noEmit": true,
+    "types": ["node"],
+    "lib": ["es2022", "dom"]
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "test/**/*"],
   "exclude": ["node_modules", "dist"]
 }

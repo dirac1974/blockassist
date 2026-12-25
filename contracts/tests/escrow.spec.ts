@@ -37,6 +37,7 @@ import {
   openOrder,
   expectError,
   workspacePrograms,
+  cpiEvents,
   LISTING_FEE,
 } from './helpers';
 
@@ -119,6 +120,25 @@ describe('escrow', () => {
     expect(await accountExists(provider, o.escrow)).to.equal(false);
     expect(await accountExists(provider, o.vault)).to.equal(false);
     expect(await provider.connection.getBalance(customer.publicKey)).to.be.greaterThan(lamportsBefore);
+  });
+
+  it('events are emitted through emit_cpi! and every escrow event names the escrow account', async () => {
+    const listing = await createListing(p, usdcMint, assistant, assistantUsdc, new BN(2_000_000));
+    const o = await initEscrow(p, usdcMint, customer, assistant.publicKey, listing.listingId, new BN(2_000_000));
+    const sig = await p.escrow.methods
+      .fundEscrow()
+      .accountsPartial({ customer: customer.publicKey, escrow: o.escrow, customerUsdc, vaultUsdc: o.vault, tokenProgram: TOKEN_PROGRAM_ID })
+      .signers([customer])
+      .rpc();
+    const events = await cpiEvents(provider, p.escrow, sig);
+    expect(events.map((e) => e.name)).to.deep.equal(['escrowEvent', 'escrowFunded']);
+    for (const e of events) expect((e.data.escrow as PublicKey).equals(o.escrow), e.name).to.equal(true);
+    expect(events[0].data.from.initialized).to.not.equal(undefined);
+    expect(events[0].data.to.funded).to.not.equal(undefined);
+    expect((events[1].data.amount as BN).toNumber()).to.equal(2_000_000);
+    // Nothing is left in the logs for log-only parsers to find.
+    const tx = await provider.connection.getTransaction(sig, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+    expect((tx?.meta?.logMessages ?? []).filter((l) => l.startsWith('Program data:'))).to.deep.equal([]);
   });
 
   it('rejects fund_escrow on an already-funded escrow', async () => {

@@ -21,6 +21,8 @@ Items are tagged with the earliest milestone they block. A milestone is approved
 | `TOK` | $ASSIST token launch | Token mint + distribution |
 | `CITY-N` | Additional pilot city | Per-city operational compliance |
 
+**PILOT means real funds.** Per the 2026-12-13 review (D3, D5) and `docs/ROADMAP.md` phases 7–9, external audit, upgrade-authority multisig and written counsel sign-off are all required **before** any real user funds, not after the pilot. Those items are tagged `PILOT` in §8a. The pilot runs no-token (DECISIONS 2026-12-13), so `TOK` items do not block it. Counsel packet: `docs/legal/counsel-brief.md`.
+
 ---
 
 ## 1. Securities Law (US)
@@ -84,6 +86,41 @@ Items are tagged with the earliest milestone they block. A milestone is approved
 - [ ] **(MN)** Two independent audits complete (per `docs/testing/verification-criteria.md`).
 - [ ] **(MN)** Bug bounty program live with minimum payout pool documented.
 - [ ] **(TOK)** Token distribution plan: allocations, vesting schedule, lockups, public sale legal vehicle.
+
+## 8a. Pilot Security and Counsel Gate (added 2026-12-13, SEC-002)
+
+All `PILOT`. Real user funds stay out of the programs until every item is `[X]` or formally waived. Packages: `docs/security/audit-scope.md`, `docs/security/bug-bounty-plan.md`, `docs/ops/key-management.md`, `docs/ops/multisig-runbook.md`, `scripts/ops/verify-authorities.ts`.
+
+**Audit**
+
+- [ ] **(PILOT)** At least one external audit of all five programs at a frozen commit taken after real program IDs are set (`audit-scope.md` §1.1). *Artifact: audit report.* (The second independent audit stays an `MN` item in §8.)
+- [ ] **(PILOT)** Every critical and high finding fixed, each with a failing-then-passing test, and the fixes reviewed by the auditor. *Artifact: fix-review letter or report addendum.*
+- [ ] **(PILOT)** SEC-002 pre-audit findings SEC-F-001 to SEC-F-011 each fixed or explicitly accepted in `DECISIONS.md`; SEC-F-001 (no pause) either fixed or accepted with the caps below. *Artifact: DECISIONS entries / PR links.*
+- [ ] **(PILOT)** Deployed bytecode matches the audited commit (verifiable build hash). *Artifact: `solana-verify` output in the deployment record.*
+
+**Keys and multisig**
+
+- [ ] **(PILOT)** Upgrade authority of all five programs held by the MS-UPGRADE Squads vault (3-of-5, or 2-of-3 with three different people as the documented minimum), time lock ≥ 24 h. *Artifact: `verify-authorities.ts` PASS output.*
+- [ ] **(PILOT)** Dispute admin and marketplace admin held by the MS-ADMIN vault; fee treasury by the MS-TREASURY vault; admin ≠ mediator. *Artifact: verifier output.*
+- [ ] **(PILOT)** Mediator: multisig (option B) or a documented interim key (option A) with a named backup, per `key-management.md` §4. *Artifact: DECISIONS entry naming the model.*
+- [ ] **(PILOT)** Signers named, on hardware wallets, seed backups stored per `key-management.md` §3. *Artifact: signer list in the deployment record (public keys only).*
+- [ ] **(PILOT)** Devnet rehearsal (`multisig-runbook.md` §10) completed, including the compromise and lost-signer drills. *Artifact: dated rehearsal record under `docs/ops/`.*
+- [ ] **(PILOT)** No placeholder program IDs or treasury addresses remain (ADV-F-014). *Artifact: verifier output + `anchor keys list`.*
+- [ ] **(PILOT)** Monitoring live: upgrade, config-change, mediator-change, Squads-proposal and stale-case alerts; daily verifier run (`key-management.md` §7).
+
+**Operations**
+
+- [ ] **(PILOT)** Per-order and total-value caps set by the owner and enforced (off-chain at minimum while no on-chain cap exists). *Artifact: DECISIONS entry.*
+- [ ] **(PILOT)** Incident procedure for a protocol with no on-chain pause (`multisig-runbook.md` §8), with an off-chain inflow kill switch tested. *Artifact: rehearsal record.*
+- [ ] **(PILOT)** Security contact published and bug-bounty plan approved (`bug-bounty-plan.md` §1). *Artifact: published policy.*
+
+**Counsel**
+
+- [ ] **(PILOT)** LEGAL-001 lifted; counsel engaged with `docs/legal/counsel-brief.md`. *Artifact: engagement letter.*
+- [ ] **(PILOT)** Written counsel memo on federal money transmission (FinCEN) and Nevada money-transmitter licensing for this escrow structure, including the upgrade-authority and mediator powers (`counsel-brief.md` §3, §4.1–4.2). *Artifact: memo.*
+- [ ] **(PILOT)** Written counsel view on Nevada / federal worker classification, including whether surge pricing, matching and deadlines read as platform control (`counsel-brief.md` §4.3). *Artifact: memo.*
+- [ ] **(PILOT)** Tax (sales tax, 1099 reporting) and KYC/OFAC screening approach approved by counsel (`counsel-brief.md` §4.4–4.5). *Artifact: memo or written advice.*
+- [ ] **(PILOT)** Counsel sign-off that the pilot structure may proceed, with any conditions. *Artifact: signed sign-off, recorded in DECISIONS per §11.*
 
 ## 9. Operational Per-City Compliance
 

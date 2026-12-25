@@ -1,0 +1,277 @@
+// End-to-end against a local validator with the five programs deployed upgradeable, the wallet
+// as upgrade authority (see .github/workflows/ci-contracts.yml). Skipped unless
+// BLOCKASSIST_RPC_URL is set:
+//   BLOCKASSIST_RPC_URL=http://127.0.0.1:8899 ANCHOR_WALLET=~/.config/solana/id.json npm run test:integration
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from '@solana/spl-token';
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, type TransactionInstruction } from '@solana/web3.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as sdk from '../src/index.js';
+
+const RPC = process.env.BLOCKASSIST_RPC_URL;
+const T = 120_000;
+
+const sha = (s: string): Uint8Array => createHash('sha256').update(s).digest();
+
+describe.runIf(!!RPC)('localnet integration', () => {
+  const connection = new Connection(RPC ?? 'http://127.0.0.1:8899', 'confirmed');
+  const client = new sdk.BlockAssistClient(sdk.clusterConfig('localnet', { rpcUrl: RPC }), connection);
+  const ids = client.ids;
+  const walletPath = process.env.ANCHOR_WALLET ?? join(homedir(), '.config', 'solana', 'id.json');
+  let wallet: Keypair;
+  const customer = Keypair.generate();
+  const assistant = Keypair.generate();
+  const mediator = Keypair.generate();
+  const cranker = Keypair.generate();
+  let usdcMint: PublicKey;
+
+  const send = (ixs: TransactionInstruction[], ...signers: Keypair[]) => client.send(ixs, signers);
+  const balance = async (owner: PublicKey): Promise<bigint> => {
+    const info = await connection.getTokenAccountBalance(sdk.usdcAta(usdcMint, owner)).catch(() => null);
+    return info ? BigInt(info.value.amount) : 0n;
+  };
+  const exists = async (k: PublicKey) => (await connection.getAccountInfo(k)) !== null;
+  const escrowStatus = async (k: PublicKey) => (await client.getEscrow(k)).status;
+  const events = (sig: string) => client.getEvents(sig);
+
+  async function listingAndEscrow(price: bigint) {
+    const l = await client.createListing({ lister: assistant.publicKey, title: 'Airport pickup', termsHash: sha('terms'), priceUsdcBase: price });
+    await send(l.instructions, assistant);
+    const e = await client.createAndFundEscrow({
+      customer: customer.publicKey,
+      lister: assistant.publicKey,
+      listingId: l.listingId,
+      orderHash: sha('order'),
+      termsHash: sha('terms'),
+    });
+    const sig = await send(e.instructions, customer);
+    return { ...l, ...e, fundSig: sig };
+  }
+
+  async function inProgress(price: bigint) {
+    const o = await listingAndEscrow(price);
+    await send((await client.acceptListing({ assistant: assistant.publicKey, escrow: o.escrow })).instructions, assistant);
+    return o;
+  }
+
+  beforeAll(async () => {
+    wallet = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(walletPath, 'utf8'))));
+    for (const kp of [wallet, customer, assistant, mediator, cranker]) {
+      const sig = await connection.requestAirdrop(kp.publicKey, 10 * LAMPORTS_PER_SOL);
+      await connection.confirmTransaction(sig, 'confirmed');
+    }
+    const existing = await sdk.fetchEscrowConfig(connection, ids);
+    usdcMint = existing?.usdcMint ?? (await createMint(connection, wallet, wallet.publicKey, null, sdk.USDC_DECIMALS));
+    const admin = { authority: wallet.publicKey, usdcMint, admin: wallet.publicKey };
+    const init: TransactionInstruction[] = [];
+    if (!existing) init.push(sdk.escrowInitializeConfigIx(ids, admin));
+    if (!(await sdk.fetchMarketplaceConfig(connection, ids)))
+      init.push(sdk.marketplaceInitializeConfigIx(ids, { ...admin, feeTreasury: wallet.publicKey }));
+    if (!(await sdk.fetchCollateralConfig(connection, ids))) init.push(sdk.collateralInitializeConfigIx(ids, admin));
+    if (!(await sdk.fetchDisputeConfig(connection, ids)))
+      init.push(sdk.disputeInitializeConfigIx(ids, { ...admin, mediator: mediator.publicKey }));
+    else init.push(sdk.setMediatorIx(ids, { admin: wallet.publicKey, mediator: mediator.publicKey }));
+    await send(init, wallet);
+    expect((await sdk.fetchDisputeConfig(connection, ids))?.mediator.equals(mediator.publicKey)).toBe(true);
+    expect((await client.getUsdcMint()).equals(usdcMint)).toBe(true);
+
+    for (const [kp, usd] of [
+      [customer, '500'],
+      [assistant, '100'],
+    ] as const) {
+      const ata = await getOrCreateAssociatedTokenAccount(connection, wallet, usdcMint, kp.publicKey);
+      await mintTo(connection, wallet, usdcMint, ata.address, wallet, sdk.usdToBase(usd));
+    }
+  }, T);
+
+  it('registry: register and update a profile', async () => {
+    await send([sdk.registerAssistantIx(ids, { assistant: assistant.publicKey, metadataHash: sha('profile') })], assistant);
+    await send([sdk.updateProfileIx(ids, { assistant: assistant.publicKey, metadataHash: sha('profile2'), active: true })], assistant);
+    const p = await sdk.fetchAssistantProfile(connection, ids, sdk.registryProfilePda(ids, assistant.publicKey));
+    expect(p?.active).toBe(true);
+    expect(Buffer.from(p!.metadataHash)).toEqual(Buffer.from(sha('profile2')));
+  }, T);
+
+  it('collateral: deposit (creates the account) and withdraw', async () => {
+    const before = await balance(assistant.publicKey);
+    const dep = await client.depositCollateral({ assistant: assistant.publicKey, amount: sdk.usdToBase('50') });
+    expect(dep.instructions).toHaveLength(2);
+    await send(dep.instructions, assistant);
+    await send((await client.withdrawCollateral({ assistant: assistant.publicKey, amount: sdk.usdToBase('5') })).instructions, assistant);
+    const c = await sdk.fetchCollateral(connection, ids, dep.collateral);
+    expect(c?.balance).toBe(sdk.usdToBase('45'));
+    expect(c?.available).toBe(sdk.usdToBase('45'));
+    expect(before - (await balance(assistant.publicKey))).toBe(sdk.usdToBase('45'));
+    expect((await client.depositCollateral({ assistant: assistant.publicKey, amount: 1n })).instructions).toHaveLength(1);
+  }, T);
+
+  it('listing: create and cancel refunds the fee and closes the listing', async () => {
+    const before = await balance(assistant.publicKey);
+    const l = await client.createListing({ lister: assistant.publicKey, title: 'Grocery run', termsHash: sha('t'), priceUsdcBase: 1_000_000n });
+    await send(l.instructions, assistant);
+    const listing = await sdk.fetchListing(connection, ids, l.listing);
+    expect(listing?.status).toBe(sdk.ListingStatus.Open);
+    expect(listing?.title).toBe('Grocery run');
+    expect(before - (await balance(assistant.publicKey))).toBe(sdk.LISTING_FEE_USDC_BASE);
+    await send((await client.cancelListing({ lister: assistant.publicKey, listingId: l.listingId })).instructions, assistant);
+    expect(await balance(assistant.publicKey)).toBe(before);
+    expect(await exists(l.listing)).toBe(false);
+  }, T);
+
+  it('happy path: list -> fund -> accept -> deliver -> accept delivery -> close', async () => {
+    const price = sdk.usdToBase('25');
+    const customerStart = await balance(customer.publicKey);
+    const assistantStart = await balance(assistant.publicKey);
+
+    const o = await listingAndEscrow(price);
+    expect(await escrowStatus(o.escrow)).toBe(sdk.EscrowStatus.Funded);
+    expect(o.amount).toBe(price);
+    const funded = await events(o.fundSig);
+    expect(funded.map((e) => e.name)).toEqual(['escrowEvent', 'escrowEvent', 'escrowFunded']);
+    const last = funded[1];
+    if (last.name !== 'escrowEvent') throw new Error('expected escrowEvent');
+    expect([last.data.from, last.data.to]).toEqual([sdk.EscrowStatus.Initialized, sdk.EscrowStatus.Funded]);
+    // Every escrow event names its escrow (emit_cpi!, parsed from inner instructions).
+    for (const e of funded) expect((e.data as { escrow: PublicKey }).escrow.equals(o.escrow)).toBe(true);
+    const tx = await connection.getTransaction(o.fundSig, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+    expect(tx?.meta?.logMessages?.some((l) => l.startsWith('Program data: '))).toBe(false);
+    expect(sdk.parseCpiEvents(ids, sdk.innerInstructions(tx!))).toHaveLength(3);
+
+    await send((await client.acceptListing({ assistant: assistant.publicKey, escrow: o.escrow })).instructions, assistant);
+    expect(await escrowStatus(o.escrow)).toBe(sdk.EscrowStatus.InProgress);
+    expect(await exists(o.listing)).toBe(false);
+
+    const deliverableHash = sha('deliverable');
+    await send((await client.markDelivered({ assistant: assistant.publicKey, escrow: o.escrow, deliverableHash })).instructions, assistant);
+    const delivered = await client.getEscrow(o.escrow);
+    expect(delivered.status).toBe(sdk.EscrowStatus.AwaitingAcceptance);
+    expect(Buffer.from(delivered.deliverableHash)).toEqual(Buffer.from(deliverableHash));
+
+    const sig = await send((await client.acceptDelivery({ customer: customer.publicKey, escrow: o.escrow })).instructions, customer);
+    expect(await escrowStatus(o.escrow)).toBe(sdk.EscrowStatus.Completed);
+    const fin = (await events(sig)).find((e) => e.name === 'escrowFinalized');
+    expect(fin?.data).toEqual({ escrow: o.escrow, amount: price, mode: sdk.FinalizeMode.Manual });
+
+    await send((await client.closeSettled({ cranker: cranker.publicKey, escrow: o.escrow })).instructions, cranker);
+    expect(await exists(o.escrow)).toBe(false);
+    expect(await exists(o.vault)).toBe(false);
+    expect(customerStart - (await balance(customer.publicKey))).toBe(price);
+    expect((await balance(assistant.publicKey)) - assistantStart).toBe(price);
+  }, T);
+
+  it('cancel before progress refunds the customer', async () => {
+    const start = await balance(customer.publicKey);
+    const o = await listingAndEscrow(sdk.usdToBase('3'));
+    await send((await client.cancelPreProgress({ customer: customer.publicKey, escrow: o.escrow })).instructions, customer);
+    expect(await exists(o.escrow)).toBe(false);
+    expect(await balance(customer.publicKey)).toBe(start);
+    await send((await client.cancelListing({ lister: assistant.publicKey, listingId: o.listingId })).instructions, assistant);
+  }, T);
+
+  it('dispute: open case (locks collateral), evidence, mediator refunds the customer, close', async () => {
+    const price = sdk.usdToBase('20');
+    const o = await inProgress(price);
+    await send((await client.markDelivered({ assistant: assistant.publicKey, escrow: o.escrow, deliverableHash: sha('d') })).instructions, assistant);
+    await send((await client.disputeDelivery({ disputer: customer.publicKey, escrow: o.escrow })).instructions, customer);
+    expect(await escrowStatus(o.escrow)).toBe(sdk.EscrowStatus.Disputed);
+
+    const beforeCase = await balance(customer.publicKey);
+    const opened = await client.openCase({ opener: customer.publicKey, escrow: o.escrow });
+    const openSig = await send(opened.instructions, customer);
+    expect(beforeCase - (await balance(customer.publicKey))).toBe(sdk.MIN_BOND_USDC_BASE);
+    const names = (await events(openSig)).map((e) => `${e.program}.${e.name}`);
+    expect(names).toEqual(['collateral.collateralLocked', 'dispute.caseOpened']);
+
+    const c = await client.getCase(o.escrow);
+    const collateral = sdk.collateralPda(ids, assistant.publicKey);
+    expect(c.collateral?.equals(collateral)).toBe(true);
+    expect((await sdk.fetchCollateral(connection, ids, collateral))?.lockCount).toBe(1);
+
+    await send((await client.submitEvidence({ submitter: customer.publicKey, escrow: o.escrow, evidenceHash: sha('photo') })).instructions, customer);
+    await send((await client.submitEvidence({ submitter: assistant.publicKey, escrow: o.escrow, evidenceHash: sha('receipt') })).instructions, assistant);
+
+    const ruled = await client.rule({ mediator: mediator.publicKey, escrow: o.escrow, refundCustomer: true });
+    expect(ruled.winner.equals(customer.publicKey)).toBe(true);
+    const ruleSig = await send(ruled.instructions, mediator);
+    expect((await balance(customer.publicKey)) - beforeCase).toBe(price);
+    expect(await escrowStatus(o.escrow)).toBe(sdk.EscrowStatus.Refunded);
+    expect(await exists(opened.case)).toBe(false);
+    const col = await sdk.fetchCollateral(connection, ids, collateral);
+    expect([col?.lockCount, col?.lockedAmount]).toEqual([0, 0n]);
+    const ruleEvents = (await events(ruleSig)).map((e) => `${e.program}.${e.name}`);
+    expect(ruleEvents).toEqual(
+      expect.arrayContaining(['escrow.escrowEvent', 'escrow.escrowResolved', 'collateral.collateralUnlocked', 'dispute.caseRuled']),
+    );
+
+    await send((await client.closeSettled({ cranker: cranker.publicKey, escrow: o.escrow })).instructions, cranker);
+    expect(await exists(o.escrow)).toBe(false);
+  }, T);
+
+  it('pause: entry refused, exits still work, admin-only, PauseChanged emitted', async () => {
+    const setPaused = async (program: sdk.AdminProgram, paused: boolean) =>
+      send((await client.setPaused({ program, admin: wallet.publicKey, paused })).instructions, wallet);
+    const o = await listingAndEscrow(sdk.usdToBase('2'));
+    const start = await balance(customer.publicKey);
+
+    await expect(
+      send([sdk.setPausedIx('escrow', ids, { admin: customer.publicKey, paused: true })], customer),
+    ).rejects.toThrow();
+
+    const sig = await setPaused('escrow', true);
+    await setPaused('collateral', true);
+    try {
+      expect(await client.pauseStatus()).toEqual({ escrow: true, marketplace: false, collateral: true, dispute: false });
+      const ev = await events(sig);
+      expect(ev.map((e) => `${e.program}.${e.name}`)).toEqual(['escrow.pauseChanged']);
+
+      const l = await client.createListing({ lister: assistant.publicKey, title: 'Paused', termsHash: sha('t'), priceUsdcBase: 1_000_000n });
+      await send(l.instructions, assistant); // marketplace is not paused
+      const e = await client.createAndFundEscrow({
+        customer: customer.publicKey,
+        lister: assistant.publicKey,
+        listingId: l.listingId,
+        orderHash: sha('o'),
+        termsHash: sha('t'),
+      });
+      await expect(send(e.instructions, customer)).rejects.toThrow(/0x1774|Paused/);
+      await expect(send((await client.acceptListing({ assistant: assistant.publicKey, escrow: o.escrow })).instructions, assistant)).rejects.toThrow();
+      await expect(
+        send((await client.depositCollateral({ assistant: assistant.publicKey, amount: 1n })).instructions, assistant),
+      ).rejects.toThrow(/0x1778|Paused/);
+
+      // Exits: the customer cancels and is refunded; the assistant withdraws collateral and cancels listings.
+      await send((await client.cancelPreProgress({ customer: customer.publicKey, escrow: o.escrow })).instructions, customer);
+      expect((await balance(customer.publicKey)) - start).toBe(sdk.usdToBase('2'));
+      expect(await exists(o.escrow)).toBe(false);
+      await send((await client.withdrawCollateral({ assistant: assistant.publicKey, amount: 1n })).instructions, assistant);
+      for (const id of [o.listingId, l.listingId]) {
+        await send((await client.cancelListing({ lister: assistant.publicKey, listingId: id })).instructions, assistant);
+      }
+    } finally {
+      await setPaused('escrow', false);
+      await setPaused('collateral', false);
+    }
+    expect(await client.pauseStatus()).toEqual({ escrow: false, marketplace: false, collateral: false, dispute: false });
+  }, T);
+
+  it('two-step admin: propose, accept, hand back', async () => {
+    const next = Keypair.generate();
+    await connection.confirmTransaction(await connection.requestAirdrop(next.publicKey, LAMPORTS_PER_SOL), 'confirmed');
+    await send((await client.proposeAdmin({ program: 'marketplace', admin: wallet.publicKey, newAdmin: next.publicKey })).instructions, wallet);
+    let cfg = await sdk.fetchMarketplaceConfig(connection, ids);
+    expect(cfg?.admin.equals(wallet.publicKey)).toBe(true);
+    expect(cfg?.pendingAdmin?.equals(next.publicKey)).toBe(true);
+    const sig = await send((await client.acceptAdmin({ program: 'marketplace', newAdmin: next.publicKey })).instructions, next);
+    const ev = await events(sig);
+    expect(ev.map((e) => e.name)).toEqual(['adminChanged']);
+    cfg = await sdk.fetchMarketplaceConfig(connection, ids);
+    expect(cfg?.admin.equals(next.publicKey)).toBe(true);
+    expect(cfg?.pendingAdmin).toBeNull();
+    await send([sdk.proposeAdminIx('marketplace', ids, { admin: next.publicKey, newAdmin: wallet.publicKey })], next);
+    await send([sdk.acceptAdminIx('marketplace', ids, { newAdmin: wallet.publicKey })], wallet);
+    expect((await sdk.fetchMarketplaceConfig(connection, ids))?.admin.equals(wallet.publicKey)).toBe(true);
+  }, T);
+});

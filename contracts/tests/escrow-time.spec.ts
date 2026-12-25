@@ -7,6 +7,8 @@
 //
 // Programs load non-upgradeable under bankrun, so initialize_config (upgrade
 // authority only) cannot run; the config PDAs are written directly instead.
+// Writing them with paused = true is how the last test checks that every
+// time-gated exit still works while all four programs are paused.
 //
 // Requires `anchor build` to have produced target/idl/*.json first.
 
@@ -30,6 +32,7 @@ import {
   configAccount,
   configBump,
   openOrder,
+  createListing,
   markDelivered,
   disputeEscrow,
   expectError,
@@ -38,6 +41,7 @@ import {
   DISPUTE_RESPONSE_WINDOW_SECS,
   EVIDENCE_WINDOW_SECS,
   MIN_BOND,
+  LISTING_FEE,
 } from './helpers';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -86,14 +90,24 @@ describe('escrow (time-gated, bankrun)', () => {
     await mintTo(banks, payer, usdcMint, customerUsdc, payer, 1_000_000_000);
     await mintTo(banks, payer, usdcMint, assistantUsdc, payer, 10_000_000);
 
-    const admin = payer.publicKey;
-    const set = (programId: PublicKey, name: string, fields: Buffer[]) =>
-      context.setAccount(pda.config(programId), configAccount(name, [...fields, configBump(programId)], programId));
-    set(p.escrow.programId, 'EscrowConfig', [usdcMint.toBuffer()]);
-    set(p.marketplace.programId, 'MarketplaceConfig', [admin.toBuffer(), usdcMint.toBuffer(), admin.toBuffer()]);
-    set(p.collateral.programId, 'CollateralConfig', [usdcMint.toBuffer()]);
-    set(p.dispute.programId, 'DisputeConfig', [admin.toBuffer(), mediator.publicKey.toBuffer(), usdcMint.toBuffer()]);
+    treasuryUsdc = await createAssociatedTokenAccount(banks, payer, usdcMint, payer.publicKey);
+    writeConfigs(false);
   });
+
+  let treasuryUsdc: PublicKey;
+
+  // Config layouts: admin, pending_admin, [mediator,] usdc_mint, [fee_treasury,] paused, bump.
+  function writeConfigs(paused: boolean): void {
+    const admin = context.payer.publicKey.toBuffer();
+    const none = PublicKey.default.toBuffer();
+    const flag = Buffer.from([paused ? 1 : 0]);
+    const set = (programId: PublicKey, name: string, fields: Buffer[]) =>
+      context.setAccount(pda.config(programId), configAccount(name, [...fields, flag, configBump(programId)], programId));
+    set(p.escrow.programId, 'EscrowConfig', [admin, none, usdcMint.toBuffer()]);
+    set(p.marketplace.programId, 'MarketplaceConfig', [admin, none, usdcMint.toBuffer(), admin]);
+    set(p.collateral.programId, 'CollateralConfig', [admin, none, usdcMint.toBuffer()]);
+    set(p.dispute.programId, 'DisputeConfig', [admin, none, mediator.publicKey.toBuffer(), usdcMint.toBuffer()]);
+  }
 
   async function warpBySeconds(secs: number): Promise<void> {
     const clock = await banks.getClock();
@@ -187,6 +201,7 @@ describe('escrow (time-gated, bankrun)', () => {
           bondVaultUsdc: c.bondVault,
           resolver: pda.resolver(p.dispute.programId),
           assistantCollateral: c.collateral,
+          collateralVault: getAssociatedTokenAddressSync(usdcMint, c.collateral, true),
           collateralLock: c.lock,
           collateralProgram: p.collateral.programId,
           systemProgram: SystemProgram.programId,
@@ -278,6 +293,79 @@ describe('escrow (time-gated, bankrun)', () => {
       expect((await balance(customerUsdc)) - before).to.equal(amount + MIN_BOND);
       expect(await exists(c.caseKey)).to.equal(false);
       expect(await exists(c.bondVault)).to.equal(false);
+    });
+
+    it('every time-gated exit still works while all four programs are paused (SEC-F-001)', async () => {
+      // Set up before the pause (entry actions are what pause blocks).
+      const reclaim = await order(1_000_000);
+      const optimistic = await order(1_500_000);
+      await markDelivered(p, assistant, optimistic);
+      const disputed = await order(2_500_000);
+      await markDelivered(p, assistant, disputed);
+      await disputeEscrow(p, customer, disputed);
+      const c = await openCase(disputed);
+      const listing = await createListing(p, usdcMint, assistant, assistantUsdc, new BN(9_000_000), 60);
+
+      writeConfigs(true);
+      try {
+        expect((await p.escrow.account.escrowConfig.fetch(pda.config(p.escrow.programId))).paused).to.equal(true);
+        // Entry is refused while paused...
+        await expectError(order(1_000_000), 'Paused');
+        await warpBySeconds(DISPUTE_RESPONSE_WINDOW_SECS + 60);
+
+        // ...but every exit goes through.
+        const custBefore = await balance(customerUsdc);
+        await p.escrow.methods
+          .reclaimExpired()
+          .accountsPartial({ customer: customer.publicKey, escrow: reclaim.escrow, vaultUsdc: reclaim.vault, customerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([customer])
+          .rpc();
+        await p.escrow.methods
+          .expireDispute()
+          .accountsPartial({ cranker: attacker.publicKey, escrow: disputed.escrow, vaultUsdc: disputed.vault, customerUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([attacker])
+          .rpc();
+        await p.dispute.methods
+          .closeExpiredCase()
+          .accountsPartial({
+            cranker: attacker.publicKey,
+            case: c.caseKey,
+            opener: customer.publicKey,
+            openerUsdc: customerUsdc,
+            bondVaultUsdc: c.bondVault,
+            resolver: pda.resolver(p.dispute.programId),
+            assistantCollateral: null,
+            collateralLock: null,
+            collateralProgram: p.collateral.programId,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([attacker])
+          .rpc();
+        expect((await balance(customerUsdc)) - custBefore).to.equal(1_000_000 + 2_500_000 + MIN_BOND);
+
+        const asstBefore = await balance(assistantUsdc);
+        await finalize(attacker, optimistic, assistantUsdc);
+        expect((await balance(assistantUsdc)) - asstBefore).to.equal(1_500_000);
+
+        const treasuryBefore = await balance(treasuryUsdc);
+        await p.marketplace.methods
+          .expireListing()
+          .accountsPartial({
+            cranker: attacker.publicKey,
+            config: pda.config(p.marketplace.programId),
+            listing: listing.listing,
+            lister: assistant.publicKey,
+            feeVaultUsdc: listing.feeVault,
+            feeTreasuryUsdc: treasuryUsdc,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([attacker])
+          .rpc();
+        expect((await balance(treasuryUsdc)) - treasuryBefore).to.equal(LISTING_FEE);
+        expect(await exists(listing.listing)).to.equal(false);
+      } finally {
+        writeConfigs(false);
+      }
     });
 
     it('expire_dispute works without any case having been opened', async () => {

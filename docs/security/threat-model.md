@@ -3,6 +3,7 @@
 **Owner**: Security Lead (drafted by Claude acting as Security Lead, per `AGENTS.md`)
 **Date**: 2026-05-25
 **Status**: Initial draft. Updates required as components are designed and implemented.
+**Revision 2026-12-13 (SEC-002)**: assets A13–A15, §3.10 (resolver PDA, mediator and config-admin keys, collateral-lock griefing, listing link, future jury oracle), CC-11 (no pause), backlog items 16–20. Pre-audit findings SEC-F-001..011 are in `docs/security/audit-scope.md` §7; key handling in `docs/ops/key-management.md`. To be logged in `docs/decisions/DECISIONS.md` by the PM (§7).
 **Scope**: All components described in v2.1 architecture, including off-chain mobile/web clients, on-chain Anchor programs, dispute oracles, and operational infrastructure.
 **Method**: STRIDE per component, cross-cutting threats, and an asset-driven supplement (because some threats — e.g., custody loss — are easier to reason about asset-first).
 
@@ -25,7 +26,10 @@
 | A9 | Off-chain order metadata (IPFS) | Order parties | Medium | Tampering or unavailability blocks completion. |
 | A10 | Marketplace listing data | Assistant + protocol | Medium | Front-running or spam degrades UX. |
 | A11 | Fee/treasury accounts | Protocol | Medium | Theft of accumulated fees. |
-| A12 | $ASSIST mint authority (if token launches) | Multisig signers | Critical | Unbounded inflation. |
+| A12 | $ASSIST mint authority (if token launches) | Multisig signers | Critical | Unbounded inflation. No token in the pilot (DECISIONS 2026-12-13). |
+| A13 | Dispute mediator key (`DisputeConfig.mediator`) | Protocol (interim human or MS-MEDIATOR) | High | Decides every open dispute (full escrow + bond, bounded to the two parties). |
+| A14 | Config admin keys (`DisputeConfig.admin`, `MarketplaceConfig.admin`) | MS-ADMIN | High | Dispute admin appoints the mediator, so effectively A13; marketplace admin redirects forfeited fees. |
+| A15 | Dispute resolver PDA `[b"resolver"]` | Dispute program code | Critical | No key exists; whoever controls dispute-program code (its upgrade authority, A4) controls every disputed escrow and collateral lock. |
 
 ---
 
@@ -150,6 +154,23 @@ Out of scope until ADV-F-004 lands an implementation choice. Add when chosen.
 | **D**oS | One signer goes dark | A4 | Threshold ≤ N−1; warm reserves; on-call rotation |
 | **E**oP | Single signer holds majority quorum | A4 | Threshold ≥ 3-of-5; signers from independent orgs where possible |
 
+### 3.10 Dispute settlement and authority model (CONTRACT-004 design, added 2026-12-13)
+
+Design: escrow trusts only the dispute program's resolver PDA; the dispute program rules through an admin-set mediator; cases keyed by escrow; escrow bound to a marketplace listing; collateral locked during open cases (`docs/architecture/escrow-state-machine.md`, DECISIONS 2026-12-13). Finding IDs refer to `docs/security/audit-scope.md` §7.
+
+| Threat | Description | Impact | Mitigation |
+|---|---|---|---|
+| **E**oP — resolver PDA forged | Attacker gets a `resolve_dispute` / `lock_for_dispute` signature without the dispute program (wrong seeds, wrong `seeds::program`, or a mismatched hard-coded `DISPUTE_PROGRAM_ID` after real IDs are set). | A1, A2, A15 | Seeds + `seeds::program` constraints; unit tests assert hard-coded IDs equal `dispute::ID`; re-run after `anchor keys sync` (SEC-F-007); audit invariant I-5. |
+| **E**oP — dispute program upgraded maliciously | Whoever can upgrade the dispute program can sign as the resolver and settle every disputed escrow to anyone allowed by escrow's payee pin. | A1, A15 | Dispute upgrade authority on MS-UPGRADE with the same threshold and time lock as escrow; upgrade monitoring (`key-management.md` §7). |
+| **S**poofing / **T**ampering — mediator key compromise | Attacker with the mediator key rules every open case for a party they control (attacker opens orders as customer or assistant against honest counterparts). Funds can only go to the two parties, so theft needs a colluding party account. | A1, A13 | Mediator on MS-MEDIATOR 2-of-3 or interim hardware key with a backup (`key-management.md` §4); MS-ADMIN can `set_mediator` instantly; alert on `CaseRuled` patterns and `MediatorChanged`; pilot per-order caps; ruling allowed only after the evidence deadline (K9). |
+| **D**oS — mediator absent or key lost | No ruling in 14 days: `expire_dispute` refunds the customer even after delivery. | A1 (assistant side) | Backup mediator; case-age alerts at 7 days; MS-ADMIN swaps the mediator the same day (SEC-F-005; runbook §9.6). |
+| **E**oP — config admin compromise | Dispute admin sets a hostile mediator (instant, no delay) or locks the admin role away with a single-step `set_admin`; marketplace admin redirects forfeited fees. `set_admin` / `set_fee_treasury` emit no event. | A13, A14, A11 | Admins on MS-ADMIN 3-of-5; admin ≠ mediator; config-data-change alerts; recommended two-step admin transfer and events (SEC-F-002, SEC-F-003); recovery by dispute-program upgrade (runbook §9.4). |
+| **D**oS — collateral lock griefing | Any open case sets `lock_count > 0`, which blocks all collateral withdrawals regardless of the locked amount. A customer who wins or reaches the 14-day expiry gets the $10 bond back, so locking an assistant's collateral costs little. | A2 | Withdraw `balance − locked_amount` (SEC-F-004); mediator SLA; bond sizing; monitor repeat openers. Slashing stays halted (ADV-F-005). |
+| **T**ampering — listing link | Escrow amount or terms differ from the listing the assistant accepts; a stranger accepts or closes a listing; one listing backs two escrows; listing recreated with the same id at another price. | A1, A10 | Escrow checks lister = `expected_assistant` = signer, listing id, price = amount, mint, Open state; marketplace `accept_listing` only from an escrow-program `Escrow` account; listing closes on accept (invariant I-9). Residual: a listing can expire before acceptance; the customer exits with `cancel_pre_progress`. |
+| **D**oS — PDA squatting / id reuse | Pre-creating a case, vault ATA or config. After `close_settled`, a customer can reuse an `order_id`. | A1, A9 | Case seeds bound to the escrow and opener checked; `init_if_needed` with mint/authority constraints for vaults; config `init` gated by upgrade authority; indexer must not treat `order_id` as unique over time (SEC-F-011). |
+| **E**oP — config initialiser | `initialize_config` is signed by the current upgrade authority; if a deployer hot key initialises, it picks mint, admin, mediator and treasury. | A11, A13, A14 | Pass vault addresses at init; verify with `scripts/ops/verify-authorities.ts` before and after the authority transfer (SEC-F-009; runbook §4.4–4.5). |
+| **S**poofing / **T**ampering — future jury oracle | When the jury replaces the mediator: biased or predictable juror draw (VRF misuse, re-rolls), bribery or collusion, Sybil jurors, stale verdict accounts, a verdict applied to the wrong case, juror rewards creating gambling/securities questions. | A1, A8 | Jury lives inside the dispute program behind the same resolver PDA (no escrow change); VRF with request-before-reveal and no re-roll (CC-9); commit-reveal votes; juror eligibility by collateral/reputation/KYC (ADV-F-009); verdict account keyed by case; separate audit before the mediator seat is retired; counsel review of juror pay (`counsel-brief.md` §4.8). Open until DISPUTE-002/003 designs exist. |
+
 ---
 
 ## 4. Cross-Cutting Threats
@@ -194,6 +215,14 @@ Anchor uses `Clock` sysvar. Validators can drift seconds. Don't use sub-minute p
 
 Anchor accounts that get closed prematurely return rent to the wrong party. Verify `close = ...` constraints in every program.
 
+### CC-11 — No on-chain pause
+
+No program has a pause or emergency-stop instruction (SEC-F-001). The only on-chain response to an exploit is an upgrade through MS-UPGRADE, delayed by its time lock.
+
+**Mitigations**:
+- Guardian-controlled inflow pause in escrow, marketplace and dispute configs that never blocks refunds or payouts to parties (CONTRACT-005).
+- Until then: pilot per-order and total-value caps, off-chain inflow kill switch, incident procedure in `docs/ops/multisig-runbook.md` §8.
+
 ---
 
 ## 5. Prioritized Mitigations (top-15 backlog)
@@ -215,6 +244,11 @@ Order is rough priority for the Security Lead's queue.
 13. **Multi-RPC client strategy** (CC-2).
 14. **Privacy policy draft incl. on-chain pattern disclosure** (CC-6) — coordinate with Legal Lead.
 15. **`escrow_frozen` state design** (CC-3 / ADV-F-001).
+16. **Inflow pause** (CC-11 / SEC-F-001) — before mainnet, ideally before the pilot.
+17. **Mediator custody and liveness** (§3.10 / SEC-F-003, SEC-F-005) — owner picks option A or B in `docs/ops/key-management.md` §4.
+18. **Two-step admin transfer + admin events** (SEC-F-002).
+19. **Collateral partial withdrawal while locked** (SEC-F-004).
+20. **Daily authority verifier + config/upgrade monitoring** (`scripts/ops/verify-authorities.ts`, `docs/ops/key-management.md` §7).
 
 ---
 

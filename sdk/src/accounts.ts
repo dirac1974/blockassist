@@ -1,0 +1,339 @@
+import type { BN } from '@coral-xyz/anchor';
+import type { Commitment, Connection, PublicKey } from '@solana/web3.js';
+import type { ProgramIds } from './config.js';
+import { configPda } from './pda.js';
+import { compiledIdl, type ProgramName } from './programs.js';
+
+// Matches escrow `EscrowState` variant for variant, in on-chain order (Borsh index 0..7).
+export enum EscrowStatus {
+  Initialized = 'Initialized',
+  Funded = 'Funded',
+  InProgress = 'InProgress',
+  AwaitingAcceptance = 'AwaitingAcceptance',
+  Completed = 'Completed',
+  Disputed = 'Disputed',
+  Refunded = 'Refunded',
+  Cancelled = 'Cancelled',
+}
+export const ESCROW_STATUS_ORDER: readonly EscrowStatus[] = [
+  EscrowStatus.Initialized,
+  EscrowStatus.Funded,
+  EscrowStatus.InProgress,
+  EscrowStatus.AwaitingAcceptance,
+  EscrowStatus.Completed,
+  EscrowStatus.Disputed,
+  EscrowStatus.Refunded,
+  EscrowStatus.Cancelled,
+];
+
+export enum ListingStatus {
+  Open = 'Open',
+  Accepted = 'Accepted',
+  Cancelled = 'Cancelled',
+  Expired = 'Expired',
+}
+export const LISTING_STATUS_ORDER: readonly ListingStatus[] = [
+  ListingStatus.Open,
+  ListingStatus.Accepted,
+  ListingStatus.Cancelled,
+  ListingStatus.Expired,
+];
+
+export enum FinalizeMode {
+  Manual = 'Manual',
+  Optimistic = 'Optimistic',
+}
+
+// Amounts are USDC base units (bigint); timestamps are unix seconds (bigint, 0 = not set).
+export interface EscrowAccount {
+  customer: PublicKey;
+  assistant: PublicKey;
+  expectedAssistant: PublicKey;
+  orderId: Uint8Array;
+  listingId: Uint8Array;
+  orderHash: Uint8Array;
+  termsHash: Uint8Array;
+  deliverableHash: Uint8Array;
+  usdcMint: PublicKey;
+  amount: bigint;
+  status: EscrowStatus;
+  createdAt: bigint;
+  fundedAt: bigint;
+  acceptedAt: bigint;
+  deliveredAt: bigint;
+  disputedAt: bigint;
+  resolvedAt: bigint;
+  bump: number;
+}
+
+export interface ListingAccount {
+  lister: PublicKey;
+  taker: PublicKey;
+  listingId: Uint8Array;
+  termsHash: Uint8Array;
+  usdcMint: PublicKey;
+  priceUsdcBase: bigint;
+  title: string;
+  status: ListingStatus;
+  createdAt: bigint;
+  expiresAt: bigint;
+  acceptedAt: bigint;
+  feeAmount: bigint;
+  bump: number;
+}
+
+export interface CaseAccount {
+  escrow: PublicKey;
+  customer: PublicKey;
+  assistant: PublicKey;
+  opener: PublicKey;
+  usdcMint: PublicKey;
+  bondAmount: bigint;
+  customerEvidence: Uint8Array;
+  assistantEvidence: Uint8Array;
+  openedAt: bigint;
+  evidenceDeadline: bigint;
+  rulingDeadline: bigint;
+  // Locked collateral account, or null (on-chain default key) when none was locked.
+  collateral: PublicKey | null;
+  bump: number;
+}
+
+export interface CollateralAccount {
+  assistant: PublicKey;
+  usdcMint: PublicKey;
+  totalDeposited: bigint;
+  totalWithdrawn: bigint;
+  totalSlashed: bigint;
+  lockedAmount: bigint;
+  lockCount: number;
+  pendingSlashAmount: bigint;
+  pendingSlashStartedAt: bigint;
+  pendingSlashDisputeId: Uint8Array;
+  bump: number;
+  // totalDeposited - totalWithdrawn - totalSlashed
+  balance: bigint;
+  // balance - lockedAmount (floored at 0)
+  available: bigint;
+}
+
+export interface CollateralLockAccount {
+  collateral: PublicKey;
+  case: PublicKey;
+  amount: bigint;
+  payer: PublicKey;
+  lockedAt: bigint;
+  bump: number;
+}
+
+export interface AssistantProfileAccount {
+  assistant: PublicKey;
+  metadataHash: Uint8Array;
+  active: boolean;
+  registeredAt: bigint;
+  bump: number;
+}
+
+// Every config: admin, pendingAdmin (null when no transfer is proposed), paused (entry actions only).
+export interface AdminConfig {
+  admin: PublicKey;
+  pendingAdmin: PublicKey | null;
+  paused: boolean;
+}
+export interface EscrowConfigAccount extends AdminConfig {
+  usdcMint: PublicKey;
+  bump: number;
+}
+export interface MarketplaceConfigAccount extends AdminConfig {
+  usdcMint: PublicKey;
+  feeTreasury: PublicKey;
+  bump: number;
+}
+export interface CollateralConfigAccount extends AdminConfig {
+  usdcMint: PublicKey;
+  bump: number;
+}
+export interface DisputeConfigAccount extends AdminConfig {
+  mediator: PublicKey;
+  usdcMint: PublicKey;
+  bump: number;
+}
+
+// ---------------------------------------------------------------- conversion helpers
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = Record<string, any>;
+
+const big = (v: BN): bigint => BigInt(v.toString());
+const bytes = (v: number[]): Uint8Array => Uint8Array.from(v);
+// The on-chain default (all-zero) key means "none".
+function optionalKey(k: PublicKey): PublicKey | null {
+  return k.toBytes().every((b) => b === 0) ? null : k;
+}
+
+function enumVariant<T>(v: Raw, order: readonly T[], what: string): T {
+  const key = Object.keys(v)[0];
+  const found = order.find((o) => String(o).toLowerCase() === key?.toLowerCase());
+  if (found === undefined) throw new Error(`unknown ${what} variant ${key}`);
+  return found;
+}
+
+function decodeRaw(program: ProgramName, accountName: string, data: Uint8Array): Raw {
+  return compiledIdl(program).coder.accounts.decode(accountName, Buffer.from(data)) as Raw;
+}
+
+// ---------------------------------------------------------------- decoders (data incl. 8-byte discriminator)
+
+export function decodeEscrow(data: Uint8Array): EscrowAccount {
+  const r = decodeRaw('escrow', 'escrow', data);
+  return {
+    customer: r.customer,
+    assistant: r.assistant,
+    expectedAssistant: r.expectedAssistant,
+    orderId: bytes(r.orderId),
+    listingId: bytes(r.listingId),
+    orderHash: bytes(r.orderHash),
+    termsHash: bytes(r.termsHash),
+    deliverableHash: bytes(r.deliverableHash),
+    usdcMint: r.usdcMint,
+    amount: big(r.amount),
+    status: enumVariant(r.state, ESCROW_STATUS_ORDER, 'EscrowState'),
+    createdAt: big(r.createdAt),
+    fundedAt: big(r.fundedAt),
+    acceptedAt: big(r.acceptedAt),
+    deliveredAt: big(r.deliveredAt),
+    disputedAt: big(r.disputedAt),
+    resolvedAt: big(r.resolvedAt),
+    bump: r.bump,
+  };
+}
+
+export function decodeListing(data: Uint8Array): ListingAccount {
+  const r = decodeRaw('marketplace', 'listing', data);
+  return {
+    lister: r.lister,
+    taker: r.taker,
+    listingId: bytes(r.listingId),
+    termsHash: bytes(r.termsHash),
+    usdcMint: r.usdcMint,
+    priceUsdcBase: big(r.priceUsdcBase),
+    title: r.title,
+    status: enumVariant(r.state, LISTING_STATUS_ORDER, 'ListingState'),
+    createdAt: big(r.createdAt),
+    expiresAt: big(r.expiresAt),
+    acceptedAt: big(r.acceptedAt),
+    feeAmount: big(r.feeAmount),
+    bump: r.bump,
+  };
+}
+
+export function decodeCase(data: Uint8Array): CaseAccount {
+  const r = decodeRaw('dispute', 'case', data);
+  const collateral: PublicKey = r.collateral;
+  return {
+    escrow: r.escrow,
+    customer: r.customer,
+    assistant: r.assistant,
+    opener: r.opener,
+    usdcMint: r.usdcMint,
+    bondAmount: big(r.bondAmount),
+    customerEvidence: bytes(r.customerEvidence),
+    assistantEvidence: bytes(r.assistantEvidence),
+    openedAt: big(r.openedAt),
+    evidenceDeadline: big(r.evidenceDeadline),
+    rulingDeadline: big(r.rulingDeadline),
+    collateral: optionalKey(collateral),
+    bump: r.bump,
+  };
+}
+
+export function decodeCollateral(data: Uint8Array): CollateralAccount {
+  const r = decodeRaw('collateral', 'collateral', data);
+  const totalDeposited = big(r.totalDeposited);
+  const totalWithdrawn = big(r.totalWithdrawn);
+  const totalSlashed = big(r.totalSlashed);
+  const lockedAmount = big(r.lockedAmount);
+  const balance = totalDeposited - totalWithdrawn - totalSlashed;
+  return {
+    assistant: r.assistant,
+    usdcMint: r.usdcMint,
+    totalDeposited,
+    totalWithdrawn,
+    totalSlashed,
+    lockedAmount,
+    lockCount: r.lockCount,
+    pendingSlashAmount: big(r.pendingSlashAmount),
+    pendingSlashStartedAt: big(r.pendingSlashStartedAt),
+    pendingSlashDisputeId: bytes(r.pendingSlashDisputeId),
+    bump: r.bump,
+    balance,
+    available: balance > lockedAmount ? balance - lockedAmount : 0n,
+  };
+}
+
+export function decodeCollateralLock(data: Uint8Array): CollateralLockAccount {
+  const r = decodeRaw('collateral', 'collateralLock', data);
+  return { collateral: r.collateral, case: r.case, amount: big(r.amount), payer: r.payer, lockedAt: big(r.lockedAt), bump: r.bump };
+}
+
+export function decodeAssistantProfile(data: Uint8Array): AssistantProfileAccount {
+  const r = decodeRaw('registry', 'assistantProfile', data);
+  return { assistant: r.assistant, metadataHash: bytes(r.metadataHash), active: r.active, registeredAt: big(r.registeredAt), bump: r.bump };
+}
+
+function adminFields(r: Raw): AdminConfig {
+  return { admin: r.admin, pendingAdmin: optionalKey(r.pendingAdmin), paused: r.paused };
+}
+
+export function decodeEscrowConfig(data: Uint8Array): EscrowConfigAccount {
+  const r = decodeRaw('escrow', 'escrowConfig', data);
+  return { ...adminFields(r), usdcMint: r.usdcMint, bump: r.bump };
+}
+export function decodeMarketplaceConfig(data: Uint8Array): MarketplaceConfigAccount {
+  const r = decodeRaw('marketplace', 'marketplaceConfig', data);
+  return { ...adminFields(r), usdcMint: r.usdcMint, feeTreasury: r.feeTreasury, bump: r.bump };
+}
+export function decodeCollateralConfig(data: Uint8Array): CollateralConfigAccount {
+  const r = decodeRaw('collateral', 'collateralConfig', data);
+  return { ...adminFields(r), usdcMint: r.usdcMint, bump: r.bump };
+}
+export function decodeDisputeConfig(data: Uint8Array): DisputeConfigAccount {
+  const r = decodeRaw('dispute', 'disputeConfig', data);
+  return { ...adminFields(r), mediator: r.mediator, usdcMint: r.usdcMint, bump: r.bump };
+}
+
+// ---------------------------------------------------------------- fetchers (null when the account does not exist)
+
+async function fetchDecoded<T>(
+  connection: Connection,
+  address: PublicKey,
+  owner: PublicKey,
+  decode: (d: Uint8Array) => T,
+  commitment?: Commitment,
+): Promise<T | null> {
+  const info = await connection.getAccountInfo(address, commitment);
+  if (!info) return null;
+  if (!info.owner.equals(owner)) throw new Error(`${address.toBase58()} is owned by ${info.owner.toBase58()}, expected ${owner.toBase58()}`);
+  return decode(info.data);
+}
+
+export const fetchEscrow = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.escrow, decodeEscrow, commitment);
+export const fetchListing = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.marketplace, decodeListing, commitment);
+export const fetchCase = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.dispute, decodeCase, commitment);
+export const fetchCollateral = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.collateral, decodeCollateral, commitment);
+export const fetchCollateralLock = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.collateral, decodeCollateralLock, commitment);
+export const fetchAssistantProfile = (c: Connection, ids: ProgramIds, address: PublicKey, commitment?: Commitment) =>
+  fetchDecoded(c, address, ids.registry, decodeAssistantProfile, commitment);
+export const fetchEscrowConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.escrow), ids.escrow, decodeEscrowConfig, commitment);
+export const fetchMarketplaceConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.marketplace), ids.marketplace, decodeMarketplaceConfig, commitment);
+export const fetchCollateralConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.collateral), ids.collateral, decodeCollateralConfig, commitment);
+export const fetchDisputeConfig = (c: Connection, ids: ProgramIds, commitment?: Commitment) =>
+  fetchDecoded(c, configPda(ids.dispute), ids.dispute, decodeDisputeConfig, commitment);
